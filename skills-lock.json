@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "prompt-engineer": {
+      "source": "Jeffallan/claude-skills",
+      "commit": "f0bd7caf859d265bcb7399a491f7ebdf87d7fc5c",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/prompt-engineer/SKILL.md",
+      "computedHash": "9dd4ee7ff67b52368e0cf0fa1073122d3583adc0aaffc4d5337a7820e1d39980"
+    }
+  }
+}
