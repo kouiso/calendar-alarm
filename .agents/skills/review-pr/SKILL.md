@@ -1074,7 +1074,7 @@ Gate requirements:
 
 #### 2d — Codex adversarial cross-review (Claude subagent fallback) (mandatory — ALL scales, including Trivial)
 
-公開リポジトリでは、この 2d は省略してよい。代わりに Devin Review の指摘を相互確認の入力に使う。省略した時は Phase 3d に `Cross-review skipped (public): Devin Review @<headRefOid-short> / 未解決 <n> 件` を書き、未解決の異議 W は「Devin Review の未 resolve の指摘のうち、自分の判断で MUST か SHOULD と認めた件数」とする（kouiso 2026-11-30「公開リポジトリはDevinReviewをガンガン使ってください」）。
+公開リポジトリでは、Devin Review が PR の現行 head（headRefOid）に対してレビューを付けた後に限り、この 2d を省略してよい。Devin Review が未実行、または古い head へのレビューだけの時は 2d を省略せず、通常どおり実行する。省略する時は、Devin Review の指摘を相互確認の入力に使う。Devin Review のスレッドの解決状態は、GraphQL の `repository.pullRequest.reviewThreads(first:100){nodes{isResolved comments(first:1){nodes{author{login} body}}}}` で取る（`isResolved` はレビューコメント一覧の API に無く、返信の有無では代用できん）。省略した時は Phase 3d に `Cross-review skipped (public): Devin Review @<headRefOid-short> / 未解決 <n> 件` を書き、未解決の異議 W は「Devin Review の未 resolve の指摘のうち、自分の判断で MUST か SHOULD と認めた件数」とする（kouiso 2026-11-30「公開リポジトリはDevinReviewをガンガン使ってください」）。
 
 After the unified Coverage Matrix exists (2c for Small/Medium/Large; the parent's directly-produced matrix for Trivial), cross-examine the candidate findings with Codex (a second, independent engine) BEFORE Phase 3 triage; if Codex is unavailable, a fresh read-only Claude subagent that has not seen this review runs the same rounds. Purpose: (1) refute Claude-side false positives, (2) surface misses that Claude's systematic blind spots hide. Never Devin or Grok (kouiso 2026-11-10: 「devinは点検であんまりやくにたたないから君たちのチームで動いたほうがいいよ」「1でありつつclaudeかcodex」). This is the review-workflow application of `~/.claude/rules/external-delegation.md`; Codex counts toward the one-session-per-project cap.
 
