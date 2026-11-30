@@ -69,8 +69,14 @@ if (existsSync(claudeSkillsDir)) {
     const rel = `.claude/skills/${name}/SKILL.md`;
     const path = join(ROOT, rel);
     if (linkedSkills.includes(name)) continue;
-    // 正本が消えて宙に浮いたリンクも孤児として消す
-    if (lstatSync(join(claudeSkillsDir, name)).isSymbolicLink() && !existsSync(path)) {
+    // 正本が消えて宙に浮いたリンクも孤児として消す。ただし手で置いたリンクを巻き込まんよう、
+    // 生成が張るリンク先 (../../.agents/skills/<name>) の物だけを対象にする
+    const entry = join(claudeSkillsDir, name);
+    if (
+      lstatSync(entry).isSymbolicLink() &&
+      !existsSync(path) &&
+      readlinkSync(entry) === `../../.agents/skills/${name}`
+    ) {
       orphans.push(name);
       continue;
     }
@@ -117,12 +123,17 @@ for (const name of linkedSkills) {
 }
 for (const [rel, content] of targets) {
   const path = join(ROOT, rel);
-  if (existsSync(path) && readFileSync(path, "utf8") === content) continue;
+  // 付属ファイルが無くなってスタブに戻る Skill は、ディレクトリがまだリンクのままだと
+  // スタブが正本の SKILL.md を上書きしてしまう。書く前に実ディレクトリへ置き換える
+  const dirInfo = lstatSync(dirname(path), { throwIfNoEntry: false });
+  const dirIsLink = rel.startsWith(".claude/skills/") && dirInfo?.isSymbolicLink();
+  if (!dirIsLink && existsSync(path) && readFileSync(path, "utf8") === content) continue;
   stale += 1;
   if (CHECK) {
-    console.log(`stale: ${rel}`);
+    console.log(`stale: ${rel}${dirIsLink ? " (directory is still a link)" : ""}`);
     continue;
   }
+  if (dirIsLink) rmSync(dirname(path), { recursive: true, force: true });
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, content);
   console.log(`wrote: ${rel}`);
