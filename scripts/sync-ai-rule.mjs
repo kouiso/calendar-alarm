@@ -3,10 +3,23 @@
 //   AGENTS.md            -> GEMINI.md, .github/copilot-instructions.md,
 //                         .cursor/rules/calendar-alarm.mdc
 //   .agents/skills/*     -> .claude/skills/<name>/SKILL.md stubs (canonical stays in .agents)
+//                         ただし SKILL.md のほかに assets/ などの付属ファイルを持つ Skill は、
+//                         スタブだと ${CLAUDE_SKILL_DIR} が指す先に付属ファイルが無いので、
+//                         .claude/skills/<name> を .agents/skills/<name> への相対リンクにする
 // Usage:
 //   node scripts/sync-ai-rule.mjs          write generated files (idempotent)
 //   node scripts/sync-ai-rule.mjs --check  exit 1 if any generated file is stale
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,10 +41,15 @@ const targets = [
 
 // .claude/skills/<name>/SKILL.md stubs point at the canonical skill.
 const skillsDir = join(ROOT, ".agents/skills");
+const linkedSkills = [];
 if (existsSync(skillsDir)) {
   for (const name of readdirSync(skillsDir)) {
     const canonical = join(skillsDir, name, "SKILL.md");
     if (!existsSync(canonical)) continue;
+    if (readdirSync(join(skillsDir, name)).some((entry) => entry !== "SKILL.md")) {
+      linkedSkills.push(name);
+      continue;
+    }
     const text = readFileSync(canonical, "utf8");
     const description = text.match(/^description:\s*(.+)$/m)?.[1]?.trim() ?? "";
     targets.push([
@@ -50,6 +68,18 @@ if (existsSync(claudeSkillsDir)) {
   for (const name of readdirSync(claudeSkillsDir)) {
     const rel = `.claude/skills/${name}/SKILL.md`;
     const path = join(ROOT, rel);
+    if (linkedSkills.includes(name)) continue;
+    // 正本が消えて宙に浮いたリンクも孤児として消す。ただし手で置いたリンクを巻き込まんよう、
+    // 生成が張るリンク先 (../../.agents/skills/<name>) の物だけを対象にする
+    const entry = join(claudeSkillsDir, name);
+    if (
+      lstatSync(entry).isSymbolicLink() &&
+      !existsSync(path) &&
+      readlinkSync(entry) === `../../.agents/skills/${name}`
+    ) {
+      orphans.push(name);
+      continue;
+    }
     if (generatedSkills.has(rel) || !existsSync(path)) continue;
     if (readFileSync(path, "utf8").includes(PROLOG)) orphans.push(name);
   }
@@ -75,14 +105,35 @@ for (const name of orphans) {
   rmSync(join(claudeSkillsDir, name), { recursive: true, force: true });
   console.log(`removed: .claude/skills/${name}`);
 }
-for (const [rel, content] of targets) {
+for (const name of linkedSkills) {
+  const rel = `.claude/skills/${name}`;
   const path = join(ROOT, rel);
-  if (existsSync(path) && readFileSync(path, "utf8") === content) continue;
+  const want = `../../.agents/skills/${name}`;
+  const info = lstatSync(path, { throwIfNoEntry: false });
+  if (info?.isSymbolicLink() && readlinkSync(path) === want) continue;
   stale += 1;
   if (CHECK) {
-    console.log(`stale: ${rel}`);
+    console.log(`stale: ${rel} (link to ${want})`);
     continue;
   }
+  rmSync(path, { recursive: true, force: true });
+  mkdirSync(dirname(path), { recursive: true });
+  symlinkSync(want, path);
+  console.log(`linked: ${rel} -> ${want}`);
+}
+for (const [rel, content] of targets) {
+  const path = join(ROOT, rel);
+  // 付属ファイルが無くなってスタブに戻る Skill は、ディレクトリがまだリンクのままだと
+  // スタブが正本の SKILL.md を上書きしてしまう。書く前に実ディレクトリへ置き換える
+  const dirInfo = lstatSync(dirname(path), { throwIfNoEntry: false });
+  const dirIsLink = rel.startsWith(".claude/skills/") && dirInfo?.isSymbolicLink();
+  if (!dirIsLink && existsSync(path) && readFileSync(path, "utf8") === content) continue;
+  stale += 1;
+  if (CHECK) {
+    console.log(`stale: ${rel}${dirIsLink ? " (directory is still a link)" : ""}`);
+    continue;
+  }
+  if (dirIsLink) rmSync(dirname(path), { recursive: true, force: true });
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, content);
   console.log(`wrote: ${rel}`);

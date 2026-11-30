@@ -2,6 +2,26 @@
   "sourceLanguage": "ja",
   "version": "1.0",
   "strings": {
+    "%@ · %@ · 終日は%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@ · All-day: %@"
+          }
+        }
+      }
+    },
+    "%lld:00": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld:00"
+          }
+        }
+      }
+    },
     "%lldヶ月ごと": {
       "localizations": {
         "en": {
@@ -40,6 +60,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld-minute preset"
+          }
+        }
+      }
+    },
+    "%lld分前": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min before"
           }
         }
       }
@@ -98,12 +128,32 @@
         }
       }
     },
+    "10分前": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 min before"
+          }
+        }
+      }
+    },
     "10秒後に鳴らしてみる": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Ring in 10 seconds"
+          }
+        }
+      }
+    },
+    "15分前": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15 min before"
           }
         }
       }
@@ -124,6 +174,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Once"
+          }
+        }
+      }
+    },
+    "1時間前": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 hour before"
+          }
+        }
+      }
+    },
+    "30分前": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 min before"
+          }
+        }
+      }
+    },
+    "5分前": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 min before"
           }
         }
       }
@@ -250,12 +330,32 @@
         }
       }
     },
+    "「○分前」の通知": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder notification"
+          }
+        }
+      }
+    },
     "あとで": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Later"
+          }
+        }
+      }
+    },
+    "きっぱり": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sharp"
           }
         }
       }
@@ -330,6 +430,16 @@
         }
       }
     },
+    "ゆっくり": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gentle"
+          }
+        }
+      }
+    },
     "アラーム": {
       "localizations": {
         "en": {
@@ -366,6 +476,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Edit alarm"
+          }
+        }
+      }
+    },
+    "アラーム音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarm sound"
           }
         }
       }
@@ -500,12 +620,32 @@
         }
       }
     },
+    "ファイルから選ぶ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose from Files"
+          }
+        }
+      }
+    },
     "プリセットを追加": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Add preset"
+          }
+        }
+      }
+    },
+    "ベル": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bell"
           }
         }
       }
@@ -600,6 +740,16 @@
         }
       }
     },
+    "予定の開始": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event start"
+          }
+        }
+      }
+    },
     "予定を抽出中…": {
       "localizations": {
         "en": {
@@ -640,6 +790,16 @@
         }
       }
     },
+    "使える形式は mp3・m4a・wav・aiff・caf などです。長い音は先頭の約30秒だけ鳴ります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usable formats: mp3, m4a, wav, aiff, caf and more. Long sounds play only the first 30 seconds or so."
+          }
+        }
+      }
+    },
     "例: -w": {
       "localizations": {
         "en": {
@@ -666,6 +826,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stop"
+          }
+        }
+      }
+    },
+    "出席": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Going"
           }
         }
       }
@@ -750,6 +920,26 @@
         }
       }
     },
+    "既定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default"
+          }
+        }
+      }
+    },
+    "既定（%@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default (%@)"
+          }
+        }
+      }
+    },
     "日ごと": {
       "localizations": {
         "en": {
@@ -800,6 +990,26 @@
         }
       }
     },
+    "未回答": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No reply"
+          }
+        }
+      }
+    },
+    "未定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maybe"
+          }
+        }
+      }
+    },
     "本文から予定を抽出できませんでした": {
       "localizations": {
         "en": {
@@ -810,22 +1020,22 @@
         }
       }
     },
-    "標準に戻す": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reset to default"
-          }
-        }
-      }
-    },
     "次 %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Next %@"
+          }
+        }
+      }
+    },
+    "止める": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop"
           }
         }
       }
@@ -870,6 +1080,16 @@
         }
       }
     },
+    "聞く": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen"
+          }
+        }
+      }
+    },
     "設定でオンにする": {
       "localizations": {
         "en": {
@@ -910,6 +1130,16 @@
         }
       }
     },
+    "辞退": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Declined"
+          }
+        }
+      }
+    },
     "追加": {
       "localizations": {
         "en": {
@@ -926,6 +1156,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notifications"
+          }
+        }
+      }
+    },
+    "通知のみ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notify only"
           }
         }
       }
@@ -960,22 +1200,22 @@
         }
       }
     },
+    "週の始まり": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First day of week"
+          }
+        }
+      }
+    },
     "適用範囲": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Applies to"
-          }
-        }
-      }
-    },
-    "選ぶ": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose"
           }
         }
       }
@@ -1020,6 +1260,16 @@
         }
       }
     },
+    "開始時": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At start"
+          }
+        }
+      }
+    },
     "音声を開けませんでした: %@": {
       "localizations": {
         "en": {
@@ -1036,6 +1286,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Volume, gradual volume increase and vibration follow your iPhone’s Sounds & Haptics settings. With the iPhone’s alarm feature, the app can only change the sound."
+          }
+        }
+      }
+    },
+    "鳴らさない": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't ring"
           }
         }
       }

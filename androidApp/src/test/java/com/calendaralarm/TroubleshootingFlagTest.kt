@@ -24,7 +24,10 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assert
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.SettingsRepository
+import com.calendaralarm.ui.TroubleshootChecks
 import com.calendaralarm.ui.TroubleshootingScreen
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -51,13 +54,17 @@ class TroubleshootingFlagTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
 
     private fun show(rowTag: String) {
+        // 初回の DataStore 生成と検査パス (AlarmService 等) のクラス読み込みは重い。
+        // 表示待ちの壁時計 (waitUntil) の内側で初回コストが走ると CI の共有ランナーで
+        // 5s を超え得るため、計測前に先に温めておく
+        runBlocking { SettingsRepository(app).flow.first() }
+        TroubleshootChecks.collect(app, vibrate = true)
+
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent {
             MaterialTheme { TroubleshootingScreen(SettingsRepository(app), onBack = {}) }
         }
-        // 行は設定の読み込み (DataStore) の後に出る。JVM の最初のテストは描画の準備だけで数秒かかり、
-        // 混んだ CI では 5 秒を超えて時間切れになったことがある (#188 の CI)。待つ条件は変えず、上限だけ広げる
-        compose.waitUntil(20_000) {
+        compose.waitUntil(15_000) {
             compose.onAllNodesWithTag(rowTag).fetchSemanticsNodes().isNotEmpty()
         }
     }

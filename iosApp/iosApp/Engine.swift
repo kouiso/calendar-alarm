@@ -348,7 +348,9 @@ final class Engine: ObservableObject {
                     return s.standaloneAlarms.contains { $0.id == aid && $0.enabled }
                 }
                 if root.hasPrefix("ev:") {
-                    let key = root.dropFirst(3).components(separatedBy: ":b").first ?? ""
+                    // id の末尾は ":b<分>" (開始基点) か ":d<分>" (終日の現地0時基点, #382)。
+                    // 最後の区切りを外せば予定のキーに戻る
+                    let key = root.dropFirst(3).components(separatedBy: ":").dropLast().joined(separator: ":")
                     return !calendarsOk || desiredIds.contains(root) || liveEventKeys.contains(key)
                 }
                 return !calendarsOk && inst.kind == "EVENT"
@@ -757,6 +759,13 @@ final class Engine: ObservableObject {
     /// AlarmKit は音を予約の時に決めるため、入れ直さないと変更前の音で鳴る
     func rescheduleForSoundChange() async {
         await runExclusively { await self.rescheduleForSoundChangeNow() }
+    }
+
+    /// 既定の音を変え、入っている予約を新しい音で入れ直す (#147)。file が nil なら iPhone の標準。
+    /// アラーム音の画面と試験が同じ手順を通るよう、保存と入れ直しをここにまとめる
+    func changeDefaultSound(file: String?, label: String?) async {
+        store.setAlarmSound(file: file, label: label)
+        await rescheduleForSoundChange()
     }
 
     private func rescheduleForSoundChangeNow() async {
