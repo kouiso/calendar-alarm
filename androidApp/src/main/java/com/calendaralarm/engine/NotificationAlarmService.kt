@@ -4,6 +4,7 @@ import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.calendaralarm.CalendarAlarmApp
+import com.calendaralarm.CrashReporter
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmKind
 import com.calendaralarm.shared.model.NotificationRuleSpec
@@ -13,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import java.util.Collections
 
 /**
  * 通知アラームエンジン (元アプリの中核機能のひとつ)。
@@ -22,7 +24,10 @@ import java.util.Calendar
  */
 class NotificationAlarmService : NotificationListenerService() {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // 通知ごとの予約 (onNotificationPosted の launch) も設定の購読も、投げたら記録して続ける
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CrashReporter.coroutineHandler("NotificationAlarmService.scope"),
+    )
     private var collector: kotlinx.coroutines.Job? = null
 
     /** 設定の最新スナップショット。通知は高頻度なので毎回 DataStore は読まない。 */
@@ -95,11 +100,17 @@ class NotificationAlarmService : NotificationListenerService() {
                 size > 256
         }
 
-        /** インスタンスID→元通知の開く PendingIntent。最新16件だけ保持。 */
-        val pendingOpens = object : LinkedHashMap<String, android.app.PendingIntent>(16, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, android.app.PendingIntent>?) =
-                size > 16
-        }
+        /**
+         * インスタンスID→元通知の開く PendingIntent。最新16件だけ保持。
+         * 書くのは通知の受信スレッド、読んで消すのは鳴動画面 (メインスレッド)。アクセス順の LinkedHashMap は
+         * 読むだけでも順番を書き換えるので、全操作を同期する
+         */
+        val pendingOpens: MutableMap<String, android.app.PendingIntent> = Collections.synchronizedMap(
+            object : LinkedHashMap<String, android.app.PendingIntent>(16, 0.75f, true) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, android.app.PendingIntent>?) =
+                    size > 16
+            },
+        )
     }
 
 }

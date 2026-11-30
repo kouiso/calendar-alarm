@@ -24,6 +24,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import com.calendaralarm.CalendarAlarmApp
+import com.calendaralarm.CrashReporter
 import com.calendaralarm.R
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.shared.logic.AlarmExpander
@@ -47,7 +48,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 class AlarmService : Service() {
 
     // MediaPlayer#prepare 等のブロッキングが鳴動開始を遅らせないよう IO で回す
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CrashReporter.coroutineHandler("AlarmService.scope"),
+    )
     // mediaPlayer と同じく、生成スレッドと停止スレッドが異なるため
     // 世代撤退時の同一性判定 (===) が正しく見えるよう volatile にする
     @Volatile private var vibrator: Vibrator? = null
@@ -470,11 +473,13 @@ class AlarmService : Service() {
         return instance to ringSettings
     }
 
-    /** FGS 前面化を試みる。OS に拒否された場合は false (例外は飲み込む)。 */
+    /** FGS 前面化を試みる。OS に拒否された場合と通知を組めない場合は false (例外は Crashlytics へ記録する)。 */
     private fun startForegroundWithNotification(instanceId: String): Boolean {
-        createChannel()
-        val notification = buildNotification(instanceId)
         return try {
+            // チャンネル作成と通知の組み立ても try に入れる。外で投げるとコルーチンごと落ち、
+            // 呼び出し側の見逃し化へ進めない
+            createChannel()
+            val notification = buildNotification(instanceId)
             synchronized(notificationLock) {
                 if (Build.VERSION.SDK_INT >= 34) {
                     startForeground(
@@ -491,6 +496,7 @@ class AlarmService : Service() {
         } catch (e: Exception) {
             // BOOT_COMPLETED 等では ForegroundServiceStartNotAllowedException。
             // 落とすとクラッシュループになるので、呼び出し側で見逃し化する。
+            CrashReporter.record("AlarmService.startForegroundWithNotification", e)
             false
         }
     }

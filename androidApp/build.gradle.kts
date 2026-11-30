@@ -6,6 +6,15 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// google-services.json は Git に入れない (.gitignore)。配布 (fad.yml) は secret から戻してから組み、
+// 戻せなければ配布を止める。PR の CI・手元・クラウドのビルドにはこのファイルが無く、
+// google-services plugin はファイルが無いとビルドを落とすため、ある時だけ Firebase の plugin を掛ける。
+// ファイルが無いビルドでは Firebase が初期化されず、Crashlytics へは何も送られない
+if (file("google-services.json").exists()) {
+    apply(plugin = libs.plugins.google.services.get().pluginId)
+    apply(plugin = libs.plugins.firebase.crashlytics.get().pluginId)
+}
+
 android {
     namespace = "com.calendaralarm"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -117,6 +126,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-auth:21.3.0")
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.pdfbox.android)
+    // 落ちた時の stack trace を自動で集める。Analytics は入れない (breadcrumb が無くても集計と通知は動く)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.crashlytics)
 
     debugImplementation(libs.compose.ui.tooling)
 
