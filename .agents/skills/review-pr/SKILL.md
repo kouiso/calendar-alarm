@@ -1074,7 +1074,7 @@ Gate requirements:
 
 #### 2d — Codex adversarial cross-review (Claude subagent fallback) (mandatory — ALL scales, including Trivial)
 
-公開リポジトリでは、Devin Review が PR の現行 head に対して完了している時に限り、この 2d を省略してよい。完了とは、`headRefOid` のコミットステータス `Devin Review` が success であること（`gh api repos/<owner>/<repo>/commits/<headRefOid>/status` で見る。pending は実行中）。指摘がある時は commit.oid が `headRefOid` と一致する review も付く。指摘が0件の完了では review が付かんので、review の有無だけで完了を判定せん。「Starting Devin Review」は起動を知らせる PR のコメントで、完了ではない。未実行・実行中・古い head へのレビューだけのどれでも、2d を省略せず通常どおり実行する（Devin の指摘が0件に見えても W = 0 とは数えん）。省略する時は、Devin Review の指摘を相互確認の入力に使う。Devin Review のスレッドの解決状態は、GraphQL の `repository.pullRequest.reviewThreads(first:100, after:$endCursor){pageInfo{hasNextPage endCursor} nodes{isResolved comments(first:1){nodes{author{login} body}}}}` で、`hasNextPage` が偽になるまで `after` を進めて全ページ取る（`gh api graphql --paginate` でもよい。その時はクエリの変数を `$endCursor: String` と宣言し、`after: $endCursor` と書く。他のレビュアーの分も含めて数えてから Devin の物に絞る。`isResolved` はレビューコメント一覧の API に無く、返信の有無では代用できん）。省略した時は Phase 3d に `Cross-review skipped (public): Devin Review @<headRefOid-short> / 未解決 <n> 件` を書き、未解決の異議 W は「Devin Review の未 resolve の指摘のうち、自分の判断で MUST か SHOULD と認めた件数」とする（kouiso 2026-11-30「公開リポジトリはDevinReviewをガンガン使ってください」）。
+公開リポジトリでも、この 2d は省略しない。Devin Review の指摘は、Phase 2 の候補と同じように読み、この 2d の相互確認にかける（Devin Review を通すこと自体は、kouiso が決めたマージ前の条件で、この skill の Approve 判定の W には混ぜん。2d で `Cross-review` 行を出す手順は変えん）。
 
 After the unified Coverage Matrix exists (2c for Small/Medium/Large; the parent's directly-produced matrix for Trivial), cross-examine the candidate findings with Codex (a second, independent engine) BEFORE Phase 3 triage; if Codex is unavailable, a fresh read-only Claude subagent that has not seen this review runs the same rounds. Purpose: (1) refute Claude-side false positives, (2) surface misses that Claude's systematic blind spots hide. Never Devin or Grok (kouiso 2026-11-10: 「devinは点検であんまりやくにたたないから君たちのチームで動いたほうがいいよ」「1でありつつclaudeかcodex」). This is the review-workflow application of `~/.claude/rules/external-delegation.md`; Codex counts toward the one-session-per-project cap.
 
@@ -1121,7 +1121,7 @@ Procedure:
 
 Fallback: Codex unavailable (binary absent / auth failure / 429 / cap reached / 600s-bound expiry ×2 on the same round — after the first expiry, retry that round once before declaring unavailable) → run the same rounds on a fresh read-only Claude subagent (model set explicitly) and name it in the summary line. Both unavailable → proceed with the parent's review only, but state the fallback explicitly in the Phase 3d summary, retaining any verdicts/NEW findings already validated from completed rounds. Findings still contested at the moment of fallback count toward `unresolved W` — step 9's Approve block applies to them exactly as if R3 had ended contested. NEVER silently skip 2d.
 
-**Detection heuristic (necessary, not sufficient)**: Phase 3d summary contains none of a `Cross-review @<sha>` line, a `Cross-review unavailable:` line, or (公開リポジトリのみ) a `Cross-review skipped (public):` line = violation. (The line does not prove the review was genuine — the parsed verdict blocks are the real evidence; keep them in session context.)
+**Detection heuristic (necessary, not sufficient)**: Phase 3d summary contains neither a `Cross-review @<sha>` line nor a `Cross-review unavailable:` line = violation. (The line does not prove the review was genuine — the parsed verdict blocks are the real evidence; keep them in session context.)
 
 #### 2e — Round-2 miss audit (mandatory when kouiso already reviewed this PR)
 
@@ -1312,7 +1312,7 @@ Cross-review @<headRefOid-short> (<codex|claude-subagent>): R<n> / agree X / ref
   - レビュアー異議あり: <finding-id> <1行>   (W ≥ 1 の場合のみ、W 行)
 ```
 
-(Codex と Claude subagent の両方が使えん時は `Cross-review` 行の代わりに `Cross-review unavailable: <evidence>` を出す。公開リポジトリで 2d を省略した時は `Cross-review skipped (public): ...` を出す — 2d 参照。)
+(Codex と Claude subagent の両方が使えん時は `Cross-review` 行の代わりに `Cross-review unavailable: <evidence>` を出す — 2d 参照。)
 
 #### Phase 3e — Gate ② (posting / Approve decision)
 
