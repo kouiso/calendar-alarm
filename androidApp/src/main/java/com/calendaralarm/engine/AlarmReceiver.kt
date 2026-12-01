@@ -55,6 +55,7 @@ class AlarmReceiver : BroadcastReceiver() {
                                 } catch (e: Exception) {
                                     // FGS起動自体が拒否されるコンテキストがあり得る。
                                     // 見逃しに逃がす (同じ放送枠内で記録をコミットする)
+                                    CrashReporter.record("AlarmReceiver.startForegroundService", e)
                                     val missed = repo.markMissed(
                                         instanceId,
                                         "鳴動サービス起動がOSに拒否: ${e.javaClass.simpleName}",
