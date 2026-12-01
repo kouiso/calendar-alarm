@@ -225,7 +225,16 @@ class AlarmService : Service() {
         // 鳴らせるかどうか (行の有無・終端済み・猶予超過・ロック解除まで留保) は、座席を取る前に決める。
         // 座席を取ってから判定すると、鳴らずに抜ける後発が鳴動中の先行を黙らせてしまう (#84)。
         // 判定の間に届いた停止は、要求中 (requestedIds) として墓標に載るので座席確保で弾ける
-        val ready = prepareToRing(instanceId)
+        val ready = try {
+            prepareToRing(instanceId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // scope の handler は記録するだけで後始末をしない。ここで畳まないと requestedIds が残り、
+            // 通知とサービスが居座り、待っている鳴動も鳴り直さない
+            abortRingAfterFailure(instanceId, e)
+            return
+        }
         if (ready == null) {
             synchronized(ringLock) { requestedIds -= instanceId }
             // この要求が最後の要求だった場合、先に片付いた鳴動の時に保留された鳴らし直しをここで行う
@@ -424,6 +433,26 @@ class AlarmService : Service() {
                 }
             }
         }
+    }
+
+    /** 鳴動の準備で例外が出た時の後始末。要求を外し、見逃しとして知らせ、待っている鳴動とサービスを片付ける */
+    private suspend fun abortRingAfterFailure(instanceId: String, cause: Exception) {
+        CrashReporter.record("AlarmService.prepareToRing", cause)
+        synchronized(ringLock) { requestedIds -= instanceId }
+        if (!isDismissed(instanceId)) {
+            try {
+                if (app.container.repository.markMissed(instanceId, "鳴動の準備に失敗: ${cause.javaClass.simpleName}")) {
+                    MissedNotifier.post(this, null)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // 見逃しの記録に失敗しても後始末は続ける。原因は記録しておく
+                CrashReporter.record("AlarmService.markMissedAfterFailure", e)
+            }
+        }
+        releaseWaitingRings(instanceId)
+        restoreOrFinish()
     }
 
     /**

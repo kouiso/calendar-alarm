@@ -3,6 +3,9 @@ package com.calendaralarm
 import android.util.Log
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.retryWhen
 
 /**
  * アプリを落とさずに拾った例外を Crashlytics へ送る。
@@ -29,4 +32,15 @@ object CrashReporter {
     /** スコープの中で拾われずに残った例外を記録する。CoroutineScope の context に足して使う */
     fun coroutineHandler(where: String): CoroutineExceptionHandler =
         CoroutineExceptionHandler { _, e -> record(where, e) }
+
+    /**
+     * 購読が例外で止まった時に、記録してから間隔を空けて購読し直す。
+     * handler だけでは購読が終わったままになり、以後の値が届かない。キャンセルは retryWhen が通すので再試行しない
+     */
+    fun <T> Flow<T>.retryAfterRecording(where: String, baseDelayMs: Long = 1_000L, maxDelayMs: Long = 30_000L): Flow<T> =
+        retryWhen { cause, attempt ->
+            record(where, cause)
+            delay(minOf(maxDelayMs, baseDelayMs shl attempt.toInt().coerceAtMost(10)))
+            true
+        }
 }

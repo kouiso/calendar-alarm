@@ -5,6 +5,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.calendaralarm.CalendarAlarmApp
 import com.calendaralarm.CrashReporter
+import com.calendaralarm.CrashReporter.retryAfterRecording
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmKind
 import com.calendaralarm.shared.model.NotificationRuleSpec
@@ -24,7 +25,8 @@ import java.util.Collections
  */
 class NotificationAlarmService : NotificationListenerService() {
 
-    // 通知ごとの予約 (onNotificationPosted の launch) も設定の購読も、投げたら記録して続ける
+    // 通知ごとの予約 (onNotificationPosted の launch) は、投げたら記録して続ける。
+    // 設定の購読は handler だけだと止まったままになるので、onListenerConnected で記録して購読し直す
     private val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default + CrashReporter.coroutineHandler("NotificationAlarmService.scope"),
     )
@@ -39,7 +41,7 @@ class NotificationAlarmService : NotificationListenerService() {
         // 再接続のたびに collector が増殖しないよう前回分を止める
         collector?.cancel()
         collector = scope.launch {
-            settings.flow.collect { p ->
+            settings.flow.retryAfterRecording("NotificationAlarmService.settings").collect { p ->
                 enabled = p.notificationAlarmEnabled
                 rules = p.notificationRules
             }
