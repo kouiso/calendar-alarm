@@ -107,6 +107,27 @@ class DiagnosticReportTest {
     }
 
     @Test
+    fun `改行を含む題も、detail が一行になった後の形で伏せられる`() {
+        // detail は一行に直してから題を置き換える。題の改行が \n でも \r\n でも、本文に残らない
+        for (br in listOf("\n", "\r\n")) {
+            val title = "朝の${br}会議"
+            val text = DiagnosticReport.build(
+                input(
+                    log = listOf(
+                        DiagnosticReport.LogEntry(
+                            atMillis = at0705, action = "SNOOZE", detail = "$title @11/16 08:00", title = title,
+                        ),
+                    ),
+                    knownTitles = listOf(title),
+                ),
+            )
+            assertTrue(text.contains("title=[title] | [title] @11/16 08:00"), "改行 ${br.length} 文字: $text")
+            assertFalse(text.contains("朝の"), "改行 ${br.length} 文字")
+            assertFalse(text.contains("会議"), "改行 ${br.length} 文字")
+        }
+    }
+
+    @Test
     fun `題が分かっている時はどの欄にも出ない`() {
         val titles = listOf("歯医者", "朝活")
         val text = DiagnosticReport.build(
