@@ -49,6 +49,14 @@ class AlarmServiceFailureTest {
         AlarmService.ringingInstanceId.value = null
     }
 
+    // 型アサーションを使わず、実行時の型の検査で取り出す
+    private fun requestedIdsOf(service: AlarmService): Collection<*> {
+        val value = AlarmService::class.java.getDeclaredField("requestedIds")
+            .apply { isAccessible = true }.get(service)
+        check(value is Collection<*>) { "requestedIds が Collection ではない: " + value }
+        return value
+    }
+
     private fun recordedAt(where: String): Boolean =
         ShadowLog.getLogsForTag("CrashReporter").any { it.msg.contains(where) }
 
@@ -92,8 +100,7 @@ class AlarmServiceFailureTest {
         assertTrue("見逃しとして記録されること audits=" + runBlocking { app.container.repository.auditFlow(200).first() }.map { it.action + ":" + it.detail } + " logs=" + ShadowLog.getLogs().map { it.tag + ":" + it.msg }.takeLast(15), seen)
         assertTrue("例外が記録されること", recordedAt("AlarmService.prepareToRing"))
         assertTrue("サービスが自身を止めること", waitUntil { shadowOf(c.get()).isStoppedBySelf })
-        val requested = AlarmService::class.java.getDeclaredField("requestedIds")
-            .apply { isAccessible = true }.get(c.get()) as Collection<*>
+        val requested = requestedIdsOf(c.get())
         assertTrue("鳴動要求が残らないこと", requested.isEmpty())
     }
 
@@ -123,8 +130,7 @@ class AlarmServiceFailureTest {
         c.startCommand(0, 1)
 
         assertTrue("例外が記録されること", waitUntil { recordedAt("AlarmService.prepareToRing") })
-        val requested = AlarmService::class.java.getDeclaredField("requestedIds")
-            .apply { isAccessible = true }.get(c.get()) as Collection<*>
+        val requested = requestedIdsOf(c.get())
         assertTrue("鳴動要求が残らないこと", waitUntil { requested.isEmpty() })
         // 見逃しの記録は要求を外した後に走るので、走り終わる猶予を置いてから無いことを確かめる
         waitUntil(timeoutMs = 500) { false }
