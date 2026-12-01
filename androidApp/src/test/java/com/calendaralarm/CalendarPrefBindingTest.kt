@@ -269,6 +269,8 @@ class CalendarPrefBindingTest {
     fun `saveKey は識別情報を読めない時、共有の鍵の行でなく専用の旧形式の鍵へ保存する`() {
         val sharedWork = CalendarPrefEntity("1", enabled = false, minutesBefore = null, calendarKey = key("S", "work"))
         assertEquals("id:1", CalendarPrefBinding.saveKey("1", null, sharedWork))
+        // 一覧が空 (アカウントを外した後の古い一覧など) も読めなかった時と同じ
+        assertEquals("id:1", CalendarPrefBinding.saveKey("1", emptyList(), sharedWork))
     }
 
     @Test

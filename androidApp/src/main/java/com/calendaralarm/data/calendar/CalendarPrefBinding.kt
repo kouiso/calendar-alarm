@@ -80,12 +80,12 @@ object CalendarPrefBinding {
     /**
      * [setCalendarPref] が保存に使う鍵。[calendarId] の鍵が今の別のカレンダーと同じ (重なる) 時は、
      * 共有の鍵へ書くと次の結び付けで両方に効いてしまうので、このカレンダー専用の旧形式の鍵へ保存する。
-     * [calendars] が null (読めなかった) の時は、行番号の持ち主が確かめられないので、このカレンダー専用の旧形式の鍵へ保存する
+     * [calendars] が null か空 (読めなかった) の時は、行番号の持ち主が確かめられないので、このカレンダー専用の旧形式の鍵へ保存する
      * (記録の行番号が指す共有の行を上書きすると、読み取りが戻った後に別のカレンダーへ設定が移る)。
      * 重ならなければ端末をまたいで変わらない鍵に移す
      */
     fun saveKey(calendarId: String, calendars: List<CalendarIdentity>?, current: CalendarPrefEntity?): String {
-        if (calendars == null) return CalendarPrefEntity.legacyKey(calendarId)
+        if (calendars.isNullOrEmpty()) return CalendarPrefEntity.legacyKey(calendarId)
         val fallback = current?.calendarKey ?: CalendarPrefEntity.legacyKey(calendarId)
         val identity = calendars.firstOrNull { it.id == calendarId } ?: return fallback
         val key = keyOf(identity)
