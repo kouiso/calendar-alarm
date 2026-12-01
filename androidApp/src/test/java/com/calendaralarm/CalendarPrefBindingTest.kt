@@ -230,4 +230,59 @@ class CalendarPrefBindingTest {
         val result = CalendarPrefBinding.bind(listOf(shared), remaining)
         assertFalse(result.byCalendarId.getValue("2").enabled)
     }
+
+    @Test
+    fun `表示名の鍵の行は、表示名の変更で別のカレンダーと鍵が重なっても書き直さず、もう一方に付かない`() {
+        // 5 は「仕事」→「予定」に改名。6 は元から「予定」で行を持たない
+        val stored = row(key("D", "仕事"), calendarId = "5", enabled = false)
+        val calendars = listOf(cal("5", displayName = "予定"), cal("6", displayName = "予定"))
+        val result = CalendarPrefBinding.bind(listOf(stored), calendars)
+        assertFalse("5 は元の設定のまま", result.byCalendarId.getValue("5").enabled)
+        assertNull("6 に 5 の設定が付かない", result.byCalendarId["6"])
+        assertTrue("共有の鍵へ書き直さない", result.rewrites.isEmpty())
+        // 何度結び付けても同じ
+        assertNull(CalendarPrefBinding.bind(listOf(stored), calendars).byCalendarId["6"])
+    }
+
+    @Test
+    fun `内部名の鍵の行は、別の名前へ変わって別のカレンダーと鍵が重なる時は引き継がない`() {
+        // N→N は引き継がない (行番号の使い回しと区別できない)。重なりの有無に関わらず 6 にも付かない
+        val stored = row(key("N", "work"), calendarId = "5", enabled = false)
+        val calendars = listOf(cal("5", name = "family"), cal("6", name = "family"))
+        val result = CalendarPrefBinding.bind(listOf(stored), calendars)
+        assertNull(result.byCalendarId["5"])
+        assertNull(result.byCalendarId["6"])
+        assertTrue(result.rewrites.isEmpty())
+    }
+
+    @Test
+    fun `内部名の鍵の行は、内部名が違う同期用の ID のカレンダーが同じ行番号を使い回しても引き継がない`() {
+        val result = CalendarPrefBinding.bind(
+            listOf(row(key("N", "work"), calendarId = "5", enabled = false)),
+            listOf(cal("5", syncId = "family", name = "family")),
+        )
+        assertNull(result.byCalendarId["5"])
+        assertTrue(result.rewrites.isEmpty())
+    }
+
+    @Test
+    fun `saveKey は識別情報を読めない時、共有の鍵の行でなく専用の旧形式の鍵へ保存する`() {
+        val sharedWork = CalendarPrefEntity("1", enabled = false, minutesBefore = null, calendarKey = key("S", "work"))
+        assertEquals("id:1", CalendarPrefBinding.saveKey("1", null, sharedWork))
+    }
+
+    @Test
+    fun `専用の行のアカウントが今のカレンダーと違えば、共有の行を使う`() {
+        // 行番号 1 が別のアカウントへ使い回された。専用の行 (旧アカウント) でなく鍵が一致する行を使う
+        val c = cal("1", syncId = "work", accountName = "b@x")
+        val exact = row(key("S", "work", accountName = "b@x"), calendarId = "9", enabled = false, accountName = "b@x")
+        val ownOfOldAccount = CalendarPrefEntity(
+            "1", enabled = true, minutesBefore = null, accountType = "com.google", accountName = "a@x",
+        )
+        val result = CalendarPrefBinding.bind(listOf(exact, ownOfOldAccount), listOf(c))
+        assertFalse(result.byCalendarId.getValue("1").enabled)
+        // アカウントが同じ専用の行は今までどおり共有の行より先
+        val ownSameAccount = ownOfOldAccount.copy(accountName = "b@x")
+        assertTrue(CalendarPrefBinding.bind(listOf(exact, ownSameAccount), listOf(c)).byCalendarId.getValue("1").enabled)
+    }
 }

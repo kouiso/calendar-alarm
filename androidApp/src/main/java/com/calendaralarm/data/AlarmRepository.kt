@@ -1176,7 +1176,10 @@ class AlarmRepository(
         // 設定は端末をまたいで変わらない鍵で保存する (#268)
         val (binding, identities) = readBoundCalendarPrefs()
         val bound = binding.bound[calendarId]
-        val current = bound?.row
+        // 識別情報を読めない間は、記録の行番号が指す共有の行を別のカレンダーの物かもしれないので引き継がない
+        val current = bound?.row?.takeIf {
+            identities != null || CalendarPrefBinding.kindOf(it.calendarKey) == null
+        }
         val identity = identities?.firstOrNull { it.id == calendarId }
         // 鍵が今の別のカレンダーと重なる時は共有の鍵へ移さず、今の鍵のまま保存する (片方の変更がもう片方に効かないように)
         val key = CalendarPrefBinding.saveKey(calendarId, identities, current)

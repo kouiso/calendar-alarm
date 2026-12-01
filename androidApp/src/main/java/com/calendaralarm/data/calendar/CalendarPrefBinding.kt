@@ -67,17 +67,26 @@ object CalendarPrefBinding {
         // 識別子が弱くなる向き (S→N・S→D・N→D) も、行番号の使い回しと見分けが付かないので引き継がない。
         // 表示名の変更 (D→D) と、後から強い識別子が付く向き (D→N・D→S・N→S) だけ拾う
         if (rowKind == newKind) return rowKind == 'D'
+        // N→S は、控えの内部名が今の内部名と同じ時だけ。違えば行番号の使い回しで別のカレンダー
+        // (内部名が違う S のカレンダーへ設定が移ってしまう)
+        if (rowKind == 'N' && newKind == 'S') return identOf(row.calendarKey) == c.name
         return rank(newKind) > rank(rowKind)
     }
+
+    /** 鍵の識別子の中身 ("N:work" なら "work")。読めない鍵は null */
+    private fun identOf(key: String): String? =
+        key.split(SEP, limit = 3).getOrNull(2)?.drop(2)
 
     /**
      * [setCalendarPref] が保存に使う鍵。[calendarId] の鍵が今の別のカレンダーと同じ (重なる) 時は、
      * 共有の鍵へ書くと次の結び付けで両方に効いてしまうので、このカレンダー専用の旧形式の鍵へ保存する。
-     * [calendars] が null (読めなかった) の時は今の行の鍵 (無ければ旧形式) のまま保存する。重ならなければ端末をまたいで変わらない鍵に移す
+     * [calendars] が null (読めなかった) の時は、行番号の持ち主が確かめられないので、このカレンダー専用の旧形式の鍵へ保存する
+     * (記録の行番号が指す共有の行を上書きすると、読み取りが戻った後に別のカレンダーへ設定が移る)。
+     * 重ならなければ端末をまたいで変わらない鍵に移す
      */
     fun saveKey(calendarId: String, calendars: List<CalendarIdentity>?, current: CalendarPrefEntity?): String {
+        if (calendars == null) return CalendarPrefEntity.legacyKey(calendarId)
         val fallback = current?.calendarKey ?: CalendarPrefEntity.legacyKey(calendarId)
-        if (calendars == null) return fallback
         val identity = calendars.firstOrNull { it.id == calendarId } ?: return fallback
         val key = keyOf(identity)
         // 重なる時は共有の行を使わず、このカレンダー専用の旧形式の鍵へ保存する (共有の行は他のカレンダーが使い続ける)
@@ -100,7 +109,9 @@ object CalendarPrefBinding {
             // (共有の行へ戻すと、重なっている間に変えた設定が外れる)。
             // 共有の行が無い旧形式の行は、従来どおり 2 段目で鍵へ移す
             val overlapped = (keyCounts[key] ?: 0) > 1
-            val own = if (overlapped || key in rowsByKey) rowsByKey[CalendarPrefEntity.legacyKey(c.id)] else null
+            val own = (if (overlapped || key in rowsByKey) rowsByKey[CalendarPrefEntity.legacyKey(c.id)] else null)
+                // 専用の行が持つアカウントが今のカレンダーと違えば、行番号が別のアカウントへ使い回された行なので使わない
+                ?.takeIf { (it.accountType.isEmpty() && it.accountName.isEmpty()) || (it.accountType == c.accountType && it.accountName == c.accountName) }
             if (own != null) {
                 bound[c.id] = Bound(row = own.copy(calendarId = c.id), stored = own)
                 used += own.calendarKey
