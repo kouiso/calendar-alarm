@@ -6,6 +6,7 @@ import com.calendaralarm.shared.logic.ScheduleReconciler.Row
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmKind
 import com.calendaralarm.shared.model.AlarmState
+import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.shared.model.StandaloneAlarm
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
@@ -66,6 +67,46 @@ class ScheduleReconcilerTest {
                 StandaloneAlarm(id = 2, enabled = false, hour = 6, minute = 0),
             ),
         )
+    }
+
+    /** 予定のスヌーズの子 (親の予定は今も生きている)。[delivery] 違いで持ち越しを確かめる */
+    private fun eventChildInput(delivery: EventAction, muteAll: Boolean): ScheduleReconciler.Input {
+        val child = Row(
+            AlarmInstance(
+                id = "ev:1:1:100:b0:snz1", triggerAtMillis = now + hour / 2, title = "t",
+                kind = AlarmKind.EVENT, snoozeSeq = 1, delivery = delivery,
+            ),
+            AlarmState.PENDING,
+        )
+        return ScheduleReconciler.Input(
+            nowMillis = now,
+            rowsAtRead = listOf(child),
+            rowsNow = listOf(child),
+            expanded = emptyList(),
+            liveEventKeys = setOf("1:1:100"),
+            muteAll = muteAll,
+        )
+    }
+
+    @Test
+    fun すべてミュートでない時は予定の鳴動のスヌーズの子を持ち越す() {
+        val d = ScheduleReconciler.reconcile(eventChildInput(EventAction.ALARM, muteAll = false))
+        assertEquals(listOf("ev:1:1:100:b0:snz1"), d.arm.map { it.id })
+        assertEquals(emptyList(), d.cancel)
+    }
+
+    @Test
+    fun すべてミュート中は予定の鳴動のスヌーズの子を持ち越さず取り消す() {
+        val d = ScheduleReconciler.reconcile(eventChildInput(EventAction.ALARM, muteAll = true))
+        assertEquals(emptyList(), d.arm)
+        assertEquals(listOf("ev:1:1:100:b0:snz1"), d.cancel)
+    }
+
+    @Test
+    fun すべてミュート中でも予定の通知のスヌーズの子は持ち越す() {
+        val d = ScheduleReconciler.reconcile(eventChildInput(EventAction.NOTIFY, muteAll = true))
+        assertEquals(listOf("ev:1:1:100:b0:snz1"), d.arm.map { it.id })
+        assertEquals(emptyList(), d.cancel)
     }
 
     @Test

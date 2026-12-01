@@ -3,6 +3,7 @@ package com.calendaralarm.shared.logic
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmKind
 import com.calendaralarm.shared.model.AlarmState
+import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.shared.model.RepeatMode
 import com.calendaralarm.shared.model.StandaloneAlarm
 import kotlinx.datetime.Instant
@@ -47,6 +48,8 @@ object ScheduleReconciler {
         val unarmedPendingIds: Set<String> = emptySet(),
         /** 一度も予約していない予定 (ev:) の過ぎた鳴動を SKIPPED にするか (false なら今すぐ鳴らす) */
         val skipUnarmedPastEvents: Boolean = false,
+        /** すべてミュート中か。予定のスヌーズの子 (鳴動 ALARM) を持ち越さない。通知の子は残す */
+        val muteAll: Boolean = false,
     )
 
     @Serializable
@@ -191,6 +194,8 @@ object ScheduleReconciler {
                 // カレンダー読み取り失敗時は平の EVENT 予約と同じく保守側に倒す。
                 // id の末尾は ":b<分>" (開始基点) か ":d<分>" (終日の現地0時基点, #382) なので、
                 // 最後の区切りを外せば予定のキーに戻る
+                // すべてミュート中は、鳴動 (ALARM) の予定の子を持ち越さない。通知の子は鳴らさないので残す
+                root.startsWith("ev:") && input.muteAll && inst.delivery == EventAction.ALARM -> false
                 root.startsWith("ev:") ->
                     input.keepEventRows || root in desiredIds ||
                         root.removePrefix("ev:").substringBeforeLast(":") in input.liveEventKeys

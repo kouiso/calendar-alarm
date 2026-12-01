@@ -1005,6 +1005,8 @@ class AlarmRepository(
                     liveEventKeys = liveEventKeys,
                     // 一度も予約していない予定の過ぎた鳴動は鳴らさず SKIPPED にする (iOS は今すぐ鳴らす)
                     skipUnarmedPastEvents = true,
+                    // 予定のスヌーズの子 (鳴動) も、ミュート中は持ち越さない
+                    muteAll = appSettings.muteAll,
                 ),
             )
             applyDecision(decision, reason)

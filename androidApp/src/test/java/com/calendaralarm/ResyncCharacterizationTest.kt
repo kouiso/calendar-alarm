@@ -281,6 +281,18 @@ class ResyncCharacterizationTest {
     }
 
     @Test
+    fun `予定のスヌーズの子は、すべてミュートにして再同期すると取り消される`() = runBlocking {
+        val childId = prepareEventSnoozeChild()
+        repository.resync("child kept")
+        assertEquals("ミュートしていなければ残る", AlarmState.PENDING.name, state(childId))
+
+        settings.setMuteAll(true)
+        repository.resync("mute all")
+
+        assertEquals(AlarmState.CANCELLED.name, state(childId))
+    }
+
+    @Test
     fun `予定のスヌーズの子は、カレンダーの読み取りに失敗した再同期では残る`() = runBlocking {
         val childId = prepareEventSnoozeChild()
 
