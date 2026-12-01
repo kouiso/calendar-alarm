@@ -109,7 +109,8 @@ object ScheduleReconciler {
 
         // 書き戻す直前の行で確かめる (#232)。蘇生させない状態になった行と、読んだ時に PENDING で
         // 今は PENDING でない行 (停止が取り消したスヌーズの子など) は書き戻さない。
-        // 読んだ後にできた PENDING の行は、この再同期では触らない (次の再同期で扱う)
+        // 読んだ後にできた PENDING の行は取り消さない (cancel に入れない)。展開にもある物は、
+        // 読んだ時点の行が無いので未予約として扱い、今の展開どおりに予約し直す
         val stateNow = input.rowsNow.associate { it.instance.id to it.state }
         val noReviveRowsNow = input.rowsNow.filter { it.state in NO_REVIVE_STATES }
         val noReviveNow = noReviveRowsNow.map { it.instance.id }.toSet()

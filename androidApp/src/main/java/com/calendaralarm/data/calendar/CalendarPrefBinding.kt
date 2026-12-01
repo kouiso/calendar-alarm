@@ -95,8 +95,12 @@ object CalendarPrefBinding {
         val keyCounts = sorted.groupingBy { keyOf(it) }.eachCount()
         for (c in sorted) {
             val key = keyOf(c)
-            // 鍵が重なるカレンダーは、自分専用の行 (setCalendarPref が旧形式の鍵で保存した物) を共有の行より先に使う
-            val own = if ((keyCounts[key] ?: 0) > 1) rowsByKey[CalendarPrefEntity.legacyKey(c.id)] else null
+            // 自分専用の行 (setCalendarPref が重なる間に旧形式の鍵で保存した物) は共有の行より先に使う。
+            // 重なりが片方の削除で解けた後も、共有の行が残っていれば専用の行を使い続ける
+            // (共有の行へ戻すと、重なっている間に変えた設定が外れる)。
+            // 共有の行が無い旧形式の行は、従来どおり 2 段目で鍵へ移す
+            val overlapped = (keyCounts[key] ?: 0) > 1
+            val own = if (overlapped || key in rowsByKey) rowsByKey[CalendarPrefEntity.legacyKey(c.id)] else null
             if (own != null) {
                 bound[c.id] = Bound(row = own.copy(calendarId = c.id), stored = own)
                 used += own.calendarKey

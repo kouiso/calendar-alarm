@@ -292,6 +292,16 @@
       "name": "読んだ時は前の形が PENDING で書く前に止められたら同じ時刻の新しい id を蘇らせない",
       "input": {"nowMillis": 1800000000000, "rowsAtRead": [{"instance": {"id": "sa:3:2026-10-05", "triggerAtMillis": 1799998200000, "title": "t", "kind": "STANDALONE", "standaloneAlarmId": 3}, "state": "PENDING"}], "rowsNow": [{"instance": {"id": "sa:3:2026-10-05", "triggerAtMillis": 1799998200000, "title": "t", "kind": "STANDALONE", "standaloneAlarmId": 3}, "state": "DISMISSED"}], "expanded": [{"id": "sa:3:2026-10-05:0600", "triggerAtMillis": 1799998200000, "title": "t", "kind": "STANDALONE", "standaloneAlarmId": 3}]},
       "expected": {"cancel": [], "arm": [], "changedIds": [], "fireNow": [], "skip": [], "suppressed": []}
+    },
+    {
+      "name": "読んだ後にできた PENDING の行は展開に無ければ取り消さない",
+      "input": {"nowMillis": 1800000000000, "rowsAtRead": [], "rowsNow": [{"instance": {"id": "sa:3:2026-10-05:0600", "triggerAtMillis": 1800003600000, "title": "t", "kind": "STANDALONE", "standaloneAlarmId": 3}, "state": "PENDING"}], "expanded": []},
+      "expected": {"cancel": [], "arm": [], "changedIds": [], "fireNow": [], "skip": [], "suppressed": []}
+    },
+    {
+      "name": "読んだ後にできた PENDING の行が展開にもあれば未予約として予約し直す",
+      "input": {"nowMillis": 1800000000000, "rowsAtRead": [], "rowsNow": [{"instance": {"id": "sa:3:2026-10-05:0600", "triggerAtMillis": 1800003600000, "title": "t", "kind": "STANDALONE", "standaloneAlarmId": 3}, "state": "PENDING"}], "expanded": [{"id": "sa:3:2026-10-05:0600", "triggerAtMillis": 1800003600000, "title": "t", "kind": "STANDALONE", "standaloneAlarmId": 3}]},
+      "expected": {"cancel": [], "arm": ["sa:3:2026-10-05:0600"], "changedIds": ["sa:3:2026-10-05:0600"], "fireNow": [], "skip": [], "suppressed": []}
     }
   ]
 }

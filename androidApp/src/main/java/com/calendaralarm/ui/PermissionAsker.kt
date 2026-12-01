@@ -1,10 +1,10 @@
 package com.calendaralarm.ui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -194,11 +194,13 @@ internal fun AskSheetBody(
         AskIconTone.WARN -> StatusColors.warn
         AskIconTone.OK -> StatusColors.ok
     }
+    // 次の許可の案内へ進んだら先頭から読めるよう、見出しが変わる時は位置を戻す (横向きでボタンまで動かした後など)
+    val scroll = rememberSaveable(title, saver = ScrollState.Saver) { ScrollState(0) }
     // 上の 2 は、つまみの下 16 を板の 18 (下 6 と間 12) に足すため。印の左の 1 は外の余白 9 を板の左 10 に足すため
     Column(
         // 大きい文字や横向きで内容が画面より高くなっても、2つのボタンまで届くように縦に動かせる
         Modifier.fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .padding(start = 22.dp, end = 22.dp, top = 2.dp, bottom = 26.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

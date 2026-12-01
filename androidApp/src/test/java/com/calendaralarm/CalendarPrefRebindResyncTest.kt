@@ -262,4 +262,45 @@ class CalendarPrefRebindResyncTest {
         assertEquals("次の再同期でも 2 は鳴る", setOf("2"), pendingCalendarIds())
         assertEquals("共有の鍵へは移さない", "id:1", db.calendarPrefs().all().single().calendarKey)
     }
+
+    private val sharedKey = "com.google${com.calendaralarm.data.calendar.CalendarPrefBinding.SEP}work@example.com" +
+        "${com.calendaralarm.data.calendar.CalendarPrefBinding.SEP}S:dup"
+
+    private suspend fun seedSharedRow() {
+        db.calendarPrefs().upsert(
+            CalendarPrefEntity(
+                calendarId = "1", enabled = true, minutesBefore = null,
+                calendarKey = sharedKey, accountType = "com.google", accountName = "work@example.com",
+            ),
+        )
+    }
+
+    @Test
+    fun `共有の鍵の行があっても、片方を変えても共有の行は残りもう片方は鳴り続ける`() = runBlocking {
+        SwappableProvider.calendars = listOf(Cal(1, "予定", "dup"), Cal(2, "予定", "dup"))
+        seedSharedRow()
+
+        repository.setCalendarPref("1", enabled = false, minutesBefore = null)
+
+        assertEquals("1 だけ鳴らさない", setOf("2"), pendingCalendarIds())
+        val keys = db.calendarPrefs().all().map { it.calendarKey }.toSet()
+        assertEquals("共有の行を消さず、1 専用の行を足す", setOf(sharedKey, "id:1"), keys)
+        repository.resync("again")
+        assertEquals("再同期でも 2 は鳴り、1 は鳴らない", setOf("2"), pendingCalendarIds())
+    }
+
+    @Test
+    fun `鍵が重なる片方をミュートした後にもう片方を消しても、残った方のミュートは外れない`() = runBlocking {
+        SwappableProvider.calendars = listOf(Cal(1, "予定", "dup"), Cal(2, "予定", "dup"))
+        seedSharedRow()
+        repository.setCalendarPref("1", enabled = false, minutesBefore = null)
+        assertEquals(setOf("2"), pendingCalendarIds())
+
+        // 2 を消して鍵が一意になる。残った 1 は専用の行 (ミュート) を使い続ける
+        SwappableProvider.calendars = listOf(Cal(1, "予定", "dup"))
+        repository.resync("calendar 2 removed")
+        assertEquals("1 のミュートが保たれる", emptySet<String>(), pendingCalendarIds())
+        repository.resync("again")
+        assertEquals("再同期を繰り返しても保たれる", emptySet<String>(), pendingCalendarIds())
+    }
 }

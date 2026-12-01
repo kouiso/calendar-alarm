@@ -209,4 +209,25 @@ class CalendarPrefBindingTest {
         assertFalse("2 は専用の行 (ミュート)", result.byCalendarId.getValue("2").enabled)
         assertTrue("4 は共有の行のまま", result.byCalendarId.getValue("4").enabled)
     }
+
+    @Test
+    fun `重なりが片方の削除で解けても、残ったカレンダーは専用の行のミュートを保つ`() {
+        val remaining = listOf(cal("2", displayName = "予定"))
+        val shared = CalendarPrefEntity("4", enabled = true, minutesBefore = null, calendarKey = CalendarPrefBinding.keyOf(remaining[0]))
+        val own = CalendarPrefEntity("2", enabled = false, minutesBefore = null)
+        val first = CalendarPrefBinding.bind(listOf(shared, own), remaining)
+        assertFalse("専用の行 (ミュート) が共有の行より先に付く", first.byCalendarId.getValue("2").enabled)
+        // 結び付けは書き直しを起こさず、何度繰り返しても同じ結果になる
+        assertTrue(first.rewrites.isEmpty())
+        val again = CalendarPrefBinding.bind(listOf(shared, own), remaining)
+        assertFalse(again.byCalendarId.getValue("2").enabled)
+    }
+
+    @Test
+    fun `重なりが解けた後に共有の行しか無いカレンダーは共有の行に付く`() {
+        val remaining = listOf(cal("2", displayName = "予定"))
+        val shared = CalendarPrefEntity("4", enabled = false, minutesBefore = null, calendarKey = CalendarPrefBinding.keyOf(remaining[0]))
+        val result = CalendarPrefBinding.bind(listOf(shared), remaining)
+        assertFalse(result.byCalendarId.getValue("2").enabled)
+    }
 }
