@@ -11,6 +11,8 @@ import com.calendaralarm.shared.model.EventTypeFilter
 import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.InviteStatus
 import com.calendaralarm.shared.model.TitleCodeSettings
+import kotlinx.datetime.Instant
+import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -214,28 +216,43 @@ class SilenceReasonTest {
             "休み 会議" to TitleCodeSettings(neverCodes = listOf("休み")),
         )
         val actions = listOf(EventAction.ALARM, EventAction.NOTIFY, EventAction.MUTE)
+        val overrides = listOf<EventOverride?>(null, EventOverride(action = EventAction.MUTE), EventOverride(action = EventAction.ALARM))
         for (invite in invites) for ((title, codes) in codeSets) for (start in actions) for (reminderAct in actions) {
             for (hasReminder in listOf(false, true)) for (muteAll in listOf(false, true)) {
-                val ev = event.copy(title = title, inviteStatus = invite)
-                val rule = AlarmRule(startAction = start, reminderAction = reminderAct)
-                val filter = InviteFilter()
-                val types = EventTypeFilter()
-                val actual = AlarmExpander.silenceReason(
-                    ev, rule, null, codes, filter, types, hasReminder, muteAll, calendarOff = false, accountOff = false,
-                )
-                // 展開と同じ判定から出した「何も鳴らない」
-                val silent = if (!AlarmExpander.passesEventFilters(ev, null, filter, types)) {
-                    true
-                } else {
-                    val (s, r) = AlarmExpander.resolveActions(ev, rule, null, codes)
-                    fun EventAction.off() = this == EventAction.MUTE || (muteAll && this == EventAction.ALARM)
-                    s.off() && (r.off() || !hasReminder)
+                for (override in overrides) for (allDay in listOf(false, true)) for (calendarOff in listOf(false, true)) {
+                    val ev = event.copy(title = title, inviteStatus = invite, allDay = allDay)
+                    val rule = AlarmRule(startAction = start, reminderAction = reminderAct)
+                    val filter = InviteFilter()
+                    val types = EventTypeFilter()
+                    val actual = AlarmExpander.silenceReason(
+                        ev, rule, override, codes, filter, types, hasReminder, muteAll, calendarOff = calendarOff, accountOff = false,
+                    )
+                    // 正解は展開 (expandEvents) の結果から出す。判定を試験の側で書き直すと、同じ誤りを二重に書いてしまう。
+                    // リマインダー側の動作は、追加のリマインダーが 1 つある時だけ鳴る
+                    val expanded = AlarmExpander.expandEvents(
+                        events = listOf(ev),
+                        calendarRules = mapOf(ev.calendarId to rule.copy(extraOffsets = if (hasReminder) listOf(10) else emptyList())),
+                        overrides = override?.let { mapOf(ev.instanceKey to it) } ?: emptyMap(),
+                        disabledCalendarIds = if (calendarOff) setOf(ev.calendarId) else emptySet(),
+                        now = Instant.fromEpochMilliseconds(ev.startMillis - DAY_MILLIS),
+                        horizon = Instant.fromEpochMilliseconds(ev.startMillis + 2 * DAY_MILLIS),
+                        zone = TimeZone.UTC,
+                        titleCodes = codes,
+                        inviteFilter = filter,
+                        eventTypeFilter = types,
+                        muteAll = muteAll,
+                    )
+                    assertEquals(
+                        expanded.isEmpty(), actual != null,
+                        "invite=$invite title=$title start=$start reminder=$reminderAct hasReminder=$hasReminder " +
+                            "muteAll=$muteAll override=${override?.action} allDay=$allDay calendarOff=$calendarOff",
+                    )
                 }
-                assertEquals(
-                    silent, actual != null,
-                    "invite=$invite title=$title start=$start reminder=$reminderAct hasReminder=$hasReminder muteAll=$muteAll",
-                )
             }
         }
+    }
+
+    private companion object {
+        const val DAY_MILLIS = 24 * 3_600_000L
     }
 }

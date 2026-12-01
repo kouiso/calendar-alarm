@@ -874,7 +874,7 @@ class RepeatModeTest {
             now = now, days = 14, zone = TZ,
         )
         assertEquals(1, out20.size)
-        assertTrue(out20[0].id.contains(":2026-10-20:"))
+        assertTrue(out20[0].id.split(':')[2] == "2026-10-20")
     }
 
     @Test
@@ -886,7 +886,7 @@ class RepeatModeTest {
             now = now, days = 14, zone = TZ,
         )
         assertEquals(1, out.size)
-        assertTrue(out[0].id.contains(":2026-11-01:"))
+        assertTrue(out[0].id.split(':')[2] == "2026-11-01")
     }
 
     @Test
@@ -897,7 +897,7 @@ class RepeatModeTest {
             now = now, days = 14, zone = TZ,
         )
         assertEquals(1, out.size)
-        assertTrue(out[0].id.contains(":2026-10-31:"))
+        assertTrue(out[0].id.split(':')[2] == "2026-10-31")
     }
 
     @Test
@@ -924,7 +924,7 @@ class RepeatModeTest {
             ),
             now = now, days = 7, zone = TZ,
         )
-        assertTrue(out.none { it.id.contains(":2026-10-06:") })
+        assertTrue(out.none { it.id.split(':')[2] == "2026-10-06" })
     }
 
     @Test
@@ -936,7 +936,7 @@ class RepeatModeTest {
             alarm(mode = RepeatMode.MONTHLY, anchor = "2026-10-05"),
             now = now, days = 14, zone = TZ,
         )
-        assertTrue(out.any { it.id.contains(":2026-10-05:") })
+        assertTrue(out.any { it.id.split(':')[2] == "2026-10-05" })
     }
 
     @Test
@@ -949,6 +949,6 @@ class RepeatModeTest {
         )
         // hour=7:30 は now=08:00 の30分前 = グレース内 → 当日分が即時鳴動対象で出る
         assertEquals(1, out.size)
-        assertTrue(out[0].id.contains(":2026-10-05:"))
+        assertTrue(out[0].id.split(':')[2] == "2026-10-05")
     }
 }
