@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -470,11 +471,14 @@ private fun RingingScreen(
                         RingingSlideSpec.TITLE_LINE_SP.toFloat()
                     }
                     var titleLines by remember { mutableStateOf(1) }
+                    // 高さを固定した枠の中で、文字には高さの上限を渡さない (wrapContentHeight の unbounded)。
+                    // 上限を渡すと、1 行ぶんの枠では折り返しが 1 行に切られ、行数が 1 のまま 2 行の題が省略記号になる
                     Text(
                         text = title,
                         modifier = Modifier
+                            .testTag(TITLE_TAG)
                             .height(with(density) { titleLineHeightSp.sp.toDp() } * titleLines)
-                            .testTag(TITLE_TAG),
+                            .wrapContentHeight(align = Alignment.Top, unbounded = true),
                         onTextLayout = { titleLines = it.lineCount.coerceIn(1, 2) },
                         fontSize = if (largeButtons) RingingSlideSpec.LARGE_TITLE_SP.sp else RingingSlideSpec.TITLE_SP.sp,
                         fontWeight = FontWeight.SemiBold,
