@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.CalendarToday
@@ -194,7 +196,10 @@ internal fun AskSheetBody(
     }
     // 上の 2 は、つまみの下 16 を板の 18 (下 6 と間 12) に足すため。印の左の 1 は外の余白 9 を板の左 10 に足すため
     Column(
-        Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 2.dp, bottom = 26.dp),
+        // 大きい文字や横向きで内容が画面より高くなっても、2つのボタンまで届くように縦に動かせる
+        Modifier.fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 22.dp, end = 22.dp, top = 2.dp, bottom = 26.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         NightIconRings(icon, ringColor, iconTint, Modifier.padding(start = 1.dp).testTag(ASK_ICON_TAG))

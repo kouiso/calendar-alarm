@@ -272,6 +272,26 @@ object RingingOverlay {
         area.addView(TextView(context).apply {
             text = startsInText(context, eventStartMillis, nowMillis())
             tag = RING_STARTS_IN_TAG
+            // 開始時刻が分かる時だけ、画面が出ている間は文字を更新する。出しっぱなしでも「5分後」のまま古くならない。
+            // 外れたら止める (更新が View より長く残らない)
+            if (eventStartMillis != null) {
+                val refresh = object : Runnable {
+                    override fun run() {
+                        text = startsInText(context, eventStartMillis, nowMillis())
+                        postDelayed(this, STARTS_IN_REFRESH_MILLIS)
+                    }
+                }
+                addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(v: View) {
+                        v.removeCallbacks(refresh)
+                        v.postDelayed(refresh, STARTS_IN_REFRESH_MILLIS)
+                    }
+
+                    override fun onViewDetachedFromWindow(v: View) {
+                        v.removeCallbacks(refresh)
+                    }
+                })
+            }
             textSize = RingingSlideSpec.STARTS_IN_TEXT_SP.toFloat()
             setTextColor(accent)
             setTypeface(planSemiBold(context) ?: semiBold(typeface))
@@ -585,6 +605,9 @@ object RingingOverlay {
         return slider
     }
 }
+
+/** 開始までの文字を読み直す間隔。表示は分単位なので 15 秒ごとで十分 */
+private const val STARTS_IN_REFRESH_MILLIS = 15_000L
 
 /**
  * 鳴動画面と同じ「○分後に開始」「まもなく開始」。四捨五入も同じ ((残り + 30秒) / 1分)。

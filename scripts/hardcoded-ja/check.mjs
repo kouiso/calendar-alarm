@@ -51,8 +51,9 @@ export const ALLOWLIST = [
   },
   {
     // 診断レポート (#286)。TITLE_DETAIL_TAIL の `通知` は iOS が記録に書く決まった書式との照合用で、
-    // 画面に出す文言ではない。
+    // 画面に出す文言ではない。ファイル全体は許さず、照合の Regex( の直接引数だけを数えない。
     pattern: /^shared\/src\/commonMain\/kotlin\/com\/calendaralarm\/shared\/logic\/DiagnosticReport\.kt$/,
+    callees: ["Regex"],
   },
 ];
 

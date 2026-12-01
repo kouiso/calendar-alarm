@@ -65,10 +65,11 @@ class CalendarContractReader(private val context: Context) {
                 CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
             )
             val out = mutableListOf<CalendarIdentity>()
-            context.contentResolver.query(
+            val cursor = context.contentResolver.query(
                 CalendarContract.Calendars.CONTENT_URI,
                 projection, null, null, null,
-            )?.use { c ->
+            )
+            cursor?.use { c ->
                 while (c.moveToNext()) {
                     out += CalendarIdentity(
                         id = c.getLong(0).toString(),
@@ -80,6 +81,9 @@ class CalendarContractReader(private val context: Context) {
                     )
                 }
             }
+            // 問い合わせが null のカーソルを返す時は「カレンダーが0件」でなく「読めなかった」。空の一覧にすると
+            // 保存済みのミュートが当たらないまま予約してしまう
+            cursor ?: return@withContext null
             out.toList()
         } catch (e: CancellationException) {
             throw e

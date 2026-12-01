@@ -41,6 +41,7 @@ Gradle も Android SDK も要らず、Node 22 だけで数秒で終わる。Andr
 
 - `engine/NotificationRuleTemplates.kt` はファイル全体（この置き場だけ）。キーワード一覧は通知本文との照合用で、表示文言ではない。
 - `Models.kt` は `hit(...)` の直接引数だけ。予定タイトルとの照合キーワードである。
+- `DiagnosticReport.kt` は `Regex(...)` の直接引数だけ。題の後ろの決まった書式（iOS の記録に書かれる `通知`）との照合で、表示文言ではない（#286）。
 - `StopUiPlan.kt` はファイル全体。停止手段の警告文は設定の「鳴動ログ」にそのまま出るが、診断ログの文面であり、このフェーズの対象外とするのがプロダクト判断（#289）。
 - どのファイルでも、`audit(` `markMissed(` `markMissedIfFired(` `markDndSuppressed(` `markSkipped(` と `Log.v/d/i/w/e(` の直接引数。診断ログの文面（detail）で、鳴動ログには出るが、このフェーズの対象外とするのがプロダクト判断。
 

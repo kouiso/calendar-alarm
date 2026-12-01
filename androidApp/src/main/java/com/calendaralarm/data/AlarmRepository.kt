@@ -998,7 +998,9 @@ class AlarmRepository(
                     rowsAtRead = allRows.mapNotNull { it.toRowOrNull() },
                     rowsNow = db.scheduledInstances().all().mapNotNull { it.toRowOrNull() },
                     expanded = desired,
-                    standalone = standalones,
+                    // すべてミュート中は親を無効として渡す。親が有効のままだと、鳴動前に押したスヌーズの子が
+                    // 持ち越されて、ミュートしたのに鳴る (タイマーと通知は親を持たないので変わらない)
+                    standalone = if (appSettings.muteAll) standalones.map { it.copy(enabled = false) } else standalones,
                     keepEventRows = keepPendingEvents,
                     liveEventKeys = liveEventKeys,
                     // 一度も予約していない予定の過ぎた鳴動は鳴らさず SKIPPED にする (iOS は今すぐ鳴らす)

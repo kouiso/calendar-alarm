@@ -38,6 +38,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -68,13 +69,17 @@ class ResyncCharacterizationTest {
             var eventStart = 0L
             var allDay = false
             var fail = false
+
+            /** true の間、カレンダー一覧の問い合わせは null のカーソルを返す (識別情報が読めない状態) */
+            var nullCalendarsCursor = false
         }
         override fun onCreate() = true
         override fun query(
             uri: Uri, projection: Array<out String>?, selection: String?,
             selectionArgs: Array<out String>?, sortOrder: String?,
-        ): Cursor {
+        ): Cursor? {
             val path = uri.path.orEmpty()
+            if (nullCalendarsCursor && path.contains("calendars")) return null
             if (fail && path.contains("instances")) throw IllegalStateException("scripted failure")
             val row: Map<String, Any?>? = when {
                 path.contains("instances") -> mapOf(
@@ -121,6 +126,7 @@ class ResyncCharacterizationTest {
         ScriptedEventProvider.eventStart = start
         ScriptedEventProvider.allDay = false
         ScriptedEventProvider.fail = false
+        ScriptedEventProvider.nullCalendarsCursor = false
         Robolectric.buildContentProvider(ScriptedEventProvider::class.java).create(CalendarContract.AUTHORITY)
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         repository = AlarmRepository(
@@ -206,6 +212,30 @@ class ResyncCharacterizationTest {
     }
 
     @Test
+    fun `アラームのスヌーズの子は、すべてミュートにして再同期すると取り消される`() = runBlocking {
+        permitted = false
+        repository.upsertStandaloneAlarm(everyDayAlarm(2))
+        val parent = db.scheduledInstances().pending().minBy { it.triggerAtMillis }
+        val childId = "${parent.id}:snz1"
+        repository.scheduleAdhoc(
+            AlarmInstance(
+                id = childId,
+                triggerAtMillis = (Clock.System.now() + 10.minutes).toEpochMilliseconds(),
+                title = "x",
+                kind = AlarmKind.STANDALONE,
+                snoozeSeq = 1,
+            ),
+        )
+        repository.resync("child kept")
+        assertEquals("ミュートしていなければ残る", AlarmState.PENDING.name, state(childId))
+
+        settings.setMuteAll(true)
+        repository.resync("mute all")
+
+        assertEquals(AlarmState.CANCELLED.name, state(childId))
+    }
+
+    @Test
     fun `カレンダーの権限が無い再同期は、予定の予約を取り消し、アラームの予約は残す`() = runBlocking {
         repository.resync("with permission")
         assertEquals(AlarmState.PENDING.name, state(eventRowId))
@@ -277,6 +307,25 @@ class ResyncCharacterizationTest {
         val after = db.scheduledInstances().byId(id)
         assertEquals(AlarmState.PENDING.name, after?.state)
         assertEquals(before!!.triggerAtMillis + 3_600_000L, after!!.triggerAtMillis)
+        // 行だけでなく OS の予約も同じ id で 1 時間動いている
+        assertEquals(after.triggerAtMillis, osReservationTrigger(id))
+    }
+
+    /** AlarmManager に入っている、この id の予約の時刻 (無ければ null) */
+    private fun osReservationTrigger(id: String): Long? =
+        shadowOf(context.getSystemService(android.app.AlarmManager::class.java)).scheduledAlarms
+            .filter { shadowOf(it.operation).savedIntent.data?.lastPathSegment == id }
+            .map { it.triggerAtMs }
+            .lastOrNull()
+
+    @Test
+    fun `カレンダーの識別情報を読めない時は、予定を新しく予約せず読み取りの失敗として扱う`() = runBlocking {
+        ScriptedEventProvider.nullCalendarsCursor = true
+        assertEquals(null, CalendarContractReader(context).calendarIdentities())
+
+        repository.resync("identities unreadable")
+
+        assertEquals(null, db.scheduledInstances().byId("ev:1:1:$start:b0"))
     }
 
     @Test
