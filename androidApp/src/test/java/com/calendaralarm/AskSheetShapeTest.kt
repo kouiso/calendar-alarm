@@ -4,7 +4,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -123,5 +130,38 @@ class AskSheetShapeTest {
         assertEquals(0, later)
         compose.onNodeWithTag(ASK_LATER_TAG).performClick()
         assertEquals(1, later)
+    }
+
+    @Test
+    fun `見出しが変わると、動かした本文の位置が先頭に戻る`() {
+        val title = mutableStateOf("1つ目の許可")
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent {
+            CalendarAlarmTheme(darkTheme = true) {
+                // 内容より低い入れ物に入れて、本文が縦に動く状態にする
+                Box(Modifier.height(240.dp)) {
+                    AskSheetBody(
+                        title = title.value,
+                        body = "長い説明。".repeat(80),
+                        cta = "許可する", later = "あとで",
+                        icon = AppPermission.CALENDAR.askIcon(),
+                        tone = AskIconTone.ACCENT,
+                        onCta = {}, onLater = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        fun scrollValue(): Float =
+            compose.onNode(hasScrollAction()).fetchSemanticsNode()
+                .config[SemanticsProperties.VerticalScrollAxisRange].value()
+        compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        assertTrue("動かした後は先頭でない (実測 ${scrollValue()})", scrollValue() > 0f)
+
+        title.value = "2つ目の許可"
+        compose.waitForIdle()
+
+        assertEquals("見出しが変わったら先頭へ戻る", 0f, scrollValue(), 0.01f)
     }
 }
