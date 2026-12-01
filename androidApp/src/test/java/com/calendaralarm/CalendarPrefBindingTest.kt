@@ -191,7 +191,22 @@ class CalendarPrefBindingTest {
         assertEquals("id:2", CalendarPrefBinding.saveKey("2", dup, null))
         val legacy = CalendarPrefEntity("2", enabled = true, minutesBefore = null)
         assertEquals("id:2", CalendarPrefBinding.saveKey("2", dup, legacy))
+        // current が共有の鍵を持つ時も、専用の旧形式の鍵へ保存する
+        val shared = CalendarPrefEntity("2", enabled = true, minutesBefore = null, calendarKey = CalendarPrefBinding.keyOf(dup[0]))
+        assertEquals("id:2", CalendarPrefBinding.saveKey("2", dup, shared))
+        assertEquals("id:4", CalendarPrefBinding.saveKey("4", dup, shared))
         // 読めなかった時は今の鍵のまま
         assertEquals("id:2", CalendarPrefBinding.saveKey("2", null, legacy))
+    }
+
+    @Test
+    fun `鍵が重なる時は専用の行を共有の行より先に使い、片方の変更がもう片方に効かない`() {
+        val calendars = listOf(cal("2", displayName = "予定"), cal("4", displayName = "予定"))
+        val sharedKey = CalendarPrefBinding.keyOf(calendars[0])
+        val shared = CalendarPrefEntity("2", enabled = true, minutesBefore = null, calendarKey = sharedKey)
+        val own = CalendarPrefEntity("2", enabled = false, minutesBefore = null)
+        val result = CalendarPrefBinding.bind(listOf(shared, own), calendars)
+        assertFalse("2 は専用の行 (ミュート)", result.byCalendarId.getValue("2").enabled)
+        assertTrue("4 は共有の行のまま", result.byCalendarId.getValue("4").enabled)
     }
 }

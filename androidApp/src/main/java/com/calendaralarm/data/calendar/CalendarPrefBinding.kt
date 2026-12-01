@@ -72,15 +72,16 @@ object CalendarPrefBinding {
 
     /**
      * [setCalendarPref] が保存に使う鍵。[calendarId] の鍵が今の別のカレンダーと同じ (重なる) 時は、
-     * 共有の鍵へ書くと次の結び付けで両方に効いてしまうので、今の行の鍵 (無ければ旧形式) のまま保存する。
-     * [calendars] が null (読めなかった) の時も同じ。重ならなければ端末をまたいで変わらない鍵に移す
+     * 共有の鍵へ書くと次の結び付けで両方に効いてしまうので、このカレンダー専用の旧形式の鍵へ保存する。
+     * [calendars] が null (読めなかった) の時は今の行の鍵 (無ければ旧形式) のまま保存する。重ならなければ端末をまたいで変わらない鍵に移す
      */
     fun saveKey(calendarId: String, calendars: List<CalendarIdentity>?, current: CalendarPrefEntity?): String {
         val fallback = current?.calendarKey ?: CalendarPrefEntity.legacyKey(calendarId)
         if (calendars == null) return fallback
         val identity = calendars.firstOrNull { it.id == calendarId } ?: return fallback
         val key = keyOf(identity)
-        return if (calendars.count { keyOf(it) == key } > 1) fallback else key
+        // 重なる時は共有の行を使わず、このカレンダー専用の旧形式の鍵へ保存する (共有の行は他のカレンダーが使い続ける)
+        return if (calendars.count { keyOf(it) == key } > 1) CalendarPrefEntity.legacyKey(calendarId) else key
     }
 
     fun bind(rows: List<CalendarPrefEntity>, calendars: List<CalendarIdentity>): Result {
@@ -91,8 +92,16 @@ object CalendarPrefBinding {
         val firstSeen = HashSet<String>()
 
         // 1 段目: 鍵が同じカレンダーに付ける。同じ鍵が複数あれば全部に同じ行を付け、書き直すのは最初の 1 件だけ
+        val keyCounts = sorted.groupingBy { keyOf(it) }.eachCount()
         for (c in sorted) {
             val key = keyOf(c)
+            // 鍵が重なるカレンダーは、自分専用の行 (setCalendarPref が旧形式の鍵で保存した物) を共有の行より先に使う
+            val own = if ((keyCounts[key] ?: 0) > 1) rowsByKey[CalendarPrefEntity.legacyKey(c.id)] else null
+            if (own != null) {
+                bound[c.id] = Bound(row = own.copy(calendarId = c.id), stored = own)
+                used += own.calendarKey
+                continue
+            }
             val r = rowsByKey[key] ?: continue
             val moved = r.copy(calendarId = c.id)
             bound[c.id] = Bound(row = moved, stored = if (firstSeen.add(key)) r else moved)

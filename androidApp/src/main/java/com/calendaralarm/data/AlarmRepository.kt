@@ -1177,7 +1177,10 @@ class AlarmRepository(
         // 鍵が今の別のカレンダーと重なる時は共有の鍵へ移さず、今の鍵のまま保存する (片方の変更がもう片方に効かないように)
         val key = CalendarPrefBinding.saveKey(calendarId, identities, current)
         db.withTransaction {
-            if (bound != null && bound.stored.calendarKey != key) {
+            // 共有の鍵の行から専用の旧形式の鍵へ移す時は、共有の行を他のカレンダーのために残す
+            val leavesSharedRow = key == CalendarPrefEntity.legacyKey(calendarId) &&
+                CalendarPrefBinding.kindOf(bound?.stored?.calendarKey.orEmpty()) != null
+            if (bound != null && bound.stored.calendarKey != key && !leavesSharedRow) {
                 db.calendarPrefs().delete(bound.stored.calendarKey)
             }
             db.calendarPrefs().upsert(

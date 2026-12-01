@@ -111,11 +111,15 @@ object ScheduleReconciler {
         // 今は PENDING でない行 (停止が取り消したスヌーズの子など) は書き戻さない。
         // 読んだ後にできた PENDING の行は、この再同期では触らない (次の再同期で扱う)
         val stateNow = input.rowsNow.associate { it.instance.id to it.state }
-        val noReviveNow = input.rowsNow.filter { it.state in NO_REVIVE_STATES }.map { it.instance.id }.toSet()
+        val noReviveRowsNow = input.rowsNow.filter { it.state in NO_REVIVE_STATES }
+        val noReviveNow = noReviveRowsNow.map { it.instance.id }.toSet()
         val stillPending = pendingRowsAtRead.filter { stateNow[it.instance.id] == AlarmState.PENDING }
         val stillPendingIds = stillPending.map { it.instance.id }
         val leftPending = pendingRowsAtRead.map { it.instance.id }.toSet() - stillPendingIds.toSet()
-        val finalDesired = desired.filterNot { it.id in noReviveNow || it.id in leftPending }
+        // 読んだ時は旧形式の行が PENDING で、書く前に止められた場合も、同じ回の新 id を蘇らせない (#278)
+        val finalDesired = desired.filterNot {
+            it.id in noReviveNow || it.id in leftPending || isSameOccurrenceAsLegacyRow(it, noReviveRowsNow)
+        }
 
         val armed = stillPending
             .filter { it.instance.id !in input.unarmedPendingIds }
