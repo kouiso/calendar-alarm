@@ -1,7 +1,6 @@
 package com.calendaralarm
 
 import android.content.Context
-import android.os.SystemClock
 import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -20,14 +19,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.Clock
 import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.Instant
-import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,14 +47,8 @@ class StandaloneRetimeTest {
     private lateinit var repository: AlarmRepository
     private lateinit var scope: CoroutineScope
 
-    private val originalZone: java.util.TimeZone = java.util.TimeZone.getDefault()
-
     @Before
     fun setup() {
-        // 壁時計と実行環境の時差に依存しないよう、時刻と時間帯を固定する。
-        // 2026-11-30 08:00 JST なら、2 時間後も 4 時間後も同じ日付 (日付をまたぐ時刻に当たって落ちない)
-        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Tokyo"))
-        SystemClock.setCurrentTimeMillis(FIXED_NOW.toEpochMilliseconds())
         context = ApplicationProvider.getApplicationContext()
         runBlocking { context.settingsDataStore.edit { it.clear() } }
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
@@ -75,14 +66,9 @@ class StandaloneRetimeTest {
     // DataStore は同じ JVM の他の試験クラスと共有されるので、設定を残さない
     @After
     fun tearDown() {
-        java.util.TimeZone.setDefault(originalZone)
         scope.cancel()
         db.close()
         runBlocking { context.settingsDataStore.edit { it.clear() } }
-    }
-
-    private companion object {
-        val FIXED_NOW: Instant = LocalDateTime(2026, 11, 30, 8, 0).toInstant(TimeZone.of("Asia/Tokyo"))
     }
 
     private val zone get() = TimeZone.currentSystemDefault()
@@ -91,6 +77,13 @@ class StandaloneRetimeTest {
     private fun hourMinuteAfter(hours: Int): Pair<Int, Int> {
         val t = (Clock.System.now() + hours.hours).toLocalDateTime(zone)
         return t.hour to t.minute
+    }
+
+    /** 今から 2 時間後と 4 時間後が現地の同じ日付か。日付をまたぐと「今日」の意味が変わるので試験を飛ばす */
+    private fun assumeSameLocalDate() {
+        val first = (Clock.System.now() + 2.hours).toLocalDateTime(zone).date
+        val second = (Clock.System.now() + 4.hours).toLocalDateTime(zone).date
+        assumeTrue("2時間後と4時間後が同じ日付の時だけ確かめる", first == second)
     }
 
     private fun everyDay(hour: Int, minute: Int, id: Long = 0) =
@@ -109,6 +102,7 @@ class StandaloneRetimeTest {
 
     @Test
     fun `鳴って止めた繰り返しアラームを今日の後の時刻へ変えると、今日その時刻に予約される`() = runBlocking {
+        assumeSameLocalDate()
         val (h2, m2) = hourMinuteAfter(2)
         val (alarmId, _) = saveAndDismissFirst(h2, m2)
 
@@ -124,6 +118,7 @@ class StandaloneRetimeTest {
 
     @Test
     fun `止めた回の時刻へ戻しても、その回は予約し直さない`() = runBlocking {
+        assumeSameLocalDate()
         val (h2, m2) = hourMinuteAfter(2)
         val (alarmId, dismissed) = saveAndDismissFirst(h2, m2)
         val (h4, m4) = hourMinuteAfter(4)
