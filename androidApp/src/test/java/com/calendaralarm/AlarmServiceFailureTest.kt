@@ -98,6 +98,41 @@ class AlarmServiceFailureTest {
     }
 
     @Test
+    fun `鳴動中の同じ id への重複 START が準備で失敗しても見逃しとして記録しない`() {
+        val id = "dup-live"
+        runBlocking {
+            app.container.db.scheduledInstances().upsert(
+                listOf(
+                    ScheduledInstanceEntity(
+                        id = id, triggerAtMillis = System.currentTimeMillis(), title = "会議", kind = "BOGUS",
+                        eventId = null, standaloneAlarmId = null, snoozeMinutes = 10, soundUri = null,
+                        minutesBefore = 0, eventStartMillis = null, snoozeSeq = 0, state = "FIRED",
+                    ),
+                ),
+            )
+        }
+        // 同じ id がすでに鳴動中として公開されている状態で、重複した START が準備に失敗する
+        AlarmService.ringingInstanceId.value = id
+
+        val intent = Intent(app, AlarmService::class.java).apply {
+            action = AlarmService.ACTION_START
+            putExtra(AlarmService.EXTRA_INSTANCE_ID, id)
+        }
+        val c = Robolectric.buildService(AlarmService::class.java, intent).create()
+        controller = c
+        c.startCommand(0, 1)
+
+        assertTrue("例外が記録されること", waitUntil { recordedAt("AlarmService.prepareToRing") })
+        val requested = AlarmService::class.java.getDeclaredField("requestedIds")
+            .apply { isAccessible = true }.get(c.get()) as Collection<*>
+        assertTrue("鳴動要求が残らないこと", waitUntil { requested.isEmpty() })
+        // 見逃しの記録は要求を外した後に走るので、走り終わる猶予を置いてから無いことを確かめる
+        waitUntil(timeoutMs = 500) { false }
+        val audits = runBlocking { app.container.repository.auditFlow(200).first() }
+        assertTrue("見逃しとして記録しないこと audits=" + audits.map { it.action + ":" + it.detail }, audits.none { it.action == "MISS" })
+    }
+
+    @Test
     fun `購読が例外で止まっても記録して購読し直し、後の値が届く`() {
         val attempts = AtomicInteger(0)
         val source = flow {

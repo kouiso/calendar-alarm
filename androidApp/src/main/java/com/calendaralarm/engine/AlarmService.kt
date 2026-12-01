@@ -438,8 +438,13 @@ class AlarmService : Service() {
     /** 鳴動の準備で例外が出た時の後始末。要求を外し、見逃しとして知らせ、待っている鳴動とサービスを片付ける */
     private suspend fun abortRingAfterFailure(instanceId: String, cause: Exception) {
         CrashReporter.record("AlarmService.prepareToRing", cause)
-        synchronized(ringLock) { requestedIds -= instanceId }
-        if (!isDismissed(instanceId)) {
+        // 鳴動中か座席確保済みの同じ id への重複 START が失敗した時は、生きている鳴動に属する要求なので
+        // 見逃しとして記録も通知もしない (鳴っているアラームを見逃し扱いにしてしまうため)
+        val belongsToLiveRing = synchronized(ringLock) {
+            requestedIds -= instanceId
+            ringingInstanceId.value == instanceId || pendingStartId == instanceId
+        }
+        if (!belongsToLiveRing && !isDismissed(instanceId)) {
             try {
                 if (app.container.repository.markMissed(instanceId, "鳴動の準備に失敗: ${cause.javaClass.simpleName}")) {
                     MissedNotifier.post(this, null)
