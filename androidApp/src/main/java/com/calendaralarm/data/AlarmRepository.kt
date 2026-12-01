@@ -1008,6 +1008,7 @@ class AlarmRepository(
      * onScheduleChanged はロックを放してから呼ぶ。書いたら true (見逃しの通知はその時だけ出す)
      */
     suspend fun markDndSuppressed(id: String, detail: String): Boolean {
+        beforeDndMarkForTest?.invoke()
         val done = ringTransitionLock.withLock {
             if (db.scheduledInstances().setMissedIfFired(id) == 0) return@withLock false
             val row = db.scheduledInstances().byId(id)
@@ -1018,6 +1019,9 @@ class AlarmRepository(
         if (done) onScheduleChanged?.invoke()
         return done
     }
+
+    /** 試験用の差込口: [markDndSuppressed] の先頭で呼ぶ。DB 書き込みの失敗経路を作る */
+    @Volatile internal var beforeDndMarkForTest: (suspend () -> Unit)? = null
 
     /** 試験用の差込口: [markMissed] が MISSED を書く直前に呼ぶ。id 指定・引数なしの両方 (#366) */
     @Volatile internal var beforeMissedWriteForTest: (suspend () -> Unit)? = null

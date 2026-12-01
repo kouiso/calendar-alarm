@@ -175,6 +175,25 @@ class DndServiceTest {
     }
 
     @Test
+    fun `見逃しの書き込みが失敗しても見逃しの通知は出す`() {
+        runBlocking { app.container.settings.setIgnoreDnd(false) }
+        nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
+        seed("dnd-write-fail")
+        app.container.repository.beforeDndMarkForTest = { throw java.io.IOException("DB 書き込み失敗の再現") }
+        try {
+            val c = start("dnd-write-fail")
+            assertTrue(waitUntil(5_000) { shadowOf(c.get()).isStoppedBySelf })
+            assertFalse("音を出さないこと", c.get().isPlaying())
+            val note = nm.activeNotifications.firstOrNull { it.id == 2 }
+            org.junit.Assert.assertNotNull("DB に書けなくても見逃しの通知 (id 2) が出ること", note)
+            val text = note!!.notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString()
+            assertTrue("予定名が入ること: $text", text.contains("会議"))
+        } finally {
+            app.container.repository.beforeDndMarkForTest = null
+        }
+    }
+
+    @Test
     fun `無視OFFでアラームのみでも鳴らさず鳴らせなかったになる`() {
         runBlocking { app.container.settings.setIgnoreDnd(false) }
         nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)

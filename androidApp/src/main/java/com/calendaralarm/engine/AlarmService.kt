@@ -258,11 +258,18 @@ class AlarmService : Service() {
         if (!handledElsewhere && silenced) {
             synchronized(ringLock) { requestedIds -= instanceId }
             withContext(NonCancellable) {
-                val marked = runCatching {
+                // DB への書き込みが失敗しても、音は鳴らさず MISSED にも残らないので、通知まで消すと利用者は気づけない。
+                // 通知は DB に依らないため、失敗は記録した上で出す。書けなかった false (先に停止された行) だけは出さない
+                val marked = try {
                     app.container.repository.markDndSuppressed(
                         instanceId, "おやすみモード中は鳴らさない (おやすみモード中も鳴らす=OFF, filter=$filterNow)",
                     )
-                }.getOrDefault(false)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.e(TAG, "おやすみモード中の見逃しを DB に書けなかった: $instanceId", e)
+                    true
+                }
                 if (marked) MissedNotifier.post(this@AlarmService, instance.title)
             }
             dndSilentIds -= instanceId
@@ -957,6 +964,7 @@ class AlarmService : Service() {
     }
 
     companion object {
+        private const val TAG = "AlarmService"
         /** 鳴動の絶対上限 (停止UIが皆無でもこれ以上は鳴り続けない)。 */
         private const val RING_TIMEOUT_MS = 10L * 60 * 1000
         /** 前面化前の設定読込の上限。startForeground の期限を設定読込で食い潰さない。テストだけが 0 などへ変える */
