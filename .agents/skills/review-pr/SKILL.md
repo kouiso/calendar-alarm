@@ -342,7 +342,7 @@ Phase order: 0.5 → 1 → 1.5 → 2 → 3 → 4 → 5.
 - **Phase 1**: Gather PR context + Coverage Report
 - **Phase 1.5**: External resource fetch gate (self-fetch first, kouiso copy-paste fallback)
 - **Phase 2**: Multi-perspective subagent review + Coverage Matrix gate + Codex adversarial cross-review (2d, Claude subagent fallback)
-- **Phase 3**: Classification + filtering + summary (3a / 3b / 3b.5 / 3c-existing-draft / 3d / 3e)
+- **Phase 3**: Classification + filtering + summary (3a / 3b / 3b.5 / 3c-posted-review / 3d / 3e)
 - **Phase 4**: Per-finding build + posting (4a comments / 4b LGTM Approve)
 - **Phase 5**: Self-review (post-post verification)
 
@@ -449,11 +449,11 @@ Then execute the remaining steps of the pre-read (Steps 1-6 below):
    gh pr view <PR_NUMBER> --repo <OWNER/REPO> --json title,body,headRefName,baseRefName,headRefOid,changedFiles,additions,deletions,author,closingIssuesReferences,isDraft,reviewDecision
    ```
 2. Full diff: `gh pr diff <PR_NUMBER> --repo <OWNER/REPO>`
-3. All existing review comments (human + bot + PR author self-comments + kouiso's past drafts):
+3. All existing review comments (human + bot + PR author self-comments + 自分が過去に投稿した確定済みレビューのコメント):
    ```bash
    gh api repos/<OWNER>/<REPO>/pulls/<PR_NUMBER>/comments
    ```
-4. Existing pending review (if kouiso has past drafts on this PR):
+4. 旧運用で残った自分の pending review（あれば）。今の運用は pending を作らんが、過去の下書きが残っとると新しい review の投稿が失敗する（1人1PRに pending は1つまで）。中身を読んで Phase 3c で突き合わせる:
    ```bash
    gh api graphql -f query='{ repository(...) { pullRequest(...) { reviews(states:PENDING, last:5) { nodes { id author { login } comments(first:50) { nodes { id path line startLine body } } } } } }'
    ```
@@ -625,7 +625,7 @@ it saw as `❌ 未取得`. Exit 0 = `ALL_FETCHED`, exit 3 = `GAPS_PRESENT` → P
 Writing the table by hand is banned: hand-fetching 13 linked issues is ~26 round trips, so under
 time pressure the fetch gets trimmed and the table gets written from memory of what was probably
 there. The script makes full fetch one call (~15s), so the cheap path and the correct path are the
-same path. **`GAPS_PRESENT` → do NOT post drafts; close the gaps in Phase 1.5 first.**
+same path. **`GAPS_PRESENT` → 何も投稿せず、先に Phase 1.5 で穴を埋める。**
 
 Detection: any review finding was stated before this script's output appeared = VIOLATION.
 Detection: a coverage table appears in the output but no invocation of the script precedes it = VIOLATION.
@@ -995,7 +995,7 @@ Get the earlier head from the review's `commit_id`, then `git diff <old-head>..<
 
 If any finding is `round-1-miss`, do not post the finding set yet. The presence of one miss means the
 first sweep was incomplete, so re-run Phase 2 across **every** changed file × dimension at the current
-head before posting, and post the whole set together. Adding the newly-found item to the drafts and
+head before posting, and post the whole set together. Adding the newly-found item to the set and
 posting immediately just repeats the drip that made round 2 necessary.
 
 State the split in the Phase 3d hand-off: `round: N / new-code M件 / round-1-miss K件`. When K ≥ 1,
@@ -1005,7 +1005,7 @@ say in the first line that the previous round missed them. Do not present a drip
 
 Phase 3 produces a triaged finding list, not posted comments. Posting happens in Phase 4.
 
-Sub-phase order: **3a → 3b → 3b.5 → 3c (existing-draft handling) → 3d (summary) → 3e (gate ②)**.
+Sub-phase order: **3a → 3b → 3b.5 → 3c (posted-review reconciliation) → 3d (summary) → 3e (gate ②)**.
 
 #### Phase 3a — Catalog match + 3-axis AND filter
 
@@ -1106,41 +1106,36 @@ Compare each finding against all existing review comments fetched in Phase 1.
 | CodeRabbit / other bot, thread resolved | Treat as new finding (resolved = the conversation is closed; raise fresh thread if still relevant) |
 | Human reviewer (not kouiso) | Drop the finding. Record `重複により drop: <reviewer> #thread <topic>` in summary |
 | PR author's self-comment (reasoning explanation) | If parent needs to challenge → re-tag as `[Q]`. Otherwise drop |
-| Kouiso's own past comment | Hand off to Phase 3c (existing-draft handling) — do NOT drop here |
+| 自分が過去に投稿したコメント | Phase 3c へ回す。ここでは drop しない |
 | Weak symbol match | Keep finding, annotate `重複候補あり: <reviewer> #thread` in summary; the AI decides in Phase 4 |
 
 **Multi-file finding**: if one finding logically applies to multiple files, prefer keeping it as a single conceptual finding but post N threads (one per file, one line range each, cross-referencing the others by URL). Do NOT post a thread on file A that mentions file B's lines — GitHub line resolution requires the comment be on the actual line.
 
-#### Phase 3c — Existing-draft black-box handling (memory: 既存 draft への first-pass 原則)
+#### Phase 3c — 自分が投稿済みのレビューとの整合
 
-Match kouiso's existing pending draft comments against current findings:
+自分が過去に投稿した確定済みのコメント（Phase 1 step 3）と、今回の指摘を突き合わせる。投稿したコメントは書き換えも削除もしない（「投稿した物は完成品」）。
 
-| State | Action |
+| 状態 | 動き |
 | --- | --- |
-| Existing draft matches current finding text and line range | **Leave as-is** (残置) |
-| Existing draft matches current finding but text needs update | `updatePullRequestReviewComment` to rewrite body |
-| Existing draft no longer applies (finding dropped, or line drifted off) | `deletePullRequestReviewComment` to remove |
-| Existing draft on a line that no longer exists in the diff | Delete |
+| 投稿済みコメントが今回の指摘と同じ文面・同じ行 | **再投稿しない**（残置） |
+| 同じ指摘だが補う所がある | 既存スレッドへ返信で足す（Phase 4a-post の返信） |
+| 指摘が当たらなくなった（作者が直した・行が消えた） | 既存スレッドへ「直っているのを確認した」と1行返信する。削除はしない |
 
-This phase plans autonomously. Execution happens lazily:
+旧運用で pending review（下書き）が残っていた時（Phase 1 step 4）は、次の手順で消化する。1人1PRに pending は1つまでで、残っていると新しい review の投稿が 422 で失敗するため。
 
-- 残置 (`updatePullRequestReviewComment` skipped) → no action needed
-- 書換 → execute `updatePullRequestReviewComment` during Phase 4a-post (after the summary is written)
-- 削除 → execute `deletePullRequestReviewComment` during Phase 4a-post (after the summary is written)
+1. pending の各コメントを今回の指摘と突き合わせる。今も当たる物は今回の投稿の `comments[]` に取り込む（文面と行は今回のコードで作り直す）。当たらなくなった物は取り込まない。
+2. 取り込みを終えてから、その pending を `DELETE /repos/<O>/<R>/pulls/<N>/reviews/<REVIEW_ID>` で消す。
+3. 今回の review を投稿する。pending の指摘が消えて見えなくなることはない（取り込んだ物が確定 review に載る）。
 
-The Phase 3d summary lists planned 書換 / 削除 by thread id + 1-line topic. The AI executes as planned in Phase 4a-post.
-
-Phase 3d summary line:
+Phase 3d の要約の行:
 
 ```
-既存 draft 処理予定: N 件残置 / X 件書換 / Y 件削除
-  - 書換: <thread-id> "<topic 1 行>"
-  - 削除: <thread-id> "<topic 1 行>"
+投稿済み整合: N 件残置 / X 件返信 / Y 件取り込み（旧 pending）
 ```
 
 **Prohibited**:
-- Posting a meta-comment ("line range drifted") on top of an existing draft
-- Creating a new thread on the same line while the existing draft is still there
+- 投稿済みコメントの上に「行がずれた」だけのメタコメントを足すこと
+- 同じ行に、投稿済みと同じ内容の新しいスレッドを作ること
 
 #### Phase 3d — Severity summary
 
@@ -1163,7 +1158,7 @@ Summary table:
 | [IMO] | N | ... |
 | [NITS] | N | ... |
 
-既存 draft 処理: N 件残置 / X 件書換 / Y 件削除
+投稿済み整合: N 件残置 / X 件返信 / Y 件取り込み（旧 pending）
 重複により drop / reply-reserved: N 件
 重複候補あり (Phase 4 で判断): N 件
 Cross-review @<headRefOid-short> (<codex|claude-subagent>): R<n> / agree X / refuted-dropped Y / cross-new Z / unresolved W
@@ -1203,7 +1198,7 @@ Branch based on Phase 3e gate ②.
 
 Execution order within Phase 4a:
 
-1. **First**: existing-draft housekeeping (from Phase 3c plan) — `updatePullRequestReviewComment` for 書換, `deletePullRequestReviewComment` for 削除. Do this BEFORE posting new comments so the GraphQL thread state is clean.
+1. **First**: 旧 pending の取り込みと削除（Phase 3c の手順。pending が無ければ飛ばす）。
 2. **Then**: pre-post SHA drift check (Step 0 below)
 3. **Then**: per-comment build → post, in catalog order: MUST → SHOULD → SUGGEST → Q → IMO → NITS, plus reply-reserved entries to bot threads.
 
@@ -1218,7 +1213,7 @@ For each finding:
 Every comment body is at most three blocks and fits the length limits unaided
 (地の文 200 chars, longest sentence 80, 3 paragraphs). Sentences target under 40
 chars per `ja-anti-ai-tone` の GitHub PR review comment 行。書けたら**投稿する前に**
-自分で数える（見張りは 2026-11-17 に外した）。投稿の直前やない。下書きの段階で数えておく。
+自分で数える（見張りは 2026-11-17 に外した）。投稿の直前やない。文面を作る段階で数えておく。
 
 Detection: a comment was posted without its length counted on that exact text = VIOLATION.
 
@@ -1252,7 +1247,7 @@ Detection: 90% 以上の finding に保険文が付いとる = VIOLATION（信�
 A comment is posted only when it anchors to a concrete line range in this PR's diff.
 Anything that cannot be anchored — release ordering, which PR should ship first, spec
 arbitration, a point that spans several files with no single owning line — **does not get
-posted at all.** It goes in the review text (Step build-v) and the chat summary.
+posted at all.** It goes in the review text code block (Step build-v) and the chat summary, not in a comment.
 
 Reason: an unanchored comment lands as a PR-level wall of text the author cannot act on in
 place. It reads as a blocker without a location, and the thread cannot be resolved by an edit.
@@ -1451,7 +1446,12 @@ Detection: a report/summary mentions a PR by number without its title on first m
 
 ###### Step build-v: Review text (before 4a-post)
 
-返すのはコードブロック1つのレビュー本文だけ。ファイルや別ページは作らん。1つのレビューを複数の返事に割らん。
+build-v は、返事に書くレビュー本文のコードブロックの組み立て方。返事に書くのはこのコードブロック1つだけで、ファイルや別ページは作らん。1つのレビューを複数の返事に割らん。
+投稿と返事の関係は次の通り（二重に出さんための取り決め）。
+
+- 投稿するのは review 1件。`body` は下の1の結論1行。各指摘の文面は `comments[]` に入れる。
+- 返事のコードブロックは、1の結論1行と、2の指摘ごとの内容と、3のマージ可否をまとめた物。指摘の文面は、投稿した物と同じ文を2の `投稿する文面` に入れる。
+- 返事で指摘の文面をもう一度並べ直さん（4a-post の Step 3 は件数と URL だけ）。
 
 1. 結論1行（Approve するか、コメントを投稿するか）。続けて `owner/repo#N` + PR タイトル + 照合した head SHA。複数 PR の時は PBI ごとに並べ、推奨するマージ順を1行で書く。
 2. 指摘ごとに、丸番号 + 題、`どうなる`、`どうする`、確信度（コードを読んで言える NN% / 実機込み NN%）、`投稿する文面`。専門語は初めて出た所に括弧で訳す。丸番号は改版でも詰め直さない。
@@ -1481,13 +1481,13 @@ contains the file the finding points at.
 
 If SHA matches → proceed.
 
-**Step 1 — Return the review text.** Step build-v のコードブロックを返事に書く。投稿する文面と同じ物を書く。
+**Step 1 — Return the review text.** Step build-v のコードブロックを返事に1回だけ書く。`投稿する文面` は、Step 2 で投稿する文と同じ物にする。
 
 **Step 2 — Post.**
-- New threads: one `POST /repos/<O>/<R>/pulls/<N>/reviews` with `comments[]` (path / line / body). `event` は MUST か SHOULD があれば `REQUEST_CHANGES`、無ければ `COMMENT`。自分の PR など `REQUEST_CHANGES` が使えない時は `COMMENT`。pending にしない。
+- New threads: one `POST /repos/<O>/<R>/pulls/<N>/reviews`。`body` は build-v の結論1行（UI が未確認なら、その旨と確かめる道筋も1文足す。未解決の異議があれば、それも本文に書く）。`commit_id` は Phase 1 で取った `headRefOid`。`comments[]` は path / line / body。`event` は MUST か SHOULD があれば `REQUEST_CHANGES`、無ければ `COMMENT`。自分の PR など `REQUEST_CHANGES` が使えない時は `COMMENT`。pending にしない。
 - Reply to an existing bot thread (from Phase 3b.5): REST `POST /repos/<O>/<R>/pulls/<N>/comments/<COMMENT_ID>/replies` with `@<author>` mention.
 
-**Step 3 — Report.** `投稿済み: [<TAG>] <1 行 title> — <thread URL>` を1件ずつ。最後に件数と `投稿済み一覧:` の番号付き本文。
+**Step 3 — Report.** `投稿済み: <1 行 title> — <thread URL>` を1件ずつ。最後に件数。指摘の本文は Step 1 で書いたので、ここでは並べ直さん。
 
 **Post-post verification**: After posting, fetch the review comments via GraphQL and verify the count matches the built list. No content review needed.
 
@@ -1507,8 +1507,8 @@ If SHA matches → proceed.
    verified, no follow-up request, no emoji line, no blank-line-separated sentence.
    Anything the reviewee must act on belongs in an inline comment or a separate issue,
    never in an Approve body.
-3. **Post**: `POST /repos/<O>/<R>/pulls/<N>/reviews` with `event: APPROVE` and `body: <approve_body>`. SUGGEST 以下の指摘が残っていれば、同じ呼び出しの `comments[]` に載せる。自分の PR など `APPROVE` が使えない時は `COMMENT`。
-4. **Confirm**: report the PR URL and re-display the body verbatim.
+3. **Post**: `POST /repos/<O>/<R>/pulls/<N>/reviews` with `event: APPROVE`, `body: <approve_body>`, `commit_id: <Phase 1 で取った headRefOid>`。SUGGEST 以下の指摘が残っていれば、同じ呼び出しの `comments[]` に載せる。自分の PR など `APPROVE` が使えない時は `COMMENT`。
+4. **Confirm**: 返事に書くのは、PR の URL、結論1行（Approve した旨）、照合した head SHA、確信度、マージ可否の4つ。投稿した body は画像1行なので、返事でもその1行を書き写すだけにする。build-v のコードブロックは、Approve の時は書かん（指摘の文面が無いため）。
 
 **Prohibited in 4b**:
 - ANY non-image text in the Approve body — kudos, verification summary, follow-up
@@ -1583,9 +1583,9 @@ After all comments / Approve body are posted:
    ones that no longer land on an existing line and re-post them, and report in one line
    `head が <old>→<new> に動いたので <N> 件を貼り直した`. Stop and report only when the new diff no
    longer contains the file at all.
-2. **Existing-draft reconciliation**: confirm Phase 3c handling (残置 / 書換 / 削除) was executed correctly via GraphQL re-fetch
+2. **投稿済み整合**: Phase 3c の処理（残置 / 返信 / 旧 pending の取り込みと削除）が済んでいるか、投稿後に取り直して確かめる
 
-Fix any issues immediately (update or delete+recreate).
+Fix any issues immediately（投稿済みコメントは書き換えず、返信で直す。着地しなかった物だけ消して貼り直す）。
 
 ---
 
@@ -1597,11 +1597,9 @@ Fix any issues immediately (update or delete+recreate).
 
 Posting uses `gh api`:
 
-- Checking for existing pending reviews with GraphQL `reviews(states: PENDING)`
+- 旧運用で残った pending review を GraphQL `reviews(states: PENDING)` で確かめ、取り込み後に `DELETE /pulls/<N>/reviews/<REVIEW_ID>` で消す（Phase 3c）
 - Posting a review with inline comments: `POST /repos/<O>/<R>/pulls/<N>/reviews` (`event`, `comments[]`)
 - Replying to existing threads with REST `/pulls/<N>/comments/<COMMENT_ID>/replies`
-- Updating comments with `updatePullRequestReviewComment`
-- Deleting comments with `deletePullRequestReviewComment`
 
 ---
 
