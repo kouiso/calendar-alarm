@@ -56,6 +56,22 @@ jobs:
           echo "$ANDROID_DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
           ls -la ~/.android/debug.keystore
 
+      - name: Restore google-services.json
+        # Crashlytics へ送るための Firebase の設定。Git には入れず secret から戻す。
+        # 無いまま組むと Firebase の plugin が掛からず、落ちても何も届かない APK を配るので止める
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON_B64" ]; then
+            echo "::error::secret GOOGLE_SERVICES_JSON_B64 が無い。Firebase コンソールで Android アプリ (com.calendaralarm) の google-services.json を落とし、base64 にして登録する"
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON_B64" | base64 -d > androidApp/google-services.json
+          grep -Eq '"package_name": *"com\.calendaralarm"' androidApp/google-services.json || {
+            echo "::error::google-services.json に package_name com.calendaralarm が無い (別のアプリの設定か、base64 が壊れている)"
+            exit 1
+          }
+
       - name: Build debug APK
         # versionCode は run number で上げる（FAD の新旧判別のため。iOS の CFBundleVersion と同じ番号）
         run: ./gradlew :androidApp:assembleDebug -PversionCode="${{ github.run_number }}" --stacktrace

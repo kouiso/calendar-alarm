@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.calendaralarm.CrashReporter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -23,9 +24,9 @@ class AlarmReceiver : BroadcastReceiver() {
                 // ため goAsync で coroutine に逃がす (読み1件なら放送枠内で間に合う)。
                 val pending = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
-                    val repo = (context.applicationContext as com.calendaralarm.CalendarAlarmApp)
-                        .container.repository
                     try {
+                        val repo = (context.applicationContext as com.calendaralarm.CalendarAlarmApp)
+                            .container.repository
                         val instance = repo.instanceById(instanceId)
                         // NOTIFY でも通知権限が無いと何も届かない → 鳴る側に倒す
                         val notificationsOk =
@@ -54,6 +55,7 @@ class AlarmReceiver : BroadcastReceiver() {
                                 } catch (e: Exception) {
                                     // FGS起動自体が拒否されるコンテキストがあり得る。
                                     // 見逃しに逃がす (同じ放送枠内で記録をコミットする)
+                                    CrashReporter.record("AlarmReceiver.startForegroundService", e)
                                     val missed = repo.markMissed(
                                         instanceId,
                                         "鳴動サービス起動がOSに拒否: ${e.javaClass.simpleName}",
@@ -63,6 +65,10 @@ class AlarmReceiver : BroadcastReceiver() {
                             }
                         }
                         return@launch
+                    } catch (e: Exception) {
+                        // DB 読み出しなどで投げた。外へ出すとプロセスごと落ち、同じプロセスで鳴動中の
+                        // 別の鳴動も止まる。この鳴動は鳴らないので、原因を Crashlytics に残して放送を終える
+                        CrashReporter.record("AlarmReceiver.FIRE", e)
                     } finally {
                         pending.finish()
                     }
