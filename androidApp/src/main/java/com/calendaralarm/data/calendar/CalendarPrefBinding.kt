@@ -58,9 +58,13 @@ object CalendarPrefBinding {
         else -> 0
     }
 
+    private fun sameAccountOrUnset(row: CalendarPrefEntity, c: CalendarIdentity): Boolean =
+        (row.accountType.isEmpty() && row.accountName.isEmpty()) ||
+            (row.accountType == c.accountType && row.accountName == c.accountName)
+
     /** 控えの行番号のカレンダーへ、鍵を書き直して引き継いでよいか */
     private fun mayTakeOver(row: CalendarPrefEntity, c: CalendarIdentity): Boolean {
-        val rowKind = kindOf(row.calendarKey) ?: return true // 旧形式の行
+        val rowKind = kindOf(row.calendarKey) ?: return sameAccountOrUnset(row, c)
         if (row.accountType != c.accountType || row.accountName != c.accountName) return false
         val newKind = kindOf(keyOf(c)) ?: return false
         // 同じ種類の S・N どうしは鍵が違えば別のカレンダー。
@@ -111,7 +115,7 @@ object CalendarPrefBinding {
             val overlapped = (keyCounts[key] ?: 0) > 1
             val own = (if (overlapped || key in rowsByKey) rowsByKey[CalendarPrefEntity.legacyKey(c.id)] else null)
                 // 専用の行が持つアカウントが今のカレンダーと違えば、行番号が別のアカウントへ使い回された行なので使わない
-                ?.takeIf { (it.accountType.isEmpty() && it.accountName.isEmpty()) || (it.accountType == c.accountType && it.accountName == c.accountName) }
+                ?.takeIf { sameAccountOrUnset(it, c) }
             if (own != null) {
                 bound[c.id] = Bound(row = own.copy(calendarId = c.id), stored = own)
                 used += own.calendarKey

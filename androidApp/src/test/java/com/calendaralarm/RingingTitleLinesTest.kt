@@ -74,5 +74,6 @@ class RingingTitleLinesTest {
         compose.onNodeWithTag(TITLE_TAG).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
         assertEquals("題は 2 行で出る", 2, results.single().lineCount)
         compose.onNodeWithTag(TITLE_TAG).assertHeightIsEqualTo((RingingSlideSpec.TITLE_LINE_SP * 2).dp)
+        scenario!!.onActivity { BoardShot.save(it, "ringing-title-two-lines") }
     }
 }

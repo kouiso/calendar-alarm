@@ -287,4 +287,19 @@ class CalendarPrefBindingTest {
         val ownSameAccount = ownOfOldAccount.copy(accountName = "b@x")
         assertTrue(CalendarPrefBinding.bind(listOf(exact, ownSameAccount), listOf(c)).byCalendarId.getValue("1").enabled)
     }
+
+    @Test
+    fun `別のアカウントの専用の行は、鍵の行が無くても行番号が同じカレンダーへ引き継がれない`() {
+        val c = cal("1", syncId = "work", accountName = "b@x")
+        val ownOfOldAccount = CalendarPrefEntity(
+            "1", enabled = false, minutesBefore = null, accountType = "com.google", accountName = "a@x",
+        )
+        val result = CalendarPrefBinding.bind(listOf(ownOfOldAccount), listOf(c))
+        assertNull(result.byCalendarId["1"])
+        assertTrue(result.rewrites.isEmpty())
+        val unset = ownOfOldAccount.copy(accountType = "", accountName = "")
+        assertEquals(1, CalendarPrefBinding.bind(listOf(unset), listOf(c)).rewrites.size)
+        val same = ownOfOldAccount.copy(accountName = "b@x")
+        assertEquals(1, CalendarPrefBinding.bind(listOf(same), listOf(c)).rewrites.size)
+    }
 }
