@@ -673,6 +673,7 @@ class AlarmRepository(
             }
             val scheduled = writeAdhoc(instance)
             if (scheduled) {
+                if (dismissed.isNotEmpty()) com.calendaralarm.engine.AlarmService.clearDismissed(instance.id)
                 if (contentKey != null) notificationContents.put(instance.id, contentKey, nowMillis())
                 newContentElapsed?.let { elapsed ->
                     // detail には題も本文も入れない。記録の title 列には、止めた行の題 (前に鳴らした時のもの) が入る

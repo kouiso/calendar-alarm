@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -233,6 +234,27 @@ class NotificationRepostTest {
         assertEquals("new", r.title)
         assertTrue(skipLogs().isEmpty())
         assertEquals(1, newContentLogs().size)
+    }
+
+    @Test
+    fun `2 同じ id を鳴らし直す予約をしたら、前の停止の墓標を外す`() = runBlocking {
+        post("nf:tomb", title = "old", contentKey = "A")
+        db.scheduledInstances().setState("nf:tomb", AlarmState.DISMISSED.name)
+        seedDismissAudit("nf:tomb", now - 3 * minute)
+        com.calendaralarm.engine.AlarmService.markDismissed("nf:tomb")
+        assertTrue(com.calendaralarm.engine.AlarmService.isDismissed("nf:tomb"))
+        post("nf:tomb", title = "new", contentKey = "B")
+        assertFalse(com.calendaralarm.engine.AlarmService.isDismissed("nf:tomb"))
+    }
+
+    @Test
+    fun `2 鳴らし直さなかった時は前の停止の墓標を残す`() = runBlocking {
+        post("nf:tomb2", title = "old", contentKey = "A")
+        db.scheduledInstances().setState("nf:tomb2", AlarmState.DISMISSED.name)
+        seedDismissAudit("nf:tomb2", now - 3 * minute)
+        com.calendaralarm.engine.AlarmService.markDismissed("nf:tomb2")
+        post("nf:tomb2", title = "same", contentKey = "A")
+        assertTrue(com.calendaralarm.engine.AlarmService.isDismissed("nf:tomb2"))
     }
 
     @Test
