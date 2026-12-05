@@ -87,6 +87,7 @@ Origin: 2026-08-10 — example-org/example-web#3193 で `MODE: PENDING` と宣�
 - Codex へ渡す時は、このモード判定の節を prompt に**そのまま貼る**（レビューは Devin へ渡さん、kouiso 2026-11-10）。
   Codex は `.claude/skills/` を自動で読まんので、貼らんと READ-ONLY が効かん。
   貼る範囲は「## モード判定」から「### 配布」の直前まで。
+- 公開リポジトリでは Devin Review（devin-ai-integration の bot。PR 作成時に自動で走る。走らん時は PR に「/devin review」とコメントして起動する）を全 PR に使う。指摘はマージ前に直すか、返信で答える。起動コメントの投稿は PR 作成者（または kouiso）がこの skill の外で行う。この skill は READ-ONLY では投稿せず、未起動を見つけたら kouiso に起動を依頼するか、Devin Review の指摘なしで続けてその旨を報告する。レビュー担当は Devin Review の指摘を入力として読み、自分の判断は自分で書く（kouiso 2026-11-30「公開リポジトリはDevinReviewをガンガン使ってください」）。
 
 Origin: 2026-07-30 kouiso 「review-pr なら投稿しない。pending という引数がつくと draft 投稿する
 ための今回のフローが走るというのは維持して欲しいです（codex でも cc どのアカウントでも
@@ -1072,6 +1073,8 @@ Gate requirements:
 **Role separation**: Coverage Matrix proves "every file × dimension was checked". Phase 3a does "each finding's catalog classification". They are NOT redundant.
 
 #### 2d — Codex adversarial cross-review (Claude subagent fallback) (mandatory — ALL scales, including Trivial)
+
+公開リポジトリでも、この 2d は省略しない。Devin Review の指摘は、Phase 2 の候補と同じように読み、この 2d の相互確認にかける（Devin Review を通すこと自体は、kouiso が決めたマージ前の条件で、この skill の Approve 判定の W には混ぜん。2d で `Cross-review` 行を出す手順は変えん）。
 
 After the unified Coverage Matrix exists (2c for Small/Medium/Large; the parent's directly-produced matrix for Trivial), cross-examine the candidate findings with Codex (a second, independent engine) BEFORE Phase 3 triage; if Codex is unavailable, a fresh read-only Claude subagent that has not seen this review runs the same rounds. Purpose: (1) refute Claude-side false positives, (2) surface misses that Claude's systematic blind spots hide. Never Devin or Grok (kouiso 2026-11-10: 「devinは点検であんまりやくにたたないから君たちのチームで動いたほうがいいよ」「1でありつつclaudeかcodex」). This is the review-workflow application of `~/.claude/rules/external-delegation.md`; Codex counts toward the one-session-per-project cap.
 

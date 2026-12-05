@@ -57,6 +57,7 @@ xcodebuild -project CalendarAlarm.xcodeproj -target iosApp -sdk iphonesimulator 
 - `local-ci` — 変更の種類ごとに手元で回す検査（`.agents/skills/local-ci/SKILL.md`）
 - FAD のテスター追加・削除: `fad-invite`（`.agents/skills/fad-invite/SKILL.md`）
 - PR のレビュー: `review-pr`（`.agents/skills/review-pr/SKILL.md`。`assets/` の付属ファイルを使う）
+- AI 機能のプロンプトを書く・直す: `prompt-engineer`（`.agents/skills/prompt-engineer/SKILL.md`。公開元 jeffallan/claude-skills をそのまま入れた）
 
 ## GitHub Project での作業管理
 
