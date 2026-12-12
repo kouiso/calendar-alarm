@@ -21,7 +21,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- フォアグラウンドサービス（鳴動中の生存に必要） -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <!-- 再起動後のアラーム復元 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 天気 -->
@@ -70,7 +70,7 @@
         <service
             android:name=".engine.AlarmService"
             android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
+            android:foregroundServiceType="systemExempted" />
 
         <!-- 通知アラーム: 他アプリの通知を監視してアラーム化。
              「通知へのアクセス」権限をユーザーがシステム設定で許可した時のみ動く -->

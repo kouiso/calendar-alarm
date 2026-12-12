@@ -209,7 +209,7 @@ class AlarmService : Service() {
                     // 鳴らす経路へ進む時に確定値で張り替える。鳴らさないと読めた要求だけ、仮の通知に全画面とバイブを付けない
                     if (readRingChannelSettings(id)) dndSilentIds += id else dndSilentIds -= id
                     if (!startForegroundWithNotification(id)) {
-                        // BOOT_COMPLETED 処理中など、mediaPlayback FGS の起動が
+                        // BOOT_COMPLETED 処理中など、鳴動 FGS の起動が
                         // 禁止されているコンテキスト。ここで例外を上げると
                         // クラッシュループになるので見逃し扱いにして静かに畳む。
                         synchronized(ringLock) { requestedIds -= id }
@@ -578,7 +578,7 @@ class AlarmService : Service() {
                 if (Build.VERSION.SDK_INT >= 34) {
                     startForeground(
                         NOTIFICATION_ID, notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
                     )
                 } else {
                     startForeground(NOTIFICATION_ID, notification)
