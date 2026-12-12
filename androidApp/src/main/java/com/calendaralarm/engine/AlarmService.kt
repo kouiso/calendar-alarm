@@ -1019,5 +1019,9 @@ class AlarmService : Service() {
 
         fun isDismissed(id: String): Boolean =
             synchronized(tombstoneLock) { dismissTombstone.contains(id) }
+
+        fun clearDismissed(id: String) {
+            synchronized(tombstoneLock) { dismissTombstone.remove(id) }
+        }
     }
 }
