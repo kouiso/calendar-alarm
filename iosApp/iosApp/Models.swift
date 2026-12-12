@@ -48,13 +48,79 @@ enum Availability: String, Codable {
     case busy = "BUSY", free = "FREE", tentative = "TENTATIVE", unknown = "UNKNOWN"
 }
 
-/// Models.kt classifyEventType と同じ判定順・語彙 (タイトル文字列による分類)。
-func classifyEventType(_ title: String) -> EventType {
+/// Models.kt normalizeTitleForMatch と同じ。前後の空白を除き、全角英数記号と全角空白を半角にし、空白の連なりを1つにして小文字へ揃える。
+/// 文字の範囲は Kotlin と同じく数字で書く (Swift の Character.isWhitespace は定義が違う: U+0085 を数え、U+001C〜001F を数えない)
+func normalizeTitleForMatch(_ title: String) -> String {
+    // Kotlin の Char.isWhitespace と同じ空白の集合
+    func isSpace(_ v: UInt32) -> Bool {
+        switch v {
+        case 0x0009...0x000D, 0x001C...0x0020, 0x00A0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000:
+            return true
+        default:
+            return false
+        }
+    }
+    var scalars: [Unicode.Scalar] = []
+    for sc in title.unicodeScalars {
+        if sc.value == 0x3000 {
+            scalars.append(Unicode.Scalar(0x20)!)
+        } else if (0xFF01...0xFF5E).contains(sc.value) {
+            scalars.append(Unicode.Scalar(sc.value - 0xFEE0)!)
+        } else {
+            scalars.append(sc)
+        }
+    }
+    // 先頭と末尾の空白を除く
+    var head = 0
+    var tail = scalars.count
+    while head < tail && isSpace(scalars[head].value) { head += 1 }
+    while tail > head && isSpace(scalars[tail - 1].value) { tail -= 1 }
+    // 空白の連なりを U+0020 の1つに畳む
+    var out = String.UnicodeScalarView()
+    var inSpace = false
+    for sc in scalars[head..<tail] {
+        if isSpace(sc.value) {
+            if !inSpace { out.append(Unicode.Scalar(0x20)!) }
+            inSpace = true
+        } else {
+            out.append(sc)
+            inSpace = false
+        }
+    }
+    return String(out).lowercased()
+}
+
+/// haystack のスカラーの並びに needle のスカラーの並びが続けて現れるか。Kotlin の String.contains と同じ比べ方
+/// (Swift の contains は合成済みと分解済みを同じとみなすが、Kotlin は別とみなす)
+func scalarsContain(_ haystack: String, _ needle: String) -> Bool {
+    let h = Array(haystack.unicodeScalars)
+    let n = Array(needle.unicodeScalars)
+    if n.isEmpty { return true }
+    if h.count < n.count { return false }
+    for i in 0...(h.count - n.count) {
+        if Array(h[i..<(i + n.count)]) == n { return true }
+    }
+    return false
+}
+
+/// Models.kt classifyEventType と同じ判定順・語・規則 (#306・#307)。
+/// 終日は題に語を含めば分類し、時刻のある予定は題全体が語と一致した時だけ分類する
+func classifyEventType(_ title: String, allDay: Bool) -> EventType {
     let t = title.lowercased()
-    func hit(_ needles: [String]) -> Bool { needles.contains { t.contains($0) } }
+    let whole = normalizeTitleForMatch(title)
+    let wholeScalars = Array(whole.unicodeScalars)
+    func hit(_ needles: [String]) -> Bool {
+        if allDay {
+            return needles.contains { scalarsContain(t, $0) }
+        }
+        return needles.contains { wholeScalars == Array($0.unicodeScalars) }
+    }
+    func wholeTitle(_ needles: [String]) -> Bool {
+        needles.contains { wholeScalars == Array($0.unicodeScalars) }
+    }
     if hit(["誕生日","バースデー","birthday"]) { return .birthday }
     if hit(["不在","休暇","休み","有休","欠勤","absence","absent","away","out of office"]) { return .absence }
-    if hit(["勤務場所","出社","在宅勤務","リモートワーク","workplace","work location","office"]) { return .workplace }
+    if hit(["勤務場所","出社","在宅勤務","リモートワーク","workplace","work location","office"]) || wholeTitle(["オフィス","自宅","在宅"]) { return .workplace }
     if hit(["サイレントモード","フォーカスタイム","集中タイム","focus time"]) { return .focusTime }
     if hit(["タスク","todo","to-do","task"]) { return .task }
     return .event
@@ -75,7 +141,7 @@ func googleEventTypeToEventType(_ googleType: String?) -> EventType? {
 
 /// Models.kt resolveEventType と同じ優先順: API の正本があればそれ、なければタイトル判定。
 func resolveEventType(_ ev: CalendarEventDTO) -> EventType {
-    googleEventTypeToEventType(ev.googleEventType) ?? classifyEventType(ev.title)
+    googleEventTypeToEventType(ev.googleEventType) ?? classifyEventType(ev.title, allDay: ev.allDay)
 }
 
 /// Models.kt EventTypeFilter (#79)。false のものは鳴らさない。既定値は Kotlin 側と同じ。
