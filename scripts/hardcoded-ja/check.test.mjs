@@ -70,6 +70,12 @@ test("audit / markMissed / Log の直接引数は数えない", () => {
   assert.equal(countJapaneseLiterals(src), 0);
 });
 
+test("許可リストの呼び出しの補間の中の呼び出しは数える", () => {
+  // Regex の直接引数 (照合用の書式) は許すが、補間 ${error("…")} の引数は画面に出る文言なので数える
+  const src = 'val r = Regex("通知")\nval s = Regex("${error("エラー")}")\n';
+  assert.equal(countJapaneseLiterals(src, ["Regex"]), 1);
+});
+
 test("audit 以外の呼び出しの日本語は数える", () => {
   const src = 'repo.audit("ERROR", "失敗")\nText("保存")\nval t = label.ifBlank { "無題" }\n';
   assert.equal(countJapaneseLiterals(src), 2);

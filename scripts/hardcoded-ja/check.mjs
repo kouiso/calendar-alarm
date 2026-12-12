@@ -49,6 +49,12 @@ export const ALLOWLIST = [
     pattern: /^shared\/src\/commonMain\/kotlin\/com\/calendaralarm\/shared\/model\/Models\.kt$/,
     callees: ["hit", "wholeTitle"],
   },
+  {
+    // 診断レポート (#286)。TITLE_DETAIL_TAIL の `通知` は iOS が記録に書く決まった書式との照合用で、
+    // 画面に出す文言ではない。ファイル全体は許さず、照合の Regex( の直接引数だけを数えない。
+    pattern: /^shared\/src\/commonMain\/kotlin\/com\/calendaralarm\/shared\/logic\/DiagnosticReport\.kt$/,
+    callees: ["Regex"],
+  },
 ];
 
 // 診断ログ用の呼び出しの直接引数は数えない。設定の「鳴動ログ」には detail がそのまま出るが、
@@ -97,8 +103,11 @@ export function scanKotlin(src, extraCallees = []) {
           else pos++;
         }
       } else if (c === '"') {
-        const direct = inDiag || (parens.length > 0 && isDiag(parens[parens.length - 1]));
-        str(direct);
+        const top = parens.length > 0 ? parens[parens.length - 1] : undefined;
+        const direct = inDiag || (top !== undefined && isDiag(top));
+        // 補間 ${...} の中へ引き継ぐのは診断ログの引数だけ。許可リストの callee (Regex など) は
+        // 照合用の書式だけを許すので、Regex("${error("エラー")}") の内側の literal は数える
+        str(direct, inDiag || (top !== undefined && LOG_CALLEE.test(top)));
       } else if (c === "'") {
         // 文字リテラル。'"' や '\'' を文字列の開始と誤認しない。
         pos++;
@@ -122,7 +131,7 @@ export function scanKotlin(src, extraCallees = []) {
   }
 
   // " から始まる文字列 (通常 / raw) を読む。${...} の中は code() で再帰する。
-  function str(direct) {
+  function str(direct, inherit) {
     const start = pos;
     const raw = src.startsWith('"""', pos);
     pos += raw ? 3 : 1;
@@ -150,7 +159,7 @@ export function scanKotlin(src, extraCallees = []) {
       }
       if (c === "$" && src[pos + 1] === "{") {
         pos += 2;
-        code(true, direct);
+        code(true, inherit);
         continue;
       }
       if (JA.test(c)) hasJa = true;
