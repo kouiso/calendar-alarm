@@ -890,6 +890,16 @@
         }
       }
     },
+    "天気のデータ: Open-Meteo.com": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weather data by Open-Meteo.com"
+          }
+        }
+      }
+    },
     "必ず鳴らすコード": {
       "localizations": {
         "en": {

@@ -231,6 +231,8 @@ struct SettingsView: View {
                                     Toggle("", isOn: Binding(get: { store.state.weatherOnAlarmScreen },
                                                               set: { store.setWeatherOnAlarmScreen($0) })).labelsHidden()
                                 }
+                                // Open-Meteo の利用条件（CC-BY 4.0）が求める出典の表示。天気を切っていても出す（#448）
+                                Text("天気のデータ: Open-Meteo.com").font(NightTheme.font(11)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
                     }

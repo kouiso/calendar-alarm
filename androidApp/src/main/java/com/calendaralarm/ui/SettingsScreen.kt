@@ -261,6 +261,13 @@ fun SettingsScreen(
                             onCheckedChange = { scope.launch { settings.setWeatherOnAlarmScreen(it) } },
                         )
                     }
+                    // Open-Meteo の利用条件（CC-BY 4.0）が求める出典の表示。天気を切っていても出す（#448）
+                    Text(
+                        stringResource(R.string.weather_attribution),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp).testTag("weather_attribution"),
+                    )
                 }
             }
         }

@@ -276,6 +276,7 @@
     <string name="trouble_title">トラブルシューティング</string>
     <string name="unit_minutes_short">分</string>
     <string name="unit_minutes_value">%1$d分</string>
+    <string name="weather_attribution">天気のデータ: Open-Meteo.com</string>
     <string name="weather_clear">快晴</string>
     <string name="weather_drizzle">霧雨</string>
     <string name="weather_fog">霧</string>
