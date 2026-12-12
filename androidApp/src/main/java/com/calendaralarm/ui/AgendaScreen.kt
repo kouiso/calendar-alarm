@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import com.calendaralarm.shared.logic.SilenceReason
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -526,6 +527,22 @@ private fun DayHeader(date: LocalDate, showWeekNumber: Boolean = false) {
 }
 
 @Composable
+private fun silenceReasonLabel(reason: SilenceReason): String = stringResource(
+    when (reason) {
+        SilenceReason.CALENDAR_OFF -> R.string.silence_reason_calendar_off
+        SilenceReason.ACCOUNT_OFF -> R.string.silence_reason_account_off
+        SilenceReason.ALL_DAY_OFF -> R.string.silence_reason_all_day_off
+        SilenceReason.EVENT_OFF -> R.string.silence_reason_event_off
+        SilenceReason.INVITE -> R.string.silence_reason_invite
+        SilenceReason.EVENT_TYPE -> R.string.silence_reason_event_type
+        SilenceReason.FREE_TIME -> R.string.silence_reason_free_time
+        SilenceReason.TITLE_CODE -> R.string.silence_reason_title_code
+        SilenceReason.CALENDAR_ACTION_OFF -> R.string.silence_reason_calendar_action_off
+        SilenceReason.MUTE_ALL -> R.string.silence_reason_mute_all
+    },
+)
+
+@Composable
 internal fun EventRow(
     item: AlarmRepository.AgendaItem,
     onClick: () -> Unit,
@@ -604,6 +621,17 @@ internal fun EventRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
+                )
+            }
+            // 鳴らない理由を小さく出す (#425)。EVENT_OFF (利用者がこの予定を止めた) だけは
+            // スイッチそのものが理由なので出さない。カレンダー単位の OFF など外からの
+            // 理由は、これが無いと「自分の設定が消えた」ように見えて設定を信用できなくなる
+            item.silenceReason?.takeIf { it != SilenceReason.EVENT_OFF }?.let { reason ->
+                Text(
+                    silenceReasonLabel(reason),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
             }
         }
