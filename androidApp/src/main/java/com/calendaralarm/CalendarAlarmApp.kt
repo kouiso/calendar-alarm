@@ -34,7 +34,9 @@ class AppContainer(val app: Application) {
     // Service/Activity の破棄に連動してキャンセルされるスコープでは
     // 「鳴動の終端化・タップ監査の書き込み」が途中で消えるため、
     // アプリ寿命で生きるスコープとして公開する
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val appScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CrashReporter.coroutineHandler("AppContainer.appScope"),
+    )
 
     /**
      * 復元直後の削除 (#269) が済むまで resync を待たせる門。[repository] を作る時に渡す。
