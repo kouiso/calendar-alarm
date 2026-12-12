@@ -12,7 +12,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -140,6 +142,34 @@ class TroubleshootingFlagTest {
         assertEquals(app.packageName, started.getStringExtra(Settings.EXTRA_APP_PACKAGE))
     }
 
+    @Test
+    fun userChosenDndOffDuringDndIsInfoAndNotClickable() {
+        // 「おやすみモード中も鳴らす」を自分で OFF にした人がおやすみモード中に開いた時。開く先が無い参考の行は、
+        // 押せる要素にしない (押しても何も起きない行を作らない)
+        val settings = SettingsRepository(app)
+        kotlinx.coroutines.runBlocking { settings.setIgnoreDnd(false) }
+        val nm = app.getSystemService(NotificationManager::class.java)
+        nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
+        try {
+            // 一覧は見えている行しか作らない。下の方の行は、先頭の行が出てからそこまで動かして確かめる
+            show("troubleshoot_calendar")
+            compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("troubleshoot_dnd"))
+
+            // 押せない行は子の読み上げをまとめないので、状態の印は子の要素として確かめる
+            compose.onNodeWithTag("troubleshoot_dnd")
+                .assertHasNoClickAction()
+                .assert(hasAnyDescendant(hasContentDescription("参考")))
+            assertEquals(
+                1,
+                compose.onAllNodesWithText("おやすみモード中なので鳴らさず、通知だけ残します").fetchSemanticsNodes().size,
+            )
+        } finally {
+            nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+            kotlinx.coroutines.runBlocking { settings.setIgnoreDnd(true) }
+        }
+    }
+
+
     /** #286 記録を共有: 行をタップ → 全文 (題は伏せる) が出る → 共有で選ぶ画面が開く / キャンセルで閉じる。 */
     @Test
     fun shareLogRowOpensDialogWithMaskedBodyAndShareStartsChooser() {
@@ -184,4 +214,5 @@ class TroubleshootingFlagTest {
         assertEquals(0, compose.onAllNodesWithTag("share_log_body").fetchSemanticsNodes().size)
         assertNull(shadowOf(app).nextStartedActivity)
     }
+
 }
