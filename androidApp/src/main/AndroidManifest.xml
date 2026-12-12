@@ -7,9 +7,9 @@
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- 通知（鳴動時のフルスクリーン Intent 起動に必要） -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- アラーム中核アプリなので USE_EXACT_ALARM が自動付与される -->
+    <!-- API 33 以上は USE_EXACT_ALARM (アラームが中心のアプリ。利用者の操作は要らない)。API 31-32 だけ SCHEDULE_EXACT_ALARM を利用者に頼む -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <!-- 鳴動 -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 「おやすみモード中も鳴らす」(#149): 通知ポリシーへのアクセス一覧に出すために要る -->
