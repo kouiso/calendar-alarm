@@ -642,12 +642,7 @@ private fun RingStatusCard(
                         activity?.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS))
                     }
                     HealthRow("電池最適化", batteryOk) {
-                        activity?.startActivity(
-                            Intent(
-                                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                                Uri.parse("package:${context.packageName}"),
-                            ),
-                        )
+                        openBatteryOptimizationList(activity)
                     }
                     if (!batteryOk) {
                         Text(

@@ -100,6 +100,15 @@ class TroubleshootingFlagTest {
     }
 
     @Test
+    fun batteryRowOpensTheOptimizationListNotTheDirectRequest() {
+        // #212 子 B: 直接の除外の要求 (ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) は
+        // 規約違反の候補なのでやめ、省電力の設定の一覧を開く。一覧はアプリ固有の URI を持たない
+        val battery = TroubleshootChecks.collect(app, vibrate = true).first { it.key == "battery" }
+        assertEquals(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, battery.fix!!.action)
+        assertNull(battery.fix!!.data)
+    }
+
+    @Test
     fun calendarPermissionOffIsFlaggedAndTapOpensAppDetails() {
         shadowOf(app).denyPermissions(Manifest.permission.READ_CALENDAR)
         show("troubleshoot_calendar")
