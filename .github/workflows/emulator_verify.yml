@@ -113,7 +113,7 @@ jobs:
         lane: ${{ fromJSON(needs.plan.outputs.lanes) }}
     steps:
       - name: Checkout verifier scripts
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: verifier
 
@@ -124,19 +124,19 @@ jobs:
         run: bash verifier/scripts/emulator/test_run_scenarios_retry.sh
 
       - name: Checkout app under test
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ matrix.lane.app_ref }}
           path: app
 
       - name: Setup JDK
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Inject E2E harness and build APK (debug, or e2eMinified for the minify lane)
         env:
@@ -177,7 +177,7 @@ jobs:
 
       - name: Upload evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: emulator-verify-${{ matrix.lane.name }}
           path: out/

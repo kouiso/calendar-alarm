@@ -129,7 +129,7 @@ jobs:
       # fad.yml の workflow_dispatch 起動に必要
       actions: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: ruby/setup-ruby@v1
         with:
@@ -232,7 +232,7 @@ jobs:
       - name: Detect device set change
         id: cache
         if: steps.devices.outputs.count != '0'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .device-sync/fad_devices.txt
           key: fad-devices-${{ hashFiles('.device-sync/fad_devices.txt') }}
@@ -254,7 +254,7 @@ jobs:
         # WHY: 明示 if は既定の success() チェックを上書きするので success() を
         # 明示して、再配布の起動に失敗した時は cache を保存せず次回にリトライさせる
         if: success() && steps.devices.outputs.count != '0' && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .device-sync/fad_devices.txt
           key: fad-devices-${{ hashFiles('.device-sync/fad_devices.txt') }}
