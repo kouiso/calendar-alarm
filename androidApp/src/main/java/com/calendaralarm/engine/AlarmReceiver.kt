@@ -60,7 +60,7 @@ class AlarmReceiver : BroadcastReceiver() {
                                         instanceId,
                                         "鳴動サービス起動がOSに拒否: ${e.javaClass.simpleName}",
                                     )
-                                    if (missed) runCatching { MissedNotifier.post(context, null) }
+                                    if (missed) runCatching { MissedNotifier.post(context, null, instanceId) }
                                 }
                             }
                         }
