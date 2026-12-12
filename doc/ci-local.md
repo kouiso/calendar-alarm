@@ -45,6 +45,20 @@ Gradle も Android SDK も要らず、Node 22 だけで数秒で終わる。Andr
 - `StopUiPlan.kt` はファイル全体。停止手段の警告文は設定の「鳴動ログ」にそのまま出るが、診断ログの文面であり、このフェーズの対象外とするのがプロダクト判断（#289）。
 - どのファイルでも、`audit(` `markMissed(` `markMissedIfFired(` `markDndSuppressed(` `markSkipped(` と `Log.v/d/i/w/e(` の直接引数。診断ログの文面（detail）で、鳴動ログには出るが、このフェーズの対象外とするのがプロダクト判断。
 
+## release の配布物
+
+Play へ出す AAB は手元で作る (#453)。
+
+```bash
+bash scripts/ci.sh android-release
+```
+
+- `VERSION_CODE`・`VERSION_NAME` を環境変数で渡すと `-PversionCode`・`-PversionName` へ運ぶ。渡さなければ versionCode は 1・versionName は `0.1.0`
+- 署名は環境変数の4つ（`ANDROID_UPLOAD_KEYSTORE_FILE`・`ANDROID_UPLOAD_KEYSTORE_PASSWORD`・`ANDROID_UPLOAD_KEY_ALIAS`・`ANDROID_UPLOAD_KEY_PASSWORD`）がそろった時だけ入る。4つのうち一部だけあるとビルドを止める。無ければ署名なしで作れる（Play には上げられないが、R8 の通りと AAB の組み立ては確かめられる）
+- mapping.txt が無ければ R8 が動いていないので失敗する
+
+成果物は `androidApp/build/outputs/bundle/release/androidApp-release.aab`。
+
 ## Emulator の各レーン
 
 CI と同じ API 35、google_apis、x86_64 の emulator を準備する。

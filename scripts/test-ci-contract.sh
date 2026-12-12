@@ -44,6 +44,11 @@ case "$*" in
       mkdir -p androidApp/build/outputs/mapping/e2eMinified
       echo 'a.B -> c.D:' > androidApp/build/outputs/mapping/e2eMinified/mapping.txt
     fi ;;
+  *bundleRelease*)
+    if [ "${FAKE_NO_MAPPING:-false}" != true ]; then
+      mkdir -p androidApp/build/outputs/mapping/release
+      echo 'a.B -> c.D:' > androidApp/build/outputs/mapping/release/mapping.txt
+    fi ;;
 esac
 GRADLE
 chmod +x "$fixture/gradlew"
@@ -66,6 +71,19 @@ test "$(cat "$COMMAND_LOG")" = 'gradlew :shared:jvmTest :shared:testDebugUnitTes
 (cd "$fixture"; task ci:ios) > "$fixture/output" 2>&1
 printf '%s\n' 'xcodegen generate' 'xcodebuild -project CalendarAlarm.xcodeproj -target iosApp -sdk iphonesimulator -configuration Debug build' > "$fixture/ios-expected"
 diff -u "$fixture/ios-expected" "$COMMAND_LOG"
+# release の配布物の入口 (#453): bundleRelease と assembleRelease を両方呼び、版の引数は渡した時だけ付く
+: > "$COMMAND_LOG"
+rm -rf "$fixture/androidApp/build"
+(cd "$fixture"; bash scripts/ci.sh android-release) > "$fixture/output" 2>&1
+test "$(cat "$COMMAND_LOG")" = 'gradlew :androidApp:bundleRelease :androidApp:assembleRelease --stacktrace'
+: > "$COMMAND_LOG"
+rm -rf "$fixture/androidApp/build"
+(cd "$fixture"; VERSION_CODE=10007 VERSION_NAME=1.0.0 bash scripts/ci.sh android-release) > "$fixture/output" 2>&1
+test "$(cat "$COMMAND_LOG")" = 'gradlew :androidApp:bundleRelease :androidApp:assembleRelease -PversionCode=10007 -PversionName=1.0.0 --stacktrace'
+# mapping.txt が無ければ R8 は動いていないので失敗する
+rm -rf "$fixture/androidApp/build"
+if (cd "$fixture"; FAKE_NO_MAPPING=true bash scripts/ci.sh android-release) > "$fixture/output" 2>&1; then expected_failure; fi
+grep -q 'R8 did not run' "$fixture/output"
 if (cd "$fixture"; GRADLE_FAIL=true bash scripts/ci.sh all) > "$fixture/output" 2>&1; then expected_failure; fi
 : > "$COMMAND_LOG"
 (cd "$fixture"; bash scripts/ci.sh emulator-build "$fixture/app under test") > "$fixture/output" 2>&1
