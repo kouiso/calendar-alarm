@@ -216,7 +216,7 @@ class AlarmService : Service() {
                         requestInputs.remove(id)
                         if (!isDismissed(id)) {
                             if (app.container.repository.markMissed(id, "鳴動サービスの前面化がOSに拒否")) {
-                                MissedNotifier.post(this@AlarmService, null)
+                                MissedNotifier.post(this@AlarmService, null, id)
                             }
                         }
                         releaseWaitingRings(id)
@@ -282,7 +282,7 @@ class AlarmService : Service() {
                     android.util.Log.e(TAG, "おやすみモード中の見逃しを DB に書けなかった: $instanceId", e)
                     true
                 }
-                if (marked) MissedNotifier.post(this@AlarmService, instance.title)
+                if (marked) MissedNotifier.post(this@AlarmService, instance.title, instanceId)
             }
             dndSilentIds -= instanceId
             requestInputs.remove(instanceId)
@@ -485,7 +485,7 @@ class AlarmService : Service() {
                             runCatching {
                                 app.container.repository.audit("ERROR", "${instance.id}: 鳴動上限到達で自動停止")
                             }
-                            MissedNotifier.post(this@AlarmService, instance.title)
+                            MissedNotifier.post(this@AlarmService, instance.title, instance.id)
                         }
                     }
                     releaseWaitingRings(instance.id)
@@ -507,7 +507,7 @@ class AlarmService : Service() {
         if (!belongsToLiveRing && !isDismissed(instanceId)) {
             try {
                 if (app.container.repository.markMissed(instanceId, "鳴動の準備に失敗: ${cause.javaClass.simpleName}")) {
-                    MissedNotifier.post(this, null)
+                    MissedNotifier.post(this, null, instanceId)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -546,7 +546,7 @@ class AlarmService : Service() {
         val overdueBy = System.currentTimeMillis() - instance.triggerAtMillis
         if (overdueBy > AlarmExpander.FIRE_GRACE.inWholeMilliseconds) {
             if (repo.markMissed(id = instanceId, detail = "鳴動時刻から${overdueBy / 60_000}分経過")) {
-                MissedNotifier.post(this, instance.title)
+                MissedNotifier.post(this, instance.title, instanceId)
             }
             return null
         }

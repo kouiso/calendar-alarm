@@ -166,12 +166,37 @@ class DndServiceTest {
         val c = start("dnd-missed-note")
         assertTrue(waitUntil(5_000) { shadowOf(c.get()).isStoppedBySelf })
         assertEquals(AlarmState.MISSED.name, state("dnd-missed-note"))
-        // 鳴らさない方だけでなく「通知だけ残す」の方 (MissedNotifier、channel missed_v1、id 2) を固める
-        val note = nm.activeNotifications.firstOrNull { it.id == 2 }
-        org.junit.Assert.assertNotNull("見逃しの通知 (id 2) が残ること", note)
+        // 鳴らさない方だけでなく「通知だけ残す」の方 (MissedNotifier、channel missed_v1) を固める。
+        // ID は鳴動ごとに変わる方式になった (#435)。固定の 2 だった頃は後の通知が前を消しとった。
+        val note = nm.activeNotifications.firstOrNull { it.id == com.calendaralarm.engine.MissedNotifier.notificationIdFor("dnd-missed-note") }
+        org.junit.Assert.assertNotNull("見逃しの通知 (鳴動ごとの ID) が残ること", note)
         assertEquals("missed_v1", note!!.notification.channelId)
         val text = note.notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString()
         assertTrue("予定名が入ること: $text", text.contains("会議"))
+    }
+
+    @Test
+    fun `見逃しが2件続くと通知は2件とも残る`() {
+        // #435: 固定 ID だった頃は後の通知が前の通知を上書きして最後の1件しか見えなかった。
+        // 鳴動ごとに ID を変えたので、2件の見逃しは2件とも通知欄に残るはず。
+        runBlocking { app.container.settings.setIgnoreDnd(false) }
+        nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
+        seed("dnd-missed-1")
+        seed("dnd-missed-2")
+        val c1 = start("dnd-missed-1")
+        assertTrue(waitUntil(5_000) { shadowOf(c1.get()).isStoppedBySelf })
+        val c2 = start("dnd-missed-2")
+        assertTrue(waitUntil(5_000) { shadowOf(c2.get()).isStoppedBySelf })
+        assertEquals(AlarmState.MISSED.name, state("dnd-missed-1"))
+        assertEquals(AlarmState.MISSED.name, state("dnd-missed-2"))
+        val note1 = nm.activeNotifications.firstOrNull {
+            it.id == com.calendaralarm.engine.MissedNotifier.notificationIdFor("dnd-missed-1")
+        }
+        val note2 = nm.activeNotifications.firstOrNull {
+            it.id == com.calendaralarm.engine.MissedNotifier.notificationIdFor("dnd-missed-2")
+        }
+        org.junit.Assert.assertNotNull("1件目の見逃しの通知が残ること", note1)
+        org.junit.Assert.assertNotNull("2件目の見逃しの通知が残ること（上書きで消えない）", note2)
     }
 
     @Test
@@ -184,8 +209,8 @@ class DndServiceTest {
             val c = start("dnd-write-fail")
             assertTrue(waitUntil(5_000) { shadowOf(c.get()).isStoppedBySelf })
             assertFalse("音を出さないこと", c.get().isPlaying())
-            val note = nm.activeNotifications.firstOrNull { it.id == 2 }
-            org.junit.Assert.assertNotNull("DB に書けなくても見逃しの通知 (id 2) が出ること", note)
+            val note = nm.activeNotifications.firstOrNull { it.id == com.calendaralarm.engine.MissedNotifier.notificationIdFor("dnd-write-fail") }
+            org.junit.Assert.assertNotNull("DB に書けなくても見逃しの通知 (鳴動ごとの ID) が出ること", note)
             val text = note!!.notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString()
             assertTrue("予定名が入ること: $text", text.contains("会議"))
         } finally {
@@ -236,7 +261,7 @@ class DndServiceTest {
         val c = start("dnd-on-nopolicy")
         assertTrue(waitUntil(5_000) { c.get().isPlaying() })
         assertEquals(AlarmState.FIRED.name, state("dnd-on-nopolicy"))
-        assertNull("見逃しの通知 (id 2) を出さないこと", nm.activeNotifications.firstOrNull { it.id == 2 })
+        assertNull("見逃しの通知 (鳴動ごとの ID) を出さないこと", nm.activeNotifications.firstOrNull { it.id == com.calendaralarm.engine.MissedNotifier.notificationIdFor("dnd-on-nopolicy") })
     }
 
     @Test
