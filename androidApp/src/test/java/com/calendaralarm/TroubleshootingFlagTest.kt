@@ -92,7 +92,9 @@ class TroubleshootingFlagTest {
         activity.setContent {
             MaterialTheme { TroubleshootingScreen(repository, SettingsRepository(app), onBack = {}) }
         }
-        compose.waitUntil(15_000) {
+        // 行は設定の読み込み (DataStore) の後に出る。JVM の最初のテストは描画の準備だけで数秒かかり、
+        // 混んだ CI では 5 秒を超えて時間切れになったことがある (#188 の CI)。待つ条件は変えず、上限だけ広げる
+        compose.waitUntil(20_000) {
             compose.onAllNodesWithTag(rowTag).fetchSemanticsNodes().isNotEmpty()
         }
     }

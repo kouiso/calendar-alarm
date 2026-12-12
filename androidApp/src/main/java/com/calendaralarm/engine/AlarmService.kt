@@ -1142,3 +1142,4 @@ internal data class RingChannelInputs(
         )
     }
 }
+
