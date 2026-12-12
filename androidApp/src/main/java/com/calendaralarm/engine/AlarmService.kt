@@ -24,6 +24,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import com.calendaralarm.CalendarAlarmApp
+import com.calendaralarm.CrashReporter
 import com.calendaralarm.R
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.shared.logic.AlarmExpander
@@ -47,7 +48,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 class AlarmService : Service() {
 
     // MediaPlayer#prepare 等のブロッキングが鳴動開始を遅らせないよう IO で回す
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CrashReporter.coroutineHandler("AlarmService.scope"),
+    )
     // mediaPlayer と同じく、生成スレッドと停止スレッドが異なるため
     // 世代撤退時の同一性判定 (===) が正しく見えるよう volatile にする
     @Volatile private var vibrator: Vibrator? = null
@@ -222,7 +225,16 @@ class AlarmService : Service() {
         // 鳴らせるかどうか (行の有無・終端済み・猶予超過・ロック解除まで留保) は、座席を取る前に決める。
         // 座席を取ってから判定すると、鳴らずに抜ける後発が鳴動中の先行を黙らせてしまう (#84)。
         // 判定の間に届いた停止は、要求中 (requestedIds) として墓標に載るので座席確保で弾ける
-        val ready = prepareToRing(instanceId)
+        val ready = try {
+            prepareToRing(instanceId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // scope の handler は記録するだけで後始末をしない。ここで畳まないと requestedIds が残り、
+            // 通知とサービスが居座り、待っている鳴動も鳴り直さない
+            abortRingAfterFailure(instanceId, e)
+            return
+        }
         if (ready == null) {
             synchronized(ringLock) { requestedIds -= instanceId }
             // この要求が最後の要求だった場合、先に片付いた鳴動の時に保留された鳴らし直しをここで行う
@@ -423,6 +435,31 @@ class AlarmService : Service() {
         }
     }
 
+    /** 鳴動の準備で例外が出た時の後始末。要求を外し、見逃しとして知らせ、待っている鳴動とサービスを片付ける */
+    private suspend fun abortRingAfterFailure(instanceId: String, cause: Exception) {
+        CrashReporter.record("AlarmService.prepareToRing", cause)
+        // 鳴動中か座席確保済みの同じ id への重複 START が失敗した時は、生きている鳴動に属する要求なので
+        // 見逃しとして記録も通知もしない (鳴っているアラームを見逃し扱いにしてしまうため)
+        val belongsToLiveRing = synchronized(ringLock) {
+            requestedIds -= instanceId
+            ringingInstanceId.value == instanceId || pendingStartId == instanceId
+        }
+        if (!belongsToLiveRing && !isDismissed(instanceId)) {
+            try {
+                if (app.container.repository.markMissed(instanceId, "鳴動の準備に失敗: ${cause.javaClass.simpleName}")) {
+                    MissedNotifier.post(this, null)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // 見逃しの記録に失敗しても後始末は続ける。原因は記録しておく
+                CrashReporter.record("AlarmService.markMissedAfterFailure", e)
+            }
+        }
+        releaseWaitingRings(instanceId)
+        restoreOrFinish()
+    }
+
     /**
      * 鳴らしてよい鳴動かを座席確保の前に判定し、よければ PENDING→FIRED にして中身と設定を返す。
      * 鳴らさない場合 (行が無い・終端済み・猶予超過・ロック解除まで留保) は記録だけして null。
@@ -470,11 +507,13 @@ class AlarmService : Service() {
         return instance to ringSettings
     }
 
-    /** FGS 前面化を試みる。OS に拒否された場合は false (例外は飲み込む)。 */
+    /** FGS 前面化を試みる。OS に拒否された場合と通知を組めない場合は false (例外は Crashlytics へ記録する)。 */
     private fun startForegroundWithNotification(instanceId: String): Boolean {
-        createChannel()
-        val notification = buildNotification(instanceId)
         return try {
+            // チャンネル作成と通知の組み立ても try に入れる。外で投げるとコルーチンごと落ち、
+            // 呼び出し側の見逃し化へ進めない
+            createChannel()
+            val notification = buildNotification(instanceId)
             synchronized(notificationLock) {
                 if (Build.VERSION.SDK_INT >= 34) {
                     startForeground(
@@ -491,6 +530,7 @@ class AlarmService : Service() {
         } catch (e: Exception) {
             // BOOT_COMPLETED 等では ForegroundServiceStartNotAllowedException。
             // 落とすとクラッシュループになるので、呼び出し側で見逃し化する。
+            CrashReporter.record("AlarmService.startForegroundWithNotification", e)
             false
         }
     }
