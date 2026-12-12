@@ -310,4 +310,14 @@
     <string name="mute_all_banner">All alarms are muted</string>
     <string name="mute_all_banner_unmute">Unmute</string>
     <string name="alarms_row_muted">Muted</string>
+    <string name="silence_reason_calendar_off">This calendar is muted in settings</string>
+    <string name="silence_reason_account_off">This account is muted in settings</string>
+    <string name="silence_reason_all_day_off">All-day events are muted for this calendar</string>
+    <string name="silence_reason_event_off">This event is muted</string>
+    <string name="silence_reason_invite">Invitations are muted in settings</string>
+    <string name="silence_reason_event_type">This event type is muted in settings</string>
+    <string name="silence_reason_free_time">Free-time events are muted in settings</string>
+    <string name="silence_reason_title_code">Muted by a title keyword</string>
+    <string name="silence_reason_calendar_action_off">Muted by the calendar action setting</string>
+    <string name="silence_reason_mute_all">All alarms are muted</string>
 </resources>

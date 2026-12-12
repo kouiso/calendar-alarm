@@ -32,6 +32,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -267,6 +268,29 @@ class ResyncCharacterizationTest {
             ),
         )
         return childId
+    }
+
+    @Test
+    fun `カレンダーを鳴らさないにすると予約済みの予定は取り消され、戻すと予定ごとの設定を書き換えずに予約し直される`() = runBlocking {
+        // #425: 設定でカレンダーを OFF にした時、予定が実際に鳴らないことを予約の状態で確かめる。
+        // 先に予定ごとの上書き (30分前) を入れておき、往復しても消えないことをあわせて確かめる
+        repository.resync("start")
+        assertEquals(AlarmState.PENDING.name, state(eventRowId))
+        // 予定ごとの上書きで 30 分前へ変える。インスタンスの id は末尾が分数なので b30 の行になる
+        repository.setEventOverride("1:1:$start", null, 30)
+        val overrideRowId = "ev:1:1:$start:b30"
+        assertEquals(AlarmState.PENDING.name, state(overrideRowId))
+        val before = db.eventOverrides().all().firstOrNull { it.instanceKey == "1:1:$start" }
+        assertEquals(30, before?.minutesBefore)
+
+        repository.setCalendarPref("1", enabled = false, minutesBefore = null)
+        assertEquals("OFF で行は取り消しになる", AlarmState.CANCELLED.name, state(overrideRowId))
+        assertNull("OS の予約も残らない", osReservationTrigger(overrideRowId))
+
+        repository.setCalendarPref("1", enabled = true, minutesBefore = null)
+        assertEquals("ON に戻すと予約し直される", AlarmState.PENDING.name, state(overrideRowId))
+        val after = db.eventOverrides().all().firstOrNull { it.instanceKey == "1:1:$start" }
+        assertEquals("予定ごとの上書きは勝手に書き換わらない", 30, after?.minutesBefore)
     }
 
     @Test
