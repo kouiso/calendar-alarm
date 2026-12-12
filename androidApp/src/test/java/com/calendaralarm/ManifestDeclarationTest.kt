@@ -43,6 +43,16 @@ class ManifestDeclarationTest {
     }
 
     @Test
+    fun `印刷サービスは AI の鍵の有無の印で有効と無効が決まる`() {
+        // #452 (子 C): 鍵の無いビルドでは印刷サービスを出さない。
+        // enabled の実値はビルド時の bool で決まるので、manifest は印を指す形だけを固定する
+        assertEquals(
+            "@bool/mail_print_service_enabled",
+            serviceAttributes(".ai.MailPrintService")["android:enabled"],
+        )
+    }
+
+    @Test
     fun `鳴動サービスの型は systemExempted で、同じ型の権限を宣言している`() {
         // #455 (子 F): 公式資料で SCHEDULE_EXACT_ALARM・USE_EXACT_ALARM を持つアプリは
         // systemExempted の型を使えると確認した。mediaPlayback は利用者が始めた再生でなければならず、
