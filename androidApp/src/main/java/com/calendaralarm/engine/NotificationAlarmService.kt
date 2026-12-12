@@ -4,6 +4,9 @@ import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.calendaralarm.CalendarAlarmApp
+import com.calendaralarm.CrashReporter
+import com.calendaralarm.CrashReporter.retryAfterRecording
+import com.calendaralarm.data.NotificationContentStore
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmKind
 import com.calendaralarm.shared.model.NotificationRuleSpec
@@ -13,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import java.util.Collections
 
 /**
  * 通知アラームエンジン (元アプリの中核機能のひとつ)。
@@ -22,7 +26,11 @@ import java.util.Calendar
  */
 class NotificationAlarmService : NotificationListenerService() {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // 通知ごとの予約 (onNotificationPosted の launch) は、投げたら記録して続ける。
+    // 設定の購読は handler だけだと止まったままになるので、onListenerConnected で記録して購読し直す
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CrashReporter.coroutineHandler("NotificationAlarmService.scope"),
+    )
     private var collector: kotlinx.coroutines.Job? = null
 
     /** 設定の最新スナップショット。通知は高頻度なので毎回 DataStore は読まない。 */
@@ -34,7 +42,7 @@ class NotificationAlarmService : NotificationListenerService() {
         // 再接続のたびに collector が増殖しないよう前回分を止める
         collector?.cancel()
         collector = scope.launch {
-            settings.flow.collect { p ->
+            settings.flow.retryAfterRecording("NotificationAlarmService.settings").collect { p ->
                 enabled = p.notificationAlarmEnabled
                 rules = p.notificationRules
             }
@@ -60,12 +68,14 @@ class NotificationAlarmService : NotificationListenerService() {
 
         val matched = rules.firstOrNull { it.matches(sbn.packageName, body) } ?: return
         // 同一通知の更新再投稿で連発しないよう、通知キーごとに60秒のクールダウン
-        // (マッチ後に適用: 未マッチ通知がクールダウンを消費しないように)
+        // (マッチ後に適用: 未マッチ通知がクールダウンを消費しないように)。
+        // 題か本文が変わった通知は間隔の中でも通す (#384)。内容は等しいかだけを比べ、意味は見ない
         val key = sbn.key
         val now = System.currentTimeMillis()
+        val contentKey = NotificationContentStore.keyOf(title, text)
         synchronized(lastFired) {
-            if (now - (lastFired[key] ?: 0L) < COOLDOWN_MS) return
-            lastFired[key] = now
+            if (shouldSkipCooldown(lastFired[key], now, contentKey)) return
+            lastFired[key] = CooldownEntry(now, contentKey)
         }
         // 通知キー由来の安定ID: 更新再投稿で同じ通知が連続して鳴らない
         val id = "nf:${key.hashCode().toString(16)}"
@@ -82,27 +92,41 @@ class NotificationAlarmService : NotificationListenerService() {
                     // 元通知へ飛べるようアプリ名を説明に入れる
                     soundUri = null,
                 ),
+                contentKey = contentKey,
             )
         }
     }
 
     companion object {
-        private const val COOLDOWN_MS = 60_000L
-
-        /** 通知キー→最後にアラーム化した時刻。クールダウン判定用。 */
-        private val lastFired = object : LinkedHashMap<String, Long>(64, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) =
+        /** 通知キー→最後にアラーム化した時刻と内容の印。クールダウン判定用。 */
+        private val lastFired = object : LinkedHashMap<String, CooldownEntry>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CooldownEntry>?) =
                 size > 256
         }
 
-        /** インスタンスID→元通知の開く PendingIntent。最新16件だけ保持。 */
-        val pendingOpens = object : LinkedHashMap<String, android.app.PendingIntent>(16, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, android.app.PendingIntent>?) =
-                size > 16
-        }
+        /**
+         * インスタンスID→元通知の開く PendingIntent。最新16件だけ保持。
+         * 書くのは通知の受信スレッド、読んで消すのは鳴動画面 (メインスレッド)。アクセス順の LinkedHashMap は
+         * 読むだけでも順番を書き換えるので、全操作を同期する
+         */
+        val pendingOpens: MutableMap<String, android.app.PendingIntent> = Collections.synchronizedMap(
+            object : LinkedHashMap<String, android.app.PendingIntent>(16, 0.75f, true) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, android.app.PendingIntent>?) =
+                    size > 16
+            },
+        )
     }
 
 }
+
+private const val NOTIFICATION_COOLDOWN_MS = 60_000L
+
+/** クールダウン表の1行。最後に鳴動へ渡した時刻と、その時の内容の印 (#384) */
+internal data class CooldownEntry(val atMillis: Long, val contentKey: String)
+
+/** 60 秒の間隔の中で、印も同じ時だけ true (落とす)。印が違えば新しい知らせとして通す (#384) */
+internal fun shouldSkipCooldown(prev: CooldownEntry?, nowMillis: Long, contentKey: String): Boolean =
+    prev != null && nowMillis - prev.atMillis < NOTIFICATION_COOLDOWN_MS && prev.contentKey == contentKey
 
 /** 曜日・時間帯・パッケージ・本文の全条件を評価。internal は「保存したルールが判定に使われる」単体テストのため (#226)。 */
 internal fun NotificationRuleSpec.matches(pkg: String, body: String): Boolean {
