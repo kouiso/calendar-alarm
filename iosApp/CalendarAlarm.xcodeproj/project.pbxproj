@@ -32,6 +32,7 @@
 		60F95E5171F583E80686583F /* Permissions.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBC7C20D6CC306ED12728299 /* Permissions.swift */; };
 		61495687E00D3BDC4E29BB9B /* EventDetailSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C93BB72148CA1464D80ABDAB /* EventDetailSheet.swift */; };
 		62477EB76C5B27D505648E4F /* snooze-presets-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CF0A04B53494A2C1258428E /* snooze-presets-test.swift */; };
+		62500624BD19FBF4ABD1EF79 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3D96813287BF7E5853BA4E0C /* Assets.xcassets */; };
 		626990B5CF8E3DC8C227D393 /* OpenRouterService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01AB4C06EB145E37B770350C /* OpenRouterService.swift */; };
 		6FD84B70A4880BED419DDD24 /* AgendaViewsIOS.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A431831DE81C49A75897127 /* AgendaViewsIOS.swift */; };
 		70C15B080DE1D75F672A4741 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = C59894E1200D6FB530B33BED /* Theme.swift */; };
@@ -118,6 +119,7 @@
 		2F0A11DC2B493DF079DC6BD6 /* CalendarAlarmWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CalendarAlarmWidget.entitlements; sourceTree = "<group>"; };
 		3906726812F9FD3E5895AD2A /* DiagnosticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsView.swift; sourceTree = "<group>"; };
 		3C4B1C1CFBE436D31467257B /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		3D96813287BF7E5853BA4E0C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		4F470A49A1B03919D9490580 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		5278F07C10319A652C3E40B6 /* invite-default-migration-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "invite-default-migration-test.swift"; sourceTree = "<group>"; };
 		64370CDCC54B81F0CD76CFAC /* outfit_medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = outfit_medium.ttf; sourceTree = "<group>"; };
@@ -249,6 +251,7 @@
 				D8EB8DEF9DAD9CCF3FED35DE /* AlarmSoundLibrary.swift */,
 				718CE6D806B5B18E35707156 /* AlarmStopIntent.swift */,
 				E4F003771A83A79DB1D7C14D /* AlarmsView.swift */,
+				3D96813287BF7E5853BA4E0C /* Assets.xcassets */,
 				1664780F463A19E9DA0C56BA /* CalendarAlarmApp.swift */,
 				3906726812F9FD3E5895AD2A /* DiagnosticsView.swift */,
 				24F9472624F7ECEBFD26FF3E /* Engine.swift */,
@@ -432,6 +435,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				62500624BD19FBF4ABD1EF79 /* Assets.xcassets in Resources */,
 				AEC3BD02501412B8D0E8D7E5 /* Localizable.xcstrings in Resources */,
 				527FA63B36E6904F7443EAAA /* PrivacyInfo.xcprivacy in Resources */,
 				29622F303C81E6C8561DA830 /* outfit_extralight.ttf in Resources */,
