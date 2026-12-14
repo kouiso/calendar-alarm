@@ -15,7 +15,7 @@
 - Play Console の申告画面は操作していない。
 - Play が見るのはライブラリの manifest を合成した後の manifest である。ライブラリが足す権限は末尾にまとめた。
 
-## 権限（15）
+## 権限（14）
 
 | # | 宣言（manifest の行） | 使っている場所 | 無いと何が起きるか | 審査で要る説明 | 持ち主の判断 |
 |---|---|---|---|---|---|
@@ -31,7 +31,7 @@
 | 10 | FOREGROUND_SERVICE（21） | `engine/AlarmService.kt:528`、`:533`（`startForeground`）<br>`engine/AlarmReceiver.kt:52`（`startForegroundService`） | API 28 以上で `startForeground` が `SecurityException` を投げる。`engine/AlarmService.kt:539` の `catch` が受けて `:208-220` で見逃しに記録する。アラームは鳴らない。ただし work-runtime 2.10.0 が同じ権限を足す。この行だけを消しても合成後の manifest には残る | 常駐サービスの型の申告（#11 を参照） | |
 | 11 | FOREGROUND_SERVICE_MEDIA_PLAYBACK（22） | `engine/AlarmService.kt:528-531`（API 34 以上で `FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK`） | API 34 以上で `mediaPlayback` の型で `startForeground` を呼ぶと例外になる。呼び出し側は例外を受けて見逃しに記録する（`:539` 付近のコメント） | **要る。** API 34 以上を対象にするアプリは型ごとに申告する。説明と影響と手順の動画が要る。`mediaPlayback` は利用者が始めた再生でなければならない（英語版の原文は「Playback must be user-initiated.」）。動画には利用者が再生を始める様子を示す。鳴動は予約の時刻に自動で始まる。この条件に当たるかの確認が要る。申告が通らない恐れがある。動画に何を示すかは未決 | |
 | 12 | RECEIVE_BOOT_COMPLETED（24） | `engine/BootReceiver.kt:17-25`（再起動後と自分の更新後に `SyncWorker.enqueueNow`） | work-runtime 2.10.0 が同じ権限を足す。この行だけを消しても合成後の manifest には残る。権限が合成後にも無い場合は `BootReceiver` が再起動後の放送を受けられない | 申告の項目なし | |
-| 13 | REQUEST_IGNORE_BATTERY_OPTIMIZATIONS（2026-12 に消した。#212 子 B） | 消した。導線は省電力の設定の一覧（`Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`）を開く形に変わった（`ui/Permissions.kt` の `openBatteryOptimizationList`。確認と確認の画面の行は変わらない） | 解除を頼む画面を直接開けない。鳴動そのものは影響を受けない（最適化の対象でも鳴ると `ui/TroubleshootingScreen.kt:171` のコメントが書いている。`res/values/strings.xml:173` の文言も同じ） | 申告の項目なし。ただし Android の公式資料は次のように書いている。Doze と App Standby の除外を直接要求することを Play の規約が禁じている。アプリの中核機能に悪影響が出る場合だけが例外である。出典は https://developer.android.com/training/monitoring-device-state/doze-standby 。宣言を消したので判断は要らない | |
+| 13 | REQUEST_IGNORE_BATTERY_OPTIMIZATIONS（2026-12 に消した。#212 子 B） | 消した。導線は省電力の設定の一覧（`Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`）を開く形に変わった。経路は2つある。設定画面の「電池最適化」の行は `ui/Permissions.kt` の `openBatteryOptimizationList`（一覧を開けない端末ではアプリの詳細へ倒す）を通る。確認の画面の電池の行は `ui/TroubleshootingScreen.kt:180` が `Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)` を fix に持たせ、`openSafely`（開けない時はアプリの詳細へ倒す）で開く | 解除を頼む画面を直接開けない。鳴動そのものは影響を受けない（最適化の対象でも鳴ると `ui/TroubleshootingScreen.kt:171` のコメントが書いている。`res/values/strings.xml:173` の文言も同じ） | 申告の項目なし。ただし Android の公式資料は次のように書いている。Doze と App Standby の除外を直接要求することを Play の規約が禁じている。アプリの中核機能に悪影響が出る場合だけが例外である。出典は https://developer.android.com/training/monitoring-device-state/doze-standby 。宣言を消したので判断は要らない | |
 | 14 | INTERNET（28） | `shared/.../weather/WeatherApi.kt:33`、`:45`、`:77`（天気の取得）<br>`shared/.../ai/OpenRouterApi.kt:35`（AI による予定の抽出）<br>`data/calendar/GoogleCalendarTypes.kt:33`（Google カレンダー API） | 天気と AI による予定の抽出と Google カレンダーの取り込みが使えない。端末のカレンダーとアラーム本体は動く | 申告の項目なし。通信先と送るデータ（予定の文章と地名）がデータの安全性の申告の材料になる見込み | |
 | 15 | ACCESS_NOTIFICATION_POLICY（16。#191 で追加） | `engine/DndPolicy.kt` の `readPolicyAccessGranted`（`isNotificationPolicyAccessGranted` で許可を確認。設定画面 `ui/SettingsScreen.kt:1253`・検査画面 `ui/TroubleshootingScreen.kt:135` が共通で使う）、`ui/SettingsScreen.kt:1437` と `ui/TroubleshootingScreen.kt:235`（`ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS` を開く）。許可が無い間は、設定画面はスイッチを OFF で押せない表示にする。鳴らすかどうかは許可では変えず、ON なら OS のおやすみモード設定に任せる | 設定の「通知ポリシーへのアクセス」の一覧にこのアプリが出ない。利用者が許可できないので、おやすみモード中に鳴動チャンネルの bypassDnd が効かない（#191 のレビュー指摘） | 申告の項目なし（未確認） | |
 
@@ -73,7 +73,7 @@ work-runtime 2.10.0 の manifest にある権限は WAKE_LOCK と ACCESS_NETWORK
 
 | 種類 | 計画の数 | 実際の数 | 方法 |
 |---|---|---|---|
-| 権限（`uses-permission`） | 14 | 15 | manifest の 6-30 行を数えた。#15 は #191 で追加 |
+| 権限（`uses-permission`） | 14 | 14 | manifest の 6-28 行を数えた。#191 で足した分を含む。#212 子 B で REQUEST_IGNORE_BATTERY_OPTIMIZATIONS を消した後の数 |
 | サービス（`service`） | 3 | 3 | AlarmService と NotificationAlarmService と MailPrintService |
 | 受信（`receiver`） | 4 | 4 | AlarmReceiver と BootReceiver と TimeChangeReceiver と NextAlarmWidgetReceiver |
 | ライブラリが足す権限 | なし | 1 | ACCESS_NETWORK_STATE（上の節） |
