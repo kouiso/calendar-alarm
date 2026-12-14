@@ -238,5 +238,5 @@
 ## 規約とアカウント
 
 - 利用規約は置かない。無料で、アカウントも課金も無く、利用者が書き込む場も無いので、約束ごとを定める対象が無い
-- Google 連携の範囲は `calendar.events.readonly`（予定の読み取りだけ）。この範囲は Google の sensitive scope に当たるので、公開の前に OAuth の同意画面の確認（verification）が要る。手順と文書は `doc/release/google-oauth-verification.md`
+- Google 連携の範囲は `calendar.events.readonly`（予定の読み取りだけ）。この範囲は Google の sensitive scope に当たるので、公開の前に OAuth の同意画面の確認（verification）が要る。手順と文書は `doc/release/google-oauth-verification.md`（PR #466 で作成中。このブランチにはまだ無い）
 - アカウントとデータの削除: アプリ独自のアカウントは無いので、ストアの「アカウント削除」の対象ではない。データは端末の中に置かれ、アプリを消すと消える

@@ -46,4 +46,23 @@ class WeatherAttributionTest {
             compose.onAllNodesWithText("天気のデータ: Open-Meteo.com").fetchSemanticsNodes().isNotEmpty(),
         )
     }
+
+    @Test
+    fun `天気を切っていても提供元の名前が出る`() {
+        // #448: 出典は利用条件の要求なので表示の出し分けをしない。天気を切った状態でも出ることを固定する
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<CalendarAlarmApp>()
+        kotlinx.coroutines.runBlocking {
+            app.container.settings.setWeatherEnabled(false)
+            app.container.settings.setWeatherOnAlarmScreen(false)
+        }
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent {
+            MaterialTheme { SettingsScreen(app.container.repository, app.container.settings) }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithTag("weather_attribution").fetchSemanticsNodes().isNotEmpty()
+        }
+        val nodes = compose.onAllNodesWithTag("weather_attribution").fetchSemanticsNodes()
+        assertEquals("天気を切っていても weather_attribution の札は1つ", 1, nodes.size)
+    }
 }

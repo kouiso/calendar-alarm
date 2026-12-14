@@ -264,9 +264,19 @@ fun SettingsScreen(
                     // Open-Meteo の利用条件（CC-BY 4.0）が求める出典の表示。天気を切っていても出す（#448）
                     Text(
                         stringResource(R.string.weather_attribution),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                        ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp).testTag("weather_attribution"),
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .testTag("weather_attribution")
+                            // CC-BY 4.0 の出典は提供元へのリンクを要求するのでタップで開けるようにする
+                            .clickable {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/")),
+                                )
+                            },
                     )
                 }
             }
