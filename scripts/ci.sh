@@ -28,6 +28,7 @@ case "$mode" in
   i18n-check)
     # なぜ: 画面の日本語を Kotlin に直接書く増加を止める (#289)。Gradle 不要で数秒。先に検査器自身のテストを回す
     node --test scripts/hardcoded-ja/check.test.mjs
+    node --test scripts/hardcoded-ja/xcstrings-attribution.test.mjs
     node scripts/hardcoded-ja/check.mjs
     ;;
   ios)
