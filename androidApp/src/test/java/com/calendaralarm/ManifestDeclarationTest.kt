@@ -37,6 +37,16 @@ class ManifestDeclarationTest {
     }
 
     @Test
+    fun `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS を宣言していない`() {
+        // #212 子 B: 省電力の解除を直接頼む権限は規約違反の候補なので消した。
+        // 導線は省電力の設定の一覧 (ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS) を開く形に変わった
+        assertFalse(
+            "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS は宣言しない",
+            usesPermissions().containsKey("android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"),
+        )
+    }
+
+    @Test
     fun `USE_EXACT_ALARM は上限なしで宣言している`() {
         val attrs = usesPermissions()["android.permission.USE_EXACT_ALARM"]
         assertTrue("USE_EXACT_ALARM の宣言が無い", attrs != null)
