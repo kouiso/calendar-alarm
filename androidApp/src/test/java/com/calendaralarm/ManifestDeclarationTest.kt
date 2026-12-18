@@ -29,6 +29,38 @@ class ManifestDeclarationTest {
         }
     }
 
+    /** サービスのクラス名 -> (属性名 -> 値) */
+    private fun serviceAttributes(className: String): Map<String, String> {
+        val nodes = doc.getElementsByTagName("service")
+        for (i in 0 until nodes.length) {
+            val el = nodes.item(i) as Element
+            if (el.getAttribute("android:name") == className) {
+                return (0 until el.attributes.length).map { el.attributes.item(it) }
+                    .associate { it.nodeName to it.nodeValue }
+            }
+        }
+        return emptyMap()
+    }
+
+    @Test
+    fun `鳴動サービスの型は systemExempted で、同じ型の権限を宣言している`() {
+        // #455 (子 F): 公式資料で SCHEDULE_EXACT_ALARM・USE_EXACT_ALARM を持つアプリは
+        // systemExempted の型を使えると確認した。mediaPlayback は利用者が始めた再生でなければならず、
+        // 予約時刻に自動で始まる鳴動には当たらない
+        assertEquals(
+            "systemExempted",
+            serviceAttributes(".engine.AlarmService")["android:foregroundServiceType"],
+        )
+        assertTrue(
+            "FOREGROUND_SERVICE_SYSTEM_EXEMPTED の宣言が無い",
+            usesPermissions().containsKey("android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED"),
+        )
+        assertFalse(
+            "FOREGROUND_SERVICE_MEDIA_PLAYBACK は宣言しない",
+            usesPermissions().containsKey("android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"),
+        )
+    }
+
     @Test
     fun `SCHEDULE_EXACT_ALARM は API 32 までに限る`() {
         val attrs = usesPermissions()["android.permission.SCHEDULE_EXACT_ALARM"]

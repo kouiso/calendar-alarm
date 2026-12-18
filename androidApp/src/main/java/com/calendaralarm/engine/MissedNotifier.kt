@@ -10,7 +10,7 @@ import com.calendaralarm.R
 
 /**
  * 「鳴らせなかった」ことをユーザーへ伝えるフォールバック通知。
- * BOOT_COMPLETED 経路など、OS が鳴動 FGS (mediaPlayback) の起動を
+ * BOOT_COMPLETED 経路など、OS が鳴動 FGS の起動を
  * 拒否した時に、クラッシュせず静かに MISS へ逃がすための出口。
  */
 object MissedNotifier {

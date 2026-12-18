@@ -138,7 +138,7 @@ iOS は AlarmKit の予約上限 (約 64 件) と繰り返しが週次のみと�
 
 - `AlarmManager.setAlarmClock()` (最優先・設定アイコン表示) または
   `setExactAndAllowWhileIdle()` で時刻登録
-- 発火時に `mediaPlayback` フォアグラウンドサービス起動 → STREAM_ALARM で
+- 発火時に `systemExempted` フォアグラウンドサービス起動（#455。SCHEDULE_EXACT_ALARM・USE_EXACT_ALARM を持つアプリに使える型） → STREAM_ALARM で
   カスタム音をループ再生 + フルスクリーン Intent で鳴動画面表示 + バイブ
 - 停止/スヌーズは鳴動画面のボタン → サービス停止。スヌーズは次回発火を再登録
 - `BOOT_COMPLETED` / `TIMEZONE_CHANGED` / `DATE_CHANGED` レシーバで再展開・再登録
@@ -152,7 +152,7 @@ iOS は AlarmKit の予約上限 (約 64 件) と繰り返しが週次のみと�
 | POST_NOTIFICATIONS | 鳴動通知/事前通知 | Android 13+ |
 | USE_EXACT_ALARM | 正確なアラーム | アラーム中核アプリのため審査上許容 |
 | USE_FULL_SCREEN_INTENT | 鳴動画面 | Android 14+ は設定画面誘導あり |
-| FOREGROUND_SERVICE(_MEDIA_PLAYBACK/_DATA_SYNC) | 鳴動/同期 | |
+| FOREGROUND_SERVICE(_SYSTEM_EXEMPTED) | 鳴動 | |
 | RECEIVE_BOOT_COMPLETED | 再起動後の再登録 | |
 | VIBRATE / INTERNET | バイブ / 天気 | |
 | ACCESS_*_LOCATION (任意) | 現在地ベースの天気 | 未許可でも場所文字列ジオコーディングで代替 |
