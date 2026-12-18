@@ -14,7 +14,7 @@ trap 'rm -rf "$work"' EXIT
 extract() {
   awk -v n="$1" '$0 == n "() {" { p = 1 } p { print } p && $0 == "}" { exit }' "$SRC"
 }
-for fn in stop_state_retry state_capture_failed; do
+for fn in stop_state_retry state_capture_failed media_scan_complete; do
   extract "$fn" > "$work/$fn.sh"
   if [ ! -s "$work/$fn.sh" ]; then echo "FAIL: $fn が $SRC に見つからない" >&2; exit 1; fi
   # shellcheck disable=SC1090
@@ -109,6 +109,43 @@ else
       fail=1
     fi
   done
+fi
+
+
+# media_scan_complete は 0件の走査完了を採用しない。起動直後に先に出る
+# found 0 items の行で通すと、system 音の登録前に最初の鳴動を予約してしまう
+scan_fixture() {
+  cat > "$work/scan-logcat.txt"
+}
+check_scan() { # name fixture expected_rc expected_fragment
+  local name=$1 fixture=$2 want_rc=$3 want=$4 got rc
+  scan_fixture <<<"$fixture" >/dev/null
+  adb() { cat "$work/scan-logcat.txt"; }
+  if got=$(media_scan_complete); then
+    rc=0
+  else
+    rc=$?
+  fi
+  if [ "$rc" = "$want_rc" ] && [[ "$got" == *"$want"* ]]; then
+    echo "ok   $name"
+  else
+    echo "FAIL $name: rc=$rc got='$got' (want rc=$want_rc fragment='$want')" >&2
+    fail=1
+  fi
+}
+check_scan "found 0 items だけなら未完" '12-18 19:09:01.292 I MediaProvider: Scanned internal due to REASON_MOUNTED, found 0 items in 8ms' 1 ''
+check_scan "0件の後の227件を採用する" '12-18 19:09:01.292 I MediaProvider: Scanned internal due to REASON_MOUNTED, found 0 items in 8ms
+12-18 19:09:25.423 I MediaProvider: Scanned internal due to REASON_MOUNTED, found 227 items in 24120ms' 0 'found 227 items'
+
+# メディア走査待ちは最初のシナリオの前にあること。後ろにあると unlocked が
+# MediaScanner の完了と競合し、音だけ 0 の PROBE_PRECONDITION になる
+l_wait=$(grep -nE '^if wait_media_scan; then$' "$SRC" | cut -d: -f1)
+l_loop=$(grep -nE '^[[:space:]]*for sc in "\$\{SCENARIOS\[@\]\}"; do$' "$SRC" | head -1 | cut -d: -f1)
+if [ -n "$l_wait" ] && [ -n "$l_loop" ] && [ "$l_wait" -lt "$l_loop" ]; then
+  echo "ok   wait_media_scan はシナリオループより前 (L$l_wait < L$l_loop)"
+else
+  echo "FAIL wait_media_scan がシナリオループより前に無い: wait=L${l_wait:-?} loop=L${l_loop:-?}" >&2
+  fail=1
 fi
 
 exit "$fail"
