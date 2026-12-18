@@ -40,6 +40,9 @@ android {
             .orElse(providers.environmentVariable("OPENROUTER_API_KEY"))
             .getOrElse("")
         buildConfigField("String", "OPENROUTER_API_KEY", "\"${openRouterKey.replace("\"", "")}\"")
+        // AI の鍵が無いビルドでは印刷サービス（メールから予定の受け口）を無効にする (#452 子 C)。
+        // 鍵が無いと PDF を予定に変換できず行き止まりになるため、サービスごと出さない
+        resValue("bool", "mail_print_service_enabled", openRouterKey.isNotBlank().toString())
     }
 
     // Play へ出す版の署名 (#453)。4つの環境変数がそろった時だけ入れる。

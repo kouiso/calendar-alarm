@@ -28,6 +28,17 @@ class AiKeyRemovalTest {
     }
 
     @Test
+    fun `印刷サービスの有効の印は AI の入口の有無と同じ`() {
+        // #452 (子 C): 鍵の無いビルドではサービスが無効 (=false)、
+        // 鍵を渡したビルドでは有効。どちらのビルドでも AiConfig.available と一致するはず
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        org.junit.Assert.assertEquals(
+            AiConfig.available,
+            context.resources.getBoolean(R.bool.mail_print_service_enabled),
+        )
+    }
+
+    @Test
     fun `旧版で保存されたAIキーは端末から消す`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val key = stringPreferencesKey("openrouter_api_key")
