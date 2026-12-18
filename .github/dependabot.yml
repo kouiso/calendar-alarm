@@ -9,10 +9,16 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
-    # なぜ: 依存ごとに PR を分けると開いた PR が溜まる。1回の知らせを1本にまとめる
+    # なぜ: 全部を1本にまとめると、1件の major で残りも止まる（#443 は AGP 9 で27件が止まった）。
+    #       Kotlin と、Kotlin の版に縛られる kotlinx・Ktor・KSP は一緒に上げる必要があるので1本にする。
+    #       ほかの minor・patch は1本にまとめ、major（AGP・Gradle など）は group に入れず1件ずつの PR にする。
     groups:
-      gradle-all:
+      kotlin-toolchain:
+        patterns: ["org.jetbrains.kotlin*", "org.jetbrains.kotlinx*", "com.google.devtools.ksp*", "io.ktor*"]
+        update-types: ["minor", "patch"]
+      gradle-minor-patch:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
     commit-message:
       prefix: "build(deps)"
   - package-ecosystem: github-actions

@@ -281,6 +281,7 @@
     <string name="trouble_title">Troubleshooting</string>
     <string name="unit_minutes_short">min</string>
     <string name="unit_minutes_value">%1$d min</string>
+    <string name="weather_attribution">Weather data by Open-Meteo.com</string>
     <string name="weather_clear">Clear</string>
     <string name="weather_drizzle">Drizzle</string>
     <string name="weather_fog">Fog</string>

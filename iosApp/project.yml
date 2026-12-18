@@ -16,6 +16,8 @@ settings:
     # AI 機能のキー。配布ビルドには入れない (局長決定 2026-10-17 の7)。
     # 開発者が手元で試す時だけ xcodebuild OPENROUTER_API_KEY=... で渡す
     OPENROUTER_API_KEY: ""
+    # iPhone 専用（1）。iPad は配布しない (#214 決めた事)
+    TARGETED_DEVICE_FAMILY: "1"
 
 schemes:
   iosApp:
@@ -34,7 +36,7 @@ targets:
   iosAppTests:
     type: bundle.unit-test
     platform: iOS
-    deploymentTarget: "17.0"
+    deploymentTarget: "26.0"
     sources:
       - path: unit-test
     dependencies:
@@ -43,11 +45,12 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.calendaralarm.ios.tests
+        TARGETED_DEVICE_FAMILY: "1"
 
   iosApp:
     type: application
     platform: iOS
-    deploymentTarget: "17.0"
+    deploymentTarget: "26.0"
     sources:
       - path: iosApp
         excludes:
@@ -67,6 +70,11 @@ targets:
       properties:
         CFBundleDisplayName: Calendar Alarm
         CFBundleIdentifier: com.calendaralarm.ios
+        # 版は xcodebuild の変数を指す。値は settings.base と fastlane が渡す (#214 子 I1)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # 使うのは OS の HTTPS だけなので、対象外の暗号の申告を出す
+        ITSAppUsesNonExemptEncryption: false
         OpenRouterAPIKey: $(OPENROUTER_API_KEY)
         # Info.plist を自前で持つ (GENERATE_INFOPLIST_FILE: NO) ので、*_Generation の鍵は効かない。
         # UILaunchScreen が無いと古い画面サイズ扱いになり、上下が黒い帯の縮小表示になる
@@ -111,12 +119,13 @@ targets:
         LD_RUNPATH_SEARCH_PATHS: $(inherited) @executable_path/Frameworks
         OTHER_LDFLAGS: $(inherited) -framework SharedKit
         PRODUCT_BUNDLE_IDENTIFIER: com.calendaralarm.ios
+        TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
 
   CalendarAlarmWidget:
     type: app-extension
     platform: iOS
-    deploymentTarget: "17.0"
+    deploymentTarget: "26.0"
     sources:
       - path: Widget
         excludes:
@@ -130,17 +139,20 @@ targets:
       properties:
         CFBundleDisplayName: Calendar Alarm Widget
         CFBundleIdentifier: com.calendaralarm.ios.widget
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.calendaralarm.ios.widget
+        TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
 
   MailShareExt:
     type: app-extension
     platform: iOS
-    deploymentTarget: "17.0"
+    deploymentTarget: "26.0"
     sources:
       - path: MailShareExt
         excludes:
@@ -154,6 +166,8 @@ targets:
       path: MailShareExt/Info.plist
       properties:
         CFBundleIdentifier: com.calendaralarm.ios.shareext
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # appex は CFBundleDisplayName が無いと installd に拒否され install 失敗する
         CFBundleDisplayName: 予定に変換
         # 共有シートに出すために必須。テキスト/URL の共有を受け付ける
@@ -171,4 +185,5 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.calendaralarm.ios.shareext
+        TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
