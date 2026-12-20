@@ -19,6 +19,9 @@ object StopConfirmNotifier {
     // 鳴動サービスの 1・見逃しのまとめ 2・見逃しの 100_000〜1_099_999 と重ならない領域。鎖の元の id ごとに 1 つ
     private const val ID_BASE = 2_000_000
 
+    // 通知は (タグ, ID) で区別される。タグを付けて、タグの無い他の通知 (EventNotifier の上限の無い ID など) と重ならないようにする
+    private const val TAG = "stop_confirm"
+
     const val ACTION_CONFIRM = "com.calendaralarm.action.STOP_CONFIRM"
     const val EXTRA_ROOT_ID = "stop_confirm_root_id"
 
@@ -75,6 +78,7 @@ object StopConfirmNotifier {
         val title = notice.title.ifBlank { context.getString(R.string.stop_confirm_lead) }
         val text = remainingText(context, notice, nowMillis) + "\n" + reringHint(context)
         mgr.notify(
+            TAG,
             notificationIdFor(notice.rootId),
             NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_alarm)
@@ -100,7 +104,7 @@ object StopConfirmNotifier {
         android.os.Build.VERSION.SDK_INT < 34 || mgr.canUseFullScreenIntent()
 
     fun cancel(context: Context, rootId: String) {
-        context.getSystemService(NotificationManager::class.java)?.cancel(notificationIdFor(rootId))
+        context.getSystemService(NotificationManager::class.java)?.cancel(TAG, notificationIdFor(rootId))
         StopConfirmActivity.closeFor(rootId)
     }
 }
