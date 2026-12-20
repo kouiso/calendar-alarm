@@ -3,4 +3,6 @@
      通知の内容の印 (#384) の保存ファイルだけを外す。除外を書くと残りは今までどおり全部バックアップされる -->
 <full-backup-content>
     <exclude domain="sharedpref" path="notification_alarm_content.xml" />
+    <!-- 止めた後の確認を待つ鳴動 (#483)。予定の題と端末の予約に結び付くので持ち出さない -->
+    <exclude domain="sharedpref" path="stop_confirm.xml" />
 </full-backup-content>

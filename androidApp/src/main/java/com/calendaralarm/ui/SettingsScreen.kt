@@ -1471,6 +1471,19 @@ private fun RingingCard(
                     context.openSafely(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
                 },
             )
+            // 予定のアラームを止めた後の確認と鳴り直し (#483)
+            ConfirmAfterStopRow(
+                checked = p.confirmAfterStop,
+                onChange = { on ->
+                    // 画面を閉じても保存と取り消しが途中で止まらないよう、アプリ寿命のスコープで行う
+                    val container = (context.applicationContext as? com.calendaralarm.CalendarAlarmApp)?.container
+                    (container?.appScope ?: scope).launch {
+                        settings.setConfirmAfterStop(on)
+                        // 切ったら、前に予約した鳴り直しも鳴らさない
+                        if (!on) container?.repository?.cancelStopConfirms()
+                    }
+                },
+            )
             // 全アラーム一括ミュート (通知・タイマーは止めない)
             IconSettingRow(Icons.Default.VolumeOff) {
                 Text(
@@ -1894,6 +1907,40 @@ internal fun LargeButtonsRow(checked: Boolean, onChange: (Boolean) -> Unit) {
         )
         // 切り替えは行が受ける。スイッチは状態を見せるだけ。
         // onCheckedChange が null だとスイッチは最小の押せる大きさ (48dp) を取らず行が低くなるので、明示して元の高さを保つ
+        Switch(checked = checked, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize())
+    }
+}
+
+internal const val CONFIRM_AFTER_STOP_ROW_TAG = "confirm-after-stop-row"
+
+/**
+ * 「止めた後に予定を確認する」の行 (#483)。見出しの下に、何が起きるかを一文で書く。
+ * 行全体を切り替えの対象にして、読み上げでは見出しとスイッチの状態を 1 つとして読む
+ */
+@Composable
+internal fun ConfirmAfterStopRow(checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 4.dp)
+            .testTag(CONFIRM_AFTER_STOP_ROW_TAG),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(R.string.settings_confirm_after_stop_title),
+                style = MaterialTheme.typography.bodyMedium,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                stringResource(R.string.settings_confirm_after_stop_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Switch(checked = checked, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize())
     }
 }

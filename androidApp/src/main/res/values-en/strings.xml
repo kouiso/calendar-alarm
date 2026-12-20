@@ -321,4 +321,19 @@
     <string name="silence_reason_title_code">Muted by a title keyword</string>
     <string name="silence_reason_calendar_action_off">Muted by the calendar action setting</string>
     <string name="silence_reason_mute_all">All alarms are muted</string>
+    <!-- Confirm after stopping, with re-ring (#483) -->
+    <string name="stop_confirm_channel">Confirm after stopping</string>
+    <plurals name="stop_confirm_minutes_left">
+        <item quantity="one">Starts in %1$d minute</item>
+        <item quantity="other">Starts in %1$d minutes</item>
+    </plurals>
+    <string name="stop_confirm_started">It has already started</string>
+    <plurals name="stop_confirm_rering_hint">
+        <item quantity="one">If you don’t tap “Got it”, it rings again in %1$d minute</item>
+        <item quantity="other">If you don’t tap “Got it”, it rings again in %1$d minutes</item>
+    </plurals>
+    <string name="stop_confirm_button">Got it</string>
+    <string name="stop_confirm_lead">Alarm stopped</string>
+    <string name="settings_confirm_after_stop_title">Confirm the event after stopping</string>
+    <string name="settings_confirm_after_stop_hint">When you stop an event alarm, it shows the event and the time left, and rings again every 2 minutes, up to 3 times, until you tap “Got it”. Wake-up alarms don’t change</string>
 </resources>
