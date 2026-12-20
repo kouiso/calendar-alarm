@@ -98,6 +98,14 @@ class AppContainer(val app: Application) {
                 }
             },
             restoreGate = restoreGate,
+            // 止めた後の確認の通知と画面 (#483)
+            onStopConfirmArmed = { notice ->
+                runCatching { com.calendaralarm.engine.StopConfirmNotifier.post(app, notice) }
+                    .onFailure { CrashReporter.record("StopConfirmNotifier.post", it) }
+            },
+            onStopConfirmCleared = { rootId ->
+                runCatching { com.calendaralarm.engine.StopConfirmNotifier.cancel(app, rootId) }
+            },
         )
     }
 

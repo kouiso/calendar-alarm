@@ -106,6 +106,9 @@ class SettingsRepository(private val context: Context) {
         val vibrateWhileRinging: Boolean = true,
         /** おやすみモード(DND)中でも鳴動通知を割り込ませるか。通知ポリシーへのアクセス許可が無いとOSが無視する。 */
         val ignoreDnd: Boolean = true,
+        /** 予定のアラームを止めた直後に予定名と開始までの残りを出し、確認するまで少し後に鳴り直すか (#483)。
+         *  慣れで無意識に止めてしまっても、もう一度気づけるようにする。既定 ON */
+        val confirmAfterStop: Boolean = true,
         /** 鳴動の持続時間 (秒)。0=制限なし (従来どおり10分の安全上限で自動停止)。
          *  競合の Alarm Duration (5s〜infinite, #148) に対応。 */
         val ringDurationSec: Int = 0,
@@ -186,6 +189,7 @@ class SettingsRepository(private val context: Context) {
             volumeCrescendo = p[KEY_VOL_CRESCENDO] ?: false,
             vibrateWhileRinging = p[KEY_VIBRATE] ?: true,
             ignoreDnd = p[KEY_IGNORE_DND] ?: true,
+            confirmAfterStop = p[KEY_CONFIRM_AFTER_STOP] ?: true,
             // 鳴動持続時間 (#148)。負数は来ないはずだが、来ても「制限なし」と同じ扱いに倒す
             ringDurationSec = (p[KEY_RING_DURATION] ?: 0).coerceAtLeast(0),
             autoSnooze = p[KEY_AUTO_SNOOZE] ?: false,
@@ -296,6 +300,8 @@ class SettingsRepository(private val context: Context) {
     suspend fun setVolumeCrescendo(v: Boolean) = edit { it[KEY_VOL_CRESCENDO] = v }
     suspend fun setVibrateWhileRinging(v: Boolean) = edit { it[KEY_VIBRATE] = v }
     suspend fun setIgnoreDnd(v: Boolean) = edit { it[KEY_IGNORE_DND] = v }
+    /** 止めた後の確認と鳴り直し (#483) */
+    suspend fun setConfirmAfterStop(v: Boolean) = edit { it[KEY_CONFIRM_AFTER_STOP] = v }
     /** 鳴動持続時間 (秒)。0=制限なし (#148)。 */
     suspend fun setRingDurationSec(v: Int) = edit { it[KEY_RING_DURATION] = v.coerceAtLeast(0) }
     /** 放置で自動スヌーズするか (#145)。 */
@@ -466,6 +472,7 @@ class SettingsRepository(private val context: Context) {
         val KEY_VOL_CRESCENDO = booleanPreferencesKey("volume_crescendo")
         val KEY_VIBRATE = booleanPreferencesKey("vibrate_while_ringing")
         val KEY_IGNORE_DND = booleanPreferencesKey("ignore_dnd")
+        val KEY_CONFIRM_AFTER_STOP = booleanPreferencesKey("confirm_after_stop")
         val KEY_RING_DURATION = intPreferencesKey("ring_duration_sec")
         val KEY_AUTO_SNOOZE = booleanPreferencesKey("auto_snooze")
         val KEY_AUTO_SNOOZE_MAX = intPreferencesKey("auto_snooze_max")

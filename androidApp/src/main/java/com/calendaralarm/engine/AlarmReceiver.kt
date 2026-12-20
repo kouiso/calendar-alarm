@@ -74,6 +74,21 @@ class AlarmReceiver : BroadcastReceiver() {
                     }
                 }
             }
+            // 止めた後の確認の「確認した」(#483)。予約したままの鳴り直しを取り消す
+            StopConfirmNotifier.ACTION_CONFIRM -> {
+                val rootId = intent.getStringExtra(StopConfirmNotifier.EXTRA_ROOT_ID) ?: return
+                val pending = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        runCatching {
+                            (context.applicationContext as com.calendaralarm.CalendarAlarmApp)
+                                .container.repository.onStopConfirmed(rootId)
+                        }.onFailure { CrashReporter.record("AlarmReceiver.STOP_CONFIRM", it) }
+                    } finally {
+                        pending.finish()
+                    }
+                }
+            }
             EventNotifier.ACTION_DISMISS -> {
                 val instanceId = intent.data?.lastPathSegment ?: return
                 val pending = goAsync()

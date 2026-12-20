@@ -316,4 +316,17 @@
     <string name="silence_reason_title_code">題名の指定で鳴らさない予定です</string>
     <string name="silence_reason_calendar_action_off">カレンダーの動作の指定で鳴りません</string>
     <string name="silence_reason_mute_all">すべてミュート中です</string>
+    <!-- 止めた後の確認と鳴り直し (#483) -->
+    <string name="stop_confirm_channel">止めた後の確認</string>
+    <plurals name="stop_confirm_minutes_left">
+        <item quantity="other">開始まであと%1$d分</item>
+    </plurals>
+    <string name="stop_confirm_started">もう始まっています</string>
+    <plurals name="stop_confirm_rering_hint">
+        <item quantity="other">「確認した」を押さないと、%1$d分後にもう一度鳴ります</item>
+    </plurals>
+    <string name="stop_confirm_button">確認した</string>
+    <string name="stop_confirm_lead">アラームを止めました</string>
+    <string name="settings_confirm_after_stop_title">止めた後に予定を確認する</string>
+    <string name="settings_confirm_after_stop_hint">予定のアラームを止めると予定名と開始までの残りを出し、「確認した」を押すまで2分おきに最大3回鳴り直します。目覚ましのアラームは変わりません</string>
 </resources>
