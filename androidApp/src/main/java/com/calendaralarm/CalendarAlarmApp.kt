@@ -134,6 +134,13 @@ class CalendarAlarmApp : Application() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             runCatching { container.settings.dropLegacyAiKey() }
         }
+        // 止めた後の確認を切った直後にプロセスが終わり、鳴り直しの取り消しが済んでいなかった時の後始末 (#483)。
+        // 確認を待つ鳴動が無ければ何もしない
+        container.appScope.launch {
+            runCatching {
+                if (!container.settings.flow.first().confirmAfterStop) container.repository.cancelStopConfirms()
+            }
+        }
     }
 
     private var calendarObserverRegistered = false
