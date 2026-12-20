@@ -1475,13 +1475,12 @@ private fun RingingCard(
             ConfirmAfterStopRow(
                 checked = p.confirmAfterStop,
                 onChange = { on ->
-                    scope.launch {
+                    // 画面を閉じても保存と取り消しが途中で止まらないよう、アプリ寿命のスコープで行う
+                    val container = (context.applicationContext as? com.calendaralarm.CalendarAlarmApp)?.container
+                    (container?.appScope ?: scope).launch {
                         settings.setConfirmAfterStop(on)
                         // 切ったら、前に予約した鳴り直しも鳴らさない
-                        if (!on) {
-                            (context.applicationContext as? com.calendaralarm.CalendarAlarmApp)
-                                ?.container?.repository?.cancelStopConfirms()
-                        }
+                        if (!on) container?.repository?.cancelStopConfirms()
                     }
                 },
             )
