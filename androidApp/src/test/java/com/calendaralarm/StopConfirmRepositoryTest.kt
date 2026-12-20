@@ -77,10 +77,11 @@ class StopConfirmRepositoryTest {
         id: String,
         kind: AlarmKind = AlarmKind.EVENT,
         eventStart: Long? = now + 5 * minute,
+        minutesBefore: Int = 5,
     ): AlarmInstance {
         val inst = AlarmInstance(
             id = id, triggerAtMillis = now - 1000, title = "朝会",
-            kind = kind, eventStartMillis = eventStart, minutesBefore = 5,
+            kind = kind, eventStartMillis = eventStart, minutesBefore = minutesBefore,
         )
         db.scheduledInstances().upsert(listOf(ScheduledInstanceEntity.of(inst)))
         repository.setState(id, AlarmState.FIRED)
@@ -114,7 +115,38 @@ class StopConfirmRepositoryTest {
 
         assertEquals(listOf(AlarmState.CANCELLED.name), children(inst.id).map { it.state })
         assertEquals(listOf("ev:k:b5"), cleared)
-        assertNull(repository.stopConfirmNotice("ev:k:b5"))
+        assertNull(repository.pendingStopConfirmNotice("ev:k:b5"))
+    }
+
+    @Test
+    fun `鳴り直しが鳴っている間に確認したら、その鳴動を止めてももう鳴り直さない`() = runBlocking {
+        val inst = ringing("ev:k:b5")
+        repository.onDismissed(inst.id)
+        val child = children(inst.id).single().id
+        repository.onFired(child)
+        assertNull("鳴り始めた後は確認を待っていない", repository.pendingStopConfirmNotice("ev:k:b5"))
+        repository.onStopConfirmed("ev:k:b5")
+        repository.onDismissed(child)
+        assertTrue(children(child).isEmpty())
+        assertEquals(1, armed.size)
+    }
+
+    @Test
+    fun `設定を切ると、予約したままの鳴り直しを取り消す`() = runBlocking {
+        val inst = ringing("ev:k:b5")
+        repository.onDismissed(inst.id)
+        settings.setConfirmAfterStop(false)
+        repository.cancelStopConfirms()
+        assertEquals(listOf(AlarmState.CANCELLED.name), children(inst.id).map { it.state })
+        assertEquals(listOf("ev:k:b5"), cleared)
+    }
+
+    @Test
+    fun `20分前の知らせを開始の14分前に止めても付けない`() = runBlocking {
+        val inst = ringing("ev:k:b20", eventStart = now + 14 * minute, minutesBefore = 20)
+        repository.onDismissed(inst.id)
+        assertTrue(children(inst.id).isEmpty())
+        assertTrue(armed.isEmpty())
     }
 
     @Test

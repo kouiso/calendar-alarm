@@ -1474,7 +1474,16 @@ private fun RingingCard(
             // 予定のアラームを止めた後の確認と鳴り直し (#483)
             ConfirmAfterStopRow(
                 checked = p.confirmAfterStop,
-                onChange = { scope.launch { settings.setConfirmAfterStop(it) } },
+                onChange = { on ->
+                    scope.launch {
+                        settings.setConfirmAfterStop(on)
+                        // 切ったら、前に予約した鳴り直しも鳴らさない
+                        if (!on) {
+                            (context.applicationContext as? com.calendaralarm.CalendarAlarmApp)
+                                ?.container?.repository?.cancelStopConfirms()
+                        }
+                    }
+                },
             )
             // 全アラーム一括ミュート (通知・タイマーは止めない)
             IconSettingRow(Icons.Default.VolumeOff) {

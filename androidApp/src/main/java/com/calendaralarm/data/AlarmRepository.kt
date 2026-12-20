@@ -533,6 +533,7 @@ class AlarmRepository(
             eventStartMillis = instance.eventStartMillis,
             nowMillis = now,
             reringsSoFar = rerings,
+            minutesBefore = instance.minutesBefore,
         )
         if (!arm) {
             if (prev == null) return null
@@ -543,7 +544,14 @@ class AlarmRepository(
         val eventStart = instance.eventStartMillis ?: return null
         val child = instance.snoozed(StopConfirmPolicy.reringAt(now))
         db.scheduledInstances().upsert(listOf(ScheduledInstanceEntity.of(child)))
-        if (!scheduler.schedule(child)) audit("EXACT_DENIED", child.id)
+        if (!scheduler.schedule(child)) {
+            // 予約できないのに「2分後にもう一度鳴ります」と出さない。行も残さない
+            db.scheduledInstances().setCancelledIfLive(child.id)
+            audit("EXACT_DENIED", "${child.id}: 止めた後の鳴り直しを予約できない")
+            if (prev == null) return null
+            stopConfirms.remove(root)
+            return StopConfirmChange.Cleared(root)
+        }
         val count = rerings + 1
         stopConfirms.put(
             root,
@@ -571,11 +579,37 @@ class AlarmRepository(
         )
     }
 
-    /** 今、確認を待っている知らせ。確認画面が開いた時に読む (#483) */
-    fun stopConfirmNotice(rootId: String): StopConfirmNotice? =
-        stopConfirms.get(rootId)?.let {
-            StopConfirmNotice(rootId, it.title, it.eventStartMillis, it.reringAtMillis, it.rerings)
+    /**
+     * 今、確認を待っている知らせ (#483)。鳴り直しの子がまだ予約のまま (PENDING) の時だけ返す。
+     * 子が鳴り始めた・終わった後は、覚えた行 (回数) が残っていても確認は待っていない
+     */
+    suspend fun pendingStopConfirmNotice(rootId: String): StopConfirmNotice? {
+        val e = stopConfirms.get(rootId) ?: return null
+        val child = db.scheduledInstances().byId(e.childId) ?: return null
+        if (child.state != AlarmState.PENDING.name) return null
+        return StopConfirmNotice(rootId, e.title, e.eventStartMillis, e.reringAtMillis, e.rerings)
+    }
+
+    /**
+     * 止めた後の確認を切った時 (#483)。予約したままの鳴り直しを全部取り消し、覚えた分を消す。
+     * 切った後に、前に予約した鳴り直しが鳴らないようにする
+     */
+    suspend fun cancelStopConfirms() {
+        val roots = ringTransitionLock.withLock {
+            stopConfirms.all().map { (root, entry) ->
+                val child = db.scheduledInstances().byId(entry.childId)
+                if (child?.state == AlarmState.PENDING.name) {
+                    db.scheduledInstances().setCancelledIfLive(entry.childId)
+                    scheduler.cancel(entry.childId)
+                }
+                stopConfirms.remove(root)
+                audit("STOP_CONFIRM_END", "$root: 設定を切ったので鳴り直しを取り消す", child)
+                root
+            }
         }
+        roots.forEach { onStopConfirmCleared?.invoke(it) }
+        if (roots.isNotEmpty()) onScheduleChanged?.invoke()
+    }
 
     /**
      * 止めた後の確認を押した (#483)。予約したままの鳴り直しを取り消し、覚えた分を消す。
@@ -588,8 +622,12 @@ class AlarmRepository(
             if (child?.state == AlarmState.PENDING.name) {
                 db.scheduledInstances().setCancelledIfLive(entry.childId)
                 scheduler.cancel(entry.childId)
+                stopConfirms.remove(rootId)
+            } else {
+                // 鳴り直しが既に鳴っている間に確認された。その鳴動を止めた時にまた鳴り直さないよう、
+                // 回数を上限にして覚えておく (次の停止で付けずに消える)
+                stopConfirms.put(rootId, entry.copy(rerings = StopConfirmPolicy.MAX_RERINGS))
             }
-            stopConfirms.remove(rootId)
             audit("STOP_CONFIRM", "$rootId: 確認した (鳴り直し ${entry.rerings} 回目の前)", child)
             true
         }

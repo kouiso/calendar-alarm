@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -57,12 +60,18 @@ class StopConfirmActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         applyLockscreenFlags()
         val rootId = intent.getStringExtra(EXTRA_ROOT_ID)
-        val notice = rootId?.let { app.container.repository.stopConfirmNotice(it) }
-        if (rootId == null || notice == null) {
-            // もう確認を待っていない (確認済み・鳴り直した・上限)
+        if (rootId == null) {
             finish()
             return
         }
+        lifecycleScope.launch {
+            // もう確認を待っていない (確認済み・鳴り直しが鳴った・上限) なら出さない
+            val notice = app.container.repository.pendingStopConfirmNotice(rootId)
+            if (notice == null) finish() else show(rootId, notice)
+        }
+    }
+
+    private fun show(rootId: String, notice: StopConfirmNotice) {
         setContent {
             val settings by app.container.settings.flow.collectAsState(initial = null)
             // 鳴動画面と同じく常時ダーク (半睡状態で眩しくしないため)
@@ -71,6 +80,13 @@ class StopConfirmActivity : ComponentActivity() {
                     LaunchedEffect(rootId) {
                         // 確認の通知が消された (別の所で確認した・鳴り直しが鳴った) ら閉じる
                         closedRoot.collect { if (it == rootId) finish() }
+                    }
+                    LaunchedEffect(rootId) {
+                        // 知らせを取り逃した時のために、確認を待っているかを元の記録で読み直す
+                        while (true) {
+                            delay(2_000)
+                            if (app.container.repository.pendingStopConfirmNotice(rootId) == null) finish()
+                        }
                     }
                     StopConfirmScreen(
                         notice = notice,
@@ -149,6 +165,8 @@ internal fun StopConfirmScreen(
         modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
+            // 横向きや大きな文字でも「確認した」まで届くよう、はみ出す分はスクロールさせる
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

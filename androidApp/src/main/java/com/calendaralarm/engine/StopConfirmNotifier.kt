@@ -16,8 +16,8 @@ object StopConfirmNotifier {
 
     private const val CHANNEL_ID = "stop_confirm_v1"
 
-    // 鳴動サービスの 1・見逃しのまとめ 2・見逃しの 100_000 台と重ならない領域。鎖の元の id ごとに 1 つ
-    private const val ID_BASE = 300_000
+    // 鳴動サービスの 1・見逃しのまとめ 2・見逃しの 100_000〜1_099_999 と重ならない領域。鎖の元の id ごとに 1 つ
+    private const val ID_BASE = 2_000_000
 
     const val ACTION_CONFIRM = "com.calendaralarm.action.STOP_CONFIRM"
     const val EXTRA_ROOT_ID = "stop_confirm_root_id"
@@ -85,8 +85,9 @@ object StopConfirmNotifier {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setOnlyAlertOnce(true)
                 .setAutoCancel(false)
-                // ロック中は確認画面を全画面で開く。解除中は上に出る通知になる
-                .setFullScreenIntent(screen, true)
+                // ロック中は確認画面を全画面で開く。解除中は上に出る通知になる。
+                // 全画面の許可が無い時は付けない (上に出る通知の「確認した」と、押すと開く画面は残る)
+                .apply { if (canUseFullScreen(mgr)) setFullScreenIntent(screen, true) }
                 .setContentIntent(screen)
                 .addAction(0, context.getString(R.string.stop_confirm_button), confirmIntent(context, notice.rootId))
                 // 鳴り直しの時刻を過ぎたら、鳴り直しの鳴動に任せて消える
@@ -94,6 +95,9 @@ object StopConfirmNotifier {
                 .build(),
         )
     }
+
+    private fun canUseFullScreen(mgr: NotificationManager): Boolean =
+        android.os.Build.VERSION.SDK_INT < 34 || mgr.canUseFullScreenIntent()
 
     fun cancel(context: Context, rootId: String) {
         context.getSystemService(NotificationManager::class.java)?.cancel(notificationIdFor(rootId))

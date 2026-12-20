@@ -30,7 +30,10 @@ internal object StopConfirmPolicy {
 
     /**
      * 止めた鳴動に確認と鳴り直しを付けるか。
-     * 予定 (EVENT) の鳴動 (ALARM) で、開始時刻が分かり、開始の前後の窓に入る時だけ。
+     * 予定 (EVENT) の鳴動 (ALARM) で、開始時刻が分かり、元の鳴動が開始の [WINDOW_BEFORE_START_MIN] 分前より近く、
+     * 止めた時刻も開始の前後の窓に入る時だけ。
+     * 元の何分前 ([minutesBefore]) はスヌーズの子にも引き継がれるので、20分前の知らせをスヌーズして
+     * 開始の14分前に止めても付けない
      * 単発・繰り返しの目覚ましアラーム、通知だけの予定、タイマー、通知アラームは今のまま
      */
     fun shouldArm(
@@ -41,9 +44,11 @@ internal object StopConfirmPolicy {
         eventStartMillis: Long?,
         nowMillis: Long,
         reringsSoFar: Int,
+        minutesBefore: Int = 0,
     ): Boolean {
         if (!enabled || muteAll) return false
         if (kind != AlarmKind.EVENT || delivery != EventAction.ALARM) return false
+        if (minutesBefore > WINDOW_BEFORE_START_MIN) return false
         val start = eventStartMillis ?: return false
         if (reringsSoFar >= MAX_RERINGS) return false
         val untilStart = start - nowMillis

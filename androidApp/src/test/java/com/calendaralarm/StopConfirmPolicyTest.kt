@@ -41,6 +41,16 @@ class StopConfirmPolicyTest {
     }
 
     @Test
+    fun `元が15分前より早い知らせは、窓の中で止めても付けない`() {
+        assertFalse(
+            StopConfirmPolicy.shouldArm(true, false, AlarmKind.EVENT, EventAction.ALARM, start, start - 14 * minute, 0, minutesBefore = 20),
+        )
+        assertTrue(
+            StopConfirmPolicy.shouldArm(true, false, AlarmKind.EVENT, EventAction.ALARM, start, start - 5 * minute, 0, minutesBefore = 15),
+        )
+    }
+
+    @Test
     fun `目覚まし・タイマー・通知だけの予定・開始時刻の無い鳴動には付けない`() {
         assertFalse(arm(now = start, kind = AlarmKind.STANDALONE))
         assertFalse(arm(now = start, kind = AlarmKind.TIMER))

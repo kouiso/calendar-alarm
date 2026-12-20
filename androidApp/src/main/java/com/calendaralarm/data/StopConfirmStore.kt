@@ -27,6 +27,14 @@ class StopConfirmStore(context: Context) {
         prefs.edit().putString(KEY_PREFIX + rootId, encode(entry)).commit()
     }
 
+    /** 覚えている全部 (鎖の元の id → 行)。設定を切った時にまとめて取り消すため */
+    fun all(): Map<String, Entry> = synchronized(lock) {
+        prefs.all.mapNotNull { (k, v) ->
+            if (!k.startsWith(KEY_PREFIX) || v !is String) return@mapNotNull null
+            decode(v)?.let { k.removePrefix(KEY_PREFIX) to it }
+        }.toMap()
+    }
+
     fun remove(rootId: String) = synchronized(lock) {
         prefs.edit().remove(KEY_PREFIX + rootId).commit()
     }
