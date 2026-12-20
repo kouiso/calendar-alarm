@@ -47,6 +47,9 @@ jobs:
           java-version: '17'
 
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          # v6 の既定 (enhanced) は独自ライセンスで利用規約への同意が要るため、MIT の basic を使う
+          cache-provider: basic
 
       - name: Install fixed debug keystore
         env:
