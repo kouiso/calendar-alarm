@@ -41,7 +41,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 予約に効く設定 (ScheduleSettings の12欄) を変えたら、resync を呼ばなくても予約済みのアラームが作り直される (#231 #254 #255)。
+ * 予約に効く設定 (ScheduleSettings の13欄) を変えたら、resync を呼ばなくても予約済みのアラームが作り直される (#231 #254 #255)。
  * 予約に効かない設定は再同期しない。
  * 画面と同じく SettingsRepository の setter だけを呼ぶ。
  */
@@ -185,13 +185,13 @@ class ScheduleDefaultsResyncTest {
     }
 
     @Test
-    fun `見張る設定は予約に効く12欄`() {
+    fun `見張る設定は予約に効く13欄`() {
         // 予約に効く欄を足した時に、ここを直し忘れないための固定
         assertEquals(
             listOf(
                 "defaultMinutesBefore", "defaultSnoozeMinutes", "defaultStartAction", "defaultReminderAction",
                 "titleCodes", "inviteFilter", "eventTypeFilter", "googleAccountEmails", "accountSettings",
-                "importEventReminders", "extraReminderOffsets", "muteAll",
+                "importEventReminders", "extraReminderOffsets", "muteAll", "followCalendarReminders",
             ),
             AlarmRepository.ScheduleSettings::class.java.declaredFields
                 .filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
