@@ -485,6 +485,13 @@ struct EventRow: View {
                             .lineLimit(1)
                     }
                 }
+                // この予定が鳴る時刻と出どころ (#482, Android の RingTimesLine と同じ)
+                if !ev.muted, let line = ringTimesText(ev.ringTimes) {
+                    Text(line)
+                        .font(NightTheme.font(11))
+                        .foregroundStyle(accent)
+                        .lineLimit(1)
+                }
             }
             Spacer()
             if ev.muted {
@@ -531,11 +538,33 @@ extension Store {
         // 「カレンダーの通知どおり」は取り込みの設定に関わらずカレンダーの通知を使う (shared `AlarmExpander.planRings`, #482)
         let follow = state.followCalendarReminders
         let appOffsetIds = Store.appOffsetCalendarIds(state)
-        return state.lastEvents
+        let visible = state.lastEvents
             .filter { $0.endMillis >= now && $0.startMillis < horizon }
             // このアプリで使わないアカウントの予定は出さない (#74)
             .filter { !isHiddenCalendar($0.calendarId) }
             .sorted { $0.startMillis < $1.startMillis }
+        // 各予定が鳴る時刻と出どころ (#482)。予約の展開と同じ入力・同じ規則で shared に並べさせる
+        let ringTimes = SharedDomain.ringTimes(ExpandRequest(
+            events: visible,
+            calendarRules: effectiveCalendarRules(),
+            overrides: state.overrides,
+            nowMillis: now,
+            horizonMillis: horizon,
+            zoneId: TimeZone.current.identifier,
+            defaultMinutesBefore: state.defaultMinutesBefore,
+            defaultSnoozeMinutes: state.defaultSnoozeMinutes,
+            defaultStartAction: state.defaultStartAction,
+            defaultReminderAction: state.defaultReminderAction,
+            titleCodes: state.titleCodes,
+            inviteFilter: state.inviteFilter,
+            eventTypeFilter: state.eventTypeFilter,
+            importEventReminders: state.importEventReminders,
+            muteAll: state.muteAll,
+            commonExtraOffsets: state.extraReminderOffsets,
+            followCalendarReminders: follow,
+            appOffsetCalendarIds: appOffsetIds
+        ))?.byInstanceKey ?? [:]
+        return visible
             .map { ev in
                 let ov = state.overrides[ev.instanceKey]
                 // 共通リマインダー (#143) を展開と同じ規則で足す。共通リマインダーだけで鳴る予定を OFF と出さない
@@ -581,7 +610,9 @@ extension Store {
                     restoreSilenced: silencedWithoutOverride(ev, rule, ov, state.titleCodes,
                                                              invite: state.inviteFilter, types: state.eventTypeFilter,
                                                              importReminders: useReminders,
-                                                             muteAll: state.muteAll, follow: followsThis)
+                                                             muteAll: state.muteAll, follow: followsThis),
+                    // 鳴らないアカウントの予定は shared が知らない (effectiveCalendarRules で enabled=false) ので、ここで外す
+                    ringTimes: dropped ? [] : (ringTimes[ev.instanceKey] ?? [])
                 )
             }
     }
