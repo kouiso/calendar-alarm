@@ -312,7 +312,8 @@ final class Store: ObservableObject {
 
     /// 「カレンダーの通知どおり」でも、選んだ「何分前」で鳴らすカレンダー (#482)。
     /// カレンダーで何分前を選んだ物と、アカウントで何分前を選んだ物 (shared の AccountRules と同じく通知どおりより具体的な指定)
-    static func appOffsetCalendarIds(_ s: Persisted) -> Set<String> {
+    /// 保存値だけから決める純粋な計算なので、MainActor の外 (試験など) からも呼べるようにする
+    nonisolated static func appOffsetCalendarIds(_ s: Persisted) -> Set<String> {
         var ids = s.calendarMinutesChosen
         for cal in s.calendars where s.accountSettings[cal.accountKey]?.minutesBefore != nil { ids.insert(cal.id) }
         return ids

@@ -530,7 +530,6 @@ extension Store {
         let horizon = now + 14 * 86_400_000
         // 「カレンダーの通知どおり」は取り込みの設定に関わらずカレンダーの通知を使う (shared `AlarmExpander.planRings`, #482)
         let follow = state.followCalendarReminders
-        let useReminders = state.importEventReminders || follow
         let appOffsetIds = Store.appOffsetCalendarIds(state)
         return state.lastEvents
             .filter { $0.endMillis >= now && $0.startMillis < horizon }
@@ -549,8 +548,12 @@ extension Store {
                 // 展開が予定ごとの指定より先に外す予定 (カレンダー・アカウント・終日・種類と招待のフィルタ)
                 let dropped = !rule.enabled || accountOff || allDayOff
                     || !passesEventFilters(ev, ov, state.inviteFilter, state.eventTypeFilter)
+                // 通知どおりで鳴らすかは予定ごとに決まる。カレンダー・アカウント・予定で何分前を選んだ物は外れる
+                // (shared `SharedBridge.expand` の appOffsetCalendarIds と `followsCalendarReminders`)
+                let followsThis = follow && ov?.minutesBefore == nil && !appOffsetIds.contains(ev.calendarId)
+                let useReminders = state.importEventReminders
                 let actions = resolvedRingActions(ev, rule, ov, state.titleCodes,
-                                                  importReminders: useReminders)
+                                                  importReminders: useReminders, follow: followsThis)
                 return DisplayEvent(
                     event: ev,
                     calendarName: cal?.name ?? "",
@@ -561,24 +564,24 @@ extension Store {
                     muted: dropped
                         || resolvedActionsMuted(ev, rule, ov, state.titleCodes,
                                                 importReminders: useReminders,
-                                                muteAll: state.muteAll),
+                                                muteAll: state.muteAll, follow: followsThis),
                     // 通知どおりでアプリの何分前を使わない予定には「○分前」の札を出さない (Android の予定一覧と同じ, #482)
-                    effectiveMinutes: follow && ov?.minutesBefore == nil && !appOffsetIds.contains(ev.calendarId)
+                    effectiveMinutes: followsThis
                         ? 0 : (ov?.minutesBefore ?? rule.minutesBefore),
                     calendarOff: !rule.enabled,
                     accountOff: accountOff,
                     allDayOff: allDayOff,
                     muteAll: state.muteAll,
                     // 始まる前の予定で通知の動作を使うものは、通知の許可が無いと届かない
-                    notifies: !dropped && notificationDeliveryAhead(ev, rule, ov, actions: actions, importReminders: useReminders, muteAll: state.muteAll, nowMillis: now),
+                    notifies: !dropped && notificationDeliveryAhead(ev, rule, ov, actions: actions, importReminders: useReminders, muteAll: state.muteAll, nowMillis: now, follow: followsThis),
                     defaultSilenced: silencedWithoutOverride(ev, rule, ov, state.titleCodes,
                                                              invite: state.inviteFilter, types: state.eventTypeFilter,
-                                                             importReminders: useReminders),
+                                                             importReminders: useReminders, follow: followsThis),
                     // ON で戻る先がすべてミュートで外れるなら押せなくする (今の muted ではなく戻る先で決める)
                     restoreSilenced: silencedWithoutOverride(ev, rule, ov, state.titleCodes,
                                                              invite: state.inviteFilter, types: state.eventTypeFilter,
                                                              importReminders: useReminders,
-                                                             muteAll: state.muteAll)
+                                                             muteAll: state.muteAll, follow: followsThis)
                 )
             }
     }
