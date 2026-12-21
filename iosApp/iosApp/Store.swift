@@ -26,6 +26,10 @@ final class Store: ObservableObject {
         var importEventReminders: Bool = true
         /// 全アラームの一括ミュート (通知・タイマーには効かない)
         var muteAll: Bool = false
+        /// 予定のアラームを止めた後に予定名と残りを出し、「確認した」まで鳴り直す (#483)。Android の confirmAfterStop と同じ既定 ON
+        var confirmAfterStop: Bool = true
+        /// 確認を待っている鳴動の鎖 (元の id → 鳴り直しの状態, #483)
+        var stopConfirms: [String: StopConfirmDTO] = [:]
         /// テーマ id ("default"=インディゴ)
         var themeId: String = "default"
         /// カスタム背景画像を設定済みか (実体は Application Support/background.jpg 固定)
@@ -200,6 +204,9 @@ final class Store: ObservableObject {
     /// 全イベント共通の追加リマインダー (分リスト, #143)。重複は展開側で弾く
     func setExtraReminderOffsets(_ v: [Int]) { mutate { $0.extraReminderOffsets = Array(Set(v)).sorted() } }
     func setMuteAll(_ v: Bool) { mutate { $0.muteAll = v } }
+    func setConfirmAfterStop(_ v: Bool) { mutate { $0.confirmAfterStop = v } }
+    func putStopConfirm(_ root: String, _ v: StopConfirmDTO) { mutate { $0.stopConfirms[root] = v } }
+    func removeStopConfirm(_ root: String) { mutate { $0.stopConfirms.removeValue(forKey: root) } }
     func setThemeId(_ v: String) { mutate { $0.themeId = v } }
     func setWeatherLocation(_ v: String) { mutate { $0.weatherLocation = v.trimmingCharacters(in: .whitespacesAndNewlines) } }
     func setWeatherHeaderEnabled(_ v: Bool) { mutate { $0.weatherHeaderEnabled = v } }
@@ -467,6 +474,8 @@ extension Store.Persisted {
         // キーが無い=新規のみ ON。旧データに保存済みの値は識別不能のため維持する
         importEventReminders = try c.decodeIfPresent(Bool.self, forKey: .importEventReminders) ?? true
         muteAll = try c.decodeIfPresent(Bool.self, forKey: .muteAll) ?? false
+        confirmAfterStop = try c.decodeIfPresent(Bool.self, forKey: .confirmAfterStop) ?? true
+        stopConfirms = try c.decodeIfPresent([String: StopConfirmDTO].self, forKey: .stopConfirms) ?? [:]
         themeId = try c.decodeIfPresent(String.self, forKey: .themeId) ?? "default"
         hasCustomBackground = try c.decodeIfPresent(Bool.self, forKey: .hasCustomBackground) ?? false
         weatherLocation = try c.decodeIfPresent(String.self, forKey: .weatherLocation) ?? ""
