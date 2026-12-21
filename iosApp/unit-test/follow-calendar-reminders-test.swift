@@ -60,4 +60,22 @@ final class FollowCalendarRemindersTests: XCTestCase {
                                           importReminders: false, follow: true)
         XCTAssertEqual(actions.reminder, EventAction.alarm.rawValue)
     }
+
+    // 予定一覧の「鳴る: …」の一行 (#482)
+    func testRingTimesTextListsClockAndSource() {
+        let tokyo = TimeZone(identifier: "Asia/Tokyo")!
+        // 2026-10-05 09:55 / 10:00 JST
+        let times = [
+            RingTimeDTO(triggerAtMillis: 1_791_161_700_000, minutesBefore: 5, source: "CALENDAR_REMINDER"),
+            RingTimeDTO(triggerAtMillis: 1_791_162_000_000, minutesBefore: 0, source: "START_WITHOUT_CALENDAR_REMINDER"),
+        ]
+        let text = ringTimesText(times, timeZone: tokyo)
+        XCTAssertNotNil(text)
+        XCTAssertTrue(text!.contains("9:55"))
+        XCTAssertTrue(text!.contains("10:00"))
+    }
+
+    func testRingTimesTextIsNilWithoutTimes() {
+        XCTAssertNil(ringTimesText([]))
+    }
 }

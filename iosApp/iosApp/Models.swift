@@ -445,6 +445,41 @@ struct ExpandResult: Codable {
     var instances: [AlarmInstanceDTO]
 }
 
+/// 予定が鳴る時刻1つと出どころ (#482)。shared `SharedBridge.RingTime`
+struct RingTimeDTO: Codable, Hashable {
+    var triggerAtMillis: Int64
+    var minutesBefore: Int
+    /// shared `AlarmExpander.RingSource` の名前 (APP_OFFSET / EXTRA_REMINDER / CALENDAR_REMINDER / START_WITHOUT_CALENDAR_REMINDER)
+    var source: String
+}
+
+struct RingTimesResult: Codable {
+    /// 予定の instanceKey → 鳴る時刻 (時刻順)。鳴らない予定は入っていない
+    var byInstanceKey: [String: [RingTimeDTO]]
+}
+
+/// 予定一覧の「鳴る: 9:55（カレンダーの通知）・10:00（開始時（通知なし））」(#482)。
+/// Android の `RingTimesLine` と同じ並び・同じ言葉。時刻が無ければ nil (行を出さない)
+func ringTimesText(_ times: [RingTimeDTO], timeZone: TimeZone = .current) -> String? {
+    guard !times.isEmpty else { return nil }
+    let f = DateFormatter()
+    f.dateFormat = "H:mm"
+    f.timeZone = timeZone
+    let items = times.map { t -> String in
+        let clock = f.string(from: Date(timeIntervalSince1970: TimeInterval(t.triggerAtMillis) / 1000))
+        let source: String
+        switch t.source {
+        case "APP_OFFSET": source = String(localized: "アプリの設定")
+        case "EXTRA_REMINDER": source = String(localized: "追加の通知")
+        case "CALENDAR_REMINDER": source = String(localized: "カレンダーの通知")
+        case "START_WITHOUT_CALENDAR_REMINDER": source = String(localized: "開始時（通知なし）")
+        default: return clock
+        }
+        return String(localized: "\(clock)（\(source)）")
+    }
+    return String(localized: "鳴る: \(items.joined(separator: String(localized: "・")))")
+}
+
 struct PlanRequest: Codable {
     var desired: [AlarmInstanceDTO]
     var scheduled: [String: Int64] = [:]
@@ -523,6 +558,8 @@ struct DisplayEvent: Identifiable, Hashable {
     var defaultSilenced: Bool = false
     /// 行のスイッチを ON にして戻る動作が、すべてミュートで外れて鳴らない (通知だけの既定は数えない)
     var restoreSilenced: Bool = false
+    /// この予定が鳴る時刻と出どころ (#482)。予約の展開と同じ規則で shared が並べる。鳴らない予定は空
+    var ringTimes: [RingTimeDTO] = []
 
     /// 行のスイッチを押せなくする (Android の `AgendaItem.switchLocked` と同じ規則)。
     /// ON で戻る先が鳴らない時だけ押せなくする。ON で通知に戻る行は、今 OFF でも入れられるように残す

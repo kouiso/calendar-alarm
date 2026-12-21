@@ -10,6 +10,13 @@ enum SharedDomain {
         return Bridge.decode(ExpandResult.self, out)
     }
 
+    /// 予定ごとの鳴る時刻と出どころ (#482)。入力は展開と同じ。shared は失敗の時に空文字を返すので nil になる
+    static func ringTimes(_ req: ExpandRequest) -> RingTimesResult? {
+        guard let json = Bridge.encode(req) else { return nil }
+        let out = SharedBridge.shared.ringTimes(requestJson: json)
+        return Bridge.decode(RingTimesResult.self, out)
+    }
+
     static func plan(_ req: PlanRequest) -> PlanResult? {
         guard let json = Bridge.encode(req) else { return nil }
         let out = SharedBridge.shared.plan(requestJson: json)

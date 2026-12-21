@@ -189,4 +189,52 @@ class FollowCalendarRemindersTest {
         assertEquals(listOf(5), out.filter { it.id.startsWith("ev:c1:") }.map { it.minutesBefore })
         assertEquals(setOf(20, 5), out.filter { it.id.startsWith("ev:c2:") }.map { it.minutesBefore }.toSet())
     }
+
+    @Test
+    fun `iOS の鳴る時刻の入口は、展開と同じ規則で予定ごとの時刻と出どころを返す`() {
+        val json = Json { encodeDefaults = true }
+        val withReminder = event(listOf(5), calId = "c1")
+        val noReminder = event(calId = "c1").copy(id = "e2")
+        val chosen = event(listOf(5), calId = "c2").copy(id = "e3")
+        val mutedCal = event(listOf(5), calId = "c3").copy(id = "e4")
+        val req = SharedBridge.ExpandRequest(
+            events = listOf(withReminder, noReminder, chosen, mutedCal),
+            calendarRules = mapOf(
+                "c2" to AlarmRule(minutesBefore = 20),
+                "c3" to AlarmRule(enabled = false),
+            ),
+            nowMillis = now.toEpochMilliseconds(),
+            horizonMillis = horizon.toEpochMilliseconds(),
+            zoneId = TZ.id,
+            importEventReminders = false,
+            followCalendarReminders = true,
+            appOffsetCalendarIds = setOf("c2"),
+        )
+        val out = json.decodeFromString(
+            SharedBridge.RingTimesResult.serializer(),
+            SharedBridge.ringTimes(json.encodeToString(SharedBridge.ExpandRequest.serializer(), req)),
+        ).byInstanceKey
+        // 通知どおり: カレンダーの通知 (5分前) だけ。取り込みのスイッチが切れていても使う
+        assertEquals(
+            listOf(5 to RingSource.CALENDAR_REMINDER),
+            out.getValue(withReminder.instanceKey).map { it.minutesBefore to it.source },
+        )
+        // 通知の無い予定は開始時刻
+        assertEquals(
+            listOf(0 to RingSource.START_WITHOUT_CALENDAR_REMINDER),
+            out.getValue(noReminder.instanceKey).map { it.minutesBefore to it.source },
+        )
+        // 何分前を選んだカレンダーはアプリの時刻。取り込みが切れているのでカレンダーの通知は使わない
+        assertEquals(
+            listOf(20 to RingSource.APP_OFFSET),
+            out.getValue(chosen.instanceKey).map { it.minutesBefore to it.source },
+        )
+        // 鳴らさないカレンダーの予定は入れない
+        assertNull(out[mutedCal.instanceKey])
+    }
+
+    @Test
+    fun `iOS の鳴る時刻の入口は、読めない入力で空文字を返す`() {
+        assertEquals("", SharedBridge.ringTimes("{"))
+    }
 }
