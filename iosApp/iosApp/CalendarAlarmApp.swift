@@ -46,6 +46,15 @@ struct CalendarAlarmApp: App {
     init() {
         // 起動処理が終わる前に受け口を置かないと、通知を開いて起動した時の知らせを取りこぼす
         UNUserNotificationCenter.current().delegate = NotificationPresenter.shared
+        // 止めた後の確認の通知に「確認した」ボタンを付ける (#483)
+        UNUserNotificationCenter.current().setNotificationCategories([
+            UNNotificationCategory(
+                identifier: Engine.stopConfirmCategory,
+                actions: [UNNotificationAction(identifier: Engine.stopConfirmAction, title: "確認した", options: [])],
+                intentIdentifiers: [],
+                options: []
+            )
+        ])
         registerBackgroundTask()
     }
 
@@ -119,8 +128,22 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
         engine.markNotificationDelivered(id, deliveredAtMillis: at)
     }
 
+    /// 「確認した」の入口 (#483)。engine が付く前 (通知から起動した直後) なら付くまで待つ
+    @MainActor private var waitingConfirms: [String] = []
+
+    @MainActor func confirmStop(_ root: String) async {
+        guard let engine else { waitingConfirms.append(root); return }
+        await engine.confirmStop(root: root)
+    }
+
     @MainActor private func flushWaiting() {
-        guard let engine, !waiting.isEmpty else { return }
+        guard let engine else { return }
+        if !waitingConfirms.isEmpty {
+            let roots = waitingConfirms
+            waitingConfirms = []
+            Task { for r in roots { await engine.confirmStop(root: r) } }
+        }
+        guard !waiting.isEmpty else { return }
         let items = waiting
         waiting = []
         for item in items { engine.markNotificationDelivered(item.id, deliveredAtMillis: item.at) }
@@ -132,7 +155,10 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
     ) async -> UNNotificationPresentationOptions {
         let id = notification.request.identifier
         let at = Int64(notification.date.timeIntervalSince1970 * 1000)
-        await MainActor.run { deliver(id, at: at) }
+        // 止めた後の確認の通知 (#483) は鳴動の行ではないので、届いた扱いにしない
+        if notification.request.content.categoryIdentifier != Engine.stopConfirmCategory {
+            await MainActor.run { deliver(id, at: at) }
+        }
         return [.banner, .list, .sound]
     }
 
@@ -140,6 +166,14 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
+        // 止めた後の確認の通知 (#483): 「確認した」か、通知を開いたら確認したとみなし鳴り直しを取り消す。
+        // 通知を払っただけ (既定では届かない) では取り消さない
+        if response.notification.request.content.categoryIdentifier == Engine.stopConfirmCategory {
+            if let root = response.notification.request.content.userInfo["stopConfirmRoot"] as? String {
+                await confirmStop(root)
+            }
+            return
+        }
         // 押された時刻ではなく届いた時刻で残す。通知を後から開いた時に時刻がずれないように
         let id = response.notification.request.identifier
         let at = Int64(response.notification.date.timeIntervalSince1970 * 1000)

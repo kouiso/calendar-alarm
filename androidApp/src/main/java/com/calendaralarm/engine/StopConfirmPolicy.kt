@@ -1,5 +1,6 @@
 package com.calendaralarm.engine
 
+import com.calendaralarm.shared.logic.StopConfirmRule
 import com.calendaralarm.shared.model.AlarmKind
 import com.calendaralarm.shared.model.EventAction
 
@@ -9,24 +10,23 @@ import com.calendaralarm.shared.model.EventAction
  * 毎朝同じ音・同じ画面で鳴ると、慣れて意識しないまま止めてしまうことがある。
  * 予定の開始が近い鳴動を止めたら、予定名と開始までの残りを出し、確認されるまで
  * [RERING_MINUTES] 分後にもう一度鳴らす。鳴り直しは1つの鳴動につき [MAX_RERINGS] 回まで。
+ * 数と窓は iOS と同じ shared の [StopConfirmRule] を読む
  */
 internal object StopConfirmPolicy {
     /** 確認されない時に鳴り直すまでの分数 */
-    const val RERING_MINUTES = 2
+    const val RERING_MINUTES = StopConfirmRule.RERING_MINUTES
 
     /** 1つの鳴動 (スヌーズの子を含む鎖) で鳴り直す回数の上限 */
-    const val MAX_RERINGS = 3
+    const val MAX_RERINGS = StopConfirmRule.MAX_RERINGS
 
     /** 開始の何分前より近い鳴動だけ確認する。30分前などの早い知らせでは鳴り直さない */
-    const val WINDOW_BEFORE_START_MIN = 15
+    const val WINDOW_BEFORE_START_MIN = StopConfirmRule.WINDOW_BEFORE_START_MIN
 
     /** 開始から何分たつまで確認する。とうに始まった予定では鳴り直さない */
-    const val WINDOW_AFTER_START_MIN = 10
-
-    private const val MINUTE_MS = 60_000L
+    const val WINDOW_AFTER_START_MIN = StopConfirmRule.WINDOW_AFTER_START_MIN
 
     /** スヌーズの子 (`id:snz1` など) を外した、鳴動の鎖の元の id */
-    fun rootOf(id: String): String = id.substringBefore(":snz")
+    fun rootOf(id: String): String = StopConfirmRule.rootOf(id)
 
     /**
      * 止めた鳴動に確認と鳴り直しを付けるか。
@@ -46,28 +46,27 @@ internal object StopConfirmPolicy {
         reringsSoFar: Int,
         minutesBefore: Int = 0,
     ): Boolean {
-        if (!enabled || muteAll) return false
-        if (kind != AlarmKind.EVENT || delivery != EventAction.ALARM) return false
-        if (minutesBefore > WINDOW_BEFORE_START_MIN) return false
         val start = eventStartMillis ?: return false
-        if (reringsSoFar >= MAX_RERINGS) return false
-        val untilStart = start - nowMillis
-        return untilStart <= WINDOW_BEFORE_START_MIN * MINUTE_MS &&
-            untilStart > -WINDOW_AFTER_START_MIN * MINUTE_MS
+        return StopConfirmRule.shouldArm(
+            enabled = enabled,
+            muteAll = muteAll,
+            isEventAlarm = kind == AlarmKind.EVENT && delivery == EventAction.ALARM,
+            minutesBefore = minutesBefore,
+            eventStartMillis = start,
+            nowMillis = nowMillis,
+            reringsSoFar = reringsSoFar,
+        )
     }
 
     /** 鳴り直しの時刻 */
-    fun reringAt(nowMillis: Long): Long = nowMillis + RERING_MINUTES * MINUTE_MS
+    fun reringAt(nowMillis: Long): Long = StopConfirmRule.reringAt(nowMillis)
 
     /**
      * 開始までの残りの分数 (切り上げ)。0 以下はもう始まっている。
      * 9:55:20 に 10:00 の予定なら 5 を返す
      */
-    fun minutesUntilStart(eventStartMillis: Long, nowMillis: Long): Int {
-        val diff = eventStartMillis - nowMillis
-        if (diff <= 0) return 0
-        return ((diff + MINUTE_MS - 1) / MINUTE_MS).toInt()
-    }
+    fun minutesUntilStart(eventStartMillis: Long, nowMillis: Long): Int =
+        StopConfirmRule.minutesUntilStart(eventStartMillis, nowMillis)
 }
 
 /** 確認を待っている鳴動の知らせ。通知と確認画面に出す材料 */

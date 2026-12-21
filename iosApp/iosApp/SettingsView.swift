@@ -46,6 +46,10 @@ struct SettingsView: View {
                     // 既定値カード: 🔔タイミング / 😴スヌーズ / ☀天気
                     Card {
                         VStack(spacing: 14) {
+                            // 何の設定か分かるよう見出しを付ける (#482)
+                            Text("予定の何分前に鳴らすか")
+                                .font(NightTheme.font(13, weight: .semibold))
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             IconRow("bell.fill") {
                                 Chips(items: minutesOptions, current: store.state.defaultMinutesBefore) { m in
                                     store.setDefaultMinutes(m); resync("default")
@@ -55,6 +59,9 @@ struct SettingsView: View {
                                         result: "\(PreviewClock.clock(9 * 60 - store.state.defaultMinutesBefore)) に鳴る",
                                         // 「カレンダーの通知設定を使う」を切ると通知の時刻では鳴らないので、注記も出さない
                                         note: store.state.importEventReminders ? "＋ カレンダーの通知（重なれば1回）" : nil)
+                            Text("スヌーズの長さ")
+                                .font(NightTheme.font(13, weight: .semibold))
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             IconRow("zzz") {
                                 Chips(items: snoozeOptions, current: store.state.defaultSnoozeMinutes) { m in
                                     store.setDefaultSnooze(m); resync("default")
@@ -84,6 +91,9 @@ struct SettingsView: View {
                                 Spacer(minLength: 0)
                             }
                             IconRow("sun.max.fill") {
+                                Text("天気を出す")
+                                    .font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                Spacer()
                                 Toggle("", isOn: Binding(get: { store.state.weatherEnabled },
                                                          set: { store.setWeatherEnabled($0) })).labelsHidden()
                             }
@@ -95,6 +105,25 @@ struct SettingsView: View {
                                 Toggle("", isOn: Binding(
                                     get: { store.state.muteAll },
                                     set: { store.setMuteAll($0); resync("mute all") }
+                                )).labelsHidden()
+                            }
+                            // 止めた後に予定を確認する (#483)。予定のアラームを止めると予定名と残りを出し、
+                            // 「確認した」を押すまで2分おきに最大3回鳴り直す。切ると待っている鳴り直しも取り消す
+                            IconRow("checkmark.circle.fill") {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("止めた後に予定を確認する")
+                                        .font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                    Text("予定のアラームを止めると予定名と開始までの残りを出し、「確認した」を押すまで2分おきに最大3回鳴り直します。目覚ましのアラームは変わりません")
+                                        .font(NightTheme.font(11)).foregroundStyle(.tertiary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer()
+                                Toggle("", isOn: Binding(
+                                    get: { store.state.confirmAfterStop },
+                                    set: { on in
+                                        store.setConfirmAfterStop(on)
+                                        if !on { Task { await engine.cancelStopConfirms() } }
+                                    }
                                 )).labelsHidden()
                             }
                             // アラーム音 (#101)。AlarmKit で指定できるのは音だけ。
@@ -209,7 +238,10 @@ struct SettingsView: View {
                             }
                             // 天気地点 (空=天気UI非表示) + 表示先
                             IconRow("location.fill") {
-                                TextField("地点", text: $weatherLocDraft)
+                                // 欄の名前 (#482)。空欄だと何を入れるか分からないため
+                                Text("天気の地点")
+                                    .font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                TextField("例: 東京", text: $weatherLocDraft)
                                     .font(NightTheme.font(14))
                                     .textFieldStyle(.roundedBorder)
                                 Button {
@@ -220,13 +252,20 @@ struct SettingsView: View {
                             }
                             if !store.state.weatherLocation.isEmpty {
                                 IconRow("rectangle.topthird.inset.filled") {
-                                    Text("ヘッダー").font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                    // 何が変わるかを一行で添える (#482)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("ヘッダー").font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                        Text("予定の画面の上に、今日の天気を出します").font(NightTheme.font(11)).foregroundStyle(.tertiary)
+                                    }
                                     Spacer()
                                     Toggle("", isOn: Binding(get: { store.state.weatherHeaderEnabled },
                                                               set: { store.setWeatherHeaderEnabled($0) })).labelsHidden()
                                 }
                                 IconRow("alarm.fill") {
-                                    Text("鳴動画面").font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("鳴動画面").font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                        Text("アラームが鳴っている画面に、天気を出します").font(NightTheme.font(11)).foregroundStyle(.tertiary)
+                                    }
                                     Spacer()
                                     Toggle("", isOn: Binding(get: { store.state.weatherOnAlarmScreen },
                                                               set: { store.setWeatherOnAlarmScreen($0) })).labelsHidden()
