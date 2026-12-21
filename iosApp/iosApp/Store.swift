@@ -26,6 +26,9 @@ final class Store: ObservableObject {
         var importEventReminders: Bool = true
         /// 全アラームの一括ミュート (通知・タイマーには効かない)
         var muteAll: Bool = false
+        /// 「カレンダーの通知どおり」(#482)。アプリの「何分前」は使わず、各予定のカレンダーの通知の時刻にだけ鳴らす。
+        /// 新しく入れた端末だけ ON (Android の FollowCalendarDefaultMigration と同じ)。保存済みの端末はキーが無いので OFF のまま
+        var followCalendarReminders: Bool = true
         /// 予定のアラームを止めた後に予定名と残りを出し、「確認した」まで鳴り直す (#483)。Android の confirmAfterStop と同じ既定 ON
         var confirmAfterStop: Bool = true
         /// 確認を待っている鳴動の鎖 (元の id → 鳴り直しの状態, #483)
@@ -160,7 +163,10 @@ final class Store: ObservableObject {
 
     // MARK: - settings
 
-    func setDefaultMinutes(_ v: Int) { mutate { $0.defaultMinutesBefore = v } }
+    /// 「何分前」を選んだら「カレンダーの通知どおり」は外す (Android の setDefaultMinutesBefore と同じ, #482)
+    func setDefaultMinutes(_ v: Int) { mutate { $0.defaultMinutesBefore = v; $0.followCalendarReminders = false } }
+    /// 「カレンダーの通知どおり」を選ぶ・外す (#482)。保存済みの「何分前」は残す (外した時に戻る)
+    func setFollowCalendarReminders(_ v: Bool) { mutate { $0.followCalendarReminders = v } }
     func setDefaultSnooze(_ v: Int) { mutate { $0.defaultSnoozeMinutes = v } }
     func toggleSnoozePreset(_ m: Int) { mutate { $0.snoozePresets = SnoozePresets.toggled($0.snoozePresets, m) } }
     func setWeatherEnabled(_ v: Bool) { mutate { $0.weatherEnabled = v } }
@@ -302,6 +308,14 @@ final class Store: ObservableObject {
             out[cal.id] = r
         }
         return out
+    }
+
+    /// 「カレンダーの通知どおり」でも、選んだ「何分前」で鳴らすカレンダー (#482)。
+    /// カレンダーで何分前を選んだ物と、アカウントで何分前を選んだ物 (shared の AccountRules と同じく通知どおりより具体的な指定)
+    static func appOffsetCalendarIds(_ s: Persisted) -> Set<String> {
+        var ids = s.calendarMinutesChosen
+        for cal in s.calendars where s.accountSettings[cal.accountKey]?.minutesBefore != nil { ids.insert(cal.id) }
+        return ids
     }
 
     func setCalendarRule(_ calendarId: String, _ rule: AlarmRuleDTO) {
@@ -474,6 +488,8 @@ extension Store.Persisted {
         // キーが無い=新規のみ ON。旧データに保存済みの値は識別不能のため維持する
         importEventReminders = try c.decodeIfPresent(Bool.self, forKey: .importEventReminders) ?? true
         muteAll = try c.decodeIfPresent(Bool.self, forKey: .muteAll) ?? false
+        // キーが無い=この版より前から使っている端末。鳴る時刻が勝手に変わらないよう OFF のまま (#482)
+        followCalendarReminders = try c.decodeIfPresent(Bool.self, forKey: .followCalendarReminders) ?? false
         confirmAfterStop = try c.decodeIfPresent(Bool.self, forKey: .confirmAfterStop) ?? true
         stopConfirms = try c.decodeIfPresent([String: StopConfirmDTO].self, forKey: .stopConfirms) ?? [:]
         themeId = try c.decodeIfPresent(String.self, forKey: .themeId) ?? "default"

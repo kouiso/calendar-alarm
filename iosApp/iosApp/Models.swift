@@ -435,6 +435,10 @@ struct ExpandRequest: Codable {
     var muteAll: Bool = false
     /// 全イベント共通の追加リマインダー (分リスト, #143)
     var commonExtraOffsets: [Int] = []
+    /// 「カレンダーの通知どおり」(#482)。shared の ExpandRequest.followCalendarReminders
+    var followCalendarReminders: Bool = false
+    /// 通知どおりでも選んだ何分前で鳴らすカレンダー (#482)。shared の ExpandRequest.appOffsetCalendarIds
+    var appOffsetCalendarIds: Set<String> = []
 }
 
 struct ExpandResult: Codable {

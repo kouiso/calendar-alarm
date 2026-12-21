@@ -319,7 +319,9 @@ final class Engine: ObservableObject {
             eventTypeFilter: s.eventTypeFilter,
             importEventReminders: s.importEventReminders,
             muteAll: s.muteAll,
-            commonExtraOffsets: s.extraReminderOffsets
+            commonExtraOffsets: s.extraReminderOffsets,
+            followCalendarReminders: s.followCalendarReminders,
+            appOffsetCalendarIds: Store.appOffsetCalendarIds(s)
         )
         guard var desired = SharedDomain.expand(expandReq)?.instances else {
             store.audit("RESYNC_FAIL", "shared expand returned nil")
@@ -1010,7 +1012,8 @@ final class Engine: ObservableObject {
         for a in s.accountSettings.values { if let m = a.minutesBefore { all.append(m) } }
         for o in s.overrides.values { all += (o.extraOffsets ?? []) + (o.minutesBefore.map { [$0] } ?? []) }
         // 予定側のリマインダーは読むまで分からないので、取り込む時は上限 (4週) まで読む (shared と同じ)
-        if s.importEventReminders { all.append(4 * 7 * 24 * 60) }
+        // 「カレンダーの通知どおり」は取り込みの設定に関わらずカレンダーの通知を使うので、同じく上限まで読む (#482)
+        if s.importEventReminders || s.followCalendarReminders { all.append(4 * 7 * 24 * 60) }
         return max(0, all.max() ?? 0)
     }
 

@@ -528,6 +528,10 @@ struct EventRow: View {
 extension Store {
     func displayEvents(nowMillis now: Int64) -> [DisplayEvent] {
         let horizon = now + 14 * 86_400_000
+        // 「カレンダーの通知どおり」は取り込みの設定に関わらずカレンダーの通知を使う (shared `AlarmExpander.planRings`, #482)
+        let follow = state.followCalendarReminders
+        let useReminders = state.importEventReminders || follow
+        let appOffsetIds = Store.appOffsetCalendarIds(state)
         return state.lastEvents
             .filter { $0.endMillis >= now && $0.startMillis < horizon }
             // このアプリで使わないアカウントの予定は出さない (#74)
@@ -546,7 +550,7 @@ extension Store {
                 let dropped = !rule.enabled || accountOff || allDayOff
                     || !passesEventFilters(ev, ov, state.inviteFilter, state.eventTypeFilter)
                 let actions = resolvedRingActions(ev, rule, ov, state.titleCodes,
-                                                  importReminders: state.importEventReminders)
+                                                  importReminders: useReminders)
                 return DisplayEvent(
                     event: ev,
                     calendarName: cal?.name ?? "",
@@ -556,22 +560,24 @@ extension Store {
                     // 行のスイッチが実際の予約と食い違わないよう、開始とリマインダーの解決後の動作まで見る
                     muted: dropped
                         || resolvedActionsMuted(ev, rule, ov, state.titleCodes,
-                                                importReminders: state.importEventReminders,
+                                                importReminders: useReminders,
                                                 muteAll: state.muteAll),
-                    effectiveMinutes: ov?.minutesBefore ?? rule.minutesBefore,
+                    // 通知どおりでアプリの何分前を使わない予定には「○分前」の札を出さない (Android の予定一覧と同じ, #482)
+                    effectiveMinutes: follow && ov?.minutesBefore == nil && !appOffsetIds.contains(ev.calendarId)
+                        ? 0 : (ov?.minutesBefore ?? rule.minutesBefore),
                     calendarOff: !rule.enabled,
                     accountOff: accountOff,
                     allDayOff: allDayOff,
                     muteAll: state.muteAll,
                     // 始まる前の予定で通知の動作を使うものは、通知の許可が無いと届かない
-                    notifies: !dropped && notificationDeliveryAhead(ev, rule, ov, actions: actions, importReminders: state.importEventReminders, muteAll: state.muteAll, nowMillis: now),
+                    notifies: !dropped && notificationDeliveryAhead(ev, rule, ov, actions: actions, importReminders: useReminders, muteAll: state.muteAll, nowMillis: now),
                     defaultSilenced: silencedWithoutOverride(ev, rule, ov, state.titleCodes,
                                                              invite: state.inviteFilter, types: state.eventTypeFilter,
-                                                             importReminders: state.importEventReminders),
+                                                             importReminders: useReminders),
                     // ON で戻る先がすべてミュートで外れるなら押せなくする (今の muted ではなく戻る先で決める)
                     restoreSilenced: silencedWithoutOverride(ev, rule, ov, state.titleCodes,
                                                              invite: state.inviteFilter, types: state.eventTypeFilter,
-                                                             importReminders: state.importEventReminders,
+                                                             importReminders: useReminders,
                                                              muteAll: state.muteAll)
                 )
             }

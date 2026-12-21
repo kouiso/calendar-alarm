@@ -510,6 +510,16 @@
         }
       }
     },
+    "カレンダーの通知どおり": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow calendar notifications"
+          }
+        }
+      }
+    },
     "カレンダーへの書き込みに失敗しました": {
       "localizations": {
         "en": {
