@@ -400,6 +400,17 @@ struct AlarmInstanceDTO: Codable, Identifiable, Hashable {
     var muteUntilUnlock: Bool = false
 }
 
+/// 止めた後の確認を待っている鳴動の鎖 (#483)。Android の StopConfirmStore.Entry と同じ中身
+struct StopConfirmDTO: Codable, Hashable {
+    /// これまでに鳴り直した回数
+    var rerings: Int
+    /// 予約した鳴り直し (スヌーズの子) の id
+    var childId: String
+    var eventStartMillis: Int64
+    var reringAtMillis: Int64
+    var title: String
+}
+
 // MARK: - SharedBridge ペイロード
 
 struct ExpandRequest: Codable {

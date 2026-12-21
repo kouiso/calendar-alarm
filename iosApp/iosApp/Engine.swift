@@ -105,8 +105,11 @@ final class Engine: ObservableObject {
                 if rec.instance.delivery == EventAction.notify.rawValue { continue }
                 // AlarmKit から消えた = ユーザーがアラートUIで完全に止めた
                 if rec.state == .fired || rec.state == .snoozed {
+                    let wasRinging = rec.state == .fired
                     store.markState(id, .dismissed)
                     store.audit("DISMISS_OFFAPP", rec.instance.title, ring: rec.instance)
+                    // 鳴っていた予定のアラームを OS の画面で止めた: 確認と鳴り直しを付ける (#483)
+                    if wasRinging { armStopConfirmIfNeeded(rec.instance) }
                     // スヌーズ子が pending で残っている限り単発は消費扱いにしない。
                     // ここで親を OFF にすると子の温存条件 (sa: 親 enabled) を壊し、
                     // 次回 resync で子が捨てられてスヌーズが鳴らなくなる。
@@ -124,6 +127,11 @@ final class Engine: ObservableObject {
                 if rec.state != .fired {
                     store.markState(id, .fired)
                     store.audit("FIRED", "\(rec.instance.title) (alerting)")
+                    // 確認を待っていた鳴り直しが鳴り始めたら、確認の通知は消す (回数は覚えたまま, #483)
+                    let root = StopConfirmRuleBridge.rootOf(id)
+                    if store.state.stopConfirms[root]?.childId == id {
+                        notifications.removeDelivered([Self.stopConfirmNotificationId(root)])
+                    }
                 }
                 alertingIds.insert(id)
             case .countdown:
@@ -547,10 +555,128 @@ final class Engine: ObservableObject {
             store.audit("ERROR", "停止失敗(鳴動継続): \(inst.id)")
             return
         }
+        let wasRinging = store.state.scheduled[inst.id]?.state == .fired || alertingIds.contains(inst.id)
         alertingIds.remove(inst.id)
         store.markState(inst.id, .dismissed)
         if let aid = inst.standaloneAlarmId { disableConsumedOneShots([aid]) }
         store.audit("DISMISS", inst.title, ring: inst)
+        // 鳴っていた予定のアラームを止めた: 確認と鳴り直しを付ける (#483)
+        if wasRinging { armStopConfirmIfNeeded(inst) }
+    }
+
+    // MARK: - 止めた後の確認と鳴り直し (#483)
+
+    /// 確認の通知の id (鎖ごとに1つ)
+    nonisolated static func stopConfirmNotificationId(_ root: String) -> String { "stop-confirm:\(root)" }
+    /// 確認の通知の種類と「確認した」ボタン
+    nonisolated static let stopConfirmCategory = "STOP_CONFIRM"
+    nonisolated static let stopConfirmAction = "STOP_CONFIRM_OK"
+
+    /// 止めた鳴動に、確認と鳴り直しを付ける。Android の AlarmRepository.armStopConfirm と同じ規則
+    /// (数と窓は shared の StopConfirmRule)。予定のアラーム (EVENT・ALARM) で、開始の15分前〜10分後に止めた時だけ。
+    /// 鳴り直しはスヌーズの子 (`id:snz*`) として予約するので、resync は親の予定が残る間だけ持ち越す
+    func armStopConfirmIfNeeded(_ inst: AlarmInstanceDTO) {
+        let root = StopConfirmRuleBridge.rootOf(inst.id)
+        let entry = store.state.stopConfirms[root]
+        let rerings = entry?.rerings ?? 0
+        let now = Self.nowMillis
+        guard inst.kind == "EVENT", let start = inst.eventStartMillis,
+              StopConfirmRuleBridge.shouldArm(
+                enabled: store.state.confirmAfterStop,
+                muteAll: store.state.muteAll,
+                isEventAlarm: inst.delivery == EventAction.alarm.rawValue,
+                minutesBefore: inst.minutesBefore,
+                eventStartMillis: start,
+                nowMillis: now,
+                reringsSoFar: rerings
+              ) else {
+            // 上限に達した・窓を出た鎖は覚えた分を消し、確認の通知も消す
+            if entry != nil {
+                store.removeStopConfirm(root)
+                notifications.removeDelivered([Self.stopConfirmNotificationId(root)])
+                store.audit("STOP_CONFIRM_END", "\(root) rerings=\(rerings)", ring: inst)
+            }
+            return
+        }
+        let at = StopConfirmRuleBridge.reringAt(now)
+        let next = AlarmInstanceDTO(
+            id: "\(inst.id):snz\(inst.snoozeSeq + 1)",
+            triggerAtMillis: at,
+            title: inst.title,
+            kind: inst.kind,
+            eventId: inst.eventId,
+            standaloneAlarmId: inst.standaloneAlarmId,
+            snoozeMinutes: inst.snoozeMinutes,
+            soundUri: inst.soundUri,
+            minutesBefore: inst.minutesBefore,
+            eventStartMillis: inst.eventStartMillis,
+            snoozeSeq: inst.snoozeSeq + 1,
+            delivery: inst.delivery
+        )
+        // 子の記録は await を挟まず先に置く (スヌーズの子と同じ。間に走った resync に消されないよう印も付ける)
+        store.putScheduled(ScheduledRecord(instance: next, state: .pending, alarmKitId: nil))
+        snoozeChildrenAwaitingBooking.insert(next.id)
+        cancelledAwaitingChildren.remove(next.id)
+        store.putStopConfirm(root, StopConfirmDTO(
+            rerings: rerings + 1, childId: next.id, eventStartMillis: start, reringAtMillis: at, title: inst.title))
+        store.audit("STOP_CONFIRM_ARM", "\(root) → \(next.id) rerings=\(rerings + 1)", ring: inst)
+        postStopConfirmNotification(root: root, title: inst.title, eventStartMillis: start, nowMillis: now)
+        Task {
+            await self.runExclusively {
+                defer {
+                    self.snoozeChildrenAwaitingBooking.remove(next.id)
+                    self.cancelledAwaitingChildren.remove(next.id)
+                }
+                if self.cancelledAwaitingChildren.contains(next.id) { return }
+                var rid: String? = nil
+                var sound: String? = nil
+                do {
+                    let r = try await self.reserve(next)
+                    rid = r.id
+                    sound = r.sound
+                } catch {
+                    self.store.audit("SCHEDULE_ERR", "stop confirm \(next.id): \(error.localizedDescription)")
+                }
+                self.store.putScheduled(ScheduledRecord(instance: next, state: .pending, alarmKitId: rid, soundFile: sound), reserved: rid != nil)
+            }
+        }
+    }
+
+    /// 「確認した」: 待っている鳴り直しを取り消し、鎖の確認を終える
+    func confirmStop(root: String) async {
+        guard let entry = store.state.stopConfirms[root] else { return }
+        store.removeStopConfirm(root)
+        notifications.removeDelivered([Self.stopConfirmNotificationId(root)])
+        if store.state.scheduled[entry.childId]?.state == .pending {
+            await cancelInstance(entry.childId)
+        }
+        store.audit("STOP_CONFIRM", "\(root) rerings=\(entry.rerings)")
+    }
+
+    /// 設定で切った時: 待っている鳴り直しを全部取り消す
+    func cancelStopConfirms() async {
+        for root in Array(store.state.stopConfirms.keys) {
+            guard let entry = store.state.stopConfirms[root] else { continue }
+            store.removeStopConfirm(root)
+            notifications.removeDelivered([Self.stopConfirmNotificationId(root)])
+            if store.state.scheduled[entry.childId]?.state == .pending {
+                await cancelInstance(entry.childId)
+            }
+            store.audit("STOP_CONFIRM_END", "\(root) setting off")
+        }
+    }
+
+    /// 確認の通知を出す。予定名と開始までの残りを出し、「確認した」ボタンで鳴り直しを取り消す
+    private func postStopConfirmNotification(root: String, title: String, eventStartMillis: Int64, nowMillis: Int64) {
+        let left = StopConfirmRuleBridge.minutesUntilStart(eventStartMillis, nowMillis: nowMillis)
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = (left > 0 ? "開始まであと\(left)分。" : "もう始まっています。")
+            + "「確認した」を押すまで、\(StopConfirmRuleBridge.reringMinutes)分後にもう一度鳴ります"
+        content.categoryIdentifier = Self.stopConfirmCategory
+        content.interruptionLevel = .timeSensitive
+        content.userInfo = ["stopConfirmRoot": root]
+        notifications.add(UNNotificationRequest(identifier: Self.stopConfirmNotificationId(root), content: content, trigger: nil))
     }
 
     /// スヌーズ: AlarmKit なら countdown() でネイティブスヌーズ (postAlert 後に再アラート)。
@@ -964,6 +1090,13 @@ protocol NotificationCenterPort: AnyObject {
     func add(_ request: UNNotificationRequest)
     /// 通知を予約し、OS が受け付けなかった時は投げる。add と違い失敗を呼び出し元に返す
     func submit(_ request: UNNotificationRequest) async throws
+    /// 届いている通知を消す (止めた後の確認の通知, #483)
+    func removeDelivered(_ ids: [String])
+}
+
+extension NotificationCenterPort {
+    /// 試験の偽物は何もしない (届いた通知を持たない)
+    func removeDelivered(_ ids: [String]) {}
 }
 
 /// SystemNotificationCenter が OS から読む 2 つの口。UNUserNotificationCenter と同じ形にして、
@@ -999,6 +1132,10 @@ final class SystemNotificationCenter: NotificationCenterPort {
 
     func removePending(_ ids: [String]) {
         center.removePendingNotificationRequests(withIdentifiers: ids)
+    }
+
+    func removeDelivered(_ ids: [String]) {
+        center.removeDeliveredNotifications(withIdentifiers: ids)
     }
 
     func add(_ request: UNNotificationRequest) {
