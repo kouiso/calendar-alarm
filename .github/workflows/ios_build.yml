@@ -6,7 +6,7 @@ name: iOS Build
 on:
   push:
     branches:
-      - master
+      - main
     paths:
       - "iosApp/**"
       - "shared/**"
@@ -37,7 +37,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # WHY: master の連続 push で前の実行を打ち切ると、どのコミットが緑か分からなくなる。打ち切りは PR だけ
+  # WHY: main の連続 push で前の実行を打ち切ると、どのコミットが緑か分からなくなる。打ち切りは PR だけ
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
