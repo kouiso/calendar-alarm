@@ -24,7 +24,12 @@ import kotlinx.coroutines.flow.map
 // テストから旧キーの残存を確かめるため internal にしている
 internal val Context.settingsDataStore by preferencesDataStore(
     name = "settings",
-    produceMigrations = { ctx -> listOf(InviteDefaultMigration { ctx.isUpgradeInstall() }) },
+    produceMigrations = { ctx ->
+        listOf(
+            InviteDefaultMigration { ctx.isUpgradeInstall() },
+            FollowCalendarDefaultMigration { ctx.isFreshInstall() },
+        )
+    },
 )
 
 /** 前の版から更新して入った端末か (新しく入れた端末なら最初の導入と最後の更新が同じ時刻)。読めなければ更新扱い */
@@ -32,6 +37,46 @@ internal fun Context.isUpgradeInstall(): Boolean = runCatching {
     val info = packageManager.getPackageInfo(packageName, 0)
     info.firstInstallTime != info.lastUpdateTime
 }.getOrDefault(true)
+
+/**
+ * この端末で初めて入れたばかりか (最初の導入と最後の更新が同じ時刻で、時刻が読める)。
+ * [isUpgradeInstall] と違い、読めない時や時刻が 0 の時は「前から使っている」側に倒す。
+ * 新しい既定を入れる側の判定なので、迷ったら今の動きを変えない方を選ぶ (#482)
+ */
+internal fun Context.isFreshInstall(): Boolean = runCatching {
+    val info = packageManager.getPackageInfo(packageName, 0)
+    info.firstInstallTime > 0 && info.firstInstallTime == info.lastUpdateTime
+}.getOrDefault(false)
+
+/**
+ * 「カレンダーの通知どおり」(#482) を新しく入れた人だけの既定にする移行。
+ * 保存キーが無い人は今までどおり (アプリの「何分前」とカレンダーの通知の両方) で鳴る。
+ * 新しく入れたばかりで何も保存していない人にだけ ON を書く。前から使っている人の鳴り方は変えない。
+ * 判定は一度だけ (印のキーを書く)。他の移行が書いた印のキーは「保存済み」に数えない
+ */
+internal class FollowCalendarDefaultMigration(private val isFresh: () -> Boolean) : DataMigration<Preferences> {
+    override suspend fun shouldMigrate(currentData: Preferences): Boolean =
+        currentData[SettingsRepository.KEY_FOLLOW_CALENDAR_MIGRATED] == null
+
+    override suspend fun migrate(currentData: Preferences): Preferences =
+        currentData.toMutablePreferences().apply {
+            val saved = currentData.asMap().keys.any { it !in MARKER_KEYS }
+            if (this[SettingsRepository.KEY_FOLLOW_CALENDAR] == null && !saved && isFresh()) {
+                this[SettingsRepository.KEY_FOLLOW_CALENDAR] = true
+            }
+            this[SettingsRepository.KEY_FOLLOW_CALENDAR_MIGRATED] = true
+        }.toPreferences()
+
+    override suspend fun cleanUp() = Unit
+
+    private companion object {
+        /** 移行の印。利用者の設定ではないので「何か保存済み」に数えない */
+        val MARKER_KEYS = setOf<Preferences.Key<*>>(
+            SettingsRepository.KEY_INVITE_DEFAULT_MIGRATED,
+            SettingsRepository.KEY_FOLLOW_CALENDAR_MIGRATED,
+        )
+    }
+}
 
 /**
  * 招待フィルタの既定を「承諾のみ」に変えた時 (#155) の、前から使っている人の扱い。
@@ -74,6 +119,10 @@ class SettingsRepository(private val context: Context) {
 
     data class Settings(
         val defaultMinutesBefore: Int = 0,
+        /** 「カレンダーの通知どおり」(#482)。true ならアプリの「何分前」は使わず、各予定のカレンダーの通知の時刻にだけ鳴らす。
+         *  通知の無い予定は開始時刻に鳴る。保存キーが無い人は false (前から使っている人の鳴り方を変えない)。
+         *  新しく入れた人には [FollowCalendarDefaultMigration] が true を書く */
+        val followCalendarReminders: Boolean = false,
         val defaultSnoozeMinutes: Int = 10,
         val weatherEnabled: Boolean = true,
         val onboardingDone: Boolean = false,
@@ -157,6 +206,7 @@ class SettingsRepository(private val context: Context) {
     val flow: Flow<Settings> = context.settingsDataStore.data.map { p ->
         Settings(
             defaultMinutesBefore = p[KEY_MINUTES] ?: 0,
+            followCalendarReminders = p[KEY_FOLLOW_CALENDAR] ?: false,
             defaultSnoozeMinutes = p[KEY_SNOOZE] ?: 10,
             weatherEnabled = p[KEY_WEATHER] ?: true,
             onboardingDone = p[KEY_ONBOARDED] ?: false,
@@ -239,7 +289,14 @@ class SettingsRepository(private val context: Context) {
         )
     }
 
-    suspend fun setDefaultMinutesBefore(v: Int) = edit { it[KEY_MINUTES] = v }
+    /** アプリの「何分前」を選ぶ。選んだら「カレンダーの通知どおり」は外す (同じ行の選択肢なので, #482) */
+    suspend fun setDefaultMinutesBefore(v: Int) = edit {
+        it[KEY_MINUTES] = v
+        it[KEY_FOLLOW_CALENDAR] = false
+    }
+
+    /** 「カレンダーの通知どおり」を選ぶ・外す (#482)。保存済みの「何分前」は残す (外した時に戻る) */
+    suspend fun setFollowCalendarReminders(v: Boolean) = edit { it[KEY_FOLLOW_CALENDAR] = v }
     suspend fun setDefaultSnoozeMinutes(v: Int) = edit { it[KEY_SNOOZE] = v }
     suspend fun setWeatherEnabled(v: Boolean) = edit { it[KEY_WEATHER] = v }
     suspend fun setOnboardingDone(v: Boolean) = edit { it[KEY_ONBOARDED] = v }
@@ -401,6 +458,8 @@ class SettingsRepository(private val context: Context) {
 
     internal companion object {
         val KEY_MINUTES = intPreferencesKey("default_minutes_before")
+        val KEY_FOLLOW_CALENDAR = booleanPreferencesKey("follow_calendar_reminders")
+        val KEY_FOLLOW_CALENDAR_MIGRATED = booleanPreferencesKey("follow_calendar_default_migrated")
         val KEY_SNOOZE = intPreferencesKey("default_snooze_minutes")
         val KEY_WEATHER = booleanPreferencesKey("weather_enabled")
         val KEY_ONBOARDED = booleanPreferencesKey("onboarding_done")

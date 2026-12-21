@@ -62,6 +62,13 @@ object SharedBridge {
         val muteAll: Boolean = false,
         /** 全イベント共通の追加リマインダー (分リスト, #143)。 */
         val commonExtraOffsets: List<Int> = emptyList(),
+        /** 「カレンダーの通知どおり」(#482)。アプリの「何分前」は使わず、カレンダーの通知の時刻にだけ鳴らす */
+        val followCalendarReminders: Boolean = false,
+        /**
+         * カレンダーかアカウントで「何分前」を選んだカレンダー。[followCalendarReminders] でも、これらは選んだ時刻で鳴らす。
+         * iOS の保存形式 (AlarmRuleDTO) に欄を足すと前の版の保存ファイルを読めなくなるため、ルールとは別に渡す
+         */
+        val appOffsetCalendarIds: Set<String> = emptySet(),
     )
 
     @Serializable
@@ -86,9 +93,13 @@ object SharedBridge {
         desired += req.standalone.flatMap {
             AlarmExpander.expandStandalone(it, now = now, days = req.standaloneDays, zone = zone)
         }
+        // 「カレンダーの通知どおり」を、何分前を選んでいないカレンダーのルールへ当てはめる (#482)
+        val calendarRules = req.calendarRules.mapValues { (id, rule) ->
+            rule.copy(followCalendarReminders = req.followCalendarReminders && id !in req.appOffsetCalendarIds)
+        }
         val expanded = AlarmExpander.expandEvents(
             events = req.events,
-            calendarRules = req.calendarRules,
+            calendarRules = calendarRules,
             overrides = req.overrides,
             disabledCalendarIds = req.disabledCalendarIds,
             now = now,
@@ -98,6 +109,7 @@ object SharedBridge {
                 minutesBefore = req.defaultMinutesBefore,
                 startAction = req.defaultStartAction,
                 reminderAction = req.defaultReminderAction,
+                followCalendarReminders = req.followCalendarReminders,
             ),
             titleCodes = req.titleCodes,
             inviteFilter = req.inviteFilter,

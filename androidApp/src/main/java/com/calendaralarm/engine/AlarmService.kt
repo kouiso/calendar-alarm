@@ -140,7 +140,7 @@ class AlarmService : Service() {
                         val end = takeRingEnd(targetId, RingRecord.How.of(intent.getStringExtra(EXTRA_STOP_SOURCE)))
                         scope.launch {
                             runCatching { app.container.repository.onDismissed(targetId) }
-                            recordRingEnd(targetId, end)
+                            recordRingEndDetached(targetId, end)
                             releaseWaitingRings(targetId)
                             finishIfIdle()
                         }
@@ -178,7 +178,7 @@ class AlarmService : Service() {
                         val end = takeRingEnd(targetId, RingRecord.How.of(intent.getStringExtra(EXTRA_STOP_SOURCE)))
                         scope.launch {
                             runCatching { app.container.repository.onSnoozed(targetId, mins) }
-                            recordRingEnd(targetId, end)
+                            recordRingEndDetached(targetId, end)
                             releaseWaitingRings(targetId)
                             finishIfIdle()
                         }
@@ -512,7 +512,7 @@ class AlarmService : Service() {
                             MissedNotifier.post(this@AlarmService, instance.title, instance.id)
                         }
                     }
-                    recordRingEnd(instance.id, end)
+                    recordRingEndDetached(instance.id, end)
                     releaseWaitingRings(instance.id)
                     finishIfIdle()
                 }
@@ -530,6 +530,15 @@ class AlarmService : Service() {
         if (id == null || started == null) null else RingFacts.endDetail(id, how, started, RingFacts.isLocked(this))
     } catch (e: Exception) {
         null
+    }
+
+    /**
+     * RING_END をアプリ寿命のスコープで書く。サービスのスコープだと、別の停止が先に finishIfIdle で
+     * サービスを畳んだ時に書きかけの記録ごと取り消されて消える (#481)
+     */
+    private fun recordRingEndDetached(id: String?, detail: String?) {
+        if (id == null || detail == null) return
+        app.container.appScope.launch { recordRingEnd(id, detail) }
     }
 
     /** RING_END を書く。書けなくても停止の後始末を続けられるよう例外は外へ出さない */
