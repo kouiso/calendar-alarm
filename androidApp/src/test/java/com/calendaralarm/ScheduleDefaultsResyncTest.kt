@@ -153,7 +153,7 @@ class ScheduleDefaultsResyncTest {
     /** 見張りが呼んだ再同期の回数。理由は末尾の空白まで入れる (他の理由と取り違えない) */
     private suspend fun settingsResyncCount(): Int =
         db.auditLog().recentByActionsFlow(listOf("RESYNC"), 50).first()
-            .count { it.detail.startsWith("reason=settings ") }
+            .count { it.detail.startsWith("via=edit reason=settings ") }
 
     @Test
     fun `何分前の既定を変えると、resync を呼ばなくても予約の時刻が新しい分数になる`() {

@@ -109,6 +109,8 @@ class AlarmReceiver : BroadcastReceiver() {
             // サービス停止 + DB終端化を行う (生きていれば転送した DISMISS の claimTeardownFor が音を止める)
             AlarmService.ACTION_DISMISS -> {
                 val instanceId = intent.getStringExtra(AlarmService.EXTRA_INSTANCE_ID)
+                // 通知の「停止」・払った時・オーバーレイのどれから来たか (#481)。サービスへそのまま渡し、鳴動の終わりの記録に残す
+                val source = intent.getStringExtra(AlarmService.EXTRA_STOP_SOURCE)
                 val pending = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
@@ -119,6 +121,7 @@ class AlarmReceiver : BroadcastReceiver() {
                                 if (instanceId != null) {
                                     putExtra(AlarmService.EXTRA_INSTANCE_ID, instanceId)
                                 }
+                                if (source != null) putExtra(AlarmService.EXTRA_STOP_SOURCE, source)
                             })
                         }.onFailure {
                             // サービスへ届けられない=未起動/起動不可。鳴動資源は

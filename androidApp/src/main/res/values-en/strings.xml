@@ -336,4 +336,21 @@
     <string name="stop_confirm_lead">Alarm stopped</string>
     <string name="settings_confirm_after_stop_title">Confirm the event after stopping</string>
     <string name="settings_confirm_after_stop_hint">When you stop an event alarm, it shows the event and the time left, and rings again every 2 minutes, up to 3 times, until you tap “Got it”. Wake-up alarms don’t change</string>
+    <!-- How each recent ring ended (#481) -->
+    <string name="ring_end_how_screen">stopped on the alarm screen</string>
+    <string name="ring_end_how_open_source">stopped by opening the source</string>
+    <string name="ring_end_how_overlay">stopped on the overlay</string>
+    <string name="ring_end_how_notif_button">stopped with the notification’s Stop</string>
+    <string name="ring_end_how_notif_swipe">stopped by swiping the notification away</string>
+    <string name="ring_end_how_snooze_screen">snoozed on the alarm screen</string>
+    <string name="ring_end_how_snooze_overlay">snoozed on the overlay</string>
+    <string name="ring_end_how_auto_snooze">kept ringing, then snoozed by itself</string>
+    <string name="ring_end_how_timeout">kept ringing, then stopped by itself</string>
+    <string name="ring_end_how_other">stopped</string>
+    <string name="ring_end_after_sec">%2$s after %1$d s</string>
+    <string name="ring_end_by_itself">%2$s (%1$d s)</string>
+    <string name="ring_end_locked">locked</string>
+    <string name="ring_end_noticed_no">not noticed</string>
+    <string name="ring_end_noticed_likely_no">maybe not noticed</string>
+    <string name="ring_end_sep">" · "</string>
 </resources>
