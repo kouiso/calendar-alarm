@@ -60,7 +60,7 @@ class DiagnosticReportTest {
             ),
         )
         val expected = listOf(
-            "calendar-alarm diagnostic report v1",
+            "calendar-alarm diagnostic report v2",
             "generated: 2026-11-16 08:00:05",
             "platform: android",
             "app: 0.1.0 (12)",
@@ -71,14 +71,61 @@ class DiagnosticReportTest {
             "mute_all: false",
             "ring_status: READY",
             "next_alarm: 2026-11-17 06:00:00",
+            "last_sync: none",
             "checks:",
             "- calendar: OK",
             "- notification: NG",
+            "settings:",
+            "scheduled: 0 of 0 (soonest first)",
             "log: 2 entries (newest first)",
             "2026-11-16 08:30:00 RESYNC | app start",
             "2026-11-16 07:05:09 DISMISS id=sa:3:x trigger=2026-11-16 08:00:00 | ok",
         ).joinToString("\n")
         assertEquals(expected, text)
+    }
+
+    @Test
+    fun `設定・予約済みの一覧・最後の同期が入り、予約は近い順で題は出ない (#481)`() {
+        val text = DiagnosticReport.build(
+            input(knownTitles = listOf("朝会")).copy(
+                settings = listOf(
+                    DiagnosticReport.Setting("default_minutes_before", "0"),
+                    DiagnosticReport.Setting("import_event_reminders", "true"),
+                ),
+                scheduled = listOf(
+                    DiagnosticReport.Scheduled(
+                        id = "ev:42:b0", triggerAtMillis = at0830, kind = "EVENT",
+                        minutesBefore = 0, delivery = "ALARM", eventStartMillis = at0830,
+                    ),
+                    DiagnosticReport.Scheduled(
+                        id = "ev:42:b30", triggerAtMillis = at0800, kind = "EVENT",
+                        minutesBefore = 30, delivery = "ALARM", eventStartMillis = at0830,
+                    ),
+                ),
+                lastSyncAtMillis = at0705,
+                lastSyncVia = "observer",
+            ),
+        )
+        assertTrue(text.contains("last_sync: 2026-11-16 07:05:09 via=observer"), text)
+        assertTrue(text.contains("settings:\n- default_minutes_before: 0\n- import_event_reminders: true"), text)
+        assertTrue(
+            text.contains(
+                "scheduled: 2 of 2 (soonest first)\n" +
+                    "2026-11-16 08:00:00 EVENT before=30 delivery=ALARM start=2026-11-16 08:30:00 id=ev:42:b30\n" +
+                    "2026-11-16 08:30:00 EVENT before=0 delivery=ALARM start=2026-11-16 08:30:00 id=ev:42:b0",
+            ),
+            text,
+        )
+        assertFalse(text.contains("朝会"))
+    }
+
+    @Test
+    fun `予約済みは上限の件数まで`() {
+        val many = (0 until DiagnosticReport.MAX_SCHEDULED + 5).map {
+            DiagnosticReport.Scheduled("sa:1:$it", at0800 + it * 60_000L, "STANDALONE", 0, "ALARM")
+        }
+        val text = DiagnosticReport.build(input().copy(scheduled = many))
+        assertTrue(text.contains("scheduled: ${DiagnosticReport.MAX_SCHEDULED} of ${many.size} (soonest first)"))
     }
 
     @Test

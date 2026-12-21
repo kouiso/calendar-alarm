@@ -81,6 +81,7 @@ import com.calendaralarm.shared.model.CurrentWeather
 import com.calendaralarm.ui.WeatherBackdrop
 import com.calendaralarm.ui.theme.OutfitFontFamily
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
+import com.calendaralarm.shared.logic.RingRecord
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -250,7 +251,10 @@ class RingingActivity : ComponentActivity() {
             runCatching { pi.send(this, 0, null, null, null, null, options) }
         }
         // 対象が既に別の鳴動へ差し替わっていたら、その鳴動の画面は閉じない
-        sendAction(AlarmService.ACTION_DISMISS, targetId = id, finishScreen = id == instanceIdState.value)
+        sendAction(
+            AlarmService.ACTION_DISMISS, targetId = id, finishScreen = id == instanceIdState.value,
+            source = RingRecord.How.OPEN_SOURCE,
+        )
     }
 
     private fun sendAction(
@@ -258,6 +262,9 @@ class RingingActivity : ComponentActivity() {
         snoozeMinutes: Int? = null,
         targetId: String? = instanceIdState.value,
         finishScreen: Boolean = true,
+        // 鳴動の終わりの記録に残す経路 (#481)。鳴動画面の停止とスヌーズを既定にする
+        source: RingRecord.How =
+            if (action == AlarmService.ACTION_DISMISS) RingRecord.How.SCREEN else RingRecord.How.SNOOZE_SCREEN,
     ) {
         // 押下が画面に届いた事実を先に残す。「押しても止まらない」報告を、
         // タップ未到達 (ログ無し) とサービス側の停止失敗 (TAP はあるが DISMISS 無し) に切り分ける
@@ -272,6 +279,7 @@ class RingingActivity : ComponentActivity() {
                 Intent(this, AlarmService::class.java).apply {
                     this.action = action
                     putExtra(AlarmService.EXTRA_INSTANCE_ID, targetId)
+                    putExtra(AlarmService.EXTRA_STOP_SOURCE, source.key)
                     if (snoozeMinutes != null) {
                         putExtra(AlarmService.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
                     }
