@@ -247,6 +247,8 @@ class AlarmRepository(
         val hasReminderTriggers: Boolean = true,
         /** 設定の「アラームをすべてミュート」。展開はアラームを全部外し、通知だけ残す */
         val muteAll: Boolean = false,
+        /** この予定が鳴る時刻と出どころ (#482)。時刻順。鳴らない予定は空 */
+        val ringTimes: List<AlarmExpander.PlannedRing> = emptyList(),
         /**
          * 予定ごとの指定を外すと何も鳴らない (カレンダーの既定が鳴らさない・種類や招待の絞り込みで外れる等)。
          * 行のスイッチを ON にする時、これが true の時だけ「アラーム」の指定を書く (通知だけの予定を格上げしないため)
@@ -305,7 +307,11 @@ class AlarmRepository(
         val appSettings = ScheduleSettings.of(settings.flow.first())
         // アカウント単位の設定 (#74): 使わないアカウントの予定は一覧に出さず、鳴らさない分は鳴らない表示にする
         val accountApplied = com.calendaralarm.shared.logic.AccountRules.apply(
-            calendarList, appSettings.accountSettings, emptyMap(), AlarmRule(minutesBefore = appSettings.defaultMinutesBefore),
+            calendarList, appSettings.accountSettings, emptyMap(),
+            AlarmRule(
+                minutesBefore = appSettings.defaultMinutesBefore,
+                followCalendarReminders = appSettings.followCalendarReminders,
+            ),
         )
         val events = enrichWithGoogleTypes(
             calendarReader.events(
@@ -329,6 +335,10 @@ class AlarmRepository(
                 startAction = pref?.startAction?.toAction() ?: appSettings.defaultStartAction,
                 reminderAction = pref?.reminderAction?.toAction()
                     ?: appSettings.defaultReminderAction,
+                // 展開と同じく、カレンダーかアカウントで「何分前」を選んでいなければ通知どおりに従う (#482)
+                followCalendarReminders = pref?.minutesBefore == null &&
+                    (accountApplied.calendarRules[ev.calendarId]?.followCalendarReminders
+                        ?: appSettings.followCalendarReminders),
             )
             val override = ov?.toModel()
             // 展開と同じ規則で、この予定に効く追加リマインダー (共通リマインダー込み, #143)。
@@ -351,8 +361,25 @@ class AlarmRepository(
                 AlarmExpander.resolveActions(ev, rule, override, appSettings.titleCodes)
             }
             // リマインダー側の鳴る時刻の有無。表示用の判定と理由の判定で同じ値を使う
+            val follow = AlarmExpander.followsCalendarReminders(rule, override)
             val reminderTriggers = effectiveExtras.isNotEmpty() ||
-                (appSettings.importEventReminders && ev.calendarReminderMinutes.any { it >= 0 })
+                ((appSettings.importEventReminders || follow) && ev.calendarReminderMinutes.any { it >= 0 })
+            // この予定が何時に鳴るかと、どこから来た時刻か (#482)。展開と同じ規則で並べる。
+            // 鳴らない予定 (カレンダー・アカウントを切った・絞り込みで外れる) は空
+            val muted = pref?.enabled == false || allDayOff || accountOff ||
+                !AlarmExpander.passesEventFilters(ev, override, appSettings.inviteFilter, appSettings.eventTypeFilter)
+            val ringTimes = if (muted) {
+                emptyList()
+            } else {
+                AlarmExpander.ringTimes(
+                    AlarmExpander.planRings(
+                        ev, rule, override, appSettings.titleCodes, appSettings.extraReminderOffsets,
+                        appSettings.importEventReminders, appSettings.defaultMinutesBefore,
+                        TimeZone.currentSystemDefault(),
+                    ),
+                    appSettings.muteAll,
+                )
+            }
             AgendaItem(
                 event = ev,
                 calendarName = sources[ev.calendarId]?.name ?: ev.calendarId,
@@ -369,6 +396,7 @@ class AlarmRepository(
                 allDayOff = allDayOff,
                 hasReminderTriggers = reminderTriggers,
                 muteAll = appSettings.muteAll,
+                ringTimes = ringTimes,
                 defaultSilenced = AlarmExpander.silencedWithoutOverride(
                     ev, rule, appSettings.titleCodes, appSettings.inviteFilter, appSettings.eventTypeFilter,
                     // 何分前などの個別指定は ON でも残すので、リマインダー側の時刻は指定の分まで数える
@@ -934,6 +962,8 @@ class AlarmRepository(
         val importEventReminders: Boolean,
         val extraReminderOffsets: List<Int>,
         val muteAll: Boolean,
+        /** 「カレンダーの通知どおり」(#482) */
+        val followCalendarReminders: Boolean = false,
     ) {
         companion object {
             fun of(s: SettingsRepository.Settings) = ScheduleSettings(
@@ -949,6 +979,7 @@ class AlarmRepository(
                 importEventReminders = s.importEventReminders,
                 extraReminderOffsets = s.extraReminderOffsets,
                 muteAll = s.muteAll,
+                followCalendarReminders = s.followCalendarReminders,
             )
         }
     }
@@ -1055,6 +1086,8 @@ class AlarmRepository(
                     extraOffsets = it.extraOffsetsCsv.toOffsets(),
                     startAction = it.startAction.toAction(),
                     reminderAction = it.reminderAction.toAction(),
+                    // カレンダーで「何分前」を選んでいなければ「カレンダーの通知どおり」に従う (#482)
+                    followCalendarReminders = appSettings.followCalendarReminders && it.minutesBefore == null,
                 )
             }
             val overrideRows = db.eventOverrides().all()
@@ -1075,6 +1108,7 @@ class AlarmRepository(
                 minutesBefore = appSettings.defaultMinutesBefore,
                 startAction = appSettings.defaultStartAction,
                 reminderAction = appSettings.defaultReminderAction,
+                followCalendarReminders = appSettings.followCalendarReminders,
             )
             val expanded = runCatching {
                 // 鍵の材料 (アカウント・同期用の ID など) を読めない時は、控えの行番号で設定を引くと
@@ -1097,7 +1131,12 @@ class AlarmRepository(
                         appSettings.extraReminderOffsets,
                     ),
                     // 予定側のリマインダーは読むまで分からないので、取り込む時は上限 (4週) まで読む
-                    if (appSettings.importEventReminders) AlarmExpander.MAX_EVENT_REMINDER_MINUTES else 0,
+                    // 「カレンダーの通知どおり」も取り込みのスイッチに関わらず予定側の通知を使う (#482)
+                    if (appSettings.importEventReminders || appSettings.followCalendarReminders) {
+                        AlarmExpander.MAX_EVENT_REMINDER_MINUTES
+                    } else {
+                        0
+                    },
                 ).minutes
                 // 過去側はグレース幅ではなく14日に広げる。スヌーズ連鎖が親予定の
                 // 開始から長く伸びても liveEventKeys が親を見失わず、スヌーズ子が

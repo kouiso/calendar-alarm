@@ -265,6 +265,12 @@ data class AlarmRule(
     val startAction: EventAction = EventAction.ALARM,
     /** 追加リマインダー/予定側リマインダーの既定アクション。 */
     val reminderAction: EventAction = EventAction.ALARM,
+    /**
+     * 「カレンダーの通知どおり」(#482)。true なら [minutesBefore] (アプリの「何分前」) では鳴らさず、
+     * 予定に付いたカレンダーの通知の時刻にだけ鳴らす。カレンダーの通知が無い予定は開始時刻に鳴らす
+     * (黙って何も鳴らない予定を作らないため)。カレンダーやアカウントで「何分前」を選ぶと false になる
+     */
+    val followCalendarReminders: Boolean = false,
 )
 
 /**

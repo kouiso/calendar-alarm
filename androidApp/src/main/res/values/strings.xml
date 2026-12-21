@@ -329,4 +329,37 @@
     <string name="stop_confirm_lead">アラームを止めました</string>
     <string name="settings_confirm_after_stop_title">止めた後に予定を確認する</string>
     <string name="settings_confirm_after_stop_hint">予定のアラームを止めると予定名と開始までの残りを出し、「確認した」を押すまで2分おきに最大3回鳴り直します。目覚ましのアラームは変わりません</string>
+    <!-- 設定の見出しと説明 (#482) -->
+    <string name="settings_ring_timing_title">予定の何分前に鳴らすか</string>
+    <string name="settings_ring_timing_follow_calendar">カレンダーの通知どおり</string>
+    <string name="settings_ring_timing_follow_preview">%1$s に鳴る（5分前の通知の場合）</string>
+    <string name="settings_ring_timing_follow_hint">各予定のカレンダーの通知の時刻にだけ鳴ります。通知の無い予定は開始時刻に鳴ります。カレンダーや予定ごとに「何分前」を選んだ物は、その時刻で鳴ります</string>
+    <string name="settings_ring_times_follow_desc">カレンダーの通知の時刻にだけ鳴ります。通知の無い予定は開始時刻に鳴ります。</string>
+    <string name="settings_snooze_title">スヌーズの長さ</string>
+    <string name="settings_weather_title">天気を出す</string>
+    <string name="settings_weather_location_title">天気の地点</string>
+    <string name="settings_weather_header_hint">予定の画面の上に、今日の天気を出します</string>
+    <string name="settings_weather_alarm_screen_hint">アラームが鳴っている画面に、天気を出します</string>
+    <!-- 予定ごとの鳴る時刻と出どころ (#482) -->
+    <string name="agenda_ring_times">鳴る: %1$s</string>
+    <string name="agenda_ring_source_app">アプリの設定</string>
+    <string name="agenda_ring_source_extra">追加の通知</string>
+    <string name="agenda_ring_source_calendar">カレンダーの通知</string>
+    <string name="agenda_ring_source_start">開始時（通知なし）</string>
+    <string name="agenda_ring_time_item">%1$s（%2$s）</string>
+    <string name="agenda_ring_time_sep">・</string>
+    <string name="settings_preview_sample_event">9:00 の予定</string>
+    <!-- 気づきやすさの点検 (#482) -->
+    <string name="notice_card_title">鳴っても気づきにくい設定があります</string>
+    <string name="notice_card_lead">寝ている時や離れている時に、鳴ったことに気づきにくくなります</string>
+    <string name="notice_alarm_volume_off">端末のアラーム音量が0です</string>
+    <string name="notice_alarm_volume_low">端末のアラーム音量が半分より小さいです</string>
+    <string name="notice_app_volume_low">アプリの音量の設定が半分より小さいです</string>
+    <string name="notice_vibrate_off">鳴っている間のバイブが切れています</string>
+    <string name="notice_dnd_silences">おやすみモード中で、今はアラームが鳴りません</string>
+    <string name="notice_confirm_off">止めた後に予定を確認する設定が切れています</string>
+    <string name="notice_fix_open_sound">音量を開く</string>
+    <string name="notice_fix_follow_device_volume">端末の音量にする</string>
+    <string name="notice_fix_turn_on">オンにする</string>
+    <string name="notice_fix_ring_in_dnd">おやすみモードでも鳴らす</string>
 </resources>
