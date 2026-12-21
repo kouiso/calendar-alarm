@@ -362,4 +362,21 @@
     <string name="notice_fix_follow_device_volume">端末の音量にする</string>
     <string name="notice_fix_turn_on">オンにする</string>
     <string name="notice_fix_ring_in_dnd">おやすみモードでも鳴らす</string>
+    <!-- 最近の鳴動の各行に添える止め方 (#481) -->
+    <string name="ring_end_how_screen">鳴動画面で停止</string>
+    <string name="ring_end_how_open_source">通知元を開いて停止</string>
+    <string name="ring_end_how_overlay">重ねた停止画面で停止</string>
+    <string name="ring_end_how_notif_button">通知の「停止」で停止</string>
+    <string name="ring_end_how_notif_swipe">通知を払って停止</string>
+    <string name="ring_end_how_snooze_screen">鳴動画面でスヌーズ</string>
+    <string name="ring_end_how_snooze_overlay">重ねた停止画面でスヌーズ</string>
+    <string name="ring_end_how_auto_snooze">鳴り続けて自動でスヌーズ</string>
+    <string name="ring_end_how_timeout">鳴り続けて自動で止まった</string>
+    <string name="ring_end_how_other">停止</string>
+    <string name="ring_end_after_sec">%1$d秒で%2$s</string>
+    <string name="ring_end_by_itself">%2$s（%1$d秒）</string>
+    <string name="ring_end_locked">ロック中</string>
+    <string name="ring_end_noticed_no">気づかれていない</string>
+    <string name="ring_end_noticed_likely_no">気づいていないかも</string>
+    <string name="ring_end_sep">・</string>
 </resources>

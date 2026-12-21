@@ -39,6 +39,7 @@ import com.calendaralarm.R
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.shared.logic.DiagnosticReport
+import com.calendaralarm.shared.logic.ResyncRoute
 import com.calendaralarm.shared.logic.RingStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -48,6 +49,7 @@ import java.util.Locale
 /**
  * 診断の共有 (#286)。鳴動の記録・許可の状態・版・OS・端末の型を1つの文字にまとめて送る。
  * 予定の題は持ち主の決定で必ず伏せる (残す選択肢は作らない)。サーバーには送らない。
+ * 鳴らし方の設定・予約済みの一覧・最後の同期も入れ、記録だけで「鳴らなかった」と「気づかれなかった」を分けられるようにする (#481)。
  */
 
 /** 共有する文字の材料を集める。DB の読み取りに失敗したら例外のまま返す (呼び出し側が受ける)。 */
@@ -85,6 +87,8 @@ internal suspend fun collectDiagnosticInput(
             pending.map { it.title } +
             repository.standaloneAlarmsFlow().first().map { it.label }
         ).filter { it.isNotBlank() }.distinct()
+    // 最後の再同期 (#481)。経路 via= の無い古い記録は経路を書かない
+    val lastSync = repository.lastResync()
     return DiagnosticReport.Input(
         platform = "android",
         appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
@@ -99,8 +103,45 @@ internal suspend fun collectDiagnosticInput(
         checks = checks,
         log = log,
         knownTitles = knownTitles,
+        settings = diagnosticSettings(prefs),
+        scheduled = pending.map {
+            DiagnosticReport.Scheduled(
+                id = it.id,
+                triggerAtMillis = it.triggerAtMillis,
+                kind = it.kind.name,
+                minutesBefore = it.minutesBefore,
+                delivery = it.delivery.name,
+                eventStartMillis = it.eventStartMillis,
+            )
+        },
+        lastSyncAtMillis = lastSync?.atMillis,
+        lastSyncVia = lastSync?.let { ResyncRoute.viaOf(it.detail) },
     )
 }
+
+/**
+ * 鳴り方を決める設定の写し (#481)。「鳴らなかった」と「鳴ったのに気づかれなかった」を
+ * 記録と合わせて切り分けるのに要る物だけ。値は人と AI がそのまま読める形 (0=端末の音量に従う 等は鍵の名前で分かるようにする)
+ */
+internal fun diagnosticSettings(s: SettingsRepository.Settings): List<DiagnosticReport.Setting> = listOf(
+    "default_minutes_before" to s.defaultMinutesBefore.toString(),
+    "import_event_reminders" to s.importEventReminders.toString(),
+    "extra_reminder_offsets" to s.extraReminderOffsets.joinToString(",").ifEmpty { "none" },
+    "default_start_action" to s.defaultStartAction.name,
+    "default_reminder_action" to s.defaultReminderAction.name,
+    "default_snooze_minutes" to s.defaultSnoozeMinutes.toString(),
+    "alarm_volume_percent(0=system)" to s.alarmVolumePercent.toString(),
+    "volume_crescendo" to s.volumeCrescendo.toString(),
+    "vibrate_while_ringing" to s.vibrateWhileRinging.toString(),
+    "ignore_dnd" to s.ignoreDnd.toString(),
+    "force_full_screen" to s.forceFullScreen.toString(),
+    "ring_duration_sec(0=10min cap)" to s.ringDurationSec.toString(),
+    "auto_snooze" to s.autoSnooze.toString(),
+    "auto_snooze_max" to s.autoSnoozeMax.toString(),
+    "confirm_after_stop" to s.confirmAfterStop.toString(),
+    "mute_all" to s.muteAll.toString(),
+    "custom_sound" to (s.defaultSoundUri != null).toString(),
+).map { (k, v) -> DiagnosticReport.Setting(k, v) }
 
 /** 文字を共有する選ぶ画面の Intent。 */
 internal fun diagnosticShareIntent(context: Context, text: String): Intent {

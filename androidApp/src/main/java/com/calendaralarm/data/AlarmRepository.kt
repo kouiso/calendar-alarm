@@ -15,6 +15,8 @@ import com.calendaralarm.engine.AlarmScheduler
 import com.calendaralarm.engine.StopConfirmNotice
 import com.calendaralarm.engine.StopConfirmPolicy
 import com.calendaralarm.shared.logic.AlarmExpander
+import com.calendaralarm.shared.logic.ResyncRoute
+import com.calendaralarm.shared.logic.RingRecord
 import com.calendaralarm.shared.logic.ScheduleReconciler
 import com.calendaralarm.shared.logic.SilenceReason
 import com.calendaralarm.shared.model.AccountSetting
@@ -171,7 +173,13 @@ class AlarmRepository(
      * detail に予定の題を書く種類を足したら、診断の共有で題を伏せるため
      * DiagnosticReport.TITLE_IN_DETAIL にも足すこと (#286)。
      */
-    suspend fun audit(action: String, detail: String, ring: ScheduledInstanceEntity? = null) {
+    suspend fun audit(
+        action: String,
+        detail: String,
+        ring: ScheduledInstanceEntity? = null,
+        // 予約の行が読めない時でも対象の id は残す (#481。鳴動の終わりの記録を停止の行と結ぶのに使う)
+        instanceId: String? = null,
+    ) {
         try {
             withContext(Dispatchers.IO) {
                 db.auditLog().insert(
@@ -179,7 +187,7 @@ class AlarmRepository(
                         atMillis = System.currentTimeMillis(),
                         action = action,
                         detail = detail,
-                        instanceId = ring?.id,
+                        instanceId = ring?.id ?: instanceId,
                         triggerAtMillis = ring?.triggerAtMillis,
                         title = ring?.title,
                     ),
@@ -197,7 +205,30 @@ class AlarmRepository(
         }
     }
 
+    /**
+     * 鳴動1回の記録 (#481 の RING_END など) を、予約の行 (題・鳴動時刻) を添えて書く。
+     * 行が読めなくても記録は書き、例外は外へ出さない (鳴動・停止の経路から呼ぶため)
+     */
+    suspend fun auditRing(action: String, id: String, detail: String) {
+        val row = try {
+            withContext(Dispatchers.IO) { db.scheduledInstances().byId(id) }
+        } catch (e: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            null
+        } catch (e: Exception) {
+            null
+        }
+        audit(action, detail, row, instanceId = id)
+    }
+
     fun auditFlow(limit: Int = 100) = db.auditLog().recentFlow(limit)
+
+    /** 鳴動の終わりの記録 (#481)。「最近の鳴動」の各行に止め方と秒数を添えるのに使う */
+    fun recentRingEndFlow(limit: Int = 200) =
+        db.auditLog().recentByActionsFlow(listOf(RingRecord.ACTION), limit)
+
+    /** 最後の再同期の記録 (診断の共有の「最後の同期」用, #481)。無ければ null */
+    suspend fun lastResync(): AuditLogEntity? = db.auditLog().latestByAction("RESYNC")
 
     /** 停止・スヌーズ・鳴らず の記録だけを新しい順に (設定先頭の「最近の鳴動」と「すべて見る」用) */
     fun recentRingLogFlow(limit: Int = 3) =
@@ -1285,7 +1316,7 @@ class AlarmRepository(
         }
         audit(
             "RESYNC",
-            "reason=$reason +${d.changedIds.size + d.fireNow.size + d.skip.size} -${d.cancel.size} fire=${d.fireNow.size + d.skip.size}",
+            "via=${ResyncRoute.of(reason)} reason=$reason +${d.changedIds.size + d.fireNow.size + d.skip.size} -${d.cancel.size} fire=${d.fireNow.size + d.skip.size}",
         )
         appScope.launch { pruneOldLogs() }
     }

@@ -115,6 +115,7 @@ import com.calendaralarm.data.db.CalendarPrefEntity
 import com.calendaralarm.data.db.AuditLogEntity
 import com.calendaralarm.shared.logic.AlarmExpander
 import com.calendaralarm.shared.logic.NoticeCheck
+import com.calendaralarm.shared.logic.RingRecord
 import com.calendaralarm.shared.logic.SettingsPreview
 import com.calendaralarm.shared.logic.WeekCalendar
 import com.calendaralarm.shared.model.CalendarSource
@@ -637,6 +638,9 @@ private fun RingStatusCard(
     // 停止・スヌーズ・鳴らずだけを、種類で絞ってから3件取る
     val recentFlow = remember { repository.recentRingLogFlow(3) }
     val recent by recentFlow.collectAsState(initial = emptyList())
+    // 各行に止め方と秒数を添えるための鳴動の終わりの記録 (#481)
+    val ringEndFlow = remember { repository.recentRingEndFlow() }
+    val ringEnds by ringEndFlow.collectAsState(initial = emptyList())
     var showAll by remember { mutableStateOf(false) }
     val statusColor = when (status.kind) {
         com.calendaralarm.shared.logic.RingStatus.Kind.READY -> StatusColors.ok
@@ -757,16 +761,88 @@ private fun RingStatusCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                recent.forEach { RingLogRow(it) }
+                recent.forEach { RingLogRow(it, ringEndFor(it, ringEnds)) }
             }
         }
     }
     if (showAll) RingLogDialog(repository, onDismiss = { showAll = false })
 }
 
-/** 最近の鳴動1行: 鳴るはずだった時刻 + 色付きラベル + 予定名 */
+/**
+ * 最近の鳴動の行に対応する鳴動の終わりの記録 (#481)。同じ予約の id で、行の前後
+ * [RING_END_MATCH_MS] 以内に書かれた中で一番近い物。鳴り始める前に止めた行などは無い (null)
+ */
+internal fun ringEndFor(log: AuditLogEntity, ringEnds: List<AuditLogEntity>): RingRecord.Parsed? {
+    val id = log.instanceId ?: return null
+    return ringEnds
+        .filter { it.instanceId == id && kotlin.math.abs(it.atMillis - log.atMillis) <= RING_END_MATCH_MS }
+        // 同じ id で時刻だけ変えた予約 (通知アラームの出し直し) の前の回と結ばないよう、鳴動時刻もそろえる。
+        // 予約の行が消えて時刻を持たない終わりの記録は id と時刻の近さだけで結ぶ
+        .filter { it.triggerAtMillis == null || it.triggerAtMillis == log.triggerAtMillis }
+        .minByOrNull { kotlin.math.abs(it.atMillis - log.atMillis) }
+        ?.let { RingRecord.parse(it.detail) }
+}
+
+/** 停止の行と鳴動の終わりの記録を結ぶ時刻の幅。どちらも停止の直後に書くので1分あれば足りる */
+private const val RING_END_MATCH_MS = 60_000L
+
+/** 止め方の1行 (例: 「2秒で通知を払って停止・ロック中・気づいていないかも」) */
 @Composable
-private fun RingLogRow(log: AuditLogEntity) {
+private fun ringEndText(end: RingRecord.Parsed): String {
+    val how = stringResource(
+        when (end.how) {
+            RingRecord.How.SCREEN -> R.string.ring_end_how_screen
+            RingRecord.How.OPEN_SOURCE -> R.string.ring_end_how_open_source
+            RingRecord.How.OVERLAY -> R.string.ring_end_how_overlay
+            RingRecord.How.NOTIF_BUTTON -> R.string.ring_end_how_notif_button
+            RingRecord.How.NOTIF_SWIPE -> R.string.ring_end_how_notif_swipe
+            RingRecord.How.SNOOZE_SCREEN -> R.string.ring_end_how_snooze_screen
+            RingRecord.How.SNOOZE_OVERLAY -> R.string.ring_end_how_snooze_overlay
+            RingRecord.How.AUTO_SNOOZE -> R.string.ring_end_how_auto_snooze
+            RingRecord.How.TIMEOUT -> R.string.ring_end_how_timeout
+            RingRecord.How.OTHER -> R.string.ring_end_how_other
+        },
+    )
+    val sec = end.sec.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    val head = if (end.how.byItself) {
+        stringResource(R.string.ring_end_by_itself, sec, how)
+    } else {
+        stringResource(R.string.ring_end_after_sec, sec, how)
+    }
+    val parts = listOfNotNull(
+        head,
+        stringResource(R.string.ring_end_locked).takeIf { end.lockedEnd && !end.how.byItself },
+        when (end.noticed) {
+            RingRecord.Noticed.NO -> stringResource(R.string.ring_end_noticed_no)
+            RingRecord.Noticed.LIKELY_NO -> stringResource(R.string.ring_end_noticed_likely_no)
+            RingRecord.Noticed.YES -> null
+        },
+    )
+    return parts.joinToString(stringResource(R.string.ring_end_sep))
+}
+
+/** 最近の鳴動1行: 鳴るはずだった時刻 + 色付きラベル + 予定名。止め方の記録があれば下に添える (#481) */
+@Composable
+private fun RingLogRow(log: AuditLogEntity, end: RingRecord.Parsed? = null) {
+    Column(Modifier.fillMaxWidth()) {
+        RingLogHead(log)
+        if (end != null) {
+            Text(
+                ringEndText(end),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (end.noticed == RingRecord.Noticed.YES) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    StatusColors.warn
+                },
+                modifier = Modifier.padding(start = 88.dp, bottom = 2.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RingLogHead(log: AuditLogEntity) {
     val (label, fg, bg) = when (log.action) {
         "DISMISS" -> Triple("停止", StatusColors.ok, StatusColors.ok.copy(alpha = 0.14f))
         "MISS" -> Triple("鳴らず", StatusColors.warn, StatusColors.warnBackground)
@@ -806,6 +882,8 @@ private fun RingLogRow(log: AuditLogEntity) {
 private fun RingLogDialog(repository: AlarmRepository, onDismiss: () -> Unit) {
     val allFlow = remember { repository.recentRingLogFlow(Int.MAX_VALUE) }
     val all by allFlow.collectAsState(initial = emptyList())
+    val ringEndFlow = remember { repository.recentRingEndFlow(Int.MAX_VALUE) }
+    val ringEnds by ringEndFlow.collectAsState(initial = emptyList())
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("閉じる") } },
@@ -813,7 +891,7 @@ private fun RingLogDialog(repository: AlarmRepository, onDismiss: () -> Unit) {
         text = {
             LazyColumn {
                 if (all.isEmpty()) item { Text("まだ記録がありません") }
-                items(all.size) { RingLogRow(all[it]) }
+                items(all.size) { RingLogRow(all[it], ringEndFor(all[it], ringEnds)) }
             }
         },
     )

@@ -369,4 +369,21 @@
     <string name="notice_fix_follow_device_volume">Use phone volume</string>
     <string name="notice_fix_turn_on">Turn on</string>
     <string name="notice_fix_ring_in_dnd">Ring in Do Not Disturb</string>
+    <!-- How each recent ring ended (#481) -->
+    <string name="ring_end_how_screen">stopped on the alarm screen</string>
+    <string name="ring_end_how_open_source">stopped by opening the source</string>
+    <string name="ring_end_how_overlay">stopped on the overlay</string>
+    <string name="ring_end_how_notif_button">stopped with the notification’s Stop</string>
+    <string name="ring_end_how_notif_swipe">stopped by swiping the notification away</string>
+    <string name="ring_end_how_snooze_screen">snoozed on the alarm screen</string>
+    <string name="ring_end_how_snooze_overlay">snoozed on the overlay</string>
+    <string name="ring_end_how_auto_snooze">kept ringing, then snoozed by itself</string>
+    <string name="ring_end_how_timeout">kept ringing, then stopped by itself</string>
+    <string name="ring_end_how_other">stopped</string>
+    <string name="ring_end_after_sec">%2$s after %1$d s</string>
+    <string name="ring_end_by_itself">%2$s (%1$d s)</string>
+    <string name="ring_end_locked">locked</string>
+    <string name="ring_end_noticed_no">not noticed</string>
+    <string name="ring_end_noticed_likely_no">maybe not noticed</string>
+    <string name="ring_end_sep">" · "</string>
 </resources>
