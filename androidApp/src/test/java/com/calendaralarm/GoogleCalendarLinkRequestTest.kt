@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Google カレンダー連携の入口が、選んだアカウントとイベント読取のスコープだけを求めることを固定する。
@@ -13,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
  * 求めるアカウントやスコープがずれると、後で GoogleAuthUtil.getToken が同じアカウントのトークンを取れなくなる。
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class GoogleCalendarLinkRequestTest {
 
     @Test
@@ -36,5 +38,4 @@ class GoogleCalendarLinkRequestTest {
         assertEquals("someone@example.com", request.account?.name)
         assertEquals("com.google", request.account?.type)
     }
-
 }
