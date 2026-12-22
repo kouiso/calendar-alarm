@@ -12,7 +12,6 @@ import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.RepeatMode
 import com.calendaralarm.shared.model.StandaloneAlarm
 import com.calendaralarm.shared.model.TitleCodeSettings
-import com.calendaralarm.shared.model.TitleMatchRule
 import com.calendaralarm.shared.model.resolveEventType
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
@@ -78,8 +77,6 @@ object AlarmExpander {
          *  指定したイベントはそれが全体を置き換える (個別設定の上書き, #160 引継)。
          *  triggerAtMillis が同じ鳴動は開始オフセット側を優先して重複させない。 */
         commonExtraOffsets: List<Int> = emptyList(),
-        /** 題から種類を推定する規則 (#306)。iOS が通る SharedBridge.expand だけが LEGACY_SUBSTRING を渡す (#307 まで)。 */
-        titleMatchRule: TitleMatchRule = TitleMatchRule.WHOLE_TITLE_FOR_TIMED,
     ): List<AlarmInstance> {
         val result = mutableListOf<AlarmInstance>()
         for (event in events) {
@@ -87,70 +84,166 @@ object AlarmExpander {
             val rule = calendarRules[event.calendarId] ?: defaultRule
             val override = overrides[event.instanceKey]
             if (!rule.enabled || override?.action == EventAction.MUTE) continue
-            if (!passesEventFilters(event, override, inviteFilter, eventTypeFilter, titleMatchRule)) continue
-            // 終日イベントは startMillis が UTC 0時。深夜に鳴らさないため
-            // イベント日のローカル allDayMinutes (既定9:00) に倒す。負数なら鳴らさない。
-            // allDayDayStart: その日のローカル 0 時。終日の予定側リマインダーの基点にだけ使う (#382)
-            var allDayDayStart: Instant? = null
-            val eventStart = if (event.allDay) {
-                if (allDaySuppressed(event, rule)) continue
-                val day = Instant.fromEpochMilliseconds(event.startMillis)
-                    .toLocalDateTime(TimeZone.UTC).date
-                allDayDayStart = LocalDateTime(day.year, day.month, day.dayOfMonth, 0, 0)
-                    .toInstant(zone)
-                LocalDateTime(
-                    day.year, day.month, day.dayOfMonth,
-                    rule.allDayMinutes / 60, rule.allDayMinutes % 60,
-                ).toInstant(zone).toEpochMilliseconds()
-            } else {
-                event.startMillis
-            }
-            val startMillis = Instant.fromEpochMilliseconds(eventStart)
-            val minutesBefore = override?.minutesBefore ?: rule.minutesBefore
-            val extras = effectiveExtraOffsets(override?.extraOffsets, rule, commonExtraOffsets)
-            val (startAction, reminderAction) = resolveActions(event, rule, override, titleCodes)
+            if (!passesEventFilters(event, override, inviteFilter, eventTypeFilter)) continue
+            val plan = planRings(
+                event, rule, override, titleCodes, commonExtraOffsets,
+                importEventReminders, defaultReminderMinutes, zone,
+            ) ?: continue
             val title = event.title.ifBlank { "(タイトルなし)" }
-            // triggerAt 重複を避けるため時刻単位で集約 (開始オフセットを優先)
+            // triggerAt 重複を避けるため時刻単位で集約 (並びの先、開始オフセットを優先)
             val seenTriggers = mutableSetOf<Long>()
-            fun emit(minutes: Int, action: EventAction, anchor: Instant = startMillis, mark: String = "b") {
-                if (action == EventAction.MUTE) return
-                if (muteAll && action == EventAction.ALARM) return
-                val triggerAt = anchor - minutes.minutes
-                if (!inWindow(triggerAt, now, horizon)) return
-                if (!seenTriggers.add(triggerAt.toEpochMilliseconds())) return
+            for (ring in plan.rings) {
+                if (ring.action == EventAction.MUTE) continue
+                if (muteAll && ring.action == EventAction.ALARM) continue
+                val triggerAt = Instant.fromEpochMilliseconds(ring.triggerAtMillis)
+                if (!inWindow(triggerAt, now, horizon)) continue
+                if (!seenTriggers.add(ring.triggerAtMillis)) continue
                 result += AlarmInstance(
-                    id = "ev:${event.instanceKey}:$mark$minutes",
-                    triggerAtMillis = triggerAt.toEpochMilliseconds(),
+                    id = "ev:${event.instanceKey}:${ring.idMark}${ring.minutesBefore}",
+                    triggerAtMillis = ring.triggerAtMillis,
                     title = title,
                     kind = AlarmKind.EVENT,
                     eventId = event.instanceKey,
-                    minutesBefore = minutes,
-                    eventStartMillis = eventStart,
-                    delivery = action,
+                    minutesBefore = ring.minutesBefore,
+                    eventStartMillis = plan.eventStartMillis,
+                    delivery = ring.action,
                 )
-            }
-            emit(minutesBefore, startAction)
-            extras.sorted().forEach { emit(it, reminderAction) }
-            // カレンダー側リマインダーの取り込み (アプリ追加分と同じ trigger は重複除外)
-            if (importEventReminders) {
-                event.calendarReminderMinutes.sorted().forEach { raw ->
-                    // 負値 (CalendarContract の MINUTES_DEFAULT=-1) はここで既定分数に解決する。
-                    // #382 で明示の通知と基点を分けるため、解決前の生値を見る必要がある
-                    val m = if (raw < 0) defaultReminderMinutes else raw
-                    // 解決後も負なら「開始N分後」を意味してしまうので防御的に捨てる
-                    if (m < 0) return@forEach
-                    // 終日の予定側通知で 0 分より大きい明示のものは、Google が「その日の現地 0 時の
-                    // 何分前」で持つため現地 0 時から数える (#382)。鳴動時刻 (allDayMinutes)
-                    // から引くと、540 分前 (前日15時) の通知が当日 0:00 に鳴ってしまう。
-                    // 0 分と既定値は「開始時・システム既定」なので鳴動時刻にまとめる
-                    // (0 時基点に倒すと真夜中の鳴動を新たに作る)。基点が違うので id の印も
-                    // ":b" とは別にする (同じ分数で別時刻の予約が id 衝突して消えるのを防ぐ)
-                    if (allDayDayStart != null && raw > 0) emit(m, reminderAction, allDayDayStart!!, "d")
-                    else emit(m, reminderAction)
-                }
             }
         }
         return result
+    }
+
+    /** 鳴る時刻の出どころ (#482)。予定一覧で「どこから来た時刻か」を出すのに使う */
+    enum class RingSource {
+        /** アプリの「何分前」(全体・アカウント・カレンダー・予定ごとの指定) */
+        APP_OFFSET,
+        /** 追加リマインダー (全体共通・カレンダー既定・予定ごとの指定) */
+        EXTRA_REMINDER,
+        /** 予定に付いたカレンダーの通知 */
+        CALENDAR_REMINDER,
+        /** 「カレンダーの通知どおり」で、予定にカレンダーの通知が無いので開始時刻に鳴らす分 */
+        START_WITHOUT_CALENDAR_REMINDER,
+    }
+
+    /** 1つの予定で鳴らす候補の1件。動作が MUTE の物や窓の外の物も含む (落とすのは使う側) */
+    data class PlannedRing(
+        val minutesBefore: Int,
+        val triggerAtMillis: Long,
+        val action: EventAction,
+        val source: RingSource,
+        /** 予約の id の印。鳴動時刻基点は "b"、終日の予定側通知の現地 0 時基点は "d" (#382) */
+        val idMark: String,
+    )
+
+    /** 1つの予定の鳴る時刻の候補。[rings] の並びは同じ時刻を1回にまとめる時の優先順 (先が勝つ) */
+    data class EventRingPlan(
+        /** 終日なら鳴動時刻 (allDayMinutes) に倒した開始 */
+        val eventStartMillis: Long,
+        val rings: List<PlannedRing>,
+    )
+
+    /**
+     * この予定を「カレンダーの通知どおり」で鳴らすか (#482)。
+     * ルールが follow で、予定ごとに「何分前」を選んでいない時だけ。予定ごとに選んだ時刻はアプリの時刻として鳴らす
+     */
+    fun followsCalendarReminders(rule: AlarmRule, override: EventOverride?): Boolean =
+        rule.followCalendarReminders && override?.minutesBefore == null
+
+    /**
+     * 1つの予定で鳴らす時刻の候補を、出どころ付きで並べる。予約の展開 ([expandEvents]) と予定一覧の
+     * 「何時に鳴るか」の表示が同じ規則を使うため、ここに集める。絞り込み (カレンダー・招待・種類) は見ない。
+     * 終日の予定を鳴らさないカレンダーの終日の予定は null。
+     *
+     * 並び: アプリの「何分前」→ 追加リマインダー → カレンダーの通知 → (通知どおりで通知が無い時) 開始時刻。
+     * 「カレンダーの通知どおり」の時はアプリの「何分前」を出さず、カレンダーの通知は取り込みの設定に関わらず使う。
+     * カレンダーの通知が1件も無ければ開始時刻 (0 分前) に鳴らし、予定が黙って鳴らなくならないようにする。
+     * 追加リマインダーは利用者が明示して足した時刻なので、通知どおりでも鳴らす
+     */
+    fun planRings(
+        event: CalendarEvent,
+        rule: AlarmRule,
+        override: EventOverride?,
+        titleCodes: TitleCodeSettings,
+        commonExtraOffsets: List<Int>,
+        importEventReminders: Boolean,
+        defaultReminderMinutes: Int,
+        zone: TimeZone,
+    ): EventRingPlan? {
+        // 終日イベントは startMillis が UTC 0時。深夜に鳴らさないため
+        // イベント日のローカル allDayMinutes (既定9:00) に倒す。負数なら鳴らさない。
+        // allDayDayStart: その日のローカル 0 時。終日の予定側リマインダーの基点にだけ使う (#382)
+        var allDayDayStart: Instant? = null
+        val eventStart = if (event.allDay) {
+            if (allDaySuppressed(event, rule)) return null
+            val day = Instant.fromEpochMilliseconds(event.startMillis)
+                .toLocalDateTime(TimeZone.UTC).date
+            allDayDayStart = LocalDateTime(day.year, day.month, day.dayOfMonth, 0, 0)
+                .toInstant(zone)
+            LocalDateTime(
+                day.year, day.month, day.dayOfMonth,
+                rule.allDayMinutes / 60, rule.allDayMinutes % 60,
+            ).toInstant(zone).toEpochMilliseconds()
+        } else {
+            event.startMillis
+        }
+        val startInstant = Instant.fromEpochMilliseconds(eventStart)
+        val follow = followsCalendarReminders(rule, override)
+        val minutesBefore = override?.minutesBefore ?: rule.minutesBefore
+        val extras = effectiveExtraOffsets(override?.extraOffsets, rule, commonExtraOffsets)
+        val (startAction, reminderAction) = resolveActions(event, rule, override, titleCodes)
+        val rings = mutableListOf<PlannedRing>()
+        fun add(minutes: Int, action: EventAction, source: RingSource, anchor: Instant = startInstant, mark: String = "b") {
+            rings += PlannedRing(
+                minutesBefore = minutes,
+                triggerAtMillis = (anchor - minutes.minutes).toEpochMilliseconds(),
+                action = action,
+                source = source,
+                idMark = mark,
+            )
+        }
+        if (!follow) add(minutesBefore, startAction, RingSource.APP_OFFSET)
+        extras.sorted().forEach { add(it, reminderAction, RingSource.EXTRA_REMINDER) }
+        // カレンダー側リマインダーの取り込み (アプリ追加分と同じ trigger は使う側で重複除外)
+        var calendarCount = 0
+        if (importEventReminders || follow) {
+            event.calendarReminderMinutes.sorted().forEach { raw ->
+                // 負値 (CalendarContract の MINUTES_DEFAULT=-1) はここで既定分数に解決する。
+                // #382 で明示の通知と基点を分けるため、解決前の生値を見る必要がある
+                val m = if (raw < 0) defaultReminderMinutes else raw
+                // 解決後も負なら「開始N分後」を意味してしまうので防御的に捨てる
+                if (m < 0) return@forEach
+                calendarCount++
+                // 終日の予定側通知で 0 分より大きい明示のものは、Google が「その日の現地 0 時の
+                // 何分前」で持つため現地 0 時から数える (#382)。鳴動時刻 (allDayMinutes)
+                // から引くと、540 分前 (前日15時) の通知が当日 0:00 に鳴ってしまう。
+                // 0 分と既定値は「開始時・システム既定」なので鳴動時刻にまとめる
+                // (0 時基点に倒すと真夜中の鳴動を新たに作る)。基点が違うので id の印も
+                // ":b" とは別にする (同じ分数で別時刻の予約が id 衝突して消えるのを防ぐ)
+                val dayStart = allDayDayStart
+                if (dayStart != null && raw > 0) {
+                    add(m, reminderAction, RingSource.CALENDAR_REMINDER, dayStart, "d")
+                } else {
+                    add(m, reminderAction, RingSource.CALENDAR_REMINDER)
+                }
+            }
+        }
+        // 通知どおりでカレンダーの通知が無い予定は開始時刻に鳴らす。id は今までの開始時と同じ "b0"
+        // (設定を切り替えても同じ予約のまま残り、鳴り直しや取り消しが起きない)
+        if (follow && calendarCount == 0) add(0, startAction, RingSource.START_WITHOUT_CALENDAR_REMINDER)
+        return EventRingPlan(eventStart, rings)
+    }
+
+    /**
+     * 予定一覧に出す「この予定が鳴る時刻」(#482)。[planRings] の候補から、展開と同じく鳴らさない動作 (MUTE と、
+     * すべてミュート中のアラーム) を外し、同じ時刻を1回にまとめて時刻順に並べる。窓 (過去・14日先) では切らない
+     */
+    fun ringTimes(plan: EventRingPlan?, muteAll: Boolean): List<PlannedRing> {
+        if (plan == null) return emptyList()
+        val seen = mutableSetOf<Long>()
+        return plan.rings
+            .filter { it.action != EventAction.MUTE && !(muteAll && it.action == EventAction.ALARM) }
+            .filter { seen.add(it.triggerAtMillis) }
+            .sortedBy { it.triggerAtMillis }
     }
 
     /**
@@ -164,18 +257,16 @@ object AlarmExpander {
      * 予定の絞り込み (招待・種類・予定あり／なし) を通るか。予約の展開と予定一覧の表示が同じ判定を使う (#79)。
      * 判定の順番: 予定一つへの個別指定 → 招待 → 種類 → 予定あり／なし。
      * 個別に「アラーム」を選んだ予定は、絞り込みに関係なく通す (一つの予定への指定が最も具体的な意思表示のため)。
-     * [titleMatchRule] は題から種類を推定する規則 (#306。expandEvents を参照)
      */
     fun passesEventFilters(
         event: CalendarEvent,
         override: EventOverride?,
         inviteFilter: InviteFilter,
         eventTypeFilter: EventTypeFilter,
-        titleMatchRule: TitleMatchRule = TitleMatchRule.WHOLE_TITLE_FOR_TIMED,
     ): Boolean {
         if (override?.action == EventAction.MUTE) return false
         if (override?.action == EventAction.ALARM) return true
-        return inviteFilter.allows(event.inviteStatus) && eventTypeFilter.allows(event, titleMatchRule)
+        return inviteFilter.allows(event.inviteStatus) && eventTypeFilter.allows(event)
     }
 
     /**
@@ -399,7 +490,6 @@ object AlarmExpander {
         muteAll: Boolean,
         calendarOff: Boolean,
         accountOff: Boolean,
-        titleMatchRule: TitleMatchRule = TitleMatchRule.WHOLE_TITLE_FOR_TIMED,
     ): SilenceReason? {
         if (calendarOff) return SilenceReason.CALENDAR_OFF
         if (accountOff) return SilenceReason.ACCOUNT_OFF
@@ -408,7 +498,7 @@ object AlarmExpander {
         // 予定ごとに「アラーム」を指定した予定は絞り込みを通す (passesEventFilters と同じ)
         if (override?.action != EventAction.ALARM) {
             if (!inviteFilter.allows(event.inviteStatus)) return SilenceReason.INVITE
-            if (!eventTypeFilter.allows(resolveEventType(event, titleMatchRule))) return SilenceReason.EVENT_TYPE
+            if (!eventTypeFilter.allows(resolveEventType(event))) return SilenceReason.EVENT_TYPE
             if (event.availability == Availability.FREE && !eventTypeFilter.free) return SilenceReason.FREE_TIME
         }
         // 何も鳴らないか。リマインダーの動作はリマインダー側の時刻がある時だけ鳴る

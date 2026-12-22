@@ -178,6 +178,10 @@ interface AuditLogDao {
     @Query("SELECT * FROM audit_log WHERE action IN (:actions) ORDER BY atMillis DESC LIMIT :limit")
     fun recentByActionsFlow(actions: List<String>, limit: Int): Flow<List<AuditLogEntity>>
 
+    /** その種類で一番最後に書いた1行。時計が戻っても新しい物を取れるよう、時刻ではなく書いた順 (id) で選ぶ (#481) */
+    @Query("SELECT * FROM audit_log WHERE action = :action ORDER BY id DESC LIMIT 1")
+    suspend fun latestByAction(action: String): AuditLogEntity?
+
     /**
      * 鳴動時刻が since 以降の「鳴らず」を予約ごとに1件で数える。
      * 予約の行は単発アラームを使い直すと消えるので、30日残るこのログで数える。

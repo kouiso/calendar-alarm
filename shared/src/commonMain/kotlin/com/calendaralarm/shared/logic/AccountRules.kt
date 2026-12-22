@@ -43,7 +43,9 @@ object AccountRules {
             if (!account.use || !account.ring) disabled += cal.id
             val minutes = account.minutesBefore
             if (minutes != null && (cal.id !in explicitRules || cal.id in minutesFollowDefault)) {
-                rules[cal.id] = (explicitRules[cal.id] ?: defaultRule).copy(minutesBefore = minutes)
+                // アカウントで「何分前」を選んだ時は、その時刻で鳴らす (「カレンダーの通知どおり」より具体的な指定, #482)
+                rules[cal.id] = (explicitRules[cal.id] ?: defaultRule)
+                    .copy(minutesBefore = minutes, followCalendarReminders = false)
             }
         }
         return Applied(rules, disabled, hidden)

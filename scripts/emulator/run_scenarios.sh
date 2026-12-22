@@ -143,6 +143,30 @@ stop_state() {
 
 ringing_resumed() { grep -Eq "(topResumedActivity|ResumedActivity).*engine\.RingingActivity" "$1"; }
 
+# エミュレータ起動直後は MediaScanner が system 音を登録する前で、
+# settings/system/alarm_alert を開くと ENOENT になることがある。
+# 音だけ 0 のまま鳴ると、起動直後の競合をアプリの PROBE_PRECONDITION と誤認する。
+# 0件の走査完了は初期化の途中なので採用せず、音源が登録された完了だけを待つ。
+media_scan_complete() {
+  adb logcat -d -v threadtime 2>/dev/null |
+    grep -m1 -E 'Scanned internal due to REASON_MOUNTED, found [1-9][0-9]* items'
+}
+
+wait_media_scan() {
+  local deadline line
+  deadline=$(( $(date +%s) + 90 ))
+  while [ "$(date +%s)" -lt "$deadline" ]; do
+    if line=$(media_scan_complete); then
+      echo "$line" > "$OUT/media-scan.txt"
+      log "media scan complete: $line"
+      return 0
+    fi
+    sleep 5
+  done
+  log "media scan did not complete within 90s"
+  return 1
+}
+
 top_activity() { grep -Em1 "topResumedActivity|mResumedActivity" "$1" | sed 's/^ *//'; }
 
 # ---------- 操作 ----------
@@ -609,11 +633,17 @@ adb shell svc power stayon true
 sh_ settings put global heads_up_notifications_enabled 1
 sh_ pm list packages > "$OUT/packages.txt" 2>&1
 
-for sc in "${SCENARIOS[@]}"; do
-  log "=== scenario: $sc ==="
-  ensure_clean_start "$sc" || continue
-  "scenario_$sc"
-done
+if wait_media_scan; then
+  for sc in "${SCENARIOS[@]}"; do
+    log "=== scenario: $sc ==="
+    ensure_clean_start "$sc" || continue
+    "scenario_$sc"
+  done
+else
+  for sc in "${SCENARIOS[@]}"; do
+    record "$sc" FAIL INFRA_ERROR "media scan did not complete within 90s; scenario skipped"
+  done
+fi
 
 export_audit
 sh_ logcat -d -v threadtime > "$OUT/logcat.txt" 2>&1

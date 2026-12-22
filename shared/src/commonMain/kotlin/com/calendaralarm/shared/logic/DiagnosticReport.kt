@@ -11,7 +11,9 @@ import kotlinx.serialization.Serializable
  * 題を書く種類の記録は [TITLE_IN_DETAIL] の表で決まっており、題がもう無い予定の記録でも漏れない。
  */
 object DiagnosticReport {
-    const val FORMAT_VERSION = 1
+    const val FORMAT_VERSION = 2
+    /** 予約済みの一覧に出す件数の上限 */
+    const val MAX_SCHEDULED = 50
     const val MAX_LOG_ENTRIES = 300
     const val MASK = "[title]"
 
@@ -35,6 +37,24 @@ object DiagnosticReport {
 
     @Serializable
     data class Check(val key: String, val state: String)
+
+    /** 鳴らし方の設定1つ (#481)。値は人と AI がそのまま読める短い文字 */
+    @Serializable
+    data class Setting(val key: String, val value: String)
+
+    /**
+     * 予約済みの鳴動1件 (#481)。題は持たない (id は予定の内部キーで題を含まない)。
+     * @property minutesBefore 予定の開始の何分前か (アプリの既定・カレンダーの通知のどちらから来たかは設定と合わせて読む)
+     */
+    @Serializable
+    data class Scheduled(
+        val id: String,
+        val triggerAtMillis: Long,
+        val kind: String,
+        val minutesBefore: Int,
+        val delivery: String,
+        val eventStartMillis: Long? = null,
+    )
 
     @Serializable
     data class LogEntry(
@@ -64,6 +84,13 @@ object DiagnosticReport {
         val log: List<LogEntry> = emptyList(),
         /** detail の中から [MASK] へ置き換える題 (記録自身の title も自動で含める) */
         val knownTitles: List<String> = emptyList(),
+        /** 鳴らし方の設定 (#481) */
+        val settings: List<Setting> = emptyList(),
+        /** 予約済みの鳴動 (#481) */
+        val scheduled: List<Scheduled> = emptyList(),
+        /** 最後に予約を作り直した時刻と経路 (#481)。経路は ResyncRoute の値 */
+        val lastSyncAtMillis: Long? = null,
+        val lastSyncVia: String? = null,
     )
 
     fun build(input: Input): String {
@@ -89,9 +116,21 @@ object DiagnosticReport {
             "mute_all: ${input.muteAll}",
             "ring_status: ${input.ringStatus}",
             "next_alarm: ${input.nextAlarmAtMillis?.let { format(it, zone) } ?: "none"}",
+            "last_sync: ${input.lastSyncAtMillis?.let { format(it, zone) } ?: "none"}" +
+                (input.lastSyncVia?.let { " via=${oneLine(it)}" } ?: ""),
             "checks:",
         )
         input.checks.forEach { lines += "- ${it.key}: ${it.state}" }
+        lines += "settings:"
+        input.settings.forEach { lines += "- ${it.key}: ${maskTitles(oneLine(it.value), titles)}" }
+        val scheduled = input.scheduled.sortedBy { it.triggerAtMillis }.take(MAX_SCHEDULED)
+        lines += "scheduled: ${scheduled.size} of ${input.scheduled.size} (soonest first)"
+        for (r in scheduled) {
+            val sb = StringBuilder("${format(r.triggerAtMillis, zone)} ${r.kind} before=${r.minutesBefore} delivery=${r.delivery}")
+            r.eventStartMillis?.let { sb.append(" start=").append(format(it, zone)) }
+            sb.append(" id=").append(maskTitles(oneLine(r.id), titles))
+            lines += sb.toString()
+        }
         lines += "log: ${entries.size} entries (newest first)"
         for (e in entries) {
             val sb = StringBuilder("${format(e.atMillis, zone)} ${e.action}")

@@ -25,9 +25,16 @@ case "$mode" in
   android-build) ./gradlew :androidApp:assembleDebug --stacktrace ;;
   # なぜ: 翻訳漏れ・API 版・権限まわりの新しい指摘を止める。今ある指摘は androidApp/lint-baseline.xml に固定済み (#300)
   lint) ./gradlew :androidApp:lintDebug --stacktrace ;;
+  # なぜ: Play へ出す AAB を手元で作る入口 (#453)。署名は ANDROID_UPLOAD_* の4つがそろった時だけ入る。
+  # VERSION_CODE・VERSION_NAME は配布の時だけ渡す。mapping.txt が無ければ R8 が動いていないので止める
+  android-release)
+    ./gradlew :androidApp:bundleRelease :androidApp:assembleRelease ${VERSION_CODE:+-PversionCode="$VERSION_CODE"} ${VERSION_NAME:+-PversionName="$VERSION_NAME"} --stacktrace
+    test -s androidApp/build/outputs/mapping/release/mapping.txt || { echo 'R8 did not run: mapping.txt is missing for release' >&2; exit 1; }
+    ;;
   i18n-check)
     # なぜ: 画面の日本語を Kotlin に直接書く増加を止める (#289)。Gradle 不要で数秒。先に検査器自身のテストを回す
     node --test scripts/hardcoded-ja/check.test.mjs
+    node --test scripts/hardcoded-ja/xcstrings-attribution.test.mjs
     node scripts/hardcoded-ja/check.mjs
     ;;
   ios)

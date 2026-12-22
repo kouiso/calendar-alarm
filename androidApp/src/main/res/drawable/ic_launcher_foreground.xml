@@ -1,14 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- ロゴ案 A「予定の輪」(#209)。板の 100 単位の絵を 0.7 倍して中心 (54,54) に置く。
+     0.7 * (p - 50) + 54 = 0.7p + 19 なので scale 0.7・translate 19 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 元の 24 単位の時計は円の中心が (12,13) で 1 単位下にある。
-         2.5 倍で 108dp 中心 (54,54) に来るよう縦だけ 54 - 13 * 2.5 = 21.5 にする -->
-    <group android:scaleX="2.5" android:scaleY="2.5" android:translateX="24" android:translateY="21.5">
+    <group android:scaleX="0.7" android:scaleY="0.7" android:translateX="19" android:translateY="19">
+        <!-- 暦の輪郭（角丸の四角） -->
         <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M12,4c-4.97,0 -9,4.03 -9,9s4.02,9 9,9c4.97,0 9,-4.03 9,-9s-4.03,-9 -9,-9zM12,20c-3.87,0 -7,-3.13 -7,-7s3.13,-7 7,-7 7,3.13 7,7 -3.13,7 -7,7zM12.5,8H11v6l4.75,2.85 0.75,-1.23 -4,-2.37V8z"/>
+            android:strokeColor="#ECEEF3"
+            android:strokeWidth="7"
+            android:pathData="M30,26h40a12,12 0 0 1 12,12v34a12,12 0 0 1 -12,12h-40a12,12 0 0 1 -12,-12v-34a12,12 0 0 1 12,-12z" />
+        <!-- 暦の吊るし金具 -->
+        <path
+            android:strokeColor="#ECEEF3"
+            android:strokeWidth="7"
+            android:strokeLineCap="round"
+            android:pathData="M36,15v13M64,15v13" />
+        <!-- 鳴動画面と同じ二重の輪（外側） -->
+        <path
+            android:strokeColor="#FFB870"
+            android:strokeWidth="6"
+            android:pathData="M36,56a14,14 0 1 0 28,0a14,14 0 1 0 -28,0z" />
+        <!-- 輪の中の点 -->
+        <path
+            android:fillColor="#FFB870"
+            android:pathData="M44.5,56a5.5,5.5 0 1 0 11,0a5.5,5.5 0 1 0 -11,0z" />
     </group>
 </vector>

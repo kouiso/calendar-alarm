@@ -1,0 +1,52 @@
+# 公開の手順書（runbook）
+
+最初の公開と、その後のパッチの版を出す手順。#210 の詳細設計（子 R4）に従って作った。提出・公開・審査への送信・Cloud Console の操作は持ち主の手番。
+
+## 1. 版
+
+- 版の付け方は `メジャー.マイナー.パッチ`。最初の公開は `1.0.0`（Android）と `1.0`（iOS）
+- 不具合だけの直しはパッチを上げる
+- Android の versionCode は `10000 + 連番`（#212 の決めた事 5）。`-PversionCode` で渡す
+- iOS のビルド番号は UTC の `date -u +%y%m%d%H%M` の10桁（例 `2611161200`。#214 の決めた事 3）。同じ版と番号は TestFlight に2回上げられないので、必ず増えるこの形を使う
+
+## 2. 出す前
+
+- `doc/release/release-gate.md` の判定表で、出す OS の「止める」が 0 件であること
+- #421（実機・emulator・配布でしか確かめられない確認の一覧）のその OS の行が全部合格であること
+- ストアの今の決まりを一次資料で読み直し、読んだ日を書く
+- 国・価格・広告の有無を持ち主に見せる（既定: 日本だけ・無料・広告なし）
+
+## 3. 出す手順（Android）
+
+1. 手元で `./gradlew :androidApp:bundleRelease`（署名の4つの環境変数と `-PversionCode`・`-PversionName` を渡す。子 D の入口）を回して AAB を作る
+2. 成果物の AAB を持ち主が Play Console の内部テストへ上げる
+3. 内部テストの版を実機に入れて確かめる（#421 の release の版の行）
+4. 持ち主の承認
+5. 持ち主が製品版へ進める
+
+## 4. 出す手順（iOS）
+
+#214 の子 I3 の順どおり:
+
+1. 持ち主が App Store Connect にアプリ（`com.calendaralarm.ios`）を登録し、App Store 用の証明書と3つの profile を保管庫に作る
+2. Mac で `fastlane ios testflight_upload build_number:$(date -u +%y%m%d%H%M) upload:false` を流して IPA を作る
+3. IPA の中身を確かめる
+4. TestFlight へ上げる
+5. TestFlight の版を実機で確かめる
+6. 持ち主が申請する
+
+## 5. 出した後に不具合が出た
+
+- 症状の表（`release-gate.md`）で段を決める
+- 「止める」なら: 直す PR → パッチの版 → 同じ手順で出す
+- Play は段階的な公開を止められる。App Store は版を取り下げられる
+
+## 6. 問い合わせ
+
+- 窓口はこの repo の [GitHub の issue](https://github.com/kouiso/calendar-alarm/issues)
+- 受けたら bug の issue にし、判定表に行を足す
+
+## 7. 見張り
+
+- Play Console の Android vitals と App Store Connect のクラッシュの画面を使う（クラッシュの SDK は足さない）
+- 出した後の1週間は毎日見る

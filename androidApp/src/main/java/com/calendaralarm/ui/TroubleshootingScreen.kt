@@ -177,7 +177,8 @@ object TroubleshootChecks {
                 "battery", if (batteryOk) CheckState.OK else CheckState.INFO,
                 context.getString(if (batteryOk) R.string.trouble_battery_ok else R.string.trouble_battery_ng),
                 context.getString(R.string.trouble_battery_desc),
-                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri),
+                // 省電力の設定の一覧へ開く。直接の除外の要求は規約違反の候補なのでやめた (#212 子 B)
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
             ),
             TroubleshootItem(
                 "background", if (Build.VERSION.SDK_INT < 28) CheckState.NA else s(!bgRestricted),

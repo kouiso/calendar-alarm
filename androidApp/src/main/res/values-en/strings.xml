@@ -281,6 +281,7 @@
     <string name="trouble_title">Troubleshooting</string>
     <string name="unit_minutes_short">min</string>
     <string name="unit_minutes_value">%1$d min</string>
+    <string name="weather_attribution">Weather data by Open-Meteo.com</string>
     <string name="weather_clear">Clear</string>
     <string name="weather_drizzle">Drizzle</string>
     <string name="weather_fog">Fog</string>
@@ -320,4 +321,69 @@
     <string name="silence_reason_title_code">Muted by a title keyword</string>
     <string name="silence_reason_calendar_action_off">Muted by the calendar action setting</string>
     <string name="silence_reason_mute_all">All alarms are muted</string>
+    <!-- Confirm after stopping, with re-ring (#483) -->
+    <string name="stop_confirm_channel">Confirm after stopping</string>
+    <plurals name="stop_confirm_minutes_left">
+        <item quantity="one">Starts in %1$d minute</item>
+        <item quantity="other">Starts in %1$d minutes</item>
+    </plurals>
+    <string name="stop_confirm_started">It has already started</string>
+    <plurals name="stop_confirm_rering_hint">
+        <item quantity="one">If you don’t tap “Got it”, it rings again in %1$d minute</item>
+        <item quantity="other">If you don’t tap “Got it”, it rings again in %1$d minutes</item>
+    </plurals>
+    <string name="stop_confirm_button">Got it</string>
+    <string name="stop_confirm_lead">Alarm stopped</string>
+    <string name="settings_confirm_after_stop_title">Confirm the event after stopping</string>
+    <string name="settings_confirm_after_stop_hint">When you stop an event alarm, it shows the event and the time left, and rings again every 2 minutes, up to 3 times, until you tap “Got it”. Wake-up alarms don’t change</string>
+    <!-- Setting headings and hints (#482) -->
+    <string name="settings_ring_timing_title">How early to ring before an event</string>
+    <string name="settings_ring_timing_follow_calendar">Follow calendar notifications</string>
+    <string name="settings_ring_timing_follow_preview">Rings at %1$s (with a 5-minute notification)</string>
+    <string name="settings_ring_timing_follow_hint">Each event rings only at its calendar notification times. Events with no notification ring at the start time. Calendars or events where you chose a time ring at that time</string>
+    <string name="settings_ring_times_follow_desc">Rings only at your calendar notification times. Events with no notification ring at the start time.</string>
+    <string name="settings_snooze_title">Snooze length</string>
+    <string name="settings_weather_title">Show weather</string>
+    <string name="settings_weather_location_title">Weather location</string>
+    <string name="settings_weather_header_hint">Shows today’s weather at the top of the events screen</string>
+    <string name="settings_weather_alarm_screen_hint">Shows the weather on the ringing alarm screen</string>
+    <!-- When each event rings and where the time comes from (#482) -->
+    <string name="agenda_ring_times">Rings: %1$s</string>
+    <string name="agenda_ring_source_app">app setting</string>
+    <string name="agenda_ring_source_extra">extra notification</string>
+    <string name="agenda_ring_source_calendar">calendar notification</string>
+    <string name="agenda_ring_source_start">start, no notification</string>
+    <string name="agenda_ring_time_item">%1$s (%2$s)</string>
+    <string name="agenda_ring_time_sep">", "</string>
+    <string name="settings_preview_sample_event">A 9:00 event</string>
+    <!-- Noticeability check (#482) -->
+    <string name="notice_card_title">Some settings make alarms easy to miss</string>
+    <string name="notice_card_lead">You may not notice the alarm while asleep or away from the phone</string>
+    <string name="notice_alarm_volume_off">The phone’s alarm volume is 0</string>
+    <string name="notice_alarm_volume_low">The phone’s alarm volume is below half</string>
+    <string name="notice_app_volume_low">The app’s volume setting is below half</string>
+    <string name="notice_vibrate_off">Vibration while ringing is off</string>
+    <string name="notice_dnd_silences">Do Not Disturb is on, so alarms won’t ring now</string>
+    <string name="notice_confirm_off">Confirming the event after stopping is off</string>
+    <string name="notice_fix_open_sound">Open volume</string>
+    <string name="notice_fix_follow_device_volume">Use phone volume</string>
+    <string name="notice_fix_turn_on">Turn on</string>
+    <string name="notice_fix_ring_in_dnd">Ring in Do Not Disturb</string>
+    <!-- How each recent ring ended (#481) -->
+    <string name="ring_end_how_screen">stopped on the alarm screen</string>
+    <string name="ring_end_how_open_source">stopped by opening the source</string>
+    <string name="ring_end_how_overlay">stopped on the overlay</string>
+    <string name="ring_end_how_notif_button">stopped with the notification’s Stop</string>
+    <string name="ring_end_how_notif_swipe">stopped by swiping the notification away</string>
+    <string name="ring_end_how_snooze_screen">snoozed on the alarm screen</string>
+    <string name="ring_end_how_snooze_overlay">snoozed on the overlay</string>
+    <string name="ring_end_how_auto_snooze">kept ringing, then snoozed by itself</string>
+    <string name="ring_end_how_timeout">kept ringing, then stopped by itself</string>
+    <string name="ring_end_how_other">stopped</string>
+    <string name="ring_end_after_sec">%2$s after %1$d s</string>
+    <string name="ring_end_by_itself">%2$s (%1$d s)</string>
+    <string name="ring_end_locked">locked</string>
+    <string name="ring_end_noticed_no">not noticed</string>
+    <string name="ring_end_noticed_likely_no">maybe not noticed</string>
+    <string name="ring_end_sep">" · "</string>
 </resources>

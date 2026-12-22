@@ -158,6 +158,15 @@ private fun openSettingsFor(activity: Activity, p: AppPermission) {
     }
 }
 
+/** 省電力の設定の一覧を開く。開けない端末ではアプリの詳細へ倒す (openSettingsFor と同じ倒し方) */
+internal fun openBatteryOptimizationList(activity: Activity?) {
+    if (activity == null) return
+    val pkg = Uri.parse("package:${activity.packageName}")
+    runCatching { activity.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }.onFailure {
+        runCatching { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)) }
+    }
+}
+
 private fun runtimePermissionOf(p: AppPermission): String? = when (p) {
     AppPermission.CALENDAR -> Manifest.permission.READ_CALENDAR
     AppPermission.NOTIFY -> if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null
