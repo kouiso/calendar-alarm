@@ -245,7 +245,7 @@ jobs:
           set -euo pipefail
           # WHY: Xcode 自動署名はビルド毎に登録済み端末全部を profile に含め直すので、
           # ここでは profile 操作をせず fad.yml の iOS 再配布に委譲する
-          gh workflow run fad.yml --ref master \
+          gh workflow run fad.yml --ref main \
             -f platform=ios \
             -f release_notes="device sync ($(date +%Y-%m-%d))"
           echo "fad.yml (ios) を起動した"

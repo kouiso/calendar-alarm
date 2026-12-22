@@ -14,7 +14,7 @@ on:
       - ".github/workflows/ci-contract.yml"
   push:
     branches:
-      - master
+      - main
     paths:
       - "scripts/ci.sh"
       - "scripts/emulator/**"

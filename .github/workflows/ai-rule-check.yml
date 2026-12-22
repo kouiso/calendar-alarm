@@ -16,7 +16,7 @@ on:
       - "scripts/sync-ai-rule.mjs"
   push:
     branches:
-      - master
+      - main
     paths:
       - "AGENTS.md"
       - ".agents/**"

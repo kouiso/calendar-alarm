@@ -1,13 +1,13 @@
 name: Android CI
 
-# push は master のみ、作業ブランチは PR 経由で走らせる。全ブランチ push + PR の二重起動と、
+# push は main のみ、作業ブランチは PR 経由で走らせる。全ブランチ push + PR の二重起動と、
 # draft の途中コミット毎の実行を避けるため。
 # 手動 dispatch で APK を取る運用はやめる (APK 配布は fad.yml が自前で再ビルドするので二重になる)。
 # dispatch は CI の再実行用に残すだけ。
 on:
   push:
     branches:
-      - master
+      - main
     paths-ignore:
       - "**.md"
       - "docs/**"
@@ -20,7 +20,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # WHY: master への連続 push で前の CI と APK 生成が打ち切られると、どのコミットが
+  # WHY: main への連続 push で前の CI と APK 生成が打ち切られると、どのコミットが
   #      緑か分からなくなる。打ち切りは PR の古い実行だけに限る
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
