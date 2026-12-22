@@ -98,6 +98,14 @@ class AppContainer(val app: Application) {
                 }
             },
             restoreGate = restoreGate,
+            // 止めた後の確認の通知と画面 (#483)
+            onStopConfirmArmed = { notice ->
+                runCatching { com.calendaralarm.engine.StopConfirmNotifier.post(app, notice) }
+                    .onFailure { CrashReporter.record("StopConfirmNotifier.post", it) }
+            },
+            onStopConfirmCleared = { rootId ->
+                runCatching { com.calendaralarm.engine.StopConfirmNotifier.cancel(app, rootId) }
+            },
         )
     }
 
@@ -125,6 +133,13 @@ class CalendarAlarmApp : Application() {
         // 冪等なので毎回走らせてよい。書込み失敗で起動ごと落とさない
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             runCatching { container.settings.dropLegacyAiKey() }
+        }
+        // 止めた後の確認を切った直後にプロセスが終わり、鳴り直しの取り消しが済んでいなかった時の後始末 (#483)。
+        // 確認を待つ鳴動が無ければ何もしない
+        container.appScope.launch {
+            runCatching {
+                if (!container.settings.flow.first().confirmAfterStop) container.repository.cancelStopConfirms()
+            }
         }
     }
 

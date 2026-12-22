@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.calendaralarm.CalendarAlarmApp
 import com.calendaralarm.R
+import com.calendaralarm.shared.logic.AlarmExpander
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.sync.SyncWorker
 import com.calendaralarm.shared.logic.WeekCalendar
@@ -596,7 +597,10 @@ internal fun EventRow(
             // 「○分前」の札は予定名の下の段 (カレンダー名の前) に置く (#227)。
             // 右端に並べると予定名が途中で切れるため
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!item.muted && item.minutesBefore > 0) {
+                // 「カレンダーの通知どおり」でアプリの何分前を使わない予定には札を出さない (#482)
+                val appOffsetUsed = item.ringTimes.isEmpty() ||
+                    item.ringTimes.any { it.source == AlarmExpander.RingSource.APP_OFFSET }
+                if (!item.muted && item.minutesBefore > 0 && appOffsetUsed) {
                     Box(
                         Modifier.background(
                             MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
@@ -623,6 +627,8 @@ internal fun EventRow(
                     modifier = Modifier.weight(1f),
                 )
             }
+            // この予定が何時に鳴るかと、どこから来た時刻か (#482)
+            if (!item.muted) RingTimesLine(item)
             // 鳴らない理由を小さく出す (#425)。EVENT_OFF (利用者がこの予定を止めた) だけは
             // スイッチそのものが理由なので出さない。カレンダー単位の OFF など外からの
             // 理由は、これが無いと「自分の設定が消えた」ように見えて設定を信用できなくなる
@@ -728,6 +734,11 @@ private fun EventDetailSheet(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // 今の設定でこの予定が何時に鳴るか (#482)。詳細では全部見えるよう折り返す
+        if (!item.muted) {
+            Spacer(Modifier.height(4.dp))
+            RingTimesLine(item, maxLines = 4)
+        }
         if (ev.location.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -953,4 +964,32 @@ private fun WeatherHeaderRow(f: com.calendaralarm.shared.model.NowForecast) {
             )
         }
     }
+}
+
+/**
+ * 予定が鳴る時刻と出どころの一行 (#482)。例「鳴る: 9:55（カレンダーの通知）・10:00（開始時（通知なし））」。
+ * 時刻は予約の展開と同じ規則で並べた [AlarmRepository.AgendaItem.ringTimes]。無ければ出さない
+ */
+@Composable
+internal fun RingTimesLine(item: AlarmRepository.AgendaItem, maxLines: Int = 1) {
+    if (item.ringTimes.isEmpty()) return
+    val sources = mapOf(
+        AlarmExpander.RingSource.APP_OFFSET to stringResource(R.string.agenda_ring_source_app),
+        AlarmExpander.RingSource.EXTRA_REMINDER to stringResource(R.string.agenda_ring_source_extra),
+        AlarmExpander.RingSource.CALENDAR_REMINDER to stringResource(R.string.agenda_ring_source_calendar),
+        AlarmExpander.RingSource.START_WITHOUT_CALENDAR_REMINDER to stringResource(R.string.agenda_ring_source_start),
+    )
+    val itemFormat = stringResource(R.string.agenda_ring_time_item)
+    val sep = stringResource(R.string.agenda_ring_time_sep)
+    val text = item.ringTimes.joinToString(sep) { r ->
+        String.format(itemFormat, timeLabel(r.triggerAtMillis, false), sources[r.source].orEmpty())
+    }
+    Text(
+        stringResource(R.string.agenda_ring_times, text),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.primary,
+        maxLines = maxLines,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        modifier = Modifier.testTag("agenda_ring_times"),
+    )
 }

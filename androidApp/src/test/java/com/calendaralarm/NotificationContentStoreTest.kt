@@ -92,11 +92,12 @@ class NotificationContentStoreTest {
             return out
         }
 
-        val target = "notification_alarm_content.xml"
-        assertEquals(listOf(target), excludes(R.xml.backup_rules)["full-backup-content"])
+        // 通知の内容の印 (#384) と、止めた後の確認を待つ鳴動 (#483) の2つだけを外す
+        val targets = listOf("notification_alarm_content.xml", "stop_confirm.xml")
+        assertEquals(targets, excludes(R.xml.backup_rules)["full-backup-content"])
         val extraction = excludes(R.xml.data_extraction_rules)
-        assertEquals(listOf(target), extraction["cloud-backup"])
-        assertEquals(listOf(target), extraction["device-transfer"])
+        assertEquals(targets, extraction["cloud-backup"])
+        assertEquals(targets, extraction["device-transfer"])
         // 規則が Manifest から参照されている (参照が外れると規則は効かない)
         val manifest = File("src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains("android:fullBackupContent=\"@xml/backup_rules\""))

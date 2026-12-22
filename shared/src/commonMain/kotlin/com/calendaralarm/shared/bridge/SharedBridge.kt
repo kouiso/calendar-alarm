@@ -62,6 +62,13 @@ object SharedBridge {
         val muteAll: Boolean = false,
         /** 全イベント共通の追加リマインダー (分リスト, #143)。 */
         val commonExtraOffsets: List<Int> = emptyList(),
+        /** 「カレンダーの通知どおり」(#482)。アプリの「何分前」は使わず、カレンダーの通知の時刻にだけ鳴らす */
+        val followCalendarReminders: Boolean = false,
+        /**
+         * カレンダーかアカウントで「何分前」を選んだカレンダー。[followCalendarReminders] でも、これらは選んだ時刻で鳴らす。
+         * iOS の保存形式 (AlarmRuleDTO) に欄を足すと前の版の保存ファイルを読めなくなるため、ルールとは別に渡す
+         */
+        val appOffsetCalendarIds: Set<String> = emptySet(),
     )
 
     @Serializable
@@ -88,17 +95,13 @@ object SharedBridge {
         }
         val expanded = AlarmExpander.expandEvents(
             events = req.events,
-            calendarRules = req.calendarRules,
+            calendarRules = calendarRules(req),
             overrides = req.overrides,
             disabledCalendarIds = req.disabledCalendarIds,
             now = now,
             horizon = horizon,
             zone = zone,
-            defaultRule = AlarmRule(
-                minutesBefore = req.defaultMinutesBefore,
-                startAction = req.defaultStartAction,
-                reminderAction = req.defaultReminderAction,
-            ),
+            defaultRule = defaultRule(req),
             titleCodes = req.titleCodes,
             inviteFilter = req.inviteFilter,
             eventTypeFilter = req.eventTypeFilter,
@@ -115,6 +118,66 @@ object SharedBridge {
         if (req.muteAll) desired.removeAll { it.kind == AlarmKind.STANDALONE }
         return json.encodeToString(ExpandResult.serializer(), ExpandResult(desired))
     }
+
+    /** 「カレンダーの通知どおり」を、何分前を選んでいないカレンダーのルールへ当てはめる (#482) */
+    private fun calendarRules(req: ExpandRequest): Map<String, AlarmRule> =
+        req.calendarRules.mapValues { (id, rule) ->
+            rule.copy(followCalendarReminders = req.followCalendarReminders && id !in req.appOffsetCalendarIds)
+        }
+
+    /** ルールの無いカレンダーに効く既定のルール。展開と鳴る時刻の表示で同じ物を使う */
+    private fun defaultRule(req: ExpandRequest) = AlarmRule(
+        minutesBefore = req.defaultMinutesBefore,
+        startAction = req.defaultStartAction,
+        reminderAction = req.defaultReminderAction,
+        followCalendarReminders = req.followCalendarReminders,
+    )
+
+    // ---- ringTimes ----
+
+    /** 予定一覧に出す、予定が鳴る時刻1つ (#482)。source は [AlarmExpander.RingSource] の名前 */
+    @Serializable
+    data class RingTime(
+        val triggerAtMillis: Long,
+        val minutesBefore: Int,
+        val source: AlarmExpander.RingSource,
+    )
+
+    @Serializable
+    data class RingTimesResult(
+        /** 予定の instanceKey → 鳴る時刻 (時刻順)。鳴らない予定は入れない */
+        val byInstanceKey: Map<String, List<RingTime>>,
+    )
+
+    /**
+     * 予定ごとの「この予定が鳴る時刻」と出どころ (#482)。入力は [expand] と同じ [ExpandRequest]。
+     * 展開と同じ規則で外れる予定 (カレンダーを切った・予定を鳴らさない・絞り込みで外れる・終日を鳴らさない) は入れない。
+     * Android の予定一覧 (AlarmRepository.upcomingEvents の ringTimes) と同じく、窓 (過去・14日先) では切らない。
+     * 失敗した時は [overdue] と同じく空文字を返す (Swift 側は decode が nil になる)
+     */
+    fun ringTimes(requestJson: String): String = runCatching {
+        val req = json.decodeFromString(ExpandRequest.serializer(), requestJson)
+        val zone = TimeZone.of(req.zoneId)
+        val rules = calendarRules(req)
+        val default = defaultRule(req)
+        val out = mutableMapOf<String, List<RingTime>>()
+        for (event in req.events) {
+            if (event.calendarId in req.disabledCalendarIds) continue
+            val rule = rules[event.calendarId] ?: default
+            val override = req.overrides[event.instanceKey]
+            if (!rule.enabled || override?.action == EventAction.MUTE) continue
+            if (!AlarmExpander.passesEventFilters(event, override, req.inviteFilter, req.eventTypeFilter)) continue
+            val plan = AlarmExpander.planRings(
+                event, rule, override, req.titleCodes, req.commonExtraOffsets,
+                req.importEventReminders, req.defaultMinutesBefore, zone,
+            ) ?: continue
+            val times = AlarmExpander.ringTimes(plan, req.muteAll)
+            if (times.isNotEmpty()) {
+                out[event.instanceKey] = times.map { RingTime(it.triggerAtMillis, it.minutesBefore, it.source) }
+            }
+        }
+        json.encodeToString(RingTimesResult.serializer(), RingTimesResult(out))
+    }.getOrDefault("")
 
     // ---- plan ----
 

@@ -485,6 +485,13 @@ struct EventRow: View {
                             .lineLimit(1)
                     }
                 }
+                // この予定が鳴る時刻と出どころ (#482, Android の RingTimesLine と同じ)
+                if !ev.muted, let line = ringTimesText(ev.ringTimes) {
+                    Text(line)
+                        .font(NightTheme.font(11))
+                        .foregroundStyle(accent)
+                        .lineLimit(1)
+                }
             }
             Spacer()
             if ev.muted {
@@ -528,11 +535,36 @@ struct EventRow: View {
 extension Store {
     func displayEvents(nowMillis now: Int64) -> [DisplayEvent] {
         let horizon = now + 14 * 86_400_000
-        return state.lastEvents
+        // 「カレンダーの通知どおり」は取り込みの設定に関わらずカレンダーの通知を使う (shared `AlarmExpander.planRings`, #482)
+        let follow = state.followCalendarReminders
+        let appOffsetIds = Store.appOffsetCalendarIds(state)
+        let visible = state.lastEvents
             .filter { $0.endMillis >= now && $0.startMillis < horizon }
             // このアプリで使わないアカウントの予定は出さない (#74)
             .filter { !isHiddenCalendar($0.calendarId) }
             .sorted { $0.startMillis < $1.startMillis }
+        // 各予定が鳴る時刻と出どころ (#482)。予約の展開と同じ入力・同じ規則で shared に並べさせる
+        let ringTimes = SharedDomain.ringTimes(ExpandRequest(
+            events: visible,
+            calendarRules: effectiveCalendarRules(),
+            overrides: state.overrides,
+            nowMillis: now,
+            horizonMillis: horizon,
+            zoneId: TimeZone.current.identifier,
+            defaultMinutesBefore: state.defaultMinutesBefore,
+            defaultSnoozeMinutes: state.defaultSnoozeMinutes,
+            defaultStartAction: state.defaultStartAction,
+            defaultReminderAction: state.defaultReminderAction,
+            titleCodes: state.titleCodes,
+            inviteFilter: state.inviteFilter,
+            eventTypeFilter: state.eventTypeFilter,
+            importEventReminders: state.importEventReminders,
+            muteAll: state.muteAll,
+            commonExtraOffsets: state.extraReminderOffsets,
+            followCalendarReminders: follow,
+            appOffsetCalendarIds: appOffsetIds
+        ))?.byInstanceKey ?? [:]
+        return visible
             .map { ev in
                 let ov = state.overrides[ev.instanceKey]
                 // 共通リマインダー (#143) を展開と同じ規則で足す。共通リマインダーだけで鳴る予定を OFF と出さない
@@ -545,8 +577,12 @@ extension Store {
                 // 展開が予定ごとの指定より先に外す予定 (カレンダー・アカウント・終日・種類と招待のフィルタ)
                 let dropped = !rule.enabled || accountOff || allDayOff
                     || !passesEventFilters(ev, ov, state.inviteFilter, state.eventTypeFilter)
+                // 通知どおりで鳴らすかは予定ごとに決まる。カレンダー・アカウント・予定で何分前を選んだ物は外れる
+                // (shared `SharedBridge.expand` の appOffsetCalendarIds と `followsCalendarReminders`)
+                let followsThis = follow && ov?.minutesBefore == nil && !appOffsetIds.contains(ev.calendarId)
+                let useReminders = state.importEventReminders
                 let actions = resolvedRingActions(ev, rule, ov, state.titleCodes,
-                                                  importReminders: state.importEventReminders)
+                                                  importReminders: useReminders, follow: followsThis)
                 return DisplayEvent(
                     event: ev,
                     calendarName: cal?.name ?? "",
@@ -556,23 +592,27 @@ extension Store {
                     // 行のスイッチが実際の予約と食い違わないよう、開始とリマインダーの解決後の動作まで見る
                     muted: dropped
                         || resolvedActionsMuted(ev, rule, ov, state.titleCodes,
-                                                importReminders: state.importEventReminders,
-                                                muteAll: state.muteAll),
-                    effectiveMinutes: ov?.minutesBefore ?? rule.minutesBefore,
+                                                importReminders: useReminders,
+                                                muteAll: state.muteAll, follow: followsThis),
+                    // 通知どおりでアプリの何分前を使わない予定には「○分前」の札を出さない (Android の予定一覧と同じ, #482)
+                    effectiveMinutes: followsThis
+                        ? 0 : (ov?.minutesBefore ?? rule.minutesBefore),
                     calendarOff: !rule.enabled,
                     accountOff: accountOff,
                     allDayOff: allDayOff,
                     muteAll: state.muteAll,
                     // 始まる前の予定で通知の動作を使うものは、通知の許可が無いと届かない
-                    notifies: !dropped && notificationDeliveryAhead(ev, rule, ov, actions: actions, importReminders: state.importEventReminders, muteAll: state.muteAll, nowMillis: now),
+                    notifies: !dropped && notificationDeliveryAhead(ev, rule, ov, actions: actions, importReminders: useReminders, muteAll: state.muteAll, nowMillis: now, follow: followsThis),
                     defaultSilenced: silencedWithoutOverride(ev, rule, ov, state.titleCodes,
                                                              invite: state.inviteFilter, types: state.eventTypeFilter,
-                                                             importReminders: state.importEventReminders),
+                                                             importReminders: useReminders, follow: followsThis),
                     // ON で戻る先がすべてミュートで外れるなら押せなくする (今の muted ではなく戻る先で決める)
                     restoreSilenced: silencedWithoutOverride(ev, rule, ov, state.titleCodes,
                                                              invite: state.inviteFilter, types: state.eventTypeFilter,
-                                                             importReminders: state.importEventReminders,
-                                                             muteAll: state.muteAll)
+                                                             importReminders: useReminders,
+                                                             muteAll: state.muteAll, follow: followsThis),
+                    // 鳴らないアカウントの予定は shared が知らない (effectiveCalendarRules で enabled=false) ので、ここで外す
+                    ringTimes: dropped ? [] : (ringTimes[ev.instanceKey] ?? [])
                 )
             }
     }
