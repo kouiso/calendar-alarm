@@ -10,7 +10,7 @@ import com.calendaralarm.shared.logic.AlarmExpander
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 
 /**
  * エミュレータ E2E 専用の操作口 (scripts/emulator/inject_harness.sh が CI 上でだけ
