@@ -66,6 +66,16 @@
             android:excludeFromRecents="true"
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
+        <!-- 止めた後の確認の画面 (#483)。ロック画面の上にも出す -->
+        <activity
+            android:name=".engine.StopConfirmActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
         <!-- 鳴動フォアグラウンドサービス -->
         <service
             android:name=".engine.AlarmService"

@@ -10,6 +10,13 @@ enum SharedDomain {
         return Bridge.decode(ExpandResult.self, out)
     }
 
+    /// 予定ごとの鳴る時刻と出どころ (#482)。入力は展開と同じ。shared は失敗の時に空文字を返すので nil になる
+    static func ringTimes(_ req: ExpandRequest) -> RingTimesResult? {
+        guard let json = Bridge.encode(req) else { return nil }
+        let out = SharedBridge.shared.ringTimes(requestJson: json)
+        return Bridge.decode(RingTimesResult.self, out)
+    }
+
     static func plan(_ req: PlanRequest) -> PlanResult? {
         guard let json = Bridge.encode(req) else { return nil }
         let out = SharedBridge.shared.plan(requestJson: json)
@@ -21,5 +28,42 @@ enum SharedDomain {
         // WeatherApi.describe は companion メソッドだがインスタンス不要で呼ぶため Kotlin 側の
         // companion 経由になる。Swift からは WeatherApiCompanion 経由。
         WeatherApi.companion.describe(code: Int32(code))
+    }
+}
+
+/// 止めた後の確認と鳴り直し (#483) の数と窓。Android と同じ shared の StopConfirmRule を読む。
+/// SharedKit の型はこのファイルの外に出さない (基本の型だけでやり取りする)
+enum StopConfirmRuleBridge {
+    /// 確認されない時に鳴り直すまでの分数
+    static var reringMinutes: Int { Int(StopConfirmRule.shared.RERING_MINUTES) }
+    /// 1つの鳴動の鎖で鳴り直す回数の上限
+    static var maxRerings: Int { Int(StopConfirmRule.shared.MAX_RERINGS) }
+
+    /// スヌーズの子 (`id:snz1` など) を外した、鳴動の鎖の元の id
+    static func rootOf(_ id: String) -> String {
+        StopConfirmRule.shared.rootOf(id: id)
+    }
+
+    static func shouldArm(enabled: Bool, muteAll: Bool, isEventAlarm: Bool, minutesBefore: Int,
+                          eventStartMillis: Int64, nowMillis: Int64, reringsSoFar: Int) -> Bool {
+        StopConfirmRule.shared.shouldArm(
+            enabled: enabled,
+            muteAll: muteAll,
+            isEventAlarm: isEventAlarm,
+            minutesBefore: Int32(clamping: minutesBefore),
+            eventStartMillis: eventStartMillis,
+            nowMillis: nowMillis,
+            reringsSoFar: Int32(clamping: reringsSoFar)
+        )
+    }
+
+    /// 鳴り直しの時刻
+    static func reringAt(_ nowMillis: Int64) -> Int64 {
+        StopConfirmRule.shared.reringAt(nowMillis: nowMillis)
+    }
+
+    /// 開始までの残りの分数 (切り上げ)。0 はもう始まっている
+    static func minutesUntilStart(_ eventStartMillis: Int64, nowMillis: Int64) -> Int {
+        Int(StopConfirmRule.shared.minutesUntilStart(eventStartMillis: eventStartMillis, nowMillis: nowMillis))
     }
 }

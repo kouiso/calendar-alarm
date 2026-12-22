@@ -400,6 +400,17 @@ struct AlarmInstanceDTO: Codable, Identifiable, Hashable {
     var muteUntilUnlock: Bool = false
 }
 
+/// 止めた後の確認を待っている鳴動の鎖 (#483)。Android の StopConfirmStore.Entry と同じ中身
+struct StopConfirmDTO: Codable, Hashable {
+    /// これまでに鳴り直した回数
+    var rerings: Int
+    /// 予約した鳴り直し (スヌーズの子) の id
+    var childId: String
+    var eventStartMillis: Int64
+    var reringAtMillis: Int64
+    var title: String
+}
+
 // MARK: - SharedBridge ペイロード
 
 struct ExpandRequest: Codable {
@@ -424,10 +435,49 @@ struct ExpandRequest: Codable {
     var muteAll: Bool = false
     /// 全イベント共通の追加リマインダー (分リスト, #143)
     var commonExtraOffsets: [Int] = []
+    /// 「カレンダーの通知どおり」(#482)。shared の ExpandRequest.followCalendarReminders
+    var followCalendarReminders: Bool = false
+    /// 通知どおりでも選んだ何分前で鳴らすカレンダー (#482)。shared の ExpandRequest.appOffsetCalendarIds
+    var appOffsetCalendarIds: Set<String> = []
 }
 
 struct ExpandResult: Codable {
     var instances: [AlarmInstanceDTO]
+}
+
+/// 予定が鳴る時刻1つと出どころ (#482)。shared `SharedBridge.RingTime`
+struct RingTimeDTO: Codable, Hashable {
+    var triggerAtMillis: Int64
+    var minutesBefore: Int
+    /// shared `AlarmExpander.RingSource` の名前 (APP_OFFSET / EXTRA_REMINDER / CALENDAR_REMINDER / START_WITHOUT_CALENDAR_REMINDER)
+    var source: String
+}
+
+struct RingTimesResult: Codable {
+    /// 予定の instanceKey → 鳴る時刻 (時刻順)。鳴らない予定は入っていない
+    var byInstanceKey: [String: [RingTimeDTO]]
+}
+
+/// 予定一覧の「鳴る: 9:55（カレンダーの通知）・10:00（開始時（通知なし））」(#482)。
+/// Android の `RingTimesLine` と同じ並び・同じ言葉。時刻が無ければ nil (行を出さない)
+func ringTimesText(_ times: [RingTimeDTO], timeZone: TimeZone = .current) -> String? {
+    guard !times.isEmpty else { return nil }
+    let f = DateFormatter()
+    f.dateFormat = "H:mm"
+    f.timeZone = timeZone
+    let items = times.map { t -> String in
+        let clock = f.string(from: Date(timeIntervalSince1970: TimeInterval(t.triggerAtMillis) / 1000))
+        let source: String
+        switch t.source {
+        case "APP_OFFSET": source = String(localized: "アプリの設定")
+        case "EXTRA_REMINDER": source = String(localized: "追加の通知")
+        case "CALENDAR_REMINDER": source = String(localized: "カレンダーの通知")
+        case "START_WITHOUT_CALENDAR_REMINDER": source = String(localized: "開始時（通知なし）")
+        default: return clock
+        }
+        return String(localized: "\(clock)（\(source)）")
+    }
+    return String(localized: "鳴る: \(items.joined(separator: String(localized: "・")))")
 }
 
 struct PlanRequest: Codable {
@@ -508,6 +558,8 @@ struct DisplayEvent: Identifiable, Hashable {
     var defaultSilenced: Bool = false
     /// 行のスイッチを ON にして戻る動作が、すべてミュートで外れて鳴らない (通知だけの既定は数えない)
     var restoreSilenced: Bool = false
+    /// この予定が鳴る時刻と出どころ (#482)。予約の展開と同じ規則で shared が並べる。鳴らない予定は空
+    var ringTimes: [RingTimeDTO] = []
 
     /// 行のスイッチを押せなくする (Android の `AgendaItem.switchLocked` と同じ規則)。
     /// ON で戻る先が鳴らない時だけ押せなくする。ON で通知に戻る行は、今 OFF でも入れられるように残す
@@ -604,7 +656,7 @@ extension AlarmInstanceDTO {
 /// 0時を過ぎた当日の終日通知 (まだ9時前) を「もう過ぎた」と見てしまい、許可の警告が消える
 func notificationDeliveryAhead(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?,
                                actions: (start: String, reminder: String?), importReminders: Bool,
-                               muteAll: Bool = false, nowMillis: Int64) -> Bool {
+                               muteAll: Bool = false, nowMillis: Int64, follow: Bool = false) -> Bool {
     let notify = EventAction.notify.rawValue
     var startMillis = ev.startMillis
     // 終日の予定側通知の基点 (#382)。Google は終日の通知を「その日の現地 0 時の何分前」で持つ
@@ -629,7 +681,8 @@ func notificationDeliveryAhead(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ o
             startMillis = Int64(d.timeIntervalSince1970 * 1000)
         }
     }
-    let startMinutes = ov?.minutesBefore ?? rule.minutesBefore
+    // 通知どおりの開始の鳴動は、カレンダーの通知が無い予定の開始時刻 (0 分前) だけ (shared `planRings`, #482)
+    let startMinutes = follow ? 0 : (ov?.minutesBefore ?? rule.minutesBefore)
     let startTrigger = startMillis - Int64(startMinutes) * 60_000
     if actions.start == notify && startTrigger > nowMillis { return true }
     guard actions.reminder == notify else { return false }
@@ -641,7 +694,7 @@ func notificationDeliveryAhead(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ o
     // アプリ側の追加リマインダーは鳴動時刻 (allDayMinutes) 基点。
     // 取り込んだ予定側通知で 0 分より大きいものは現地 0 時基点 (#382)。0 分は鳴動時刻にまとまる
     let appOffsets = (ov?.extraOffsets ?? rule.extraOffsets).map { (startMillis, $0) }
-    let imported = importReminders
+    let imported = (importReminders || follow)
         // EventKit は relativeOffset の開始前だけを正の分数にするので負値は来ない。
         // Android の MINUTES_DEFAULT (-1) は展開側で既定分数に解決する (ここでは来ない)
         ? ev.calendarReminderMinutes.filter { $0 >= 0 }
@@ -669,8 +722,11 @@ func withCommonReminders(_ rule: AlarmRuleDTO, _ common: [Int]) -> AlarmRuleDTO 
 /// 予定が実際に使う動作。優先順は shared `AlarmExpander.resolveActions` と同じ:
 /// 予定の個別指定 > never コード > always コード > カレンダーの既定。
 /// 展開と同じく、リマインダーの動作はリマインダー側の時刻 (追加の何分前・取り込んだカレンダーの通知) がある時だけ使う (無ければ nil)
+/// `follow` は「カレンダーの通知どおり」でこの予定を鳴らすか (#482, shared `AlarmExpander.followsCalendarReminders`)。
+/// その時はアプリの何分前の鳴動が無く、開始時刻はカレンダーの通知が無い予定でだけ鳴る (shared `planRings`)。
+/// カレンダーの通知がある予定は開始の鳴動を作らないので、開始の動作は「鳴らない」として返す
 func resolvedRingActions(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?, _ codes: TitleCodeSettings,
-                         importReminders: Bool) -> (start: String, reminder: String?) {
+                         importReminders: Bool, follow: Bool = false) -> (start: String, reminder: String?) {
     func matches(_ list: [String]) -> Bool {
         list.contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty && ev.title.localizedCaseInsensitiveContains($0) }
     }
@@ -680,17 +736,20 @@ func resolvedRingActions(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: Eve
         if apply && matches(codes.alwaysCodes) { return EventAction.alarm.rawValue }
         return fallback
     }
+    // 通知どおりは取り込みの設定に関わらずカレンダーの通知を使う (shared `planRings`)
+    let hasCalendarReminders = ev.calendarReminderMinutes.contains { $0 >= 0 }
     let hasReminderTriggers = !(ov?.extraOffsets ?? rule.extraOffsets).isEmpty
-        || (importReminders && ev.calendarReminderMinutes.contains { $0 >= 0 })
-    return (resolve(codes.applyToStart, rule.startAction),
+        || ((importReminders || follow) && hasCalendarReminders)
+    let start = follow && hasCalendarReminders ? EventAction.mute.rawValue : resolve(codes.applyToStart, rule.startAction)
+    return (start,
             hasReminderTriggers ? resolve(codes.applyToReminders, rule.reminderAction) : nil)
 }
 
 /// 何も鳴らないか (`resolvedRingActions` の結果で決める)。
 /// すべてミュート中のアラームも鳴らない側に数える (展開の emit と同じく通知は残る)
 func resolvedActionsMuted(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?, _ codes: TitleCodeSettings,
-                          importReminders: Bool, muteAll: Bool = false) -> Bool {
-    let actions = resolvedRingActions(ev, rule, ov, codes, importReminders: importReminders)
+                          importReminders: Bool, muteAll: Bool = false, follow: Bool = false) -> Bool {
+    let actions = resolvedRingActions(ev, rule, ov, codes, importReminders: importReminders, follow: follow)
     func silenced(_ action: String) -> Bool {
         action == EventAction.mute.rawValue || (muteAll && action == EventAction.alarm.rawValue)
     }
@@ -703,10 +762,12 @@ func resolvedActionsMuted(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: Ev
 /// muteAll が true なら、すべてミュートで外れるアラームも鳴らない側に数える (スイッチを押せるかの判定用)。
 /// 何分前などの個別指定は ON でも残すので、リマインダー側の時刻の有無には指定の分まで数える
 func silencedWithoutOverride(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?, _ codes: TitleCodeSettings,
-                             invite: InviteFilter, types: EventTypeFilter, importReminders: Bool, muteAll: Bool = false) -> Bool {
+                             invite: InviteFilter, types: EventTypeFilter, importReminders: Bool, muteAll: Bool = false,
+                             follow: Bool = false) -> Bool {
     if !passesEventFilters(ev, nil, invite, types) { return true }
+    // 何分前の指定は残すので、通知どおりかどうかは指定を外す前と同じ
     let rest = EventOverrideDTO(action: nil, minutesBefore: ov?.minutesBefore, extraOffsets: ov?.extraOffsets)
-    return resolvedActionsMuted(ev, rule, rest, codes, importReminders: importReminders, muteAll: muteAll)
+    return resolvedActionsMuted(ev, rule, rest, codes, importReminders: importReminders, muteAll: muteAll, follow: follow)
 }
 
 /// 行のスイッチを押した後の、その予定の個別指定。OFF は「鳴らさない」を書く。

@@ -12,7 +12,11 @@ import com.calendaralarm.data.db.EventOverrideEntity
 import com.calendaralarm.data.db.ScheduledInstanceEntity
 import com.calendaralarm.data.db.StandaloneAlarmEntity
 import com.calendaralarm.engine.AlarmScheduler
+import com.calendaralarm.engine.StopConfirmNotice
+import com.calendaralarm.engine.StopConfirmPolicy
 import com.calendaralarm.shared.logic.AlarmExpander
+import com.calendaralarm.shared.logic.ResyncRoute
+import com.calendaralarm.shared.logic.RingRecord
 import com.calendaralarm.shared.logic.ScheduleReconciler
 import com.calendaralarm.shared.logic.SilenceReason
 import com.calendaralarm.shared.model.AccountSetting
@@ -91,6 +95,10 @@ class AlarmRepository(
      * 作る時に渡すので、Application.onCreate より先に始まった resync (前のプロセスから残った SyncWorker など) も待つ
      */
     internal val restoreGate: Deferred<Unit>? = null,
+    /** 止めた後の確認と鳴り直しを予約した時 (#483)。確認の通知と画面を出す */
+    private val onStopConfirmArmed: (suspend (StopConfirmNotice) -> Unit)? = null,
+    /** 確認を待つ必要が無くなった時 (確認した・鳴り直した・上限に達した, #483)。引数は鎖の元の id。確認の通知を消す */
+    private val onStopConfirmCleared: (suspend (String) -> Unit)? = null,
 ) {
     // 自動スヌーズ・手動スヌーズ・停止の状態遷移を一つずつ通す (#145)
     private val ringTransitionLock = Mutex()
@@ -165,7 +173,13 @@ class AlarmRepository(
      * detail に予定の題を書く種類を足したら、診断の共有で題を伏せるため
      * DiagnosticReport.TITLE_IN_DETAIL にも足すこと (#286)。
      */
-    suspend fun audit(action: String, detail: String, ring: ScheduledInstanceEntity? = null) {
+    suspend fun audit(
+        action: String,
+        detail: String,
+        ring: ScheduledInstanceEntity? = null,
+        // 予約の行が読めない時でも対象の id は残す (#481。鳴動の終わりの記録を停止の行と結ぶのに使う)
+        instanceId: String? = null,
+    ) {
         try {
             withContext(Dispatchers.IO) {
                 db.auditLog().insert(
@@ -173,7 +187,7 @@ class AlarmRepository(
                         atMillis = System.currentTimeMillis(),
                         action = action,
                         detail = detail,
-                        instanceId = ring?.id,
+                        instanceId = ring?.id ?: instanceId,
                         triggerAtMillis = ring?.triggerAtMillis,
                         title = ring?.title,
                     ),
@@ -191,7 +205,30 @@ class AlarmRepository(
         }
     }
 
+    /**
+     * 鳴動1回の記録 (#481 の RING_END など) を、予約の行 (題・鳴動時刻) を添えて書く。
+     * 行が読めなくても記録は書き、例外は外へ出さない (鳴動・停止の経路から呼ぶため)
+     */
+    suspend fun auditRing(action: String, id: String, detail: String) {
+        val row = try {
+            withContext(Dispatchers.IO) { db.scheduledInstances().byId(id) }
+        } catch (e: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            null
+        } catch (e: Exception) {
+            null
+        }
+        audit(action, detail, row, instanceId = id)
+    }
+
     fun auditFlow(limit: Int = 100) = db.auditLog().recentFlow(limit)
+
+    /** 鳴動の終わりの記録 (#481)。「最近の鳴動」の各行に止め方と秒数を添えるのに使う */
+    fun recentRingEndFlow(limit: Int = 200) =
+        db.auditLog().recentByActionsFlow(listOf(RingRecord.ACTION), limit)
+
+    /** 最後の再同期の記録 (診断の共有の「最後の同期」用, #481)。無ければ null */
+    suspend fun lastResync(): AuditLogEntity? = db.auditLog().latestByAction("RESYNC")
 
     /** 停止・スヌーズ・鳴らず の記録だけを新しい順に (設定先頭の「最近の鳴動」と「すべて見る」用) */
     fun recentRingLogFlow(limit: Int = 3) =
@@ -241,6 +278,8 @@ class AlarmRepository(
         val hasReminderTriggers: Boolean = true,
         /** 設定の「アラームをすべてミュート」。展開はアラームを全部外し、通知だけ残す */
         val muteAll: Boolean = false,
+        /** この予定が鳴る時刻と出どころ (#482)。時刻順。鳴らない予定は空 */
+        val ringTimes: List<AlarmExpander.PlannedRing> = emptyList(),
         /**
          * 予定ごとの指定を外すと何も鳴らない (カレンダーの既定が鳴らさない・種類や招待の絞り込みで外れる等)。
          * 行のスイッチを ON にする時、これが true の時だけ「アラーム」の指定を書く (通知だけの予定を格上げしないため)
@@ -299,7 +338,11 @@ class AlarmRepository(
         val appSettings = ScheduleSettings.of(settings.flow.first())
         // アカウント単位の設定 (#74): 使わないアカウントの予定は一覧に出さず、鳴らさない分は鳴らない表示にする
         val accountApplied = com.calendaralarm.shared.logic.AccountRules.apply(
-            calendarList, appSettings.accountSettings, emptyMap(), AlarmRule(minutesBefore = appSettings.defaultMinutesBefore),
+            calendarList, appSettings.accountSettings, emptyMap(),
+            AlarmRule(
+                minutesBefore = appSettings.defaultMinutesBefore,
+                followCalendarReminders = appSettings.followCalendarReminders,
+            ),
         )
         val events = enrichWithGoogleTypes(
             calendarReader.events(
@@ -323,6 +366,10 @@ class AlarmRepository(
                 startAction = pref?.startAction?.toAction() ?: appSettings.defaultStartAction,
                 reminderAction = pref?.reminderAction?.toAction()
                     ?: appSettings.defaultReminderAction,
+                // 展開と同じく、カレンダーかアカウントで「何分前」を選んでいなければ通知どおりに従う (#482)
+                followCalendarReminders = pref?.minutesBefore == null &&
+                    (accountApplied.calendarRules[ev.calendarId]?.followCalendarReminders
+                        ?: appSettings.followCalendarReminders),
             )
             val override = ov?.toModel()
             // 展開と同じ規則で、この予定に効く追加リマインダー (共通リマインダー込み, #143)。
@@ -345,8 +392,25 @@ class AlarmRepository(
                 AlarmExpander.resolveActions(ev, rule, override, appSettings.titleCodes)
             }
             // リマインダー側の鳴る時刻の有無。表示用の判定と理由の判定で同じ値を使う
+            val follow = AlarmExpander.followsCalendarReminders(rule, override)
             val reminderTriggers = effectiveExtras.isNotEmpty() ||
-                (appSettings.importEventReminders && ev.calendarReminderMinutes.any { it >= 0 })
+                ((appSettings.importEventReminders || follow) && ev.calendarReminderMinutes.any { it >= 0 })
+            // この予定が何時に鳴るかと、どこから来た時刻か (#482)。展開と同じ規則で並べる。
+            // 鳴らない予定 (カレンダー・アカウントを切った・絞り込みで外れる) は空
+            val muted = pref?.enabled == false || allDayOff || accountOff ||
+                !AlarmExpander.passesEventFilters(ev, override, appSettings.inviteFilter, appSettings.eventTypeFilter)
+            val ringTimes = if (muted) {
+                emptyList()
+            } else {
+                AlarmExpander.ringTimes(
+                    AlarmExpander.planRings(
+                        ev, rule, override, appSettings.titleCodes, appSettings.extraReminderOffsets,
+                        appSettings.importEventReminders, appSettings.defaultMinutesBefore,
+                        TimeZone.currentSystemDefault(),
+                    ),
+                    appSettings.muteAll,
+                )
+            }
             AgendaItem(
                 event = ev,
                 calendarName = sources[ev.calendarId]?.name ?: ev.calendarId,
@@ -363,6 +427,7 @@ class AlarmRepository(
                 allDayOff = allDayOff,
                 hasReminderTriggers = reminderTriggers,
                 muteAll = appSettings.muteAll,
+                ringTimes = ringTimes,
                 defaultSilenced = AlarmExpander.silencedWithoutOverride(
                     ev, rule, appSettings.titleCodes, appSettings.inviteFilter, appSettings.eventTypeFilter,
                     // 何分前などの個別指定は ON でも残すので、リマインダー側の時刻は指定の分まで数える
@@ -446,6 +511,12 @@ class AlarmRepository(
             if (rows > 0) "FIRE" else "STALE_FIRE",
             if (rows > 0) id else "$id: 終端状態のため FIRED 化を抑止",
         )
+        // 確認を待っていた鳴り直しが鳴り始めたら、確認の通知は鳴動の画面に任せて消す (#483)。
+        // 回数は覚えたままにして、この鳴動を止めた時に次の鳴り直しを数える
+        if (rows > 0) {
+            val root = StopConfirmPolicy.rootOf(id)
+            if (stopConfirms.get(root)?.childId == id) onStopConfirmCleared?.invoke(root)
+        }
         onScheduleChanged?.invoke()
     }
 
@@ -457,11 +528,26 @@ class AlarmRepository(
 
     suspend fun onDismissed(id: String?) {
         if (id == null) return
-        ringTransitionLock.withLock { dismissRow(id) }
+        val confirm = ringTransitionLock.withLock { dismissRow(id) }
+        // 通知はロックを放してから出す (停止の書き込みを待たせない)
+        when (confirm) {
+            is StopConfirmChange.Armed -> onStopConfirmArmed?.invoke(confirm.notice)
+            is StopConfirmChange.Cleared -> onStopConfirmCleared?.invoke(confirm.rootId)
+            null -> Unit
+        }
         onScheduleChanged?.invoke()
     }
 
-    private suspend fun dismissRow(id: String) {
+    /** 止めた時に確認の状態がどう変わったか (#483) */
+    private sealed interface StopConfirmChange {
+        data class Armed(val notice: StopConfirmNotice) : StopConfirmChange
+        data class Cleared(val rootId: String) : StopConfirmChange
+    }
+
+    private suspend fun dismissRow(id: String): StopConfirmChange? {
+        // 停止の前の状態を読む。鳴っていた (FIRED) 鳴動を止めた時だけ確認を付ける (#483)。
+        // 予約のまま取り消した・既に終わっていた行への遅れた停止では付けない
+        val before = db.scheduledInstances().byId(id)
         setState(id, AlarmState.DISMISSED)
         scheduler.cancel(id)
         audit("DISMISS", id, db.scheduledInstances().byId(id))
@@ -478,6 +564,135 @@ class AlarmRepository(
         // 「有効表示なのに二度と鳴らない」状態を残さない
         db.scheduledInstances().byId(id)?.standaloneAlarmId?.let {
             disableConsumedOneShots(setOf(it))
+        }
+        return armStopConfirm(before)
+    }
+
+    /** 止めた後の確認を待っている鳴動 (#483) */
+    private val stopConfirms = StopConfirmStore(calendarReader.appContext())
+
+    /**
+     * 止めた鳴動に、確認と鳴り直しを付ける (#483)。[ringTransitionLock] の中から呼ぶ。
+     * 鳴り直しはスヌーズの子 (`id:snz*`) として作るので、再同期は親の予定が残る間だけ持ち越す。
+     * 上限に達した鎖は覚えた分を消し、確認の通知も消す
+     */
+    private suspend fun armStopConfirm(before: ScheduledInstanceEntity?): StopConfirmChange? {
+        if (before == null || before.state != AlarmState.FIRED.name) return null
+        val instance = before.toInstance()
+        val root = StopConfirmPolicy.rootOf(instance.id)
+        val prev = stopConfirms.get(root)
+        val rerings = prev?.rerings ?: 0
+        val now = nowMillis()
+        val s = settings.flow.first()
+        val arm = StopConfirmPolicy.shouldArm(
+            enabled = s.confirmAfterStop,
+            muteAll = s.muteAll,
+            kind = instance.kind,
+            delivery = instance.delivery,
+            eventStartMillis = instance.eventStartMillis,
+            nowMillis = now,
+            reringsSoFar = rerings,
+            minutesBefore = instance.minutesBefore,
+        )
+        if (!arm) {
+            if (prev == null) return null
+            stopConfirms.remove(root)
+            audit("STOP_CONFIRM_END", "$root: 鳴り直し $rerings 回で確認を待つのをやめる", before)
+            return StopConfirmChange.Cleared(root)
+        }
+        val eventStart = instance.eventStartMillis ?: return null
+        val child = instance.snoozed(StopConfirmPolicy.reringAt(now))
+        db.scheduledInstances().upsert(listOf(ScheduledInstanceEntity.of(child)))
+        if (!scheduler.schedule(child)) {
+            // 予約できないのに「2分後にもう一度鳴ります」と出さない。行も残さない
+            db.scheduledInstances().setCancelledIfLive(child.id)
+            audit("EXACT_DENIED", "${child.id}: 止めた後の鳴り直しを予約できない")
+            if (prev == null) return null
+            stopConfirms.remove(root)
+            return StopConfirmChange.Cleared(root)
+        }
+        val count = rerings + 1
+        stopConfirms.put(
+            root,
+            StopConfirmStore.Entry(
+                rerings = count,
+                childId = child.id,
+                eventStartMillis = eventStart,
+                reringAtMillis = child.triggerAtMillis,
+                title = instance.title,
+            ),
+        )
+        audit(
+            "STOP_CONFIRM_ARM",
+            "$root: 確認が無ければ ${StopConfirmPolicy.RERING_MINUTES}分後に ${child.id} で鳴り直す ($count/${StopConfirmPolicy.MAX_RERINGS})",
+            before,
+        )
+        return StopConfirmChange.Armed(
+            StopConfirmNotice(
+                rootId = root,
+                title = instance.title,
+                eventStartMillis = eventStart,
+                reringAtMillis = child.triggerAtMillis,
+                rerings = count,
+            ),
+        )
+    }
+
+    /**
+     * 今、確認を待っている知らせ (#483)。鳴り直しの子がまだ予約のまま (PENDING) の時だけ返す。
+     * 子が鳴り始めた・終わった後は、覚えた行 (回数) が残っていても確認は待っていない
+     */
+    suspend fun pendingStopConfirmNotice(rootId: String): StopConfirmNotice? {
+        val e = stopConfirms.get(rootId) ?: return null
+        val child = db.scheduledInstances().byId(e.childId) ?: return null
+        if (child.state != AlarmState.PENDING.name) return null
+        return StopConfirmNotice(rootId, e.title, e.eventStartMillis, e.reringAtMillis, e.rerings)
+    }
+
+    /**
+     * 止めた後の確認を切った時 (#483)。予約したままの鳴り直しを全部取り消し、覚えた分を消す。
+     * 切った後に、前に予約した鳴り直しが鳴らないようにする
+     */
+    suspend fun cancelStopConfirms() {
+        val roots = ringTransitionLock.withLock {
+            stopConfirms.all().map { (root, entry) ->
+                val child = db.scheduledInstances().byId(entry.childId)
+                if (child?.state == AlarmState.PENDING.name) {
+                    db.scheduledInstances().setCancelledIfLive(entry.childId)
+                    scheduler.cancel(entry.childId)
+                }
+                stopConfirms.remove(root)
+                audit("STOP_CONFIRM_END", "$root: 設定を切ったので鳴り直しを取り消す", child)
+                root
+            }
+        }
+        roots.forEach { onStopConfirmCleared?.invoke(it) }
+        if (roots.isNotEmpty()) onScheduleChanged?.invoke()
+    }
+
+    /**
+     * 止めた後の確認を押した (#483)。予約したままの鳴り直しを取り消し、覚えた分を消す。
+     * 鳴り直しが既に鳴り始めていたら、その鳴動には触れない (鳴動の画面で止めてもらう)
+     */
+    suspend fun onStopConfirmed(rootId: String) {
+        val cleared = ringTransitionLock.withLock {
+            val entry = stopConfirms.get(rootId) ?: return@withLock false
+            val child = db.scheduledInstances().byId(entry.childId)
+            if (child?.state == AlarmState.PENDING.name) {
+                db.scheduledInstances().setCancelledIfLive(entry.childId)
+                scheduler.cancel(entry.childId)
+                stopConfirms.remove(rootId)
+            } else {
+                // 鳴り直しが既に鳴っている間に確認された。その鳴動を止めた時にまた鳴り直さないよう、
+                // 回数を上限にして覚えておく (次の停止で付けずに消える)
+                stopConfirms.put(rootId, entry.copy(rerings = StopConfirmPolicy.MAX_RERINGS))
+            }
+            audit("STOP_CONFIRM", "$rootId: 確認した (鳴り直し ${entry.rerings} 回目の前)", child)
+            true
+        }
+        if (cleared) {
+            onStopConfirmCleared?.invoke(rootId)
+            onScheduleChanged?.invoke()
         }
     }
 
@@ -778,6 +993,8 @@ class AlarmRepository(
         val importEventReminders: Boolean,
         val extraReminderOffsets: List<Int>,
         val muteAll: Boolean,
+        /** 「カレンダーの通知どおり」(#482) */
+        val followCalendarReminders: Boolean = false,
     ) {
         companion object {
             fun of(s: SettingsRepository.Settings) = ScheduleSettings(
@@ -793,12 +1010,13 @@ class AlarmRepository(
                 importEventReminders = s.importEventReminders,
                 extraReminderOffsets = s.extraReminderOffsets,
                 muteAll = s.muteAll,
+                followCalendarReminders = s.followCalendarReminders,
             )
         }
     }
 
     /**
-     * 予約に効く設定 (ScheduleSettings の12欄) が変わったら再同期する (#231 #255)。保存した層の flow を
+     * 予約に効く設定 (ScheduleSettings の13欄) が変わったら再同期する (#231 #255)。保存した層の flow を
      * 見張るので、設定画面を閉じても、アプリを開き直さなくても、予約済みのアラームが新しい設定に合う。
      * 最初の値は起動時の状態なので再同期しない (起動時の再同期は別の入口が行う)。
      * 再同期の途中で設定が何回変わっても、終わった後の再同期は1回にまとめる (conflate)。
@@ -899,6 +1117,8 @@ class AlarmRepository(
                     extraOffsets = it.extraOffsetsCsv.toOffsets(),
                     startAction = it.startAction.toAction(),
                     reminderAction = it.reminderAction.toAction(),
+                    // カレンダーで「何分前」を選んでいなければ「カレンダーの通知どおり」に従う (#482)
+                    followCalendarReminders = appSettings.followCalendarReminders && it.minutesBefore == null,
                 )
             }
             val overrideRows = db.eventOverrides().all()
@@ -919,6 +1139,7 @@ class AlarmRepository(
                 minutesBefore = appSettings.defaultMinutesBefore,
                 startAction = appSettings.defaultStartAction,
                 reminderAction = appSettings.defaultReminderAction,
+                followCalendarReminders = appSettings.followCalendarReminders,
             )
             val expanded = runCatching {
                 // 鍵の材料 (アカウント・同期用の ID など) を読めない時は、控えの行番号で設定を引くと
@@ -941,7 +1162,12 @@ class AlarmRepository(
                         appSettings.extraReminderOffsets,
                     ),
                     // 予定側のリマインダーは読むまで分からないので、取り込む時は上限 (4週) まで読む
-                    if (appSettings.importEventReminders) AlarmExpander.MAX_EVENT_REMINDER_MINUTES else 0,
+                    // 「カレンダーの通知どおり」も取り込みのスイッチに関わらず予定側の通知を使う (#482)
+                    if (appSettings.importEventReminders || appSettings.followCalendarReminders) {
+                        AlarmExpander.MAX_EVENT_REMINDER_MINUTES
+                    } else {
+                        0
+                    },
                 ).minutes
                 // 過去側はグレース幅ではなく14日に広げる。スヌーズ連鎖が親予定の
                 // 開始から長く伸びても liveEventKeys が親を見失わず、スヌーズ子が
@@ -1090,7 +1316,7 @@ class AlarmRepository(
         }
         audit(
             "RESYNC",
-            "reason=$reason +${d.changedIds.size + d.fireNow.size + d.skip.size} -${d.cancel.size} fire=${d.fireNow.size + d.skip.size}",
+            "via=${ResyncRoute.of(reason)} reason=$reason +${d.changedIds.size + d.fireNow.size + d.skip.size} -${d.cancel.size} fire=${d.fireNow.size + d.skip.size}",
         )
         appScope.launch { pruneOldLogs() }
     }

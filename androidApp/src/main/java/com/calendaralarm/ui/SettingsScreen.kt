@@ -114,6 +114,8 @@ import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.db.CalendarPrefEntity
 import com.calendaralarm.data.db.AuditLogEntity
 import com.calendaralarm.shared.logic.AlarmExpander
+import com.calendaralarm.shared.logic.NoticeCheck
+import com.calendaralarm.shared.logic.RingRecord
 import com.calendaralarm.shared.logic.SettingsPreview
 import com.calendaralarm.shared.logic.WeekCalendar
 import com.calendaralarm.shared.model.CalendarSource
@@ -170,11 +172,14 @@ fun SettingsScreen(
             RingTimesCard(
                 appMinutesBefore = prefs?.defaultMinutesBefore ?: 0,
                 useCalendarReminders = prefs?.importEventReminders != false,
+                followCalendarReminders = prefs?.followCalendarReminders == true,
             )
         }
         // ---- 鳴動の状態 (前の権限カード) と最近の鳴動記録 (#51 PR3)。#121 の完了条件で先頭は鳴る時刻なので、その直下に置く ----
         item { Spacer(Modifier.height(8.dp)) }
         item { RingStatusCard(context, repository, onOpenPermissions, muteAll = prefs?.muteAll == true) }
+        // ---- 気づきやすさの点検 (#482): 鳴っても気づきにくい設定がある時だけ出す ----
+        item { prefs?.let { p -> NoticeCard(context, p, settings, scope) } }
         // ---- 既定値: 🔔通知タイミング / 😴スヌーズ / ☁天気 ----
         item { Spacer(Modifier.height(12.dp)) }
         item {
@@ -186,24 +191,48 @@ fun SettingsScreen(
                 ),
             ) {
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    // 通知タイミング
+                    // 通知タイミング。何の設定か分かるよう見出しを付ける (#482)
+                    SettingHeading(stringResource(R.string.settings_ring_timing_title))
+                    val follow = prefs?.followCalendarReminders == true
                     IconChipRow(Icons.Default.Notifications) {
+                        // 「カレンダーの通知どおり」: アプリの何分前は使わず、各予定のカレンダーの通知の時刻にだけ鳴らす (#482)
+                        FilterChip(
+                            selected = follow,
+                            onClick = { scope.launch { settings.setFollowCalendarReminders(true) } },
+                            label = { Text(stringResource(R.string.settings_ring_timing_follow_calendar), maxLines = 1) },
+                            modifier = Modifier.padding(end = 4.dp).testTag("ring_timing_follow_calendar"),
+                        )
                         listOf(0, 5, 10, 15).forEach { m ->
                             FilterChip(
-                                selected = (prefs?.defaultMinutesBefore ?: 0) == m,
+                                selected = !follow && (prefs?.defaultMinutesBefore ?: 0) == m,
                                 onClick = { scope.launch { settings.setDefaultMinutesBefore(m) } },
                                 label = { Text(if (m == 0) "開始時" else "${m}分前", maxLines = 1) },
                                 modifier = Modifier.padding(end = 4.dp),
                             )
                         }
                     }
-                    PreviewLine(
-                        "9:00 の予定",
-                        "${SettingsPreview.ringClock(SettingsPreview.SAMPLE_EVENT_MINUTE, prefs?.defaultMinutesBefore ?: 0)} に鳴る",
-                        // 「カレンダーの通知設定を使う」を切ると通知の時刻では鳴らないので、注記も出さない
-                        "＋ カレンダーの通知（重なれば1回）".takeIf { prefs?.importEventReminders != false },
-                    )
+                    if (follow) {
+                        PreviewLine(
+                            stringResource(R.string.settings_preview_sample_event),
+                            stringResource(
+                                R.string.settings_ring_timing_follow_preview,
+                                SettingsPreview.ringClock(
+                                    SettingsPreview.SAMPLE_EVENT_MINUTE, SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES,
+                                ),
+                            ),
+                            null,
+                        )
+                        SettingHint(stringResource(R.string.settings_ring_timing_follow_hint))
+                    } else {
+                        PreviewLine(
+                            stringResource(R.string.settings_preview_sample_event),
+                            "${SettingsPreview.ringClock(SettingsPreview.SAMPLE_EVENT_MINUTE, prefs?.defaultMinutesBefore ?: 0)} に鳴る",
+                            // 「カレンダーの通知設定を使う」を切ると通知の時刻では鳴らないので、注記も出さない
+                            "＋ カレンダーの通知（重なれば1回）".takeIf { prefs?.importEventReminders != false },
+                        )
+                    }
                     // スヌーズ
+                    SettingHeading(stringResource(R.string.settings_snooze_title))
                     IconSettingRow(Icons.Default.Snooze) {
                         listOf(5, 10, 15).forEach { m ->
                             FilterChip(
@@ -219,8 +248,9 @@ fun SettingsScreen(
                         "${SettingsPreview.snoozeClock(SettingsPreview.SAMPLE_ALARM_MINUTE, prefs?.defaultSnoozeMinutes ?: 10)} にもう一度",
                         null,
                     )
-                    // 天気
+                    // 天気。スイッチだけだと何の設定か分からないので名前を付ける (#482)
                     IconSettingRow(Icons.Default.WbSunny) {
+                        Text(stringResource(R.string.settings_weather_title), style = MaterialTheme.typography.bodyMedium)
                         Spacer(Modifier.weight(1f))
                         Switch(
                             checked = prefs?.weatherEnabled ?: true,
@@ -235,6 +265,7 @@ fun SettingsScreen(
                         OutlinedTextField(
                             value = loc,
                             onValueChange = { loc = it },
+                            label = { Text(stringResource(R.string.settings_weather_location_title)) },
                             placeholder = { Text("地点 (例: 東京)") },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
@@ -243,10 +274,16 @@ fun SettingsScreen(
                             onClick = { scope.launch { settings.setWeatherLocation(loc) } },
                         ) { Text("保存") }
                     }
-                    // ヘッダー予報
+                    // ヘッダー予報。何が変わるかを一行で添える (#482)
                     IconSettingRow(Icons.Default.WbSunny) {
-                        Text("ヘッダー", style = MaterialTheme.typography.bodyMedium)
-                        Spacer(Modifier.weight(1f))
+                        Column(Modifier.weight(1f)) {
+                            Text("ヘッダー", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                stringResource(R.string.settings_weather_header_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Switch(
                             checked = prefs?.weatherHeaderEnabled ?: true,
                             onCheckedChange = { scope.launch { settings.setWeatherHeaderEnabled(it) } },
@@ -254,8 +291,14 @@ fun SettingsScreen(
                     }
                     // 鳴動画面の天気
                     IconSettingRow(Icons.Default.WbSunny) {
-                        Text("鳴動画面", style = MaterialTheme.typography.bodyMedium)
-                        Spacer(Modifier.weight(1f))
+                        Column(Modifier.weight(1f)) {
+                            Text("鳴動画面", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                stringResource(R.string.settings_weather_alarm_screen_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Switch(
                             checked = prefs?.weatherOnAlarmScreen ?: true,
                             onCheckedChange = { scope.launch { settings.setWeatherOnAlarmScreen(it) } },
@@ -595,6 +638,9 @@ private fun RingStatusCard(
     // 停止・スヌーズ・鳴らずだけを、種類で絞ってから3件取る
     val recentFlow = remember { repository.recentRingLogFlow(3) }
     val recent by recentFlow.collectAsState(initial = emptyList())
+    // 各行に止め方と秒数を添えるための鳴動の終わりの記録 (#481)
+    val ringEndFlow = remember { repository.recentRingEndFlow() }
+    val ringEnds by ringEndFlow.collectAsState(initial = emptyList())
     var showAll by remember { mutableStateOf(false) }
     val statusColor = when (status.kind) {
         com.calendaralarm.shared.logic.RingStatus.Kind.READY -> StatusColors.ok
@@ -715,16 +761,88 @@ private fun RingStatusCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                recent.forEach { RingLogRow(it) }
+                recent.forEach { RingLogRow(it, ringEndFor(it, ringEnds)) }
             }
         }
     }
     if (showAll) RingLogDialog(repository, onDismiss = { showAll = false })
 }
 
-/** 最近の鳴動1行: 鳴るはずだった時刻 + 色付きラベル + 予定名 */
+/**
+ * 最近の鳴動の行に対応する鳴動の終わりの記録 (#481)。同じ予約の id で、行の前後
+ * [RING_END_MATCH_MS] 以内に書かれた中で一番近い物。鳴り始める前に止めた行などは無い (null)
+ */
+internal fun ringEndFor(log: AuditLogEntity, ringEnds: List<AuditLogEntity>): RingRecord.Parsed? {
+    val id = log.instanceId ?: return null
+    return ringEnds
+        .filter { it.instanceId == id && kotlin.math.abs(it.atMillis - log.atMillis) <= RING_END_MATCH_MS }
+        // 同じ id で時刻だけ変えた予約 (通知アラームの出し直し) の前の回と結ばないよう、鳴動時刻もそろえる。
+        // 予約の行が消えて時刻を持たない終わりの記録は id と時刻の近さだけで結ぶ
+        .filter { it.triggerAtMillis == null || it.triggerAtMillis == log.triggerAtMillis }
+        .minByOrNull { kotlin.math.abs(it.atMillis - log.atMillis) }
+        ?.let { RingRecord.parse(it.detail) }
+}
+
+/** 停止の行と鳴動の終わりの記録を結ぶ時刻の幅。どちらも停止の直後に書くので1分あれば足りる */
+private const val RING_END_MATCH_MS = 60_000L
+
+/** 止め方の1行 (例: 「2秒で通知を払って停止・ロック中・気づいていないかも」) */
 @Composable
-private fun RingLogRow(log: AuditLogEntity) {
+private fun ringEndText(end: RingRecord.Parsed): String {
+    val how = stringResource(
+        when (end.how) {
+            RingRecord.How.SCREEN -> R.string.ring_end_how_screen
+            RingRecord.How.OPEN_SOURCE -> R.string.ring_end_how_open_source
+            RingRecord.How.OVERLAY -> R.string.ring_end_how_overlay
+            RingRecord.How.NOTIF_BUTTON -> R.string.ring_end_how_notif_button
+            RingRecord.How.NOTIF_SWIPE -> R.string.ring_end_how_notif_swipe
+            RingRecord.How.SNOOZE_SCREEN -> R.string.ring_end_how_snooze_screen
+            RingRecord.How.SNOOZE_OVERLAY -> R.string.ring_end_how_snooze_overlay
+            RingRecord.How.AUTO_SNOOZE -> R.string.ring_end_how_auto_snooze
+            RingRecord.How.TIMEOUT -> R.string.ring_end_how_timeout
+            RingRecord.How.OTHER -> R.string.ring_end_how_other
+        },
+    )
+    val sec = end.sec.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    val head = if (end.how.byItself) {
+        stringResource(R.string.ring_end_by_itself, sec, how)
+    } else {
+        stringResource(R.string.ring_end_after_sec, sec, how)
+    }
+    val parts = listOfNotNull(
+        head,
+        stringResource(R.string.ring_end_locked).takeIf { end.lockedEnd && !end.how.byItself },
+        when (end.noticed) {
+            RingRecord.Noticed.NO -> stringResource(R.string.ring_end_noticed_no)
+            RingRecord.Noticed.LIKELY_NO -> stringResource(R.string.ring_end_noticed_likely_no)
+            RingRecord.Noticed.YES -> null
+        },
+    )
+    return parts.joinToString(stringResource(R.string.ring_end_sep))
+}
+
+/** 最近の鳴動1行: 鳴るはずだった時刻 + 色付きラベル + 予定名。止め方の記録があれば下に添える (#481) */
+@Composable
+private fun RingLogRow(log: AuditLogEntity, end: RingRecord.Parsed? = null) {
+    Column(Modifier.fillMaxWidth()) {
+        RingLogHead(log)
+        if (end != null) {
+            Text(
+                ringEndText(end),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (end.noticed == RingRecord.Noticed.YES) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    StatusColors.warn
+                },
+                modifier = Modifier.padding(start = 88.dp, bottom = 2.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RingLogHead(log: AuditLogEntity) {
     val (label, fg, bg) = when (log.action) {
         "DISMISS" -> Triple("停止", StatusColors.ok, StatusColors.ok.copy(alpha = 0.14f))
         "MISS" -> Triple("鳴らず", StatusColors.warn, StatusColors.warnBackground)
@@ -764,6 +882,8 @@ private fun RingLogRow(log: AuditLogEntity) {
 private fun RingLogDialog(repository: AlarmRepository, onDismiss: () -> Unit) {
     val allFlow = remember { repository.recentRingLogFlow(Int.MAX_VALUE) }
     val all by allFlow.collectAsState(initial = emptyList())
+    val ringEndFlow = remember { repository.recentRingEndFlow(Int.MAX_VALUE) }
+    val ringEnds by ringEndFlow.collectAsState(initial = emptyList())
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("閉じる") } },
@@ -771,7 +891,7 @@ private fun RingLogDialog(repository: AlarmRepository, onDismiss: () -> Unit) {
         text = {
             LazyColumn {
                 if (all.isEmpty()) item { Text("まだ記録がありません") }
-                items(all.size) { RingLogRow(all[it]) }
+                items(all.size) { RingLogRow(all[it], ringEndFor(all[it], ringEnds)) }
             }
         },
     )
@@ -1471,6 +1591,19 @@ private fun RingingCard(
                     context.openSafely(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
                 },
             )
+            // 予定のアラームを止めた後の確認と鳴り直し (#483)
+            ConfirmAfterStopRow(
+                checked = p.confirmAfterStop,
+                onChange = { on ->
+                    // 画面を閉じても保存と取り消しが途中で止まらないよう、アプリ寿命のスコープで行う
+                    val container = (context.applicationContext as? com.calendaralarm.CalendarAlarmApp)?.container
+                    (container?.appScope ?: scope).launch {
+                        settings.setConfirmAfterStop(on)
+                        // 切ったら、前に予約した鳴り直しも鳴らさない
+                        if (!on) container?.repository?.cancelStopConfirms()
+                    }
+                },
+            )
             // 全アラーム一括ミュート (通知・タイマーは止めない)
             IconSettingRow(Icons.Default.VolumeOff) {
                 Text(
@@ -1689,7 +1822,7 @@ private fun WeekDisplaySettings(
  * 同じ時刻なら1回だけ鳴ることを、例の予定の時刻で見せる。
  */
 @Composable
-private fun RingTimesCard(appMinutesBefore: Int, useCalendarReminders: Boolean) {
+private fun RingTimesCard(appMinutesBefore: Int, useCalendarReminders: Boolean, followCalendarReminders: Boolean = false) {
     Card(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
@@ -1700,7 +1833,9 @@ private fun RingTimesCard(appMinutesBefore: Int, useCalendarReminders: Boolean) 
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text("鳴る時刻", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(
-                if (useCalendarReminders) {
+                if (followCalendarReminders) {
+                    stringResource(R.string.settings_ring_times_follow_desc)
+                } else if (useCalendarReminders) {
                     "Google カレンダーの通知の時刻に鳴ります。アプリで選ぶと、その時刻にも足して鳴ります。同じ時刻なら1回だけです。"
                 } else {
                     "アプリで選んだ時刻に鳴ります。「カレンダーの通知設定を使う」がオフなので、Google カレンダーの通知では鳴りません。"
@@ -1722,17 +1857,23 @@ private fun RingTimesCard(appMinutesBefore: Int, useCalendarReminders: Boolean) 
                     modifier = Modifier.padding(horizontal = 6.dp).size(14.dp),
                 )
                 Text(
-                    SettingsPreview.ringTimesLabel(
-                        SettingsPreview.SAMPLE_EVENT_MINUTE,
-                        appMinutesBefore,
-                        SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES.takeIf { useCalendarReminders },
-                    ),
+                    if (followCalendarReminders) {
+                        SettingsPreview.ringClock(
+                            SettingsPreview.SAMPLE_EVENT_MINUTE, SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES,
+                        )
+                    } else {
+                        SettingsPreview.ringTimesLabel(
+                            SettingsPreview.SAMPLE_EVENT_MINUTE,
+                            appMinutesBefore,
+                            SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES.takeIf { useCalendarReminders },
+                        )
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            if (useCalendarReminders) {
+            if (useCalendarReminders || followCalendarReminders) {
                 Text(
                     "例の Google の時刻は「5分前」の通知の場合です。",
                     style = MaterialTheme.typography.labelSmall,
@@ -1898,6 +2039,40 @@ internal fun LargeButtonsRow(checked: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
+internal const val CONFIRM_AFTER_STOP_ROW_TAG = "confirm-after-stop-row"
+
+/**
+ * 「止めた後に予定を確認する」の行 (#483)。見出しの下に、何が起きるかを一文で書く。
+ * 行全体を切り替えの対象にして、読み上げでは見出しとスイッチの状態を 1 つとして読む
+ */
+@Composable
+internal fun ConfirmAfterStopRow(checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 4.dp)
+            .testTag(CONFIRM_AFTER_STOP_ROW_TAG),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(R.string.settings_confirm_after_stop_title),
+                style = MaterialTheme.typography.bodyMedium,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                stringResource(R.string.settings_confirm_after_stop_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize())
+    }
+}
+
 /** 招待予定のどの返事を鳴らすか。4 枚のチップ (出席・未定・未回答・辞退) を並べる */
 @Composable
 internal fun InviteFilterRow(filter: InviteFilter, onToggle: (InviteStatus) -> Unit) {
@@ -1964,6 +2139,114 @@ private fun RingSwitchRow(label: String, on: Boolean, onToggle: () -> Unit) {
  * 設定の選択肢の下に、選んだ結果を例の時刻で見せる1行 (局長決定 2026-10-17 の5)。
  * 「例 → 結果」の形にして、結果だけをテーマ色で強調する。
  */
+/**
+ * 気づきやすさの点検 (#482)。鳴っても気づきにくい設定 (音量が小さい・バイブなし・おやすみモードで鳴らない・
+ * 止めた後の確認を切っている) がある時だけ出し、それぞれ直す場所を開くか、その場で直せるボタンを付ける。
+ * 判定は [NoticeCheck] (shared)。全部よい時は何も出さない
+ */
+@Composable
+private fun NoticeCard(
+    context: Context,
+    prefs: SettingsRepository.Settings,
+    settings: SettingsRepository,
+    scope: kotlinx.coroutines.CoroutineScope,
+) {
+    val activity = context as? Activity
+    val tick = rememberResumeTick()
+    val issues = remember(tick, prefs) {
+        val audio = context.getSystemService(android.media.AudioManager::class.java)
+        NoticeCheck.issues(
+            alarmVolume = runCatching { audio?.getStreamVolume(android.media.AudioManager.STREAM_ALARM) }.getOrNull(),
+            alarmVolumeMax = runCatching { audio?.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM) }.getOrNull(),
+            appVolumePercent = prefs.alarmVolumePercent,
+            vibrate = prefs.vibrateWhileRinging,
+            dndSilences = com.calendaralarm.engine.AlarmService.silencedByDnd(
+                prefs.ignoreDnd, com.calendaralarm.engine.readInterruptionFilter(context),
+            ),
+            confirmAfterStop = prefs.confirmAfterStop,
+        )
+    }
+    if (issues.isEmpty()) return
+    Spacer(Modifier.height(8.dp))
+    Card(
+        Modifier.fillMaxWidth().testTag("notice_card"),
+        shape = RoundedCornerShape(22.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = StatusColors.warnBackground),
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(
+                stringResource(R.string.notice_card_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = StatusColors.warn,
+            )
+            Text(
+                stringResource(R.string.notice_card_lead),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
+            )
+            issues.forEach { issue ->
+                val (label, fixLabel, fix) = when (issue) {
+                    NoticeCheck.Issue.ALARM_VOLUME_OFF -> Triple(
+                        R.string.notice_alarm_volume_off, R.string.notice_fix_open_sound,
+                        { activity?.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)); Unit },
+                    )
+                    NoticeCheck.Issue.ALARM_VOLUME_LOW -> Triple(
+                        R.string.notice_alarm_volume_low, R.string.notice_fix_open_sound,
+                        { activity?.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)); Unit },
+                    )
+                    NoticeCheck.Issue.APP_VOLUME_LOW -> Triple(
+                        R.string.notice_app_volume_low, R.string.notice_fix_follow_device_volume,
+                        { scope.launch { settings.setAlarmVolumePercent(0) }; Unit },
+                    )
+                    NoticeCheck.Issue.VIBRATE_OFF -> Triple(
+                        R.string.notice_vibrate_off, R.string.notice_fix_turn_on,
+                        { scope.launch { settings.setVibrateWhileRinging(true) }; Unit },
+                    )
+                    NoticeCheck.Issue.DND_SILENCES -> Triple(
+                        R.string.notice_dnd_silences, R.string.notice_fix_ring_in_dnd,
+                        { scope.launch { settings.setIgnoreDnd(true) }; Unit },
+                    )
+                    NoticeCheck.Issue.CONFIRM_AFTER_STOP_OFF -> Triple(
+                        R.string.notice_confirm_off, R.string.notice_fix_turn_on,
+                        { scope.launch { settings.setConfirmAfterStop(true) }; Unit },
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(label), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = fix) { Text(stringResource(fixLabel)) }
+                }
+            }
+        }
+    }
+}
+
+/** 設定の行の見出し (#482)。チップだけの行が何の設定か分かるようにする */
+@Composable
+private fun SettingHeading(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 8.dp),
+    )
+}
+
+/** 設定の行に添える補足の一行 (#482) */
+@Composable
+private fun SettingHint(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 32.dp, bottom = 6.dp),
+    )
+}
+
 @Composable
 private fun PreviewLine(sample: String, result: String, note: String?) {
     Row(

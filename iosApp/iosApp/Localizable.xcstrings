@@ -12,6 +12,16 @@
         }
       }
     },
+    "%@（%@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (%2$@)"
+          }
+        }
+      }
+    },
     "%lld:00": {
       "localizations": {
         "en": {
@@ -440,6 +450,16 @@
         }
       }
     },
+    "アプリの設定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "app setting"
+          }
+        }
+      }
+    },
     "アラーム": {
       "localizations": {
         "en": {
@@ -506,6 +526,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Calendar"
+          }
+        }
+      }
+    },
+    "カレンダーの通知": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "calendar notification"
+          }
+        }
+      }
+    },
+    "カレンダーの通知どおり": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow calendar notifications"
           }
         }
       }
@@ -696,6 +736,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reset"
+          }
+        }
+      }
+    },
+    "・": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", "
           }
         }
       }
@@ -1160,6 +1210,16 @@
         }
       }
     },
+    "追加の通知": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "extra notification"
+          }
+        }
+      }
+    },
     "通知": {
       "localizations": {
         "en": {
@@ -1280,6 +1340,16 @@
         }
       }
     },
+    "開始時（通知なし）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "start, no notification"
+          }
+        }
+      }
+    },
     "音声を開けませんでした: %@": {
       "localizations": {
         "en": {
@@ -1336,6 +1406,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "tell you when an alarm could not ring"
+          }
+        }
+      }
+    },
+    "鳴る: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings: %@"
           }
         }
       }

@@ -316,4 +316,67 @@
     <string name="silence_reason_title_code">題名の指定で鳴らさない予定です</string>
     <string name="silence_reason_calendar_action_off">カレンダーの動作の指定で鳴りません</string>
     <string name="silence_reason_mute_all">すべてミュート中です</string>
+    <!-- 止めた後の確認と鳴り直し (#483) -->
+    <string name="stop_confirm_channel">止めた後の確認</string>
+    <plurals name="stop_confirm_minutes_left">
+        <item quantity="other">開始まであと%1$d分</item>
+    </plurals>
+    <string name="stop_confirm_started">もう始まっています</string>
+    <plurals name="stop_confirm_rering_hint">
+        <item quantity="other">「確認した」を押さないと、%1$d分後にもう一度鳴ります</item>
+    </plurals>
+    <string name="stop_confirm_button">確認した</string>
+    <string name="stop_confirm_lead">アラームを止めました</string>
+    <string name="settings_confirm_after_stop_title">止めた後に予定を確認する</string>
+    <string name="settings_confirm_after_stop_hint">予定のアラームを止めると予定名と開始までの残りを出し、「確認した」を押すまで2分おきに最大3回鳴り直します。目覚ましのアラームは変わりません</string>
+    <!-- 設定の見出しと説明 (#482) -->
+    <string name="settings_ring_timing_title">予定の何分前に鳴らすか</string>
+    <string name="settings_ring_timing_follow_calendar">カレンダーの通知どおり</string>
+    <string name="settings_ring_timing_follow_preview">%1$s に鳴る（5分前の通知の場合）</string>
+    <string name="settings_ring_timing_follow_hint">各予定のカレンダーの通知の時刻にだけ鳴ります。通知の無い予定は開始時刻に鳴ります。カレンダーや予定ごとに「何分前」を選んだ物は、その時刻で鳴ります</string>
+    <string name="settings_ring_times_follow_desc">カレンダーの通知の時刻にだけ鳴ります。通知の無い予定は開始時刻に鳴ります。</string>
+    <string name="settings_snooze_title">スヌーズの長さ</string>
+    <string name="settings_weather_title">天気を出す</string>
+    <string name="settings_weather_location_title">天気の地点</string>
+    <string name="settings_weather_header_hint">予定の画面の上に、今日の天気を出します</string>
+    <string name="settings_weather_alarm_screen_hint">アラームが鳴っている画面に、天気を出します</string>
+    <!-- 予定ごとの鳴る時刻と出どころ (#482) -->
+    <string name="agenda_ring_times">鳴る: %1$s</string>
+    <string name="agenda_ring_source_app">アプリの設定</string>
+    <string name="agenda_ring_source_extra">追加の通知</string>
+    <string name="agenda_ring_source_calendar">カレンダーの通知</string>
+    <string name="agenda_ring_source_start">開始時（通知なし）</string>
+    <string name="agenda_ring_time_item">%1$s（%2$s）</string>
+    <string name="agenda_ring_time_sep">・</string>
+    <string name="settings_preview_sample_event">9:00 の予定</string>
+    <!-- 気づきやすさの点検 (#482) -->
+    <string name="notice_card_title">鳴っても気づきにくい設定があります</string>
+    <string name="notice_card_lead">寝ている時や離れている時に、鳴ったことに気づきにくくなります</string>
+    <string name="notice_alarm_volume_off">端末のアラーム音量が0です</string>
+    <string name="notice_alarm_volume_low">端末のアラーム音量が半分より小さいです</string>
+    <string name="notice_app_volume_low">アプリの音量の設定が半分より小さいです</string>
+    <string name="notice_vibrate_off">鳴っている間のバイブが切れています</string>
+    <string name="notice_dnd_silences">おやすみモード中で、今はアラームが鳴りません</string>
+    <string name="notice_confirm_off">止めた後に予定を確認する設定が切れています</string>
+    <string name="notice_fix_open_sound">音量を開く</string>
+    <string name="notice_fix_follow_device_volume">端末の音量にする</string>
+    <string name="notice_fix_turn_on">オンにする</string>
+    <string name="notice_fix_ring_in_dnd">おやすみモードでも鳴らす</string>
+    <!-- 最近の鳴動の各行に添える止め方 (#481) -->
+    <string name="ring_end_how_screen">鳴動画面で停止</string>
+    <string name="ring_end_how_open_source">通知元を開いて停止</string>
+    <string name="ring_end_how_overlay">重ねた停止画面で停止</string>
+    <string name="ring_end_how_notif_button">通知の「停止」で停止</string>
+    <string name="ring_end_how_notif_swipe">通知を払って停止</string>
+    <string name="ring_end_how_snooze_screen">鳴動画面でスヌーズ</string>
+    <string name="ring_end_how_snooze_overlay">重ねた停止画面でスヌーズ</string>
+    <string name="ring_end_how_auto_snooze">鳴り続けて自動でスヌーズ</string>
+    <string name="ring_end_how_timeout">鳴り続けて自動で止まった</string>
+    <string name="ring_end_how_other">停止</string>
+    <string name="ring_end_after_sec">%1$d秒で%2$s</string>
+    <string name="ring_end_by_itself">%2$s（%1$d秒）</string>
+    <string name="ring_end_locked">ロック中</string>
+    <string name="ring_end_noticed_no">気づかれていない</string>
+    <string name="ring_end_noticed_likely_no">気づいていないかも</string>
+    <string name="ring_end_sep">・</string>
 </resources>
