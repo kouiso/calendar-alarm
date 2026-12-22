@@ -444,4 +444,4 @@ data class NotificationRuleSpec(
 
 /** Instant を延長してもコードを読みやすくするだけの小さなエイリアス。 */
 val Instant.isPast: Boolean
-    get() = this < kotlinx.datetime.Clock.System.now()
+    get() = this < kotlin.time.Clock.System.now()

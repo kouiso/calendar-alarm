@@ -135,6 +135,9 @@ android {
     kotlin {
         compilerOptions {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+            // kotlinx-datetime 0.7 以降は Clock を標準ライブラリの kotlin.time.Clock に任せる。
+            // kotlin.time の Clock・Instant は ExperimentalTime の印付きなので、モジュール全体で許す
+            optIn.add("kotlin.time.ExperimentalTime")
         }
     }
 }

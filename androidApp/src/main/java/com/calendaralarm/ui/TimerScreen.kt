@@ -52,7 +52,7 @@ import com.calendaralarm.ui.theme.OutfitFontFamily
 import com.calendaralarm.shared.model.AlarmKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.datetime.Instant
 import java.text.SimpleDateFormat
 import java.util.Date
