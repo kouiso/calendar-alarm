@@ -100,6 +100,8 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        // AGP 9 で既定が false になった。defaultConfig の resValue（印刷サービスの有効・無効）に要る
+        resValues = true
     }
 
     testOptions {
