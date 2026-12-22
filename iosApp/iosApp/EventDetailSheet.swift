@@ -39,6 +39,13 @@ struct EventDetailSheet: View {
                     if let f = eventForecast { weatherCard(f) }
                     actionPicker
                     if !muted { timingPicker }
+                    // この予定が鳴る時刻と出どころ (#482)。予定一覧より長く、4行まで出す
+                    if !display.muted, let line = ringTimesText(display.ringTimes) {
+                        Text(line)
+                            .font(NightTheme.font(12))
+                            .foregroundStyle(NightTheme.indigo)
+                            .lineLimit(4)
+                    }
                     // 受け継いだ時刻のチップが増えても画面からはみ出さないよう横にスクロールさせる
                     ScrollView(.horizontal, showsIndicators: false) { extraChips }
                     if !ev.location.isEmpty { locationRow }

@@ -21,11 +21,9 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- フォアグラウンドサービス（鳴動中の生存に必要） -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <!-- 再起動後のアラーム復元 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- 電池最適化の除外をユーザーへ要求する Intent の起動に必要 -->
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- 天気 -->
     <uses-permission android:name="android.permission.INTERNET" />
 
@@ -68,11 +66,21 @@
             android:excludeFromRecents="true"
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
+        <!-- 止めた後の確認の画面 (#483)。ロック画面の上にも出す -->
+        <activity
+            android:name=".engine.StopConfirmActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
         <!-- 鳴動フォアグラウンドサービス -->
         <service
             android:name=".engine.AlarmService"
             android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
+            android:foregroundServiceType="systemExempted" />
 
         <!-- 通知アラーム: 他アプリの通知を監視してアラーム化。
              「通知へのアクセス」権限をユーザーがシステム設定で許可した時のみ動く -->
@@ -89,6 +97,7 @@
         <service
             android:name=".ai.MailPrintService"
             android:permission="android.permission.BIND_PRINT_SERVICE"
+            android:enabled="@bool/mail_print_service_enabled"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.printservice.PrintService" />

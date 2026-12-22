@@ -138,7 +138,7 @@ iOS は AlarmKit の予約上限 (約 64 件) と繰り返しが週次のみと�
 
 - `AlarmManager.setAlarmClock()` (最優先・設定アイコン表示) または
   `setExactAndAllowWhileIdle()` で時刻登録
-- 発火時に `mediaPlayback` フォアグラウンドサービス起動 → STREAM_ALARM で
+- 発火時に `systemExempted` フォアグラウンドサービス起動（#455。SCHEDULE_EXACT_ALARM・USE_EXACT_ALARM を持つアプリに使える型） → STREAM_ALARM で
   カスタム音をループ再生 + フルスクリーン Intent で鳴動画面表示 + バイブ
 - 停止/スヌーズは鳴動画面のボタン → サービス停止。スヌーズは次回発火を再登録
 - `BOOT_COMPLETED` / `TIMEZONE_CHANGED` / `DATE_CHANGED` レシーバで再展開・再登録
@@ -152,7 +152,7 @@ iOS は AlarmKit の予約上限 (約 64 件) と繰り返しが週次のみと�
 | POST_NOTIFICATIONS | 鳴動通知/事前通知 | Android 13+ |
 | USE_EXACT_ALARM | 正確なアラーム | アラーム中核アプリのため審査上許容 |
 | USE_FULL_SCREEN_INTENT | 鳴動画面 | Android 14+ は設定画面誘導あり |
-| FOREGROUND_SERVICE(_MEDIA_PLAYBACK/_DATA_SYNC) | 鳴動/同期 | |
+| FOREGROUND_SERVICE(_SYSTEM_EXEMPTED) | 鳴動 | |
 | RECEIVE_BOOT_COMPLETED | 再起動後の再登録 | |
 | VIBRATE / INTERNET | バイブ / 天気 | |
 | ACCESS_*_LOCATION (任意) | 現在地ベースの天気 | 未許可でも場所文字列ジオコーディングで代替 |
@@ -219,12 +219,10 @@ iOS は AlarmKit の予約上限 (約 64 件) と繰り返しが週次のみと�
 
 - 判定の順番: 予定一つへの個別指定 → 招待 → 種類 → 予定あり／なし。個別に「アラーム」を選んだ予定は必ず鳴る
 - 仮 (tentative) と、空き状況が取れない予定は「予定あり」として扱う
-- 予約の展開と予定一覧の表示は同じ判定を使う。Android は両方とも `AlarmExpander.passesEventFilters`。
-  iOS の予定一覧は Swift の写し (`Models.swift` の `passesEventFilters`) を使い、iOS の予約 (`SharedBridge.expand`) は
-  写しと同じ #306 より前の題の規則を使う (下の「iOS」)。このため iOS でも #307 まで予約と一覧は食い違わない
+- 予約の展開と予定一覧の表示は同じ判定を使う。Android は両方とも `AlarmExpander.passesEventFilters`。iOS の予約は `SharedBridge.expand` が同じ関数を通る。iOS の予定一覧は Swift の写し (`Models.swift` の `passesEventFilters`) で、題の規則は Android と同じ (#307)
 - 種類を OS が教えてくれるのは、Android の Google 連携時 (Calendar API の eventType) と、iOS の誕生日カレンダーだけ。
   それ以外はタイトルからの推定で、設定画面にもそう書く
-- タイトルからの推定 (#306、Android。`TitleMatchRule.WHOLE_TITLE_FOR_TIMED`): 終日の予定は題に語を含めば分類する (誕生日・勤務場所は終日の予定のため)。
+- タイトルからの推定 (#306・#307。Android と iOS): 終日の予定は題に語を含めば分類する (誕生日・勤務場所は終日の予定のため)。
   **時刻のある予定は、題全体が語と一致する時だけ分類する**。題の前後の空白を除き、大文字小文字と全角・半角の違い、
   空白 (NBSP など Unicode の空白を含む) の連なりを揃えてから、語と完全に等しいかを見る。「出社して面談」「有休申請の締切」「Microsoft Office 研修」は
   普通の予定として鳴り、「不在」「在宅」だけの時刻付きの予定は分類されて鳴らない。
@@ -234,14 +232,6 @@ iOS は AlarmKit の予約上限 (約 64 件) と繰り返しが週次のみと�
   終日の部分一致は小文字にするだけで、全角・半角と空白は揃えない (全角の「ＢＩＲＴＨＤＡＹ」は終日では分類されない)。
   オフィス・自宅・在宅の題全体の一致だけは、終日でも揃えてから見る (終日の「 在宅 」は勤務場所)。
   時刻のある予定の題に句読点・かっこ・ゼロ幅の文字が付いている時 (「不在。」「【不在】」) は語と等しくならず、普通の予定として鳴る (鳴る側に倒す)。
-- iOS (#307 まで。#201 の判断B「iOS は #307 まで別のまま」): 題の推定は #306 より前の規則のまま (`TitleMatchRule.LEGACY_SUBSTRING`)。
-  終日も時刻付きも題に語を含めば分類し、小文字にする以外は揃えない。オフィス・自宅・在宅の語は無い。
-  予約は `Engine.swift` → `SharedBridge.expand` → `AlarmExpander.expandEvents` を通り、`SharedBridge.expand` がこの規則を渡す。
-  予定一覧は Swift の写し (`Models.swift` の `classifyEventType`。同じ規則) を使う。写しの結果は `passesEventFilters` を通して、
-  行の鳴る・鳴らない (`AgendaView.swift` の `dropped` → `muted`・`notifies`) と、行のスイッチを ON にする時の判定 (`silencedWithoutOverride`) にだけ効く。
-  iOS の予定一覧に種類の名前は出ない (種類の名前が出るのは設定画面の種類ごとのスイッチだけ)。
-  このため iOS では、時刻のある「出社して面談」は今までどおり勤務場所として鳴らず、題が「オフィス」だけの予定は今までどおり鳴る。
-  #307 で Swift の写しと `SharedBridge.expand` の規則を一緒に Android と揃える。
 - 前から使っている人: Android は旧キー (`event_type_mask`) があれば選択を保つ。サイレントモードは「予定」と同じ値、予定なしは鳴らす。
   iOS は旧版の既定 (全部オン) のままなら一度も触っていないとみなして新しい既定値、変えていればその選択を保つ
 

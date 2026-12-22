@@ -38,7 +38,8 @@ struct SettingsView: View {
 
                     // 先頭: 鳴る時刻 (決定8, #121): Google の通知とアプリの時刻の両方で鳴ることを見せる
                     RingTimesCard(appMinutesBefore: store.state.defaultMinutesBefore,
-                                  useCalendarReminders: store.state.importEventReminders)
+                                  useCalendarReminders: store.state.importEventReminders,
+                                  followCalendarReminders: store.state.followCalendarReminders)
 
                     // 鳴動の状態 (前の権限カード) と最近の鳴動記録 (#51 PR3)。#121 の完了条件で先頭は鳴る時刻なので、その直下に置く
                     ringStatusCard
@@ -46,15 +47,41 @@ struct SettingsView: View {
                     // 既定値カード: 🔔タイミング / 😴スヌーズ / ☀天気
                     Card {
                         VStack(spacing: 14) {
+                            // 何の設定か分かるよう見出しを付ける (#482)
+                            Text("予定の何分前に鳴らすか")
+                                .font(NightTheme.font(13, weight: .semibold))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            let follow = store.state.followCalendarReminders
+                            // 「カレンダーの通知どおり」: アプリの何分前は使わず、各予定のカレンダーの通知の時刻にだけ鳴らす (#482)。
+                            // 名前が長く何分前と一列に並べると画面からはみ出すので、一つ上の行に置く
+                            IconRow("calendar.badge.clock") {
+                                Chips(items: [true], current: follow) { _ in
+                                    store.setFollowCalendarReminders(true); resync("follow calendar")
+                                } label: { _ in "カレンダーの通知どおり" }
+                            }
                             IconRow("bell.fill") {
-                                Chips(items: minutesOptions, current: store.state.defaultMinutesBefore) { m in
+                                // 通知どおりの間は、どの何分前も選んでいない見た目にする (押すと何分前へ戻る)
+                                Chips(items: minutesOptions, current: follow ? -1 : store.state.defaultMinutesBefore) { m in
                                     store.setDefaultMinutes(m); resync("default")
                                 } label: { m in m == 0 ? "開始時" : "\(m)分前" }
                             }
-                            PreviewLine(sample: "9:00 の予定",
-                                        result: "\(PreviewClock.clock(9 * 60 - store.state.defaultMinutesBefore)) に鳴る",
-                                        // 「カレンダーの通知設定を使う」を切ると通知の時刻では鳴らないので、注記も出さない
-                                        note: store.state.importEventReminders ? "＋ カレンダーの通知（重なれば1回）" : nil)
+                            if follow {
+                                PreviewLine(sample: "9:00 の予定",
+                                            result: "\(PreviewClock.clock(9 * 60 - PreviewClock.sampleGoogleReminderMinutes)) に鳴る（5分前の通知の場合）",
+                                            note: nil)
+                                Text("各予定のカレンダーの通知の時刻にだけ鳴ります。通知の無い予定は開始時刻に鳴ります。カレンダーや予定ごとに「何分前」を選んだ物は、その時刻で鳴ります")
+                                    .font(NightTheme.font(11)).foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            } else {
+                                PreviewLine(sample: "9:00 の予定",
+                                            result: "\(PreviewClock.clock(9 * 60 - store.state.defaultMinutesBefore)) に鳴る",
+                                            // 「カレンダーの通知設定を使う」を切ると通知の時刻では鳴らないので、注記も出さない
+                                            note: store.state.importEventReminders ? "＋ カレンダーの通知（重なれば1回）" : nil)
+                            }
+                            Text("スヌーズの長さ")
+                                .font(NightTheme.font(13, weight: .semibold))
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             IconRow("zzz") {
                                 Chips(items: snoozeOptions, current: store.state.defaultSnoozeMinutes) { m in
                                     store.setDefaultSnooze(m); resync("default")
@@ -84,6 +111,9 @@ struct SettingsView: View {
                                 Spacer(minLength: 0)
                             }
                             IconRow("sun.max.fill") {
+                                Text("天気を出す")
+                                    .font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                Spacer()
                                 Toggle("", isOn: Binding(get: { store.state.weatherEnabled },
                                                          set: { store.setWeatherEnabled($0) })).labelsHidden()
                             }
@@ -95,6 +125,25 @@ struct SettingsView: View {
                                 Toggle("", isOn: Binding(
                                     get: { store.state.muteAll },
                                     set: { store.setMuteAll($0); resync("mute all") }
+                                )).labelsHidden()
+                            }
+                            // 止めた後に予定を確認する (#483)。予定のアラームを止めると予定名と残りを出し、
+                            // 「確認した」を押すまで2分おきに最大3回鳴り直す。切ると待っている鳴り直しも取り消す
+                            IconRow("checkmark.circle.fill") {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("止めた後に予定を確認する")
+                                        .font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                    Text("予定のアラームを止めると予定名と開始までの残りを出し、「確認した」を押すまで2分おきに最大3回鳴り直します。目覚ましのアラームは変わりません")
+                                        .font(NightTheme.font(11)).foregroundStyle(.tertiary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer()
+                                Toggle("", isOn: Binding(
+                                    get: { store.state.confirmAfterStop },
+                                    set: { on in
+                                        store.setConfirmAfterStop(on)
+                                        if !on { Task { await engine.cancelStopConfirms() } }
+                                    }
                                 )).labelsHidden()
                             }
                             // アラーム音 (#101)。AlarmKit で指定できるのは音だけ。
@@ -209,7 +258,10 @@ struct SettingsView: View {
                             }
                             // 天気地点 (空=天気UI非表示) + 表示先
                             IconRow("location.fill") {
-                                TextField("地点", text: $weatherLocDraft)
+                                // 欄の名前 (#482)。空欄だと何を入れるか分からないため
+                                Text("天気の地点")
+                                    .font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                TextField("例: 東京", text: $weatherLocDraft)
                                     .font(NightTheme.font(14))
                                     .textFieldStyle(.roundedBorder)
                                 Button {
@@ -220,18 +272,36 @@ struct SettingsView: View {
                             }
                             if !store.state.weatherLocation.isEmpty {
                                 IconRow("rectangle.topthird.inset.filled") {
-                                    Text("ヘッダー").font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                    // 何が変わるかを一行で添える (#482)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("ヘッダー").font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                        Text("予定の画面の上に、今日の天気を出します").font(NightTheme.font(11)).foregroundStyle(.tertiary)
+                                    }
                                     Spacer()
                                     Toggle("", isOn: Binding(get: { store.state.weatherHeaderEnabled },
                                                               set: { store.setWeatherHeaderEnabled($0) })).labelsHidden()
                                 }
                                 IconRow("alarm.fill") {
-                                    Text("鳴動画面").font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("鳴動画面").font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                        Text("アラームが鳴っている画面に、天気を出します").font(NightTheme.font(11)).foregroundStyle(.tertiary)
+                                    }
                                     Spacer()
                                     Toggle("", isOn: Binding(get: { store.state.weatherOnAlarmScreen },
                                                               set: { store.setWeatherOnAlarmScreen($0) })).labelsHidden()
                                 }
                             }
+                            // Open-Meteo の利用条件（CC-BY 4.0）が求める出典の表示。地点が空でも天気を切っていても出す（#448）
+                            Text("天気のデータ: Open-Meteo.com")
+                                .font(NightTheme.font(11)).foregroundStyle(.secondary)
+                                .underline()
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .onTapGesture {
+                                    // CC-BY 4.0 の出典は提供元へのリンクを要求するのでタップで開けるようにする
+                                    if let url = URL(string: "https://open-meteo.com/") {
+                                        UIApplication.shared.open(url)
+                                    }
+                                }
                         }
                     }
                     .onAppear {
@@ -1020,12 +1090,16 @@ enum PreviewClock {
 struct RingTimesCard: View {
     let appMinutesBefore: Int
     let useCalendarReminders: Bool
+    /// 「カレンダーの通知どおり」(#482)。アプリの何分前は使わない
+    var followCalendarReminders: Bool = false
 
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: 6) {
                 Text("鳴る時刻").font(NightTheme.font(15, weight: .semibold))
-                Text(useCalendarReminders
+                Text(followCalendarReminders
+                     ? "カレンダーの通知の時刻にだけ鳴ります。通知の無い予定は開始時刻に鳴ります。"
+                     : useCalendarReminders
                      ? "Google カレンダーの通知の時刻に鳴ります。アプリで選ぶと、その時刻にも足して鳴ります。同じ時刻なら1回だけです。"
                      : "アプリで選んだ時刻に鳴ります。「カレンダーの通知設定を使う」がオフなので、Google カレンダーの通知では鳴りません。")
                     .font(NightTheme.font(12)).foregroundStyle(.secondary)
@@ -1033,13 +1107,15 @@ struct RingTimesCard: View {
                 HStack(spacing: 6) {
                     Text("\(PreviewClock.clock(9 * 60)) の予定").foregroundStyle(.secondary)
                     Image(systemName: "arrow.right").font(.system(size: 10)).foregroundStyle(.secondary)
-                    Text(PreviewClock.ringTimesLabel(
-                        eventMinute: 9 * 60, appMinutesBefore: appMinutesBefore,
-                        googleMinutesBefore: useCalendarReminders ? PreviewClock.sampleGoogleReminderMinutes : nil))
+                    Text(followCalendarReminders
+                         ? PreviewClock.clock(9 * 60 - PreviewClock.sampleGoogleReminderMinutes)
+                         : PreviewClock.ringTimesLabel(
+                            eventMinute: 9 * 60, appMinutesBefore: appMinutesBefore,
+                            googleMinutesBefore: useCalendarReminders ? PreviewClock.sampleGoogleReminderMinutes : nil))
                         .fontWeight(.semibold).foregroundStyle(NightTheme.indigo)
                 }
                 .font(NightTheme.font(13))
-                if useCalendarReminders {
+                if useCalendarReminders || followCalendarReminders {
                     Text("例の Google の時刻は「5分前」の通知の場合です。")
                         .font(NightTheme.font(10)).foregroundStyle(.secondary)
                 }

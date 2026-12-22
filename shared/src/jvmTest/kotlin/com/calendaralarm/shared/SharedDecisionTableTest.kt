@@ -7,6 +7,7 @@ import com.calendaralarm.shared.logic.SettingsPreview
 import com.calendaralarm.shared.model.AlarmRule
 import com.calendaralarm.shared.model.Availability
 import com.calendaralarm.shared.model.CalendarEvent
+import com.calendaralarm.shared.model.classifyEventType
 import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.shared.model.EventOverride
 import com.calendaralarm.shared.model.EventTypeFilter
@@ -122,6 +123,18 @@ class SharedDecisionTableTest {
     }
 
     @Test
+    fun titleClassification() {
+        for (row in rows("titleClassification")) {
+            val name = row.str("name")
+            val actual = classifyEventType(
+                row.str("title"),
+                row["allDay"]!!.jsonPrimitive.boolean,
+            )
+            assertEquals(row.str("expected"), actual.name, "titleClassification: $name")
+        }
+    }
+
+    @Test
     fun eventTypeFilter() {
         for (row in rows("eventTypeFilter")) {
             val name = row.str("name")
@@ -137,7 +150,7 @@ class SharedDecisionTableTest {
                 free = flag("free", true),
             )
             val ev = row["event"]!!.jsonObject
-            // 種類は必ず Google の eventType で渡す。タイトルでの分類 (#306 で変更中) には依存させない
+            // 種類は必ず Google の eventType で渡す。題の判定は titleClassification の節で見る
             val event = CalendarEvent(
                 id = "e", calendarId = "c1", title = "会議",
                 startMillis = 1_800_000_000_000L, endMillis = 1_800_003_600_000L, allDay = false,

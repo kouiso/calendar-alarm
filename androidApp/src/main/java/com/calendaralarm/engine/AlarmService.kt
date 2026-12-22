@@ -28,6 +28,7 @@ import com.calendaralarm.CrashReporter
 import com.calendaralarm.R
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.shared.logic.AlarmExpander
+import com.calendaralarm.shared.logic.RingRecord
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmState
 import kotlinx.coroutines.CoroutineScope
@@ -105,6 +106,10 @@ class AlarmService : Service() {
     // 直近に「アラートあり」で出した鳴動通知の対象。同じ鳴動の張替えでは再アラートせず、
     // 別の鳴動へ差し替わった時はヘッズアップ/FSI をもう一度出す
     @Volatile private var alertedInstanceId: String? = null
+    // 鳴り始めの端末の状態 (#481)。鳴動の終わりに RING_END の1行を書くために id ごとに覚える。
+    // 終わらせた経路が remove で取り出した時だけ書くので、1回の鳴動に記録は1行だけになる。
+    // 記録のためだけの値で、鳴動・停止の判断には使わない
+    private val ringStarts = java.util.concurrent.ConcurrentHashMap<String, RingFacts.Started>()
 
     private val app get() = application as CalendarAlarmApp
 
@@ -130,10 +135,15 @@ class AlarmService : Service() {
                     // MATCHED/PENDING は claimTeardownFor のロック内で畳み済み。
                     // PENDING (座席確保済みの未開始鳴動) は先代を畳み済みなので、守るべき
                     // 他の鳴動は無い。採用済みの資源ごと現行と同じく畳んである
-                    TeardownClaim.MATCHED, TeardownClaim.PENDING -> scope.launch {
-                        runCatching { app.container.repository.onDismissed(targetId) }
-                        releaseWaitingRings(targetId)
-                        finishIfIdle()
+                    TeardownClaim.MATCHED, TeardownClaim.PENDING -> {
+                        // 鳴動を畳んだ後に、止め方と秒数を読む (#481)。畳みと記録は独立で、記録の失敗は停止に響かない
+                        val end = takeRingEnd(targetId, RingRecord.How.of(intent.getStringExtra(EXTRA_STOP_SOURCE)))
+                        scope.launch {
+                            runCatching { app.container.repository.onDismissed(targetId) }
+                            recordRingEndDetached(targetId, end)
+                            releaseWaitingRings(targetId)
+                            finishIfIdle()
+                        }
                     }
                     TeardownClaim.REQUESTED -> scope.launch {
                         // 座席確保前の要求は墓標で抑止済み。現行鳴動には触れない
@@ -164,10 +174,14 @@ class AlarmService : Service() {
                     RingingOverlay.hide(this@AlarmService)
                 }
                 when (claim) {
-                    TeardownClaim.MATCHED, TeardownClaim.PENDING -> scope.launch {
-                        runCatching { app.container.repository.onSnoozed(targetId, mins) }
-                        releaseWaitingRings(targetId)
-                        finishIfIdle()
+                    TeardownClaim.MATCHED, TeardownClaim.PENDING -> {
+                        val end = takeRingEnd(targetId, RingRecord.How.of(intent.getStringExtra(EXTRA_STOP_SOURCE)))
+                        scope.launch {
+                            runCatching { app.container.repository.onSnoozed(targetId, mins) }
+                            recordRingEndDetached(targetId, end)
+                            releaseWaitingRings(targetId)
+                            finishIfIdle()
+                        }
                     }
                     TeardownClaim.REQUESTED -> scope.launch {
                         runCatching { app.container.repository.onSnoozed(targetId, mins) }
@@ -209,7 +223,7 @@ class AlarmService : Service() {
                     // 鳴らす経路へ進む時に確定値で張り替える。鳴らさないと読めた要求だけ、仮の通知に全画面とバイブを付けない
                     if (readRingChannelSettings(id)) dndSilentIds += id else dndSilentIds -= id
                     if (!startForegroundWithNotification(id)) {
-                        // BOOT_COMPLETED 処理中など、mediaPlayback FGS の起動が
+                        // BOOT_COMPLETED 処理中など、鳴動 FGS の起動が
                         // 禁止されているコンテキスト。ここで例外を上げると
                         // クラッシュループになるので見逃し扱いにして静かに畳む。
                         synchronized(ringLock) { requestedIds -= id }
@@ -316,6 +330,8 @@ class AlarmService : Service() {
                 null
             } else {
                 displaced = (ringingInstanceId.value ?: pendingStartId)?.takeIf { it != instanceId }
+                // 押し出された先代は鳴らし直す時に覚え直す。古い鳴り始めの値で後から記録しないよう捨てる (#481)
+                displaced?.let { ringStarts.remove(it) }
                 ringGen++
                 // 前面化は維持する: 直前に自分の startForeground で出した通知を
                 // ここで外すと、以後の鳴動は前面サービスでなくなり OS に畳まれ得る
@@ -365,8 +381,11 @@ class AlarmService : Service() {
         }
         // 世代確定後にだけ自分のインスタンスを共有状態へ書く (stale 世代が
         // 書き残すと DISMISS の id フォールバックや救出経路が古い id を見る)
+        // 鳴り始めの端末の状態 (#481)。ロックの外で読み、世代が現行の時だけ覚える
+        val started = RingFacts.probeStart(this, ringSettings)
         if (!adoptIfCurrent(gen) {
             currentInstance = instance
+            if (started != null) ringStarts[instanceId] = started else ringStarts.remove(instanceId)
             // タイトルが取れたので通知を張り替える。停止の世代前進と同じロック下で行う:
             // ロック外だと停止が通知を消した直後に張り替えが出し直し、通知だけ残る
             postRingNotification(instanceId)
@@ -463,6 +482,11 @@ class AlarmService : Service() {
                     // 鳴らせなかった履歴として残すのが競合の見え方と同じ。
                     val autoSnooze = ringSettings.autoSnooze &&
                         instance.snoozeSeq < ringSettings.autoSnoozeMax
+                    // 放置で終わった鳴動の記録 (#481)。上の畳みで音は止まっているので、ここで読む
+                    val end = takeRingEnd(
+                        instance.id,
+                        if (autoSnooze) RingRecord.How.AUTO_SNOOZE else RingRecord.How.TIMEOUT,
+                    )
                     if (autoSnooze) {
                         val mins = instance.snoozeMinutes.takeIf { it > 0 }
                             ?: ringSettings.defaultSnoozeMinutes
@@ -488,10 +512,44 @@ class AlarmService : Service() {
                             MissedNotifier.post(this@AlarmService, instance.title, instance.id)
                         }
                     }
+                    recordRingEndDetached(instance.id, end)
                     releaseWaitingRings(instance.id)
                     finishIfIdle()
                 }
             }
+        }
+    }
+
+    /**
+     * 鳴動を終わらせた経路が、その鳴動の鳴り始めの値を取り出して RING_END の detail を組む (#481)。
+     * 取り出せた1回だけが記録を書く。鳴り始めの値が無い (鳴り始める前に止めた・覚え損ねた) 時は null。
+     * 記録のためだけなので、何が起きても例外を外へ出さない
+     */
+    private fun takeRingEnd(id: String?, how: RingRecord.How): String? = try {
+        val started = id?.let { ringStarts.remove(it) }
+        if (id == null || started == null) null else RingFacts.endDetail(id, how, started, RingFacts.isLocked(this))
+    } catch (e: Exception) {
+        null
+    }
+
+    /**
+     * RING_END をアプリ寿命のスコープで書く。サービスのスコープだと、別の停止が先に finishIfIdle で
+     * サービスを畳んだ時に書きかけの記録ごと取り消されて消える (#481)
+     */
+    private fun recordRingEndDetached(id: String?, detail: String?) {
+        if (id == null || detail == null) return
+        app.container.appScope.launch { recordRingEnd(id, detail) }
+    }
+
+    /** RING_END を書く。書けなくても停止の後始末を続けられるよう例外は外へ出さない */
+    private suspend fun recordRingEnd(id: String?, detail: String?) {
+        if (id == null || detail == null) return
+        try {
+            app.container.repository.auditRing(RingRecord.ACTION, id, detail)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w(TAG, "鳴動の終わりの記録に失敗: $id", e)
         }
     }
 
@@ -578,7 +636,7 @@ class AlarmService : Service() {
                 if (Build.VERSION.SDK_INT >= 34) {
                     startForeground(
                         NOTIFICATION_ID, notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
                     )
                 } else {
                     startForeground(NOTIFICATION_ID, notification)
@@ -656,14 +714,19 @@ class AlarmService : Service() {
                 )
             }
         }
-        val dismiss = PendingIntent.getBroadcast(
-            this, 0,
+        // 「停止」ボタンと通知を払った時は同じ停止だが、記録で分けられるよう別の PendingIntent にする (#481)。
+        // extra は PendingIntent の同一性に数えられないので、request code を変えて別物にする
+        fun dismissIntent(requestCode: Int, source: RingRecord.How) = PendingIntent.getBroadcast(
+            this, requestCode,
             Intent(this, AlarmReceiver::class.java).apply {
                 action = ACTION_DISMISS
                 putExtra(EXTRA_INSTANCE_ID, instanceId)
+                putExtra(EXTRA_STOP_SOURCE, source.key)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val stopButton = dismissIntent(DISMISS_REQUEST_BUTTON, RingRecord.How.NOTIF_BUTTON)
+        val swiped = dismissIntent(DISMISS_REQUEST_SWIPE, RingRecord.How.NOTIF_SWIPE)
         // おやすみモードで鳴らさない要求は、すぐ畳むまでの間もバイブ・全画面を出さない (#149)。
         // CATEGORY_ALARM の通知は「アラームは許可」のおやすみモードを素通りするため
         // 設定を読めていない (タイムアウト) 間は、鳴らす側の既定 (バイブあり・DND無視・全画面) で出す。
@@ -691,9 +754,9 @@ class AlarmService : Service() {
             // おやすみモードで鳴らさない要求にも付けない (#149)
             .apply { if (inputs.forceFullScreen && !dndSilent) setFullScreenIntent(fullScreen, true) }
             .setContentIntent(fullScreen)
-            .setDeleteIntent(dismiss)
+            .setDeleteIntent(swiped)
             // 鳴動画面に辿り着けなくても通知シェードから必ず止められる退路
-            .addAction(0, "停止", dismiss)
+            .addAction(0, "停止", stopButton)
             .build()
     }
 
@@ -1018,6 +1081,12 @@ class AlarmService : Service() {
         const val ACTION_SNOOZE = "com.calendaralarm.action.SNOOZE"
         const val EXTRA_INSTANCE_ID = "instance_id"
         const val EXTRA_SNOOZE_MINUTES = "snooze_minutes"
+        /** 停止・スヌーズの経路 (RingRecord.How.key)。鳴動の終わりの記録に書く (#481)。無ければ other */
+        const val EXTRA_STOP_SOURCE = "stop_source"
+        // 鳴動通知の「停止」と、払った時の削除の Intent の request code (#481)。
+        // 「停止」は以前から 0 なので、更新の前に出ていた通知のボタンもそのまま効く
+        private const val DISMISS_REQUEST_BUTTON = 0
+        private const val DISMISS_REQUEST_SWIPE = 1
         // トラブルシューティング画面がチャンネルの重要度・ロック画面表示を検査するので公開
         const val CHANNEL_ID = "alarm_vib"
         const val CHANNEL_ID_NOVIB = "alarm_novib"

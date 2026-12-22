@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- テーマ付きアイコン用の単色の層 (#209)。前景と同じ形を全部白にした物 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:scaleX="0.7" android:scaleY="0.7" android:translateX="19" android:translateY="19">
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="7"
+            android:pathData="M30,26h40a12,12 0 0 1 12,12v34a12,12 0 0 1 -12,12h-40a12,12 0 0 1 -12,-12v-34a12,12 0 0 1 12,-12z" />
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="7"
+            android:strokeLineCap="round"
+            android:pathData="M36,15v13M64,15v13" />
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="6"
+            android:pathData="M36,56a14,14 0 1 0 28,0a14,14 0 1 0 -28,0z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M44.5,56a5.5,5.5 0 1 0 11,0a5.5,5.5 0 1 0 -11,0z" />
+    </group>
+</vector>

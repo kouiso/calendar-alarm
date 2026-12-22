@@ -34,6 +34,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.calendaralarm.shared.logic.RingRecord
 import kotlinx.coroutines.launch
 
 /**
@@ -350,6 +351,7 @@ object RingingOverlay {
                     Intent(context, AlarmService::class.java).apply {
                         action = AlarmService.ACTION_SNOOZE
                         putExtra(AlarmService.EXTRA_INSTANCE_ID, instanceId)
+                        putExtra(AlarmService.EXTRA_STOP_SOURCE, RingRecord.How.SNOOZE_OVERLAY.key)
                     },
                 )
             }
@@ -380,6 +382,7 @@ object RingingOverlay {
                             action = AlarmService.ACTION_SNOOZE
                             putExtra(AlarmService.EXTRA_INSTANCE_ID, instanceId)
                             putExtra(AlarmService.EXTRA_SNOOZE_MINUTES, minutes)
+                            putExtra(AlarmService.EXTRA_STOP_SOURCE, RingRecord.How.SNOOZE_OVERLAY.key)
                         },
                     )
                 }
@@ -486,6 +489,8 @@ object RingingOverlay {
             Intent(context, AlarmReceiver::class.java).apply {
                 action = AlarmService.ACTION_DISMISS
                 putExtra(AlarmService.EXTRA_INSTANCE_ID, instanceId)
+                // 鳴動の終わりの記録で、オーバーレイから止めたと分かるようにする (#481)
+                putExtra(AlarmService.EXTRA_STOP_SOURCE, RingRecord.How.OVERLAY.key)
             },
         )
     }

@@ -31,7 +31,8 @@ android {
             raw.toIntOrNull()?.takeIf { it >= 1 }
                 ?: throw GradleException("versionCode must be a positive integer: $raw")
         } ?: 1
-        versionName = "0.1.0"
+        // 利用者に見える版 (#453)。配布は -PversionName=<版> で渡す。空白なら既定に戻る
+        versionName = providers.gradleProperty("versionName").orNull?.takeIf { it.isNotBlank() } ?: "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // AI のキーは利用者に入力させず、ビルドする側が渡す (局長決定 2026-10-17 で入力欄を廃止)。
         // 渡さないビルドでは AI の入口を出さない
@@ -39,10 +40,38 @@ android {
             .orElse(providers.environmentVariable("OPENROUTER_API_KEY"))
             .getOrElse("")
         buildConfigField("String", "OPENROUTER_API_KEY", "\"${openRouterKey.replace("\"", "")}\"")
+        // AI の鍵が無いビルドでは印刷サービス（メールから予定の受け口）を無効にする (#452 子 C)。
+        // 鍵が無いと PDF を予定に変換できず行き止まりになるため、サービスごと出さない
+        resValue("bool", "mail_print_service_enabled", openRouterKey.isNotBlank().toString())
+    }
+
+    // Play へ出す版の署名 (#453)。4つの環境変数がそろった時だけ入れる。
+    // 手元や PR の CI では無いので署名なしで作れる。一部だけあると気づかず署名なしになるのを防ぐため止める
+    signingConfigs {
+        create("upload") {
+            val storeFileValue = providers.environmentVariable("ANDROID_UPLOAD_KEYSTORE_FILE").orNull
+            val storePasswordValue = providers.environmentVariable("ANDROID_UPLOAD_KEYSTORE_PASSWORD").orNull
+            val keyAliasValue = providers.environmentVariable("ANDROID_UPLOAD_KEY_ALIAS").orNull
+            val keyPasswordValue = providers.environmentVariable("ANDROID_UPLOAD_KEY_PASSWORD").orNull
+            val present = listOf(storeFileValue, storePasswordValue, keyAliasValue, keyPasswordValue).count { !it.isNullOrBlank() }
+            if (present in 1..3) {
+                throw GradleException("ANDROID_UPLOAD_* must be set together")
+            }
+            if (present == 4) {
+                storeFile = file(storeFileValue!!)
+                storePassword = storePasswordValue
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
+            }
+        }
     }
 
     buildTypes {
         release {
+            // 署名の4つがそろった時だけ upload 鍵で署名する (そろっていなければ署名なしのまま)
+            if (signingConfigs.getByName("upload").storeFile != null) {
+                signingConfig = signingConfigs.getByName("upload")
+            }
             // R8 (縮小・難読化・最適化)。戻す時はこの 1 行を false にする (#220)
             isMinifyEnabled = true
             isShrinkResources = isMinifyEnabled
