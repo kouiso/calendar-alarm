@@ -3,10 +3,9 @@ package com.calendaralarm.data.calendar
 import android.accounts.Account
 import android.accounts.AccountManager
 import android.content.Context
+import android.content.Intent
 import com.google.android.gms.auth.GoogleAuthUtil
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.auth.api.signin.GoogleSignInClient
-import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.common.api.Scope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -32,14 +31,33 @@ object GoogleCalendarTypes {
     private const val AUTH_SCOPE = "oauth2:$CALENDAR_EVENTS_READONLY"
     private const val API = "https://www.googleapis.com/calendar/v3"
 
-    /** 設定画面の「Googleカレンダー連携」ボタンが使うサインインクライアント。 */
-    fun signInClient(context: Context): GoogleSignInClient = GoogleSignIn.getClient(
-        context,
-        GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-            .requestEmail()
-            .requestScopes(Scope(CALENDAR_EVENTS_READONLY))
-            .build(),
+    /** 端末の Google アカウントの種類。AccountManager と AuthorizationRequest で同じ値を使う。 */
+    const val GOOGLE_ACCOUNT_TYPE = "com.google"
+
+    /**
+     * 設定画面の「連携」ボタンが最初に出す、端末の Google アカウントを選ぶ画面。
+     * play-services-auth 22 で GoogleSignIn（選んだアカウントのメールを返していた）が無くなったため、
+     * アカウントは OS の選択画面で選ぶ。ここで選んだアカウントはこのアプリから見えるようになるので、
+     * [fetchEventTypes] の AccountManager 検索もそのまま見つけられる。
+     */
+    fun accountChooserIntent(): Intent = AccountManager.newChooseAccountIntent(
+        null,
+        null,
+        arrayOf(GOOGLE_ACCOUNT_TYPE),
+        null,
+        null,
+        null,
+        null,
     )
+
+    /**
+     * 選んだアカウントに、イベント読取のスコープの同意を求める要求。
+     * 同意が済むと [fetchEventTypes] の GoogleAuthUtil.getToken が同じアカウントでトークンを取れる。
+     */
+    fun authorizationRequest(accountEmail: String): AuthorizationRequest = AuthorizationRequest.builder()
+        .setRequestedScopes(listOf(Scope(CALENDAR_EVENTS_READONLY)))
+        .setAccount(Account(accountEmail, GOOGLE_ACCOUNT_TYPE))
+        .build()
 
     /**
      * 連携済みアカウントの Calendar API から [beginMillis, endMillis) の
@@ -54,7 +72,7 @@ object GoogleCalendarTypes {
         endMillis: Long,
     ): Map<String, String>? = withContext(Dispatchers.IO) {
         val account = AccountManager.get(context)
-            .getAccountsByType("com.google")
+            .getAccountsByType(GOOGLE_ACCOUNT_TYPE)
             .firstOrNull { it.name.equals(accountEmail, ignoreCase = true) }
             // AccountManager に無い = 端末にもGoogleログイン無し。トークンは取れない。
             ?: return@withContext null
