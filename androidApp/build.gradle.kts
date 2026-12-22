@@ -166,7 +166,7 @@ dependencies {
     implementation(libs.kotlinx.datetime)
     implementation(libs.kotlinx.coroutines.android)
     // Googleカレンダー連携 (Calendar API の eventType 取得に必要)
-    implementation("com.google.android.gms:play-services-auth:21.3.0")
+    implementation("com.google.android.gms:play-services-auth:22.0.0")
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.pdfbox.android)
     // 落ちた時の stack trace を自動で集める。Analytics は入れない (breadcrumb が無くても集計と通知は動く)
