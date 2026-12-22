@@ -65,7 +65,7 @@ import com.calendaralarm.shared.model.StandaloneAlarm
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.calendaralarm.shared.model.RepeatMode
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate

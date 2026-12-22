@@ -129,7 +129,7 @@ import com.calendaralarm.ui.theme.StatusColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

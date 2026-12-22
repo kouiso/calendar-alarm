@@ -48,7 +48,7 @@ import com.calendaralarm.R
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.shared.logic.WeekCalendar
 import com.calendaralarm.ui.theme.StatusColors
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
