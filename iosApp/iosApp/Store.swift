@@ -161,13 +161,28 @@ final class Store: ObservableObject {
         save()
     }
 
+    /// NOTE: Engine が Store を持つので、Store からは参照せずここで知らせる。引数は再同期の理由 (#256)
+    /// mutate では知らせない。再同期自身が mutate で書くため、止まらなくなる
+    var onScheduleSettingsChanged: ((String) -> Void)?
+
+    private func scheduleSettingsChanged(_ reason: String) { onScheduleSettingsChanged?(reason) }
+
     // MARK: - settings
 
     /// 「何分前」を選んだら「カレンダーの通知どおり」は外す (Android の setDefaultMinutesBefore と同じ, #482)
-    func setDefaultMinutes(_ v: Int) { mutate { $0.defaultMinutesBefore = v; $0.followCalendarReminders = false } }
+    func setDefaultMinutes(_ v: Int) {
+        mutate { $0.defaultMinutesBefore = v; $0.followCalendarReminders = false }
+        scheduleSettingsChanged("default")
+    }
     /// 「カレンダーの通知どおり」を選ぶ・外す (#482)。保存済みの「何分前」は残す (外した時に戻る)
-    func setFollowCalendarReminders(_ v: Bool) { mutate { $0.followCalendarReminders = v } }
-    func setDefaultSnooze(_ v: Int) { mutate { $0.defaultSnoozeMinutes = v } }
+    func setFollowCalendarReminders(_ v: Bool) {
+        mutate { $0.followCalendarReminders = v }
+        scheduleSettingsChanged("follow calendar")
+    }
+    func setDefaultSnooze(_ v: Int) {
+        mutate { $0.defaultSnoozeMinutes = v }
+        scheduleSettingsChanged("default")
+    }
     func toggleSnoozePreset(_ m: Int) { mutate { $0.snoozePresets = SnoozePresets.toggled($0.snoozePresets, m) } }
     func setWeatherEnabled(_ v: Bool) { mutate { $0.weatherEnabled = v } }
     /// 既定のアラーム音を変える。前の音のファイルは、どの予約の記録も指さなくなってから Engine が消す
@@ -179,11 +194,26 @@ final class Store: ObservableObject {
     func setShowWeekNumbers(_ v: Bool) { mutate { $0.showWeekNumbers = v } }
     func setFirstWeekday(_ v: Int) { mutate { $0.firstWeekday = WeekDisplay.normalize(v) } }
     func setShowNextEvent(_ v: Bool) { mutate { $0.showNextEvent = v } }
-    func setDefaultStartAction(_ a: EventAction) { mutate { $0.defaultStartAction = a.rawValue } }
-    func setDefaultReminderAction(_ a: EventAction) { mutate { $0.defaultReminderAction = a.rawValue } }
-    func setTitleCodes(_ v: TitleCodeSettings) { mutate { $0.titleCodes = v } }
-    func setEventTypeFilter(_ v: EventTypeFilter) { mutate { $0.eventTypeFilter = v } }
-    func setRingFree(_ v: Bool) { mutate { $0.eventTypeFilter.free = v } }
+    func setDefaultStartAction(_ a: EventAction) {
+        mutate { $0.defaultStartAction = a.rawValue }
+        scheduleSettingsChanged("default action")
+    }
+    func setDefaultReminderAction(_ a: EventAction) {
+        mutate { $0.defaultReminderAction = a.rawValue }
+        scheduleSettingsChanged("default action")
+    }
+    func setTitleCodes(_ v: TitleCodeSettings) {
+        mutate { $0.titleCodes = v }
+        scheduleSettingsChanged("title codes")
+    }
+    func setEventTypeFilter(_ v: EventTypeFilter) {
+        mutate { $0.eventTypeFilter = v }
+        scheduleSettingsChanged("event type filter")
+    }
+    func setRingFree(_ v: Bool) {
+        mutate { $0.eventTypeFilter.free = v }
+        scheduleSettingsChanged("free events")
+    }
     func toggleEventType(_ t: EventType) {
         var g = state.eventTypeFilter
         switch t {
@@ -195,6 +225,7 @@ final class Store: ObservableObject {
         case .event: g.event.toggle()
         }
         mutate { $0.eventTypeFilter = g }
+        scheduleSettingsChanged("event type filter")
     }
     func toggleInviteStatus(_ s: InviteStatus) {
         mutate { f in
@@ -205,11 +236,21 @@ final class Store: ObservableObject {
             case .declined: f.inviteFilter.declined.toggle()
             }
         }
+        scheduleSettingsChanged("invite filter")
     }
-    func setImportEventReminders(_ v: Bool) { mutate { $0.importEventReminders = v } }
+    func setImportEventReminders(_ v: Bool) {
+        mutate { $0.importEventReminders = v }
+        scheduleSettingsChanged("import reminders")
+    }
     /// 全イベント共通の追加リマインダー (分リスト, #143)。重複は展開側で弾く
-    func setExtraReminderOffsets(_ v: [Int]) { mutate { $0.extraReminderOffsets = Array(Set(v)).sorted() } }
-    func setMuteAll(_ v: Bool) { mutate { $0.muteAll = v } }
+    func setExtraReminderOffsets(_ v: [Int]) {
+        mutate { $0.extraReminderOffsets = Array(Set(v)).sorted() }
+        scheduleSettingsChanged("common reminders")
+    }
+    func setMuteAll(_ v: Bool) {
+        mutate { $0.muteAll = v }
+        scheduleSettingsChanged("mute all")
+    }
     func setConfirmAfterStop(_ v: Bool) { mutate { $0.confirmAfterStop = v } }
     func putStopConfirm(_ root: String, _ v: StopConfirmDTO) { mutate { $0.stopConfirms[root] = v } }
     func removeStopConfirm(_ root: String) { mutate { $0.stopConfirms.removeValue(forKey: root) } }
@@ -264,6 +305,7 @@ final class Store: ObservableObject {
             }
             $0.calendarRules[calendarId] = r
         }
+        scheduleSettingsChanged("cal pref")
     }
 
     // MARK: - account settings (#74)
@@ -275,6 +317,7 @@ final class Store: ObservableObject {
 
     func setAccountSetting(_ accountKey: String, _ setting: AccountSettingDTO) {
         mutate { $0.accountSettings[accountKey] = setting }
+        scheduleSettingsChanged("account setting")
     }
 
     /// アカウントの「使う」「鳴らす」が両方 ON か
@@ -321,6 +364,7 @@ final class Store: ObservableObject {
 
     func setCalendarRule(_ calendarId: String, _ rule: AlarmRuleDTO) {
         mutate { $0.calendarRules[calendarId] = rule }
+        scheduleSettingsChanged("cal pref")
     }
 
     // MARK: - event overrides

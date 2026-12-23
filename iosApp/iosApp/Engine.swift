@@ -59,6 +59,10 @@ final class Engine: ObservableObject {
         } else {
             self.scheduler = NotificationScheduler()
         }
+        self.store.onScheduleSettingsChanged = { [weak self] reason in
+            guard let self else { return }
+            Task { await self.resync(reason: reason) }
+        }
         observeAlarmUpdates()
     }
 
