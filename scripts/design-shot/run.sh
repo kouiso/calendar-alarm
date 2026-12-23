@@ -7,8 +7,8 @@
 #   環境変数 PHASES_ONLY (空白区切り) があれば、その中の phase だけを撮る。
 #
 # どの画面も、uiautomator の中身が期待どおりと確かめてから撮る。
-# 結果: <out_dir>/manifest.tsv (name<TAB>PASS|FAIL<TAB>理由)。失敗した画面は FAIL-<name>.png。
-# 1 つでも FAIL なら exit 1。
+# 結果: <out_dir>/manifest.tsv (name<TAB>PASS|FAIL|EXPECTED-FAIL<TAB>理由)。失敗した画面は <結果>-<name>.png。
+# EXPECTED-FAIL は OS の決まりで撮れない画面 (ロック中の重ねた窓)。1 つでも FAIL なら exit 1。
 # pipefail は使わない: grep -q が先に終わると書く側が SIGPIPE で失敗し、在る物を無いと読む
 set -u
 
@@ -79,6 +79,8 @@ crash_report() {
 
 # 撮る前に追加で確かめる関数の名前。shot の reason に理由を入れて非ゼロを返すと失敗にする
 PRECHECK=""
+# 撮れなかった時に、OS の決まりどおりの結果かを確かめる関数の名前
+EXPECTED_CHECK=""
 # 鳴動の画面で見えていた窓。manifest に添える
 WINDOW_STATE=""
 # 失敗の理由に添える注記
@@ -110,6 +112,12 @@ shot() {
     return 0
   fi
   [ "$ok" = 1 ] && reason="screencap failed"
+  if [ "$ok" = 0 ] && [ -n "$EXPECTED_CHECK" ] && "$EXPECTED_CHECK" "$xml"; then
+    adb exec-out screencap -p > "$OUT/EXPECTED-FAIL-$name.png" 2>/dev/null
+    mv "$xml" "$OUT/EXPECTED-FAIL-$name.xml"
+    record "$name" EXPECTED-FAIL "OS does not show app overlays above the lock screen; not capturable, a real device should not either (handled in #337)"
+    return 0
+  fi
   adb exec-out screencap -p > "$OUT/FAIL-$name.png" 2>/dev/null
   [ -f "$xml" ] && mv "$xml" "$OUT/FAIL-$name.xml"
   record "$name" FAIL "${reason}${NOTE:+ ($NOTE)}${WINDOW_STATE:+ $WINDOW_STATE}"
@@ -441,7 +449,7 @@ phase_352() {
 # ---------- #407 3日・月・時間軸・天気カード ----------
 
 phase_407() {
-  local mode theme forecast='re:東京・\d\d:\d\d の予報'
+  local mode theme failed="" forecast='re:東京・\d\d:\d\d の予報'
   reset_app
   grant_all
   new_calendar
@@ -470,9 +478,25 @@ phase_407() {
       tap 定例
       wait_for "$forecast" 20 || NOTE="weather card did not load after a retry (needs network)"
     fi
-    shot "design407-emu-home-4-weather-$theme" 10 --expect 定例 --expect 東京 --expect "$forecast"
+    shot "design407-emu-home-4-weather-$theme" 10 --expect 定例 --expect 東京 --expect "$forecast" || failed=yes
     NOTE=""
   done
+  [ -z "$failed" ] || diagnose_weather
+}
+
+# 天気が出ない原因の切り分け。ログに書くだけで結果は変えない (天気は本物を取りに行く)
+diagnose_weather() {
+  local host header=no
+  for host in geocoding-api.open-meteo.com api.open-meteo.com; do
+    # 0 か 124 (つながった後、相手が黙っていて timeout) なら届いている
+    log "weather diagnosis: nc $host:443 rc=$(sh_ "timeout 8 nc -w 5 $host 443 </dev/null >/dev/null 2>&1; echo \$?")"
+  done
+  # 日本語の地点名だけが引けないのかを、ローマ字の地点の見出し (今の天気) で見る
+  harness WEATHER --es location Tokyo >/dev/null
+  launch
+  wait_for 're:.*\d+°.*' 20 && header=yes
+  log "weather diagnosis: header weather for 'Tokyo' shown=$header (header for '東京' is checked in the views shots)"
+  ui_dump "$OUT/.wait.xml" && log "weather diagnosis texts: $("${SHOT[@]}" texts "$OUT/.wait.xml")"
 }
 
 # ---------- #408 日付の見出しと予定がない画面 ----------
@@ -562,6 +586,20 @@ check_window() {
 want_activity() { check_window activity; }
 want_overlay() { check_window overlay; }
 
+# ロック中の重ねた窓が撮れない時、鳴動が起きていて通知がロック画面に出ている事まで確かめる。
+# ring_shot の title を読む
+locked_overlay_hidden() {
+  local why
+  service_alive || return 1
+  sh_ dumpsys window | grep -q "isKeyguardShowing=true" || return 1
+  sh_ dumpsys activity activities | grep -qE "ResumedActivity.*engine\.RingingActivity" && return 1
+  sh_ dumpsys window windows > "$OUT/.ring.window.txt"
+  ui_dump "$1" || return 1
+  why=$("${SHOT[@]}" locked-overlay "$1" "$OUT/.ring.window.txt" "$title") && return 0
+  log "not the expected lock screen result: $why"
+  return 1
+}
+
 # ring_shot <name> <activity|overlay> <locked|app> <test|event>
 ring_shot() {
   local name=$1 ui=$2 where=$3 kind=$4 id title=テスト鳴動 starts=まもなく開始 startsIn=0 lock=""
@@ -608,9 +646,10 @@ ring_shot() {
         record "$name" FAIL "$lock"
       else
         PRECHECK="want_$ui"
+        [ "$where-$ui" = locked-overlay ] && EXPECTED_CHECK=locked_overlay_hidden
         shot "$name" 25 --expect "$SLIDE_DESC" --expect "$title" --expect "$starts" \
           --expect "re:スヌーズ \d+分" --expect "re:\d+月\d+日 \(.\)"
-        PRECHECK=""
+        PRECHECK="" EXPECTED_CHECK=""
         sh_ dumpsys window windows | grep -E "Window #[0-9]+ .*$PKG|ty=APPLICATION_OVERLAY" > "$OUT/$name.window.txt"
       fi
     fi
@@ -674,7 +713,7 @@ for phase in "$@"; do
   fi
   log "=== phase $phase"
   "phase_${phase//-/_}"
-  PRECHECK="" NOTE=""
+  PRECHECK="" EXPECTED_CHECK="" NOTE=""
 done
 
 rm -f "$OUT"/.*.xml "$OUT"/.*.txt
