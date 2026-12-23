@@ -2,7 +2,7 @@
 # 360x740dp の emulator で画面を撮る。design_shot.yml から呼ばれる。
 #
 #   run.sh <apk> <out_dir> <phase>...
-#     272 333 350 352 407 408 337 : API 35 で撮る (337 は鳴らすので最後に置く)
+#     272 333 342 350 352 407 408 337 : API 35 で撮る (337 は鳴らすので最後に置く)
 #     350-api32               : 正確なアラームの許可が欠ける列 (API 32 だけで起きる)
 #     352-api32               : 3ボタンの後ろの帯をアプリが塗る版 (API 34 以下)
 #   環境変数 PHASES_ONLY (空白区切り) があれば、その中の phase だけを撮る。
@@ -22,7 +22,7 @@ shift 2
 read -r -d '' -a ONLY <<< "${PHASES_ONLY:-}"
 for phase in "$@" ${ONLY[@]+"${ONLY[@]}"}; do
   case "$phase" in
-    272 | 333 | 350 | 350-api32 | 352 | 352-api32 | 407 | 408 | 337) ;;
+    272 | 333 | 342 | 350 | 350-api32 | 352 | 352-api32 | 407 | 408 | 337) ;;
     *) echo "unknown phase: $phase" >&2; exit 2 ;;
   esac
 done
@@ -331,6 +331,92 @@ phase_333() {
     shot "design333-emu-reasons-$(theme_name "$mode")" 30 --expect 会議 --expect 定例 \
       --expect 招待の返事で対象外 --expect カレンダーが鳴らさない設定 --forbid design --forbid muted
   done
+}
+
+# ---------- #342 タイマーとストップウォッチ ----------
+
+# 動いている間は画面が変わり続けて uiautomator が中身を取れないので、押す場所は始める前に全部読む
+stopwatch_two_laps() {
+  local start lap
+  wait_for リセット 15 || return 1
+  start=$("${SHOT[@]}" center "$OUT/.wait.xml" 開始) && lap=$("${SHOT[@]}" center "$OUT/.wait.xml" ラップ) || return 1
+  # shellcheck disable=SC2086
+  {
+    sh_ input tap $start
+    sleep 2
+    sh_ input tap $lap
+    sleep 2
+    sh_ input tap $lap
+    sleep 1
+    sh_ input tap $start
+  } >/dev/null
+  sleep 1
+}
+
+alarm_clock() {
+  sh_ dumpsys alarm > "$OUT/.alarm.txt"
+  "${SHOT[@]}" alarm-clock "$OUT/.alarm.txt"
+}
+
+# 分を回して選び、開始で予約され、キャンセルで消える事を見る。鳴る前に必ず消すので音は出ない
+timer_reservation() {
+  local name=design342-emu-reservation five start chip at minutes
+  launch
+  tap タイマー
+  if ! wait_for "ゆで卵 5分" 15 || ! five=$("${SHOT[@]}" center "$OUT/.wait.xml" 5) ||
+    ! start=$("${SHOT[@]}" center "$OUT/.wait.xml" 開始) || ! chip=$("${SHOT[@]}" center "$OUT/.wait.xml" "ゆで卵 5分"); then
+    fail_shot "$name" "the timer tab did not open"
+    return
+  fi
+  if alarm_clock >/dev/null; then
+    fail_shot "$name" "another alarm is already reserved"
+    return
+  fi
+  sh_ input swipe "${five% *}" "${five#* }" "${five% *}" "$((${five#* } - 120))" 800 >/dev/null
+  sleep 2
+  # shellcheck disable=SC2086
+  sh_ input tap $start >/dev/null
+  sleep 2
+  if ! at=$(alarm_clock); then
+    grep -A8 "Next alarm clock information" "$OUT/.alarm.txt" > "$OUT/FAIL-$name.txt"
+    fail_shot "$name" "no reservation after start"
+  else
+    minutes=$(((at - $(sh_ date +%s) * 1000 + 30000) / 60000))
+    adb exec-out screencap -p > "$OUT/$name.png"
+    # キャンセルは、止まっている時の札の行と同じ高さに幅いっぱいで出る
+    sh_ input tap 540 "${chip#* }" >/dev/null
+    sleep 2
+    if [ "$minutes" -le 5 ] || [ "$minutes" -gt 90 ]; then
+      record "$name" FAIL "reserved $minutes min ahead, expected 6-90 (the wheel was turned from 5)"
+    elif alarm_clock >/dev/null; then
+      record "$name" FAIL "the reservation is still there after cancel"
+    else
+      record "$name" PASS "reserved $minutes min ahead by the wheel, gone after cancel"
+    fi
+  fi
+}
+
+phase_342() {
+  local mode theme
+  reset_app
+  grant_all
+  for mode in yes no; do
+    theme=$(theme_name "$mode")
+    night "$mode"
+    launch
+    tap タイマー
+    shot "design342-emu-timer-$theme" 20 --expect "ゆで卵 5分" --expect 4 --expect 5 --expect 6 --timer-button
+    tap ストップウォッチ
+    if stopwatch_two_laps; then
+      shot "design342-emu-stopwatch-$theme" 15 --expect 開始 --expect リセット \
+        --expect 're:ラップ 2: \d+:\d\d\.\d\d' --expect 're:ラップ 1: \d+:\d\d\.\d\d' --forbid 停止
+    else
+      fail_shot "design342-emu-stopwatch-$theme" "the stopwatch did not open"
+    fi
+  done
+  timer_reservation
+  # 途中で失敗しても予約を残さない
+  reset_app
 }
 
 # ---------- #350 許可を頼む画面 ----------

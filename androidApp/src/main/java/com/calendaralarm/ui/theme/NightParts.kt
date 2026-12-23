@@ -192,6 +192,32 @@ fun NightButton(
     }
 }
 
+/** .ob: 高さ 52・角 26・背景なし・内側 1dp の --out・文字 15 Medium --tx。押せない時は濃さ .45 */
+@Composable
+fun NightOutlineButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Box(
+        modifier
+            .height(52.dp)
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(NightShapes.pill)
+            .border(1.dp, NightTokens.out, NightShapes.pill)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
 /** .lnk: 幅いっぱい・高さ 44 以上・14sp Medium・--mu・背景なし */
 @Composable
 fun NightLinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -395,5 +421,31 @@ fun NightTopBar(
             lineHeight = titleSize * 1.35f,
         )
         actions()
+    }
+}
+
+/** .top.pl: 高さ 78 以上・余白 上 26 下 8 左右 20。文字は 30sp SemiBold (大きさは #406 が直す) */
+@Composable
+fun NightPageTitle(
+    title: String,
+    modifier: Modifier = Modifier,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 78.dp)
+            .padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            modifier = Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 30.sp,
+            fontWeight = FontWeight.SemiBold,
+            lineHeight = 40.5.sp,
+        )
+        trailing()
     }
 }

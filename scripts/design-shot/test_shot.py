@@ -56,6 +56,19 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(shot.above_tab_bar(tree(node("末尾"))), "tab bar not found")
 
 
+class AlarmClockTest(unittest.TestCase):
+    def test_reserved(self):
+        dump = (
+            "  Next alarm clock information: \n"
+            "    user:0 pendingSend:false time:1798070400000 = 2026-12-24 09:00:00.000 = +12h0m0s0ms\n"
+        )
+        self.assertEqual(shot.alarm_clock(dump), 1798070400000)
+
+    def test_none(self):
+        self.assertIsNone(shot.alarm_clock("  Next alarm clock information: \n\n  Pending alarms per uid: []\n"))
+        self.assertIsNone(shot.alarm_clock("user:0 time:1798070400000"))
+
+
 def ui(package, text):
     return f'<node package="{package}" text="{text}" content-desc="" bounds="[0,0][10,10]"/>'
 

@@ -5,6 +5,7 @@
   check <ui.xml> [--expect Q]... [--forbid Q]... [--above-tab-bar] [--timer-button]
       画面が期待の状態なら exit 0。違えば理由を出して exit 1
   center <ui.xml> <Q>   一致するノードのうち一番下の物の中心 "x y" (無ければ exit 1)
+  alarm-clock <dumpsys_alarm.txt>   次に鳴る予約の時刻 (epoch ミリ秒。無ければ exit 1)
   texts <ui.xml>        見えている text の一覧
   signature <ui.xml>    画面の中身の指紋 (スクロールが端に着いたかの判定)
   locked-overlay <ui.xml> <window.txt> <題>
@@ -169,6 +170,13 @@ def times(epoch):
     return values
 
 
+def alarm_clock(dump):
+    """dumpsys alarm の「Next alarm clock information」にある setAlarmClock の予約"""
+    section = dump.partition("Next alarm clock information")[2]
+    m = re.search(r"^\s*user:\d+ .*\btime:(\d{13})\b", section, re.M)
+    return int(m.group(1)) if m else None
+
+
 def main(argv):
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -181,6 +189,7 @@ def main(argv):
     c = sub.add_parser("center")
     c.add_argument("xml")
     c.add_argument("query")
+    sub.add_parser("alarm-clock").add_argument("dump")
     for name in ("texts", "signature"):
         sub.add_parser(name).add_argument("xml")
     c = sub.add_parser("locked-overlay")
@@ -192,6 +201,13 @@ def main(argv):
     if args.cmd == "times":
         for key, value in times(args.epoch).items():
             print(f"{key}={value}")
+        return 0
+    if args.cmd == "alarm-clock":
+        with open(args.dump, encoding="utf-8", errors="replace") as f:
+            value = alarm_clock(f.read())
+        if value is None:
+            return 1
+        print(value)
         return 0
     try:
         root = ET.parse(args.xml).getroot()
