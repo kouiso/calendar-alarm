@@ -14,7 +14,7 @@ trap 'rm -rf "$work"' EXIT
 extract() {
   awk -v n="$1" '$0 == n "() {" { p = 1 } p { print } p && $0 == "}" { exit }' "$SRC"
 }
-for fn in stop_state_retry state_capture_failed media_scan_complete; do
+for fn in stop_state_retry state_capture_failed media_scan_complete device_sdk_ok; do
   extract "$fn" > "$work/$fn.sh"
   if [ ! -s "$work/$fn.sh" ]; then echo "FAIL: $fn が $SRC に見つからない" >&2; exit 1; fi
   # shellcheck disable=SC1090
@@ -23,6 +23,8 @@ done
 
 CHECK=(python3 "$HERE/emu_check.py")
 adb() { :; }
+# device_sdk_ok の確かめ用。端末の SDK を返すふりをする (空なら読めない場合)
+sh_() { echo "${FAKE_SDK:-}"; }
 sleep() { :; }
 timeout() { :; }
 log() { :; }
@@ -147,5 +149,22 @@ else
   echo "FAIL wait_media_scan がシナリオループより前に無い: wait=L${l_wait:-?} loop=L${l_loop:-?}" >&2
   fail=1
 fi
+
+# device_sdk_ok: CI が「その API で確かめた」と言えるのはこの確かめを通った時だけ (#395)
+check_sdk() { # name expect fake_sdk want_rc
+  local name=$1 want_rc=$4 rc
+  EXPECT_DEVICE_SDK=$2 FAKE_SDK=$3 device_sdk_ok >/dev/null 2>&1
+  rc=$?
+  if [ "$rc" = "$want_rc" ]; then
+    echo "ok   $name"
+  else
+    echo "FAIL $name: rc=$rc (want $want_rc)" >&2
+    fail=1
+  fi
+}
+check_sdk "device_sdk_ok: 期待が空なら何でも通す" "" 35 0
+check_sdk "device_sdk_ok: 期待と同じなら通す" 36 36 0
+check_sdk "device_sdk_ok: 期待と違えば止める" 36 35 1
+check_sdk "device_sdk_ok: 端末から読めなければ止める" 36 "" 1
 
 exit "$fail"

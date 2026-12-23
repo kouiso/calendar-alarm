@@ -67,7 +67,7 @@ bash scripts/ci.sh android-release
 
 ## Emulator の各レーン
 
-CI と同じ API 35、google_apis、x86_64 の emulator を準備する。
+CI と同じ API 36、google_apis、x86_64 の emulator を準備する (API 35 を確かめる時は 35 の emulator)。
 アプリ用の隔離 checkout を `CI_EMULATOR_APP` で指定する。
 `task ci:emulator:build` はその checkout へ既存 harness を注入する。
 既存 debug manifest があれば上書きせず失敗する。
