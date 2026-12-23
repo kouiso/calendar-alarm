@@ -249,7 +249,7 @@ fun SettingsScreen(
                     }
                     // スヌーズ
                     SettingHeading(stringResource(R.string.settings_snooze_title))
-                    IconSettingRow(Icons.Default.Snooze) {
+                    IconChipRow(Icons.Default.Snooze) {
                         listOf(5, 10, 15).forEach { m ->
                             FilterChip(
                                 selected = (prefs?.defaultSnoozeMinutes ?: 10) == m,
@@ -1001,7 +1001,6 @@ internal fun CalendarRow(
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
                 )
             }
             Switch(
@@ -2332,27 +2331,31 @@ private fun SettingHint(text: String) {
     )
 }
 
+/** 例の1行。英語や大きい文字で入りきらない時は、文を潰さずに次の行へ折り返す (#288) */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PreviewLine(sample: String, result: String, note: String?) {
-    Row(
+    FlowRow(
         Modifier.fillMaxWidth().padding(start = 32.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(sample, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Icon(
-            Icons.AutoMirrored.Filled.ArrowForward,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 6.dp).size(14.dp),
-        )
-        Text(
-            result,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 6.dp).size(14.dp),
+            )
+            Text(
+                result,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         note?.let {
-            Spacer(Modifier.width(6.dp))
             Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

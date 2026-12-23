@@ -402,7 +402,7 @@ settings_pages() {
   fi
   for page in $(seq -w 1 20); do
     shot "settings288-emu-$lang-$page" 15 "$@" || return 1
-    # はじいて行き過ぎないよう、ゆっくり送る
+    # WHY: はじいて行き過ぎないよう、ゆっくり送る
     sh_ input swipe 540 1750 540 450 1500 >/dev/null
     sleep 1
     ui_dump "$OUT/.scroll.xml" || continue
@@ -449,6 +449,12 @@ phase_288() {
   tap "How importing works"
   shot settings288-emu-en-dialog-help 15 --expect 're:Calendars from the accounts(.|\n)*' --forbid "$japanese"
   tap Close
+  font_scale 2.0
+  launch
+  tap Settings
+  scroll_to "Again at 6:40"
+  shot settings288-emu-en-large 15 --expect "Rings at 6:30, then snooze" --expect "Again at 6:40" --forbid "$japanese"
+  font_scale 1.0
   set_locale ja-JP
   reset_app
 }

@@ -9,15 +9,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import com.calendaralarm.shared.model.CalendarSource
 import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.InviteStatus
 import androidx.compose.material.icons.Icons
@@ -25,10 +30,12 @@ import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import com.calendaralarm.ui.IconChipRow
+import com.calendaralarm.ui.CalendarRow
 import com.calendaralarm.ui.InviteFilterRow
 import com.calendaralarm.ui.SettingsScreen
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -135,4 +142,71 @@ class SettingRowLayoutTest {
             assertTrue("$title のスイッチがカードの余白へ出る (${switch.right})", switch.right <= 330f)
         }
     }
+
+    private fun layoutOf(node: SemanticsNodeInteraction): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        return results.single()
+    }
+
+    // NOTE: hasVisualOverflow は幅が余る1行でも真になるので使わず、高さと行の右端で見る
+    /** 単語の途中で折れず、末尾まで描かれている */
+    private fun assertReadable(node: SemanticsNodeInteraction) {
+        val layout = layoutOf(node)
+        val text = layout.layoutInput.text.text
+        val right = (0 until layout.lineCount).maxOf { layout.getLineRight(it) }
+        assertFalse("$text の末尾が切れる (${layout.size} 右端 $right)", layout.didOverflowHeight || right > layout.size.width + 1f)
+        val brokenLines = (0 until layout.lineCount - 1).map { layout.getLineEnd(it) }.filter { !text[it - 1].isWhitespace() }
+        assertTrue("$text が単語の途中で折れる (${layout.size} ${layout.lineCount}行)", brokenLines.isEmpty())
+    }
+
+    private fun assertEnglishSettingsReadable() {
+        val app = ApplicationProvider.getApplicationContext<CalendarAlarmApp>()
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent { MaterialTheme { SettingsScreen(app.container.repository, app.container.settings) } }
+        val texts = listOf(
+            "Event at 9:00", "Rings at 9:00", "+ calendar reminders (once if they overlap)",
+            "Rings at 6:30, then snooze", "Again at 6:40", "5 min", "10 min", "15 min",
+        )
+        compose.waitUntil(timeoutMillis = 5_000) {
+            texts.all { compose.onAllNodesWithText(it, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        }
+        texts.forEach { text ->
+            val nodes = compose.onAllNodesWithText(text, useUnmergedTree = true)
+            repeat(nodes.fetchSemanticsNodes().size) { assertReadable(nodes[it]) }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w320dp-h9000dp-mdpi", fontScale = 2f)
+    fun `英語の例の行とスヌーズの長さは幅320の200パーセントでも読める`() = assertEnglishSettingsReadable()
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h9000dp-mdpi", fontScale = 2f)
+    fun `英語の例の行とスヌーズの長さは幅360の200パーセントでも読める`() = assertEnglishSettingsReadable()
+
+    private fun assertAllDayTimeShown() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent {
+            MaterialTheme {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 30.dp)) {
+                    CalendarRow(
+                        CalendarSource(id = "1", name = "Work", accountName = "a@example.com", color = 0),
+                        pref = null, defaultMinutes = 10, onChange = { _, _, _, _, _ -> },
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        val layout = layoutOf(compose.onNodeWithText("All day: 9:00", substring = true, useUnmergedTree = true))
+        assertFalse("終日の時刻が切れる (${layout.lineCount}行)", layout.didOverflowHeight)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h800dp-mdpi", fontScale = 1f)
+    fun `英語のカレンダーの行で終日の時刻まで見える`() = assertAllDayTimeShown()
+
+    @Test
+    @Config(qualifiers = "en-w320dp-h800dp-mdpi", fontScale = 2f)
+    fun `英語のカレンダーの行は幅320の200パーセントでも終日の時刻まで見える`() = assertAllDayTimeShown()
 }
