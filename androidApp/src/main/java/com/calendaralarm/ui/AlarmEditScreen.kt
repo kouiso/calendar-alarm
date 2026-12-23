@@ -45,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -185,7 +186,8 @@ fun AlarmEditScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            TimePicker(state = timeState)
+            // WHY: 時計の針の向きは部品を作った時の時刻で決まるので、保存済みの時刻を読み込んだら作り直す
+            key(loaded) { TimePicker(state = timeState) }
 
             OutlinedTextField(
                 value = label,
