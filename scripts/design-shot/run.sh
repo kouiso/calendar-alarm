@@ -588,14 +588,14 @@ phase_352_api32() {
 # ---------- #407 3日・月・時間軸・天気カード ----------
 
 phase_407() {
-  local mode theme failed="" forecast='re:渋谷・\d\d:\d\d の予報'
+  local mode theme failed="" forecast='re:東京・\d\d:\d\d の予報'
   reset_app
   grant_all
   new_calendar
-  # 板の地点は「東京」だが、アプリの地点検索 (language=ja, count=1) は「東京」が 0 件で天気が出ないので「渋谷」で撮る
-  event 定例 "$D0_0900" "$D0_1000" 渋谷
+  # 「東京」は地点検索がそのままでは0件なので、「東京都」で探し直す所 (#500) も通る
+  event 定例 "$D0_0900" "$D0_1000" 東京
   allday 出張 "$D0_ALLDAY" "$D0_ALLDAY_END"
-  harness WEATHER --es location 渋谷 >/dev/null
+  harness WEATHER --es location 東京 >/dev/null
   for mode in yes no; do
     theme=$(theme_name "$mode")
     night "$mode"
@@ -624,7 +624,7 @@ phase_407() {
       tap 一覧
       tap 定例
     done
-    shot "design407-emu-home-4-weather-$theme" 10 --expect 定例 --expect 渋谷 --expect "$forecast" || failed=yes
+    shot "design407-emu-home-4-weather-$theme" 10 --expect 定例 --expect 東京 --expect "$forecast" || failed=yes
     NOTE=""
   done
   [ -z "$failed" ] || diagnose_weather
