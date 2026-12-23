@@ -6,12 +6,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -80,19 +83,35 @@ class NightPartsTest {
     @OptIn(ExperimentalMaterial3Api::class)
     @Test
     fun 画面の半分より高い面も下まで全部出る() {
+        val bottom = lastItemBottom { content -> NightModalSheet(onDismissRequest = {}, content = content) }
+        assertTrue("最後の部品の下端 ${bottom}dp が画面の下端 740dp を超えた", bottom <= 740f)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun 前提_半分で止まる段があると最後の部品は画面の下へ出る() {
+        // 上の試験の測り方が、直す前の形 (Material3 の既定) を見分けられる事を確かめる
+        val bottom = lastItemBottom { content -> ModalBottomSheet(onDismissRequest = {}, content = content) }
+        assertTrue("最後の部品の下端 ${bottom}dp が画面の下端 740dp を超えていない", bottom > 740f)
+    }
+
+    /** 半分 (370) より高い中身を出し、開く動きが終わった後の、最後の部品の下端 (dp) を返す */
+    private fun lastItemBottom(sheet: @Composable (@Composable ColumnScope.() -> Unit) -> Unit): Float {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent {
             CalendarAlarmTheme(darkTheme = true) {
-                NightModalSheet(onDismissRequest = {}) {
+                sheet {
                     Box(Modifier.fillMaxWidth().height(420.dp))
                     Box(Modifier.fillMaxWidth().height(40.dp).testTag("last"))
                 }
             }
         }
+        val last = compose.onNodeWithTag("last")
+        // 動きが始まるまで、面は丸ごと画面の下 (部品の上端が 740 以上) にある
+        compose.waitUntil("面が開き始める", 10_000) { last.getUnclippedBoundsInRoot().bottom.value < 1_100f }
+        compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
-        // 半分で止まる段があると、最後の部品は画面 (740) の下へ出る
-        val b = compose.onNodeWithTag("last").getUnclippedBoundsInRoot()
-        assertTrue("最後の部品の下端 ${b.bottom.value}dp が画面の下端 740dp を超えた", b.bottom.value <= 740f)
+        return last.getUnclippedBoundsInRoot().bottom.value
     }
 
     @Test
