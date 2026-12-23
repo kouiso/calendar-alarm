@@ -84,3 +84,15 @@ jobs:
       # WHY: iosAppTests (XCTest) はどこからも走っていなかった (#310)。署名・Secrets・配布なしの simulator 実行だけ
       - name: Run iOS unit tests on simulator (no signing)
         run: bash scripts/ci.sh ios-test
+        env:
+          # NOTE: xcodebuild は TEST_RUNNER_ を外した名前で試験のプロセスへ渡す
+          TEST_RUNNER_IOS_SHOT_DIR: ${{ runner.temp }}/ios-shot
+
+      - name: Upload iOS screen shots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-shot
+          path: ${{ runner.temp }}/ios-shot
+          if-no-files-found: warn
+          retention-days: 14
