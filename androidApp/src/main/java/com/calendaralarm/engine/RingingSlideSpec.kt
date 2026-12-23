@@ -11,6 +11,8 @@ internal object RingingSlideSpec {
     const val TRACK_HEIGHT_DP = 80
     const val SNOOZE_HEIGHT_DP = 80
     const val STOP_ICON_DP = 24
+    // 停止の■の角丸。盤の .knob::after の 4px
+    const val STOP_ICON_CORNER_DP = 4
     const val TRACK_CORNER_DP = TRACK_HEIGHT_DP / 2
 
     // 大きいボタンモード (#154)。盤 p154 の 2 列目 (.bb / .dial.sm / .rt) の値で、盤の 1px = 1dp。
