@@ -64,6 +64,9 @@ private val viewTz = TimeZone.currentSystemDefault()
 private val blockTitleLine = 20.sp
 private val blockRangeLine = 14.sp
 
+/** 時間軸の目盛りの文字の大きさ。幅 36 はこの大きさの時の値 */
+private val axisTextSize = 11.sp
+
 internal fun eventDateOf(item: AlarmRepository.AgendaItem): LocalDate =
     eventDate(item.event)
 
@@ -320,6 +323,9 @@ fun DayTimelineView(
             }
             Spacer(Modifier.height(8.dp))
         }
+        // WHY: 目盛りの幅・線・予定の左を同じ倍率で広げ、大きい文字の設定でも目盛りが切れず予定に重ならないようにする
+        val axisScale = with(density) { axisTextSize.toDp() } / 11.dp
+        val axisWidth = 36.dp * axisScale
         Box(Modifier.fillMaxWidth().height(hourHeight * 24)) {
             // 時間目盛り
             repeat(24) { h ->
@@ -330,9 +336,9 @@ fun DayTimelineView(
                 ) {
                     Text(
                         "%02d:00".format(h),
-                        Modifier.width(36.dp).offset(y = (-7).dp),
-                        fontSize = 11.sp,
-                        // 上へ 7 ずらすと文字の中央が線にそろう高さ
+                        Modifier.width(axisWidth).offset(y = (-7).dp * axisScale),
+                        fontSize = axisTextSize,
+                        // WHY: 行の高さの半分だけ上へずらし、文字の中央を線にそろえる
                         lineHeight = 14.sp,
                         textAlign = TextAlign.End,
                         maxLines = 1,
@@ -354,11 +360,11 @@ fun DayTimelineView(
                 val durMin = ((e - s) / 60_000L).coerceAtMost(24L * 60 - startMin)
                 val top = hourHeight * (startMin / 60f)
                 val h = hourHeight * (durMin / 60f)
-                // 板の上下 5 のままだと1時間より短い予定は文字の高さが残らないので、残りを上下に分ける
+                // WHY: 板の上下 5 のままだと1時間より短い予定は文字の高さが残らないので、残りを上下に分ける
                 val textHeight = with(density) { blockTitleLine.toDp() + if (durMin >= 45) blockRangeLine.toDp() else 0.dp }
                 val blockPadding = ((h - textHeight) / 2).coerceIn(0.dp, 5.dp)
                 Column(
-                    Modifier.padding(start = 46.dp, end = 2.dp).fillMaxWidth()
+                    Modifier.padding(start = axisWidth + 10.dp, end = 2.dp).fillMaxWidth()
                         .offset(y = top).height(h)
                         .clip(RoundedCornerShape(10.dp))
                         .background(Color(item.calendarColor).copy(alpha = 0.25f))
@@ -388,17 +394,18 @@ fun DayTimelineView(
             if (isToday) {
                 val lineColor = com.calendaralarm.ui.theme.StatusColors.nowLine
                 val label = stringResource(R.string.agenda_now_label, "%02d:%02d".format(nowMinute / 60, nowMinute % 60))
+                // WHY: 行の高さ (16sp) の半分だけ上へずらし、行の中央の線を今の時刻に置く。大きい文字では行も伸びる
+                val halfLine = 8.dp * (with(density) { 10.sp.toDp() } / 10.dp)
                 Row(
-                    Modifier.fillMaxWidth().offset(y = hourHeight * (nowMinute / 60f) - 8.dp)
+                    Modifier.fillMaxWidth().offset(y = hourHeight * (nowMinute / 60f) - halfLine)
                         .semantics { contentDescription = label },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // 時刻目盛りの文字に重なるので、面の色で下地を敷いて読めるようにする
                     Text(
                         label,
-                        Modifier.widthIn(min = 36.dp).background(MaterialTheme.colorScheme.surface),
+                        Modifier.widthIn(min = axisWidth).background(MaterialTheme.colorScheme.surface),
                         fontSize = 10.sp,
-                        // 行の高さ 16 の中央が線になる (上の -8)
                         lineHeight = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,

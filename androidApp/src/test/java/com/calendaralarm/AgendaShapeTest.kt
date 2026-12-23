@@ -81,12 +81,22 @@ class AgendaShapeTest {
 
     private fun assertDp(message: String, expected: Float, actual: Float) = assertEquals(message, expected, actual, 0.5f)
 
-    private fun lineCount(text: String): Int {
+    private fun textLayout(text: String): TextLayoutResult {
         val results = mutableListOf<TextLayoutResult>()
         compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
             .config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
-        return results.single().lineCount
+        return results.single()
     }
+
+    /** WHY: 箱の端も getLineRight も切れた後の値になるので、文字が本来要る幅と比べる */
+    private fun assertNotCut(layout: TextLayoutResult) {
+        val text = layout.layoutInput.text.text
+        assertEquals("$text は1行", 1, layout.lineCount)
+        val needed = layout.multiParagraph.maxIntrinsicWidth
+        assertTrue("$text が切れた。要る幅 $needed 箱 ${layout.size.width}", needed <= layout.size.width + 0.5f)
+    }
+
+    private fun assertNotCut(text: String) = assertNotCut(textLayout(text))
 
     private fun showList(items: List<AlarmRepository.AgendaItem> = AgendaBoardItems.all) =
         show { AgendaList(items = items, onSelect = {}, onToggle = { _, _ -> }) }
@@ -135,20 +145,28 @@ class AgendaShapeTest {
         assertDp("面の中の余白 16", 344f, row.right.value)
         // 時刻の列 50 + 間 10 + 点 8 + 間 10
         assertDp("題の左", 16f + 78f, textBounds("定例ミーティング").left.value)
-        for (time in listOf("9:00", "13:30", "18:00")) assertEquals("$time は1行", 1, lineCount(time))
+        for (time in listOf("9:00", "13:30", "18:00")) assertNotCut(time)
         val switch = compose.onAllNodes(isToggleable())[0].bounds()
         assertDp("スイッチの右", 344f, switch.right.value)
         assertDp("スイッチの高さ", 32f, switch.height.value)
     }
 
-    @Test
-    @Config(fontScale = 1.3f)
-    fun 大きい文字でも時刻は1行で点に重ならない() {
+    private fun assertTimeColumnReadable() {
         showList(AgendaBoardItems.all.take(3))
-        assertEquals(1, lineCount("18:00"))
+        for (time in listOf("9:00", "13:30", "18:00")) assertNotCut(time)
         val dotLeft = textBounds("ジム").left.value - 18f
         assertTrue("時刻の右端 ${textBounds("18:00").right} 点の左端 $dotLeft", textBounds("18:00").right.value <= dotLeft)
+        assertDp("題の左は行でそろう", textBounds("定例ミーティング").left.value, textBounds("ジム").left.value)
     }
+
+    @Test
+    @Config(fontScale = 1.3f)
+    fun 大きい文字でも時刻は1行で点に重ならない() = assertTimeColumnReadable()
+
+    /** Android 14 以上は大きい sp ほど拡大の倍率が小さい */
+    @Test
+    @Config(fontScale = 2f)
+    fun 文字200パーセントでも時刻は切れず点に重ならない() = assertTimeColumnReadable()
 
     @Test
     fun 日付の見出しは左6で面との間8() {
@@ -206,8 +224,31 @@ class AgendaShapeTest {
         assertEquals("時刻の文字の中央が線の高さ", block.top.value, (label.top + label.bottom).value / 2, 1f)
     }
 
+    private fun assertAxisReadable() {
+        show { DayTimelineView(date = AgendaBoardItems.DAY, items = AgendaBoardItems.all, onSelectEvent = {}) }
+        val block = compose.onNode(hasText("定例ミーティング") and hasClickAction()).performScrollTo().bounds()
+        for (h in 0..23) assertNotCut("%02d:00".format(h))
+        val label = textBounds("09:00")
+        assertDp("目盛りと予定の間", 10f, (block.left - label.right).value)
+        assertEquals("時刻の文字の中央が線の高さ", block.top.value, (label.top + label.bottom).value / 2, 1f)
+    }
+
     @Test
-    fun 今の時刻の線は時刻の高さで文字が切れない() {
+    @Config(fontScale = 1.3f)
+    fun 大きい文字でも時間軸の目盛りは切れず予定に重ならない() = assertAxisReadable()
+
+    @Test
+    @Config(fontScale = 2f)
+    fun 文字200パーセントでも時間軸の目盛りは切れず予定に重ならない() = assertAxisReadable()
+
+    @Test
+    fun 今の時刻の線は時刻の高さで文字が切れない() = assertNowLine()
+
+    @Test
+    @Config(fontScale = 2f)
+    fun 文字200パーセントでも今の時刻の線は時刻の高さ() = assertNowLine()
+
+    private fun assertNowLine() {
         val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
         show { DayTimelineView(date = today, items = emptyList(), onSelectEvent = {}) }
         val matcher = SemanticsMatcher("今 HH:mm") { node ->
@@ -217,7 +258,7 @@ class AgendaShapeTest {
         val results = mutableListOf<TextLayoutResult>()
         now.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
         val layout = results.single()
-        assertTrue("文字が切れた ${layout.size}", layout.size.width >= layout.getLineRight(0))
+        assertNotCut(layout)
         val (hour, minute) = NOW.matchEntire(layout.layoutInput.text.text)!!.destructured
         val midnight = textBounds("00:00").let { (it.top + it.bottom).value / 2 }
         val expected = midnight + 48f * (hour.toInt() * 60 + minute.toInt()) / 60

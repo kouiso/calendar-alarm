@@ -540,14 +540,15 @@ internal fun EventRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 時刻列 (Night UI: Outfit 20/500)。幅は板の 50 を文字の大きさに合わせて広げ、大きい文字でも点に重ねない
-        Column(Modifier.width(with(LocalDensity.current) { 50.sp.toDp() })) {
+        // WHY: 幅は板の 50 を時刻の文字 (20sp) と同じ倍率で広げる。Android 14 以上は大きい sp ほど倍率が小さく、
+        // 50.sp のままだと文字の伸びに足りずに切れる
+        Column(Modifier.width(with(LocalDensity.current) { 20.sp.toDp() } * 2.5f)) {
             Text(
                 if (effectiveAllDay) "終日" else timeLabel(ev.startMillis, false),
                 fontSize = 20.sp,
                 fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
                 fontWeight = FontWeight.Medium,
-                // 既定の字間 0.5 が残ると「18:00」が 50 に収まらず折れる
+                // WHY: 既定の字間 0.5 が残ると「18:00」が 50 に収まらず折れる
                 letterSpacing = 0.sp,
                 maxLines = 1,
                 softWrap = false,
