@@ -118,6 +118,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Take screenshots
+        # job の上限より先に打ち切り、途中の画像を upload できるようにする
+        timeout-minutes: 35
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           PHASES: ${{ matrix.phases }}
@@ -144,7 +146,7 @@ jobs:
     needs: [board, emulator]
     # fork の PR には書き込みの token が無いので、同じ repo の PR と手動実行だけ
     if: >-
-      always() && (github.event_name == 'workflow_dispatch' ||
+      !cancelled() && (github.event_name == 'workflow_dispatch' ||
       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 10
