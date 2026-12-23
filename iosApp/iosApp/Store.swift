@@ -33,7 +33,7 @@ final class Store: ObservableObject {
         var confirmAfterStop: Bool = true
         /// 確認を待っている鳴動の鎖 (元の id → 鳴り直しの状態, #483)
         var stopConfirms: [String: StopConfirmDTO] = [:]
-        /// テーマ id ("default"=インディゴ)
+        /// テーマ id ("default" は琥珀。AppPalette.byId で解決)
         var themeId: String = "default"
         /// カスタム背景画像を設定済みか (実体は Application Support/background.jpg 固定)
         var hasCustomBackground: Bool = false

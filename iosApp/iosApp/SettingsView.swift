@@ -176,8 +176,8 @@ struct SettingsView: View {
                                     ScrollView(.horizontal) {
                                         HStack(spacing: 10) {
                                             ForEach(AppPalette.allCases, id: \.self) { p in
-                                                let sel = (store.state.themeId == "default" ? .indigo : AppPalette.byId(store.state.themeId)) == p
-                                                Button { store.setThemeId(p == .indigo ? "default" : p.rawValue) } label: {
+                                                let sel = AppPalette.selected(forThemeId: store.state.themeId) == p
+                                                Button { store.setThemeId(p.themeIdToSave) } label: {
                                                     VStack(spacing: 3) {
                                                         Circle()
                                                             .fill(p.accent)

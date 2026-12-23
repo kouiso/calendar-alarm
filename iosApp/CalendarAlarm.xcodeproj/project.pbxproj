@@ -32,6 +32,7 @@
 		60F95E5171F583E80686583F /* Permissions.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBC7C20D6CC306ED12728299 /* Permissions.swift */; };
 		61495687E00D3BDC4E29BB9B /* EventDetailSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C93BB72148CA1464D80ABDAB /* EventDetailSheet.swift */; };
 		62477EB76C5B27D505648E4F /* snooze-presets-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CF0A04B53494A2C1258428E /* snooze-presets-test.swift */; };
+		636D91441338390DD521FF13 /* theme-palette-selection-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8390FDA1EC8F6E7A9F7E124 /* theme-palette-selection-test.swift */; };
 		62500624BD19FBF4ABD1EF79 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3D96813287BF7E5853BA4E0C /* Assets.xcassets */; };
 		626990B5CF8E3DC8C227D393 /* OpenRouterService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01AB4C06EB145E37B770350C /* OpenRouterService.swift */; };
 		6FD84B70A4880BED419DDD24 /* AgendaViewsIOS.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A431831DE81C49A75897127 /* AgendaViewsIOS.swift */; };
@@ -127,6 +128,7 @@
 		677F076778749AB892413A64 /* iosAppTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = iosAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		6AD851BAB943D3DB6E272879 /* engine-sound-change-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "engine-sound-change-test.swift"; sourceTree = "<group>"; };
 		6CF0A04B53494A2C1258428E /* snooze-presets-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "snooze-presets-test.swift"; sourceTree = "<group>"; };
+		E8390FDA1EC8F6E7A9F7E124 /* theme-palette-selection-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "theme-palette-selection-test.swift"; sourceTree = "<group>"; };
 		6D6BF153DA3AEE3B1A413B7E /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		70278C1DA89E0C3594F39E2A /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		718CE6D806B5B18E35707156 /* AlarmStopIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmStopIntent.swift; sourceTree = "<group>"; };
@@ -216,6 +218,7 @@
 				AECCA8E3197BA59E900D5152 /* ringing-localization-test.swift */,
 				FF88FE737D7DF6DAF9D183AD /* ringing-window-render-test.swift */,
 				6CF0A04B53494A2C1258428E /* snooze-presets-test.swift */,
+				E8390FDA1EC8F6E7A9F7E124 /* theme-palette-selection-test.swift */,
 				D9B43BAA08286BC866F901A9 /* weather-forecast-test.swift */,
 			);
 			path = "unit-test";
@@ -534,6 +537,7 @@
 				8BC62EA88163A9C19DEA60E3 /* ringing-localization-test.swift in Sources */,
 				5A07798B1780DD37A04D83F4 /* ringing-window-render-test.swift in Sources */,
 				62477EB76C5B27D505648E4F /* snooze-presets-test.swift in Sources */,
+				636D91441338390DD521FF13 /* theme-palette-selection-test.swift in Sources */,
 				9C344CBDC2CF3887BCBC5775 /* weather-forecast-test.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
