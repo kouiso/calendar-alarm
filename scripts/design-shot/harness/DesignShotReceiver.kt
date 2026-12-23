@@ -40,6 +40,7 @@ class DesignShotReceiver : BroadcastReceiver() {
         fun string(key: String) = requireNotNull(intent.getStringExtra(key)) { "extra $key is missing" }
         when (intent.action?.substringAfterLast('.')) {
             "MUTE" -> container.settings.setMuteAll(intent.getBooleanExtra("on", true))
+            "CALENDAR_OFF" -> container.repository.setCalendarPref(string("id"), enabled = false, minutesBefore = null)
             "THEME" -> container.settings.setThemeId(string("id"))
             "WEATHER" -> container.settings.setWeatherLocation(string("location"))
             "ALARM" -> container.repository.upsertStandaloneAlarm(

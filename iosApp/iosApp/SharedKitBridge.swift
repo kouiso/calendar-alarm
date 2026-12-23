@@ -29,6 +29,10 @@ enum SharedDomain {
         // companion 経由になる。Swift からは WeatherApiCompanion 経由。
         WeatherApi.companion.describe(code: Int32(code))
     }
+
+    static func geocodeCandidates(_ query: String) -> [String] {
+        WeatherApi.companion.geocodeCandidates(query: query)
+    }
 }
 
 /// 止めた後の確認と鳴り直し (#483) の数と窓。Android と同じ shared の StopConfirmRule を読む。

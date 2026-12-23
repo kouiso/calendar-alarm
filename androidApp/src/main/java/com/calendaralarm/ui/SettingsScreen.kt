@@ -128,6 +128,7 @@ import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.InviteStatus
 import com.calendaralarm.shared.model.TitleCodeSettings
 import com.calendaralarm.ui.theme.AppPalette
+import com.calendaralarm.ui.theme.NightBanner
 import com.calendaralarm.ui.theme.StatusColors
 import com.google.android.gms.auth.api.identity.Identity
 import kotlinx.coroutines.Dispatchers
@@ -535,15 +536,19 @@ fun SettingsScreen(
                     ) {
                         Icon(
                             Icons.Default.List,
-                            contentDescription = "鳴動ログ",
+                            contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
                         )
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            if (audit.isEmpty()) "—" else "${audit.size}",
+                            stringResource(R.string.settings_ring_log_title),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            if (audit.isEmpty()) "—" else "${audit.size}",
+                            style = MaterialTheme.typography.bodyMedium,
                         )
                         Icon(
                             if (logExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
@@ -927,7 +932,7 @@ private fun HealthRow(label: String, ok: Boolean, onFix: () -> Unit) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CalendarRow(
+internal fun CalendarRow(
     cal: CalendarSource,
     pref: CalendarPrefEntity?,
     defaultMinutes: Int,
@@ -990,7 +995,8 @@ private fun CalendarRow(
         }
         AnimatedVisibility(enabled && expanded) {
             Column(Modifier.padding(start = 20.dp, top = 6.dp)) {
-                FlowRow(Modifier.fillMaxWidth()) {
+                FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically) {
+                    MinutesBeforeLabel()
                     // 「既定」はアカウントの既定 (無ければアプリの既定) に戻す
                     FilterChip(
                         selected = chosenMinutes == null,
@@ -1129,14 +1135,19 @@ private fun EventRulesCard(
             IconSettingRow(Icons.Default.Label) {
                 val tc = prefs.titleCodes
                 Text(
+                    stringResource(R.string.settings_title_codes_title),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
                     if (tc.alwaysCodes.isEmpty() && tc.neverCodes.isEmpty()) "—"
                     else "○${tc.alwaysCodes.size} ×${tc.neverCodes.size}",
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = { showCodes = true }) { Text("編集") }
             }
             // 招待予定フィルタ
+            SettingHeading(stringResource(R.string.settings_invite_filter_title))
             InviteFilterRow(prefs.inviteFilter) { s ->
                 scope.launch { settings.toggleInviteStatus(s) }
             }
@@ -1420,6 +1431,20 @@ private fun AuditRow(log: AuditLogEntity) {
     }
 }
 
+internal const val SOUND_FAILED_BANNER_TAG = "sound-failed-banner"
+
+/** 続けて読む許可を取れない音のファイルを選んだ時の知らせ (p146.dc.html 列3)。visible が false なら何も描かない */
+@Composable
+internal fun SoundSelectionFailedBanner(visible: Boolean, modifier: Modifier = Modifier) {
+    if (!visible) return
+    NightBanner(
+        message = "音声への継続アクセスを取得できませんでした。端末に保存したファイルを選び直してください。",
+        containerColor = StatusColors.warnBackground,
+        contentColor = StatusColors.warn,
+        modifier = modifier.fillMaxWidth().testTag(SOUND_FAILED_BANNER_TAG),
+    )
+}
+
 // ---- 鳴動設定: 元アプリの音量系 (独立音量・徐々に音量UP・バイブ・持続時間) + 一括ミュート ----
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1494,15 +1519,9 @@ private fun RingingCard(
                     )
                 }
             }
-            if (soundSelectionFailed) {
-                Text(
-                    "音声への継続アクセスを取得できませんでした。端末に保存したファイルを選び直してください。",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(start = 32.dp),
-                )
-            }
+            SoundSelectionFailedBanner(soundSelectionFailed, Modifier.padding(top = 8.dp))
             // スヌーズプリセット (鳴動画面の +N分 ボタンに出る一覧)
+            SettingHeading(stringResource(R.string.settings_snooze_presets_title))
             IconChipRow(Icons.Default.Snooze) {
                 listOf(1, 5, 10, 15, 20, 30, 45, 60, 90).forEach { m ->
                     val on = m in p.snoozePresets
@@ -1738,6 +1757,7 @@ private fun AppearanceCard(
         ),
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+            SettingHeading(stringResource(R.string.settings_theme_title))
             // テーマスウォッチ (10種): 各パレットの primary を今の外観 (ライト/ダーク) の色で丸表示
             ThemeSwatchRow(
                 themeId = p.themeId,
@@ -2263,6 +2283,17 @@ private fun SettingHeading(text: String) {
     )
 }
 
+/** アカウントとカレンダーの「何分前」の札の先頭に置く名前 (#482)。終日などの行と同じ見た目にそろえる */
+@Composable
+private fun MinutesBeforeLabel() {
+    Text(
+        stringResource(R.string.settings_minutes_before_title),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(end = 8.dp),
+    )
+}
+
 /** 設定の行に添える補足の一行 (#482) */
 @Composable
 private fun SettingHint(text: String) {
@@ -2331,7 +2362,7 @@ private fun ThemePreview() {
 /** アカウントの見出し行: 使う / 鳴らす / 何分前 (アカウントの既定) (局長決定6, #74)。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AccountHeader(
+internal fun AccountHeader(
     accountName: String,
     setting: com.calendaralarm.shared.model.AccountSetting,
     appDefaultMinutes: Int,
@@ -2371,7 +2402,8 @@ private fun AccountHeader(
             Switch(checked = setting.ring, onCheckedChange = { onChange(setting.copy(ring = it)) })
         }
         if (setting.ring) {
-            FlowRow(Modifier.fillMaxWidth()) {
+            FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically) {
+                MinutesBeforeLabel()
                 val choices = listOf<Int?>(null, 0, 5, 10, 15, 30)
                 choices.forEach { m ->
                     FilterChip(

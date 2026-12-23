@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       phases:
-        description: 撮り直す phase (空白区切り。272 350 350-api32 352 352-api32 407 408 337。空なら全部)
+        description: 撮り直す phase (空白区切り。272 333 350 350-api32 352 352-api32 407 408 337。空なら全部)
         required: false
         default: ''
         type: string
@@ -57,15 +57,16 @@ jobs:
             --tests com.calendaralarm.AskSheetBoardShotTest \
             --tests com.calendaralarm.NightTabBarBoardShotTest \
             --tests com.calendaralarm.AgendaViewsDesignTest \
-            --tests com.calendaralarm.AgendaDayHeaderAndEmptyTest
+            --tests com.calendaralarm.AgendaDayHeaderAndEmptyTest \
+            --tests com.calendaralarm.SoundSelectionFailedBannerTest
 
       - name: Check the number of images
-        # ask 12 + tab 8 + design407 8 + design408 4
+        # ask 12 + tab 8 + design407 8 + design408 4 + sound-failed 2
         run: |
           count=$(find build/board-shots -name '*.png' | wc -l)
           echo "board shots: $count"
           find build/board-shots -name '*.png' | sort
-          [ "$count" -ge 32 ] || { echo "expected at least 32 images" >&2; exit 1; }
+          [ "$count" -ge 34 ] || { echo "expected at least 34 images" >&2; exit 1; }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -85,7 +86,7 @@ jobs:
         include:
           # 337 は鳴らすので最後 (途中で落ちても他の画像が残る)
           - api: 35
-            phases: 272 350 352 407 408 337
+            phases: 272 333 350 352 407 408 337
           - api: 32
             phases: 350-api32 352-api32
     steps:

@@ -10,6 +10,7 @@ import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
+import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.toInstant
@@ -27,17 +28,28 @@ class WeatherApi(
         }
     },
 ) {
-    /** 場所文字列を地名検索して代表点を返す。見つからなければ null。 */
+    /**
+     * 場所文字列を地名検索して代表点を返す。[geocodeCandidates] の順に探し、どれも0件なら null。
+     * HTTP のエラー応答は0件と扱わず、探し直さずに null を返す。
+     */
     suspend fun geocode(query: String): GeoPoint? {
-        if (query.isBlank()) return null
-        val res: GeocodingResponse = http.get("https://geocoding-api.open-meteo.com/v1/search") {
-            parameter("name", query)
+        for (name in geocodeCandidates(query)) {
+            val hits = search(name) ?: return null
+            hits.firstOrNull()?.let { return GeoPoint(name = it.name, latitude = it.latitude, longitude = it.longitude) }
+        }
+        return null
+    }
+
+    /** 当たりの一覧。0件は空、HTTP のエラー応答は null。 */
+    private suspend fun search(name: String): List<GeoResult>? {
+        val response = http.get("https://geocoding-api.open-meteo.com/v1/search") {
+            parameter("name", name)
             parameter("count", 1)
             parameter("language", "ja")
             parameter("format", "json")
-        }.body()
-        val hit = res.results?.firstOrNull() ?: return null
-        return GeoPoint(name = hit.name, latitude = hit.latitude, longitude = hit.longitude)
+        }
+        if (!response.status.isSuccess()) return null
+        return response.body<GeocodingResponse>().results.orEmpty()
     }
 
     /** 指定地点の5日予報。 */
@@ -179,6 +191,22 @@ class WeatherApi(
     }
 
     companion object {
+        /**
+         * 地点検索に渡す文字を、試す順に返す。iOS も同じ順で探す (#500)。
+         *
+         * WHY: 検索サービスは「大阪」「京都」では0件だが「大阪市」「京都市」なら見つかる。
+         * 「都」は東京だけに付ける。ほかの言葉に付けると外国の地点が当たる (「大学」→ メキシコの「大学都市」)。
+         */
+        fun geocodeCandidates(query: String): List<String> {
+            val name = query.trim()
+            if (name.isEmpty()) return emptyList()
+            return listOf(query, name + PLACE_SUFFIXES.first { it.place == null || it.place == name }.suffix)
+        }
+
+        private class PlaceSuffix(val place: String?, val suffix: String)
+
+        private val PLACE_SUFFIXES = listOf(PlaceSuffix("東京", "都"), PlaceSuffix(null, "市"))
+
         /**
          * WMO weather code → 種類。shared には文字リソースが無いので、画面の文言は持たずに種類だけ返し、
          * Android は [WeatherKind] から文字リソースを引く (ja/en)。コードと種類の対応はここ1箇所に置く。

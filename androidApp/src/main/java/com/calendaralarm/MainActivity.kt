@@ -105,15 +105,22 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * 下の帯を下タブの面と同じ色に見せ、印をその色の上で読める明暗にする。
+     * WHY: テーマは上の印を暗い色に固定しているので、ダークでは黒い背景に重なって読めない (#501)。
+     * 下の帯は下タブの面と同じ色に見せ、印をその色の上で読める明暗にする。
      * API 35 以上は帯が透明で下タブの面が後ろまで続くので、3ボタン操作の時に OS がかける明るい幕を外す。
-     * API 34 以下は OS が帯を黒で塗るので、面の色を渡す。渡さないとライトの暗い印が黒の上で読めない
+     * API 34 以下は帯の後ろに画面が続かず、上はテーマの白、下は OS の黒になるので、色を渡す。
+     * 渡さないと、上はダークの明るい印が白の上で、下はライトの暗い印が黒の上で読めない
      */
-    private fun matchNavigationBar(dark: Boolean, surface: Int) {
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !dark
+    private fun matchSystemBars(dark: Boolean, background: Int, surface: Int) {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             @Suppress("DEPRECATION") // API 35 からは効かないが、34 以下で帯の色を決める方法はこれだけ
+            window.statusBarColor = background
+            @Suppress("DEPRECATION")
             window.navigationBarColor = surface
         }
     }
@@ -143,7 +150,8 @@ class MainActivity : ComponentActivity() {
             val themeId by themeIdFlow.collectAsState(initial = "default")
             CalendarAlarmTheme(themeId = themeId, darkTheme = dark) {
                 val tabSurface = MaterialTheme.colorScheme.surfaceContainerLow.toArgb()
-                SideEffect { matchNavigationBar(dark, tabSurface) }
+                val background = MaterialTheme.colorScheme.background.toArgb()
+                SideEffect { matchSystemBars(dark, background, tabSurface) }
                 val bgFlow = remember { app.container.settings.flow.map { it.backgroundImageUri } }
                 val bgUri by bgFlow.collectAsState(initial = null)
                 AppBackground(bgUri) {

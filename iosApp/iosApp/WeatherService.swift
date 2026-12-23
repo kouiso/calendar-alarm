@@ -113,19 +113,27 @@ final class WeatherService {
         )
     }
 
+    // NOTE: 通信の失敗と HTTP のエラー応答は0件と扱わず、そこで止める (shared の WeatherApi.geocode と同じ動き)
     private func geocode(_ query: String) async -> (lat: Double, lon: Double)? {
+        for name in SharedDomain.geocodeCandidates(query) {
+            guard let res = await searchLocation(name) else { return nil }
+            if let hit = res.results?.first { return (hit.latitude, hit.longitude) }
+        }
+        return nil
+    }
+
+    private func searchLocation(_ name: String) async -> GeoResponse? {
         var comps = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")!
         comps.queryItems = [
-            .init(name: "name", value: query),
+            .init(name: "name", value: name),
             .init(name: "count", value: "1"),
             .init(name: "language", value: "ja"),
             .init(name: "format", value: "json"),
         ]
         guard let url = comps.url,
-              let (data, _) = try? await URLSession.shared.data(from: url),
-              let res = try? JSONDecoder().decode(GeoResponse.self, from: data),
-              let hit = res.results?.first else { return nil }
-        return (hit.latitude, hit.longitude)
+              let (data, response) = try? await URLSession.shared.data(from: url),
+              let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
+        return try? JSONDecoder().decode(GeoResponse.self, from: data)
     }
 
     /// WMO コード → アイコン (SF Symbols 名)

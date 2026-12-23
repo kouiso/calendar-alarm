@@ -212,6 +212,49 @@ fun NightLinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
 }
 
 /**
+ * .banner: 角 16・余白 上下 8 左 14 右 10・高さ 56 以上・中の間 10・文字 13 行の高さ 1.5。
+ * action が null の時はボタンを置かない。ボタンは高さ 44 以上・左右 10・13 SemiBold
+ */
+@Composable
+fun NightBanner(
+    message: String,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    action: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Row(
+        modifier
+            .clip(NightShapes.banner)
+            .background(containerColor)
+            .heightIn(min = 56.dp)
+            .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            message,
+            modifier = Modifier.weight(1f),
+            color = contentColor,
+            fontSize = 13.sp,
+            lineHeight = 19.5.sp,
+        )
+        if (action != null && onAction != null) {
+            Box(
+                Modifier
+                    .heightIn(min = 44.dp)
+                    .clickable(role = Role.Button, onClick = onAction)
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(action, color = contentColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/**
  * .ico: 60 の丸に 1dp の ringColor、外に 80 の丸 (濃さ .5)。印 28。
  * 外の丸の線が外へ 0.5 出るので、親に切られないよう全体を 81 にする (外の余白は 10.5)。
  *
