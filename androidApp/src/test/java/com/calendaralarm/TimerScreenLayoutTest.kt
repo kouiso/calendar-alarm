@@ -30,6 +30,7 @@ import com.calendaralarm.shared.model.AlarmKind
 import com.calendaralarm.ui.NIGHT_TAB_BAR_TAG
 import com.calendaralarm.ui.NightTabBar
 import com.calendaralarm.ui.NightTabItem
+import com.calendaralarm.ui.TimerLayoutSpec
 import com.calendaralarm.ui.TimerScreen
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import kotlinx.coroutines.runBlocking
@@ -147,6 +148,14 @@ class TimerScreenLayoutTest {
             button.bottom.value,
             1f,
         )
+    }
+
+    @Test
+    fun 輪の直径は残りの高さで200から260まで() {
+        val below = 164.dp
+        assertEquals(260.dp, TimerLayoutSpec.ringDiameter(600.dp, below))
+        assertEquals(220.dp, TimerLayoutSpec.ringDiameter(432.dp, below))
+        assertEquals(200.dp, TimerLayoutSpec.ringDiameter(300.dp, below))
     }
 
     private fun assertFiveLaps(navBar: Int) {
