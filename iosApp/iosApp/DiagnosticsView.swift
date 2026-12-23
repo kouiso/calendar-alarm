@@ -43,6 +43,7 @@ struct DiagnosisInput {
     var nextAlarm: AlarmInstanceDTO?
     /// 時刻は先だが OS に予約できておらず、次の resync で入れ直しを待っている行の件数
     var unreservedCount: Int = 0
+    var capacityWaitCount: Int = 0
     var lastFired: AuditEntry?
     /// 直近24時間で、届いたか確かめられなかった通知の件数 (通知で鳴らす iOS だけ)
     var unconfirmedCount: Int = 0
@@ -67,7 +68,7 @@ enum DiagnosisPlan {
     static let unconfirmedType = "FIRED_UNCONFIRMED"
 
     /// 失敗とみなす監査ログの種類
-    static let failureTypes: Set<String> = ["SCHEDULE_ERR", "RESYNC_FAIL", "MISSED", "CAPACITY_SKIP"]
+    static let failureTypes: Set<String> = ["SCHEDULE_ERR", "RESYNC_FAIL", "MISSED"]
 
     /// 見逃しは設定・予定画面と同じ数え方 (鳴動の記録 ringHistory を鳴動時刻で数える) で数える。
     /// 予約の行は単発アラームをオンに戻すと消えるので、行から数えると画面ごとに件数がずれる。
@@ -171,6 +172,13 @@ enum DiagnosisPlan {
                 id: "unreserved", state: .ng,
                 title: "予約できていないアラームが\(i.unreservedCount)件あります",
                 detail: "このままでは鳴りません。上の許可を直してアプリを開き直すと、入れ直します。",
+                fix: nil))
+        }
+        if i.capacityWaitCount > 0 {
+            out.append(DiagnosisItem(
+                id: "capacity", state: .info,
+                title: "予約待ちのアラームが\(i.capacityWaitCount)件あります",
+                detail: "近いものから先に予約しています。その先は近づいたら予約します。",
                 fix: nil))
         }
         if let next = i.nextAlarm {
@@ -355,6 +363,7 @@ struct DiagnosticsView: View {
             nextAlarm: DiagnosisPlan.nextAlarm(rows, audit: store.state.audit,
                                                countdownIds: engine.nativeCountdownIds(), nowMillis: now),
             unreservedCount: DiagnosisPlan.unreservedCount(rows, nowMillis: now),
+            capacityWaitCount: store.state.capacityWait?.count ?? 0,
             lastFired: DiagnosisPlan.lastFired(store.state.audit),
             unconfirmedCount: DiagnosisPlan.unconfirmedCount(store.state.audit, nowMillis: now),
             auditCount: store.state.audit.count,

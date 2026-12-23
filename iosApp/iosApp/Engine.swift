@@ -454,10 +454,7 @@ final class Engine: ObservableObject {
         let fireNowIds = Set(plan.toFireNow.map { $0.id })
         // 予約カウントは既存の AlarmKit 予約 (toCancel 消化後) から始める。
         // 新規分だけ数えると温存分と合算で上限を超えて SCHEDULE_ERR になる。
-        var scheduledCount = 0
-        if #available(iOS 26.0, *), let ak = scheduler as? AlarmKitScheduler {
-            scheduledCount = ak.allAlarms.count
-        }
+        var scheduledCount = scheduler.reservedCountIfKnown ?? 0
         for inst in plan.toFireNow {
             // NOTIFY 配信はアラーム予約ではなく即時通知に倒す
             if inst.delivery == EventAction.notify.rawValue {
@@ -491,6 +488,7 @@ final class Engine: ObservableObject {
         let future = plan.toSchedule
             .filter { !fireNowIds.contains($0.id) && $0.triggerAtMillis > now }
             .sorted { ($0.snoozeSeq > 0 ? Int64.min : $0.triggerAtMillis) < ($1.snoozeSeq > 0 ? Int64.min : $1.triggerAtMillis) }
+        var waiting: [AlarmInstanceDTO] = []
         for inst in future {
             if inst.delivery == EventAction.notify.rawValue {
                 // NOTIFY は AlarmKit 枠を消費せず UN 通知として時刻指定で予約する。
@@ -502,7 +500,7 @@ final class Engine: ObservableObject {
                 continue
             }
             if scheduledCount >= capacity {
-                store.audit("CAPACITY_SKIP", "\(inst.title)")
+                waiting.append(inst)
                 continue
             }
             do {
@@ -513,6 +511,11 @@ final class Engine: ObservableObject {
                 store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
             }
         }
+
+        if let detail = CapacityWait.auditDetail(previous: store.state.capacityWait, waiting: waiting.count) {
+            store.audit("CAPACITY_SKIP", detail)
+        }
+        store.setCapacityWait(waiting.isEmpty ? nil : CapacityWait(count: waiting.count))
 
         store.pruneOldInstances(nowMillis: now)
         // 止めた・見逃したで鳴る予約が無くなった音はここで片付く

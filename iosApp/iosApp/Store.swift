@@ -72,6 +72,8 @@ final class Store: ObservableObject {
         /// 「起動し続けた + 予約だけ消えた」で拾った (via=boot) 累計 (#136)。
         /// 監査ログ50件を超えると切れて数えられなくなるので永続カウンタで持つ
         var offAppBootDismissedCount: Int = 0
+        /// NOTE: 記録は50件で切れるので、診断に出す件数は別に持つ。nil は予約待ちなし (#263)
+        var capacityWait: CapacityWait? = nil
         /// 停止・スヌーズ・鳴らずの記録 (7日分)。監査ログ (50件) や予約の行
         /// (単発を使い直すと消える) とは別に持ち、設定先頭の「最近の鳴動」と見逃しの数に使う
         var ringHistory: [AuditEntry] = []
@@ -428,6 +430,11 @@ final class Store: ObservableObject {
     /// via=boot で停止とみなした累計を1つ進める (#136)
     func incrementOffAppBootDismissed() { mutate { $0.offAppBootDismissedCount += 1 } }
 
+    func setCapacityWait(_ v: CapacityWait?) {
+        guard state.capacityWait != v else { return }
+        mutate { $0.capacityWait = v }
+    }
+
     func markState(_ id: String, _ st: InstanceState) {
         mutate { s in
             guard var r = s.scheduled[id] else { return }
@@ -560,6 +567,7 @@ extension Store.Persisted {
         scheduled = try c.decodeIfPresent([String: ScheduledRecord].self, forKey: .scheduled) ?? [:]
         audit = try c.decodeIfPresent([AuditEntry].self, forKey: .audit) ?? []
         offAppBootDismissedCount = try c.decodeIfPresent(Int.self, forKey: .offAppBootDismissedCount) ?? 0
+        capacityWait = try c.decodeIfPresent(CapacityWait.self, forKey: .capacityWait)
         if let saved = try c.decodeIfPresent([AuditEntry].self, forKey: .ringHistory) {
             ringHistory = saved
         } else {
@@ -599,5 +607,15 @@ enum SnoozePresets {
 
     static func toggled(_ current: [Int], _ m: Int) -> [Int] {
         current.contains(m) ? current.filter { $0 != m } : (current + [m]).sorted()
+    }
+}
+
+struct CapacityWait: Codable, Hashable {
+    var count: Int
+
+    /// NOTE: 件数が同じ間も書くと、裏の再同期のたびに同じ行が増えて50件の記録が埋まる (#263)
+    static func auditDetail(previous: CapacityWait?, waiting: Int) -> String? {
+        guard waiting > 0, previous?.count != waiting else { return nil }
+        return "予約待ち \(waiting)件"
     }
 }

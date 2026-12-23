@@ -229,6 +229,22 @@ final class DiagnosisPlanTests: XCTestCase {
         XCTAssertEqual(DiagnosisPlan.recentFailures([err, tooOld], ringHistory: [missed], nowMillis: now), 2)
     }
 
+    func testCapacitySkipIsNotAFailure() {
+        let skip = AuditEntry(id: 6, atMillis: now - 3_600_000, type: "CAPACITY_SKIP", detail: "予約待ち 3件")
+        XCTAssertEqual(DiagnosisPlan.recentFailures([skip], ringHistory: [], nowMillis: now), 0)
+    }
+
+    func testCapacityItemShowsTheWaitingCount() {
+        var input = baseInput(usesRealAlarms: true)
+        XCTAssertNil(DiagnosisPlan.items(input).first { $0.id == "capacity" })
+        input.capacityWaitCount = 12
+        let items = DiagnosisPlan.items(input)
+        let item = items.first { $0.id == "capacity" }
+        XCTAssertEqual(item?.state, .info)
+        XCTAssertEqual(item?.title, "予約待ちのアラームが12件あります")
+        XCTAssertEqual(items.first { $0.id == "failures" }?.state, .ok)
+    }
+
     /// #136: 「アプリの外で止めた扱いにした回数」の行は 1 回以上ある時だけ出す。0 では出さない
     func testBootDismissedItemOnlyWhenCounted() {
         var input = baseInput(usesRealAlarms: true)
