@@ -43,6 +43,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -260,20 +261,49 @@ class EngineTest {
             hasCalendarPermission = { false },
             appScope = CoroutineScope(Dispatchers.IO),
         )
-        val justNow = java.time.LocalDateTime.now().minusMinutes(5)
+        val justNow = fiveMinutesAgo()
         val alarm = StandaloneAlarm(hour = justNow.hour, minute = justNow.minute)
         val id = denied.upsertStandaloneAlarm(alarm)
         assertEquals(1, db.scheduledInstances().liveForAlarm(id).size)
         assertNull(denied.nextStandaloneTriggerAt(id))
+        assertTrue("一覧にも鳴ると出さない", denied.pendingFlow().first().isEmpty())
+
+        denied.upsertStandaloneAlarm(alarm.copy(id = id))
+        assertNull("断られたまま保存し直す", denied.nextStandaloneTriggerAt(id))
 
         allow = true
-        val ok = denied.upsertStandaloneAlarm(alarm)
-        assertNotNull(denied.nextStandaloneTriggerAt(ok))
+        denied.resync("test")
+        assertNotNull(denied.nextStandaloneTriggerAt(id))
+        assertEquals(1, denied.pendingFlow().first().size)
+    }
+
+    /** 0時の直後は「5分前」が今日の時刻にならないので、その間は試さない */
+    private fun fiveMinutesAgo(): java.time.LocalDateTime {
+        val now = java.time.LocalDateTime.now()
+        assumeTrue(now.toLocalTime() >= java.time.LocalTime.of(0, 6))
+        return now.minusMinutes(5)
+    }
+
+    @Test
+    fun `繰り返しのアラームは今回の保存で鳴り始めた回だけを次の時刻として返す`() = runBlocking {
+        val justNow = fiveMinutesAgo()
+        val alarm = StandaloneAlarm(
+            hour = justNow.hour, minute = justNow.minute, daysOfWeek = DayOfWeek.entries.toSet(),
+        )
+        val id = repository.upsertStandaloneAlarm(alarm)
+        val row = db.scheduledInstances().liveForAlarm(id).first()
+        db.scheduledInstances().setState(row.id, "FIRED")
+        assertEquals(row.triggerAtMillis, repository.nextStandaloneTriggerAt(id))
+
+        repository.upsertStandaloneAlarm(alarm.copy(id = id, label = "鳴っている間に直した"))
+        val next = repository.nextStandaloneTriggerAt(id)
+        assertNotNull(next)
+        assertTrue("鳴っている回ではなく、この先の回", next!! > System.currentTimeMillis())
     }
 
     @Test
     fun `読む前に鳴り始めた回も次の時刻として返す`() = runBlocking {
-        val justNow = java.time.LocalDateTime.now().minusMinutes(5)
+        val justNow = fiveMinutesAgo()
         val id = repository.upsertStandaloneAlarm(StandaloneAlarm(hour = justNow.hour, minute = justNow.minute))
         val row = db.scheduledInstances().liveForAlarm(id).single()
         db.scheduledInstances().setState(row.id, "FIRED")

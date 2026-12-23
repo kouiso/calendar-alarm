@@ -225,9 +225,10 @@ set_locale() {
     unlock_screen
     config=$(sh_ am get-config | head -1)
     log "locale=$locale attempt=$attempt config=$config"
-    case "$config" in *"-${locale%-*}-r${locale#*-}-"*) return 0 ;; esac
+    case "$config" in *[-\ ]"${locale%-*}-r${locale#*-}-"*) return 0 ;; esac
   done
   record "locale-$locale" FAIL "the device did not switch to $locale"
+  return 1
 }
 
 night() { sh_ cmd uimode night "$1" >/dev/null; sleep 2; }
@@ -317,11 +318,11 @@ phase_272() {
   shot mute-alarms-ja 20 --expect すべてのアラームをミュート中です --expect 解除 --expect ミュート中 --expect 7:00 --forbid "re:次 .*"
   tap 解除
   shot mute-after-unmute-ja 20 --expect "次 明日 7:00" --forbid すべてのアラームをミュート中です --forbid ミュート中 --forbid 解除
-  set_locale en-US
+  set_locale en-US || return
   mute_setup
   tap Alarms
   shot mute-alarms-en 20 --expect "All alarms are muted" --expect Unmute --expect Muted --expect 7:00
-  set_locale ja-JP
+  set_locale ja-JP || exit 1
 }
 
 # ---------- #280 次に鳴る日時 ----------
@@ -391,12 +392,12 @@ phase_280() {
   save_notice "$name-saved-muted-large" 6:00 保存 "保存しました。すべてのアラームをミュート中なので鳴りません"
   font_scale 1.0
   harness MUTE --ez on false >/dev/null
-  set_locale en-US
+  set_locale en-US || return
   launch
   tap Alarms
   shot "$name-list-en" 20 --expect "Next tomorrow 6:00" --expect 're:Next (Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d+/\d+ 6:10'
   save_notice "$name-saved-once-en" 6:00 Save "Rings tomorrow at 6:00"
-  set_locale ja-JP
+  set_locale ja-JP || exit 1
   reset_app
 }
 
@@ -434,7 +435,7 @@ phase_288() {
   tap 設定
   settings_pages ja 鳴る時刻 --expect 設定
 
-  set_locale en-US
+  set_locale en-US || return
   launch
   tap Settings
   settings_pages en "Ring times" --expect Settings --forbid "$japanese"
@@ -465,7 +466,7 @@ phase_288() {
   scroll_to "Again at 6:40"
   shot settings288-emu-en-large 15 --expect "Rings at 6:30, then snooze" --expect "Again at 6:40" --forbid "$japanese"
   font_scale 1.0
-  set_locale ja-JP
+  set_locale ja-JP || exit 1
   reset_app
 }
 
@@ -1182,7 +1183,7 @@ sh_ wm size 1080x2220 >/dev/null
 sh_ wm density 480 >/dev/null
 sh_ settings put system screen_off_timeout 1800000 >/dev/null
 sh_ cmd alarm set-timezone Asia/Tokyo >/dev/null
-set_locale ja-JP
+set_locale ja-JP || exit 1
 # 360x740dp でない端末の画像を残さない。指定が効いていれば最後の行がその値になる
 size=$(sh_ wm size | tail -1) density=$(sh_ wm density | tail -1)
 if [ "${size##* }" != 1080x2220 ] || [ "${density##* }" != 480 ]; then

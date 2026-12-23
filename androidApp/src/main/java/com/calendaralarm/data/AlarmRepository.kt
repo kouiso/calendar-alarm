@@ -43,6 +43,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -135,8 +138,14 @@ class AlarmRepository(
 
     // ---- 参照 ----
 
+    // WHY: 今すぐ鳴らす予約が断られても、見逃しの記録を残すため行は PENDING のままにする。鳴ると見せないよう、予約できたかを別に覚える (#280)
+    private val fireNowAccepted = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+
+    /** これから鳴る行。今すぐ鳴らす予約が断られた時刻のアラームは、鳴らないので入れない */
     fun pendingFlow(): Flow<List<AlarmInstance>> =
-        db.scheduledInstances().pendingFlow().map { rows -> rows.map { it.toInstance() } }
+        combine(db.scheduledInstances().pendingFlow(), fireNowAccepted) { rows, accepted ->
+            rows.filterNot { it.standaloneAlarmId != null && accepted[it.id] == false }.map { it.toInstance() }
+        }
 
     /** 今 PENDING の予約を鳴動時刻の昇順で一度だけ読む (診断の共有用, #286)。 */
     suspend fun pendingNow(): List<AlarmInstance> =
@@ -1310,12 +1319,9 @@ class AlarmRepository(
         // グレース幅内の過去分: PENDING に戻して即時トリガ (サービス経由で鳴らす)
         for (fire in d.fireNow) {
             db.scheduledInstances().upsert(listOf(ScheduledInstanceEntity.of(fire)))
-            if (!scheduler.schedule(fire.copy(triggerAtMillis = Clock.System.now().toEpochMilliseconds()))) {
-                audit("EXACT_DENIED", fire.id)
-                fireNowDenied += fire.id
-            } else {
-                fireNowDenied -= fire.id
-            }
+            val accepted = scheduler.schedule(fire.copy(triggerAtMillis = Clock.System.now().toEpochMilliseconds()))
+            if (!accepted) audit("EXACT_DENIED", fire.id)
+            fireNowAccepted.update { it + (fire.id to accepted) }
         }
         audit(
             "RESYNC",
@@ -1431,22 +1437,21 @@ class AlarmRepository(
             // 消費判定 (終端行の有無) に引っかからないようにする
             db.scheduledInstances().deleteTerminalByAlarmId(id)
         }
+        // WHY: 前の保存で鳴り始めた回を、今回の保存で鳴る回と取り違えない (#280)
+        fireNowAccepted.update { all -> all.filterKeys { !it.startsWith("sa:$id:") } }
         // 予約は再同期で整理する
         resync("alarm:$id updated")
         return id
     }
 
-    // WHY: 今すぐ鳴らす予約が断られても、見逃しの記録を残すため行は PENDING のままにする。鳴ると知らせないよう別に覚える
-    private val fireNowDenied: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-
-    /** [alarmId] が次に鳴る時刻。実際に予約した行から読む。予約が無ければ null (#280) */
+    /** 保存した直後の [alarmId] が次に鳴る時刻。実際に予約した行から読む。予約が無ければ null (#280) */
     suspend fun nextStandaloneTriggerAt(alarmId: Long): Long? {
         val rows = db.scheduledInstances().liveForAlarm(alarmId)
-        val pending = rows.firstOrNull { it.state == AlarmState.PENDING.name && it.id !in fireNowDenied }
-        if (pending != null) return pending.triggerAtMillis
-        // WHY: 今すぐ鳴る回は、ここで読む前に鳴り始めて FIRED になる事がある
-        val since = Clock.System.now().toEpochMilliseconds() - AlarmExpander.FIRE_GRACE.inWholeMilliseconds
-        return rows.lastOrNull { it.state == AlarmState.FIRED.name && it.triggerAtMillis >= since }?.triggerAtMillis
+        val accepted = fireNowAccepted.value
+        // WHY: 今すぐ鳴る回は、ここで読む前に鳴り始めて FIRED になる事がある。前から鳴っている回は数えない
+        return rows.firstOrNull {
+            if (it.state == AlarmState.FIRED.name) accepted[it.id] == true else accepted[it.id] != false
+        }?.triggerAtMillis
     }
 
     suspend fun deleteStandaloneAlarm(id: Long) {
