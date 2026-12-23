@@ -38,7 +38,6 @@ struct AlarmsView: View {
                     if store.state.muteAll {
                         MuteAllBanner {
                             store.setMuteAll(false)
-                            Task { await engine.resync(reason: "mute all: banner") }
                         }
                     }
                     if let next = nextAlarmInstance {

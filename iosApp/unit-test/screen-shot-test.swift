@@ -70,4 +70,27 @@ final class ScreenShotTests: XCTestCase {
         engine.store.setCapacityWait(CapacityWait(count: 3, reservedThroughMillis: nil))
         try await shoot("diagnostics-wait-unknown", NavigationStack { DiagnosticsView() })
     }
+
+    func testMuteAllBannerAndNextRingDay() async throws {
+        let calendar = Calendar.current
+        let past = calendar.dateComponents([.hour, .minute], from: Date().addingTimeInterval(-2 * 3600))
+        let names = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]
+        let inThreeDays = names[(calendar.component(.weekday, from: Date()) + 2) % 7]
+        _ = engine.store.upsertAlarm(StandaloneAlarmDTO(
+            hour: try XCTUnwrap(past.hour), minute: try XCTUnwrap(past.minute), label: "明日の朝", repeatMode: "ONCE"))
+        _ = engine.store.upsertAlarm(StandaloneAlarmDTO(
+            hour: 7, minute: 0, daysOfWeek: [inThreeDays], label: "3日後", repeatMode: "WEEKLY"))
+        _ = engine.store.upsertAlarm(StandaloneAlarmDTO(
+            enabled: false, hour: 8, minute: 0, label: "オフ", repeatMode: "ONCE"))
+        await engine.resync(reason: "screen shot")
+        try await shoot("alarms-next-day-light", AlarmsView())
+        try await shoot("alarms-next-day-dark", AlarmsView(), style: .dark)
+        engine.store.setMuteAll(true)
+        await engine.resync(reason: "screen shot")
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("alarms-muted-\(suffix)", AlarmsView(), style: style)
+            try await shoot("agenda-muted-\(suffix)", AgendaView(), style: style)
+            try await shoot("settings-muted-\(suffix)", SettingsView(), style: style)
+        }
+    }
 }
