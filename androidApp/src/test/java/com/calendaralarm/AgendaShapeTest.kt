@@ -300,8 +300,7 @@ class AgendaShapeTest {
         assertDp("左 22 と外の余白 2", 24f, buttonBounds("アラーム").left.value)
         assertDp("2段の間 6 と余白 2+2", 10f, (buttonBounds("15分前").top - buttonBounds("5分前").bottom).value)
         val radio = SemanticsMatcher("RadioButton") { it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton }
-        assertEquals(0, compose.onAllNodes(radio).fetchSemanticsNodes().size)
-        // 選んでいる物は読み上げでも分かる
+        assertEquals("3択と何分前 6つ", 9, compose.onAllNodes(radio).fetchSemanticsNodes().size)
         compose.onNode(hasText("アラーム") and hasClickAction()).assertIsSelected()
         compose.onNode(hasText("通知のみ") and hasClickAction()).assertIsNotSelected()
         compose.onNode(hasText("10分前") and hasClickAction()).assertIsSelected()
@@ -312,6 +311,17 @@ class AgendaShapeTest {
             listOf(Triple(EventAction.NOTIFY, 10, null), Triple(EventAction.NOTIFY, 30, null)),
             calls.toList(),
         )
+    }
+
+    @Test
+    @Config(qualifiers = "ja-w320dp-h1600dp-mdpi", fontScale = 2f)
+    fun 狭い幅で文字200パーセントでも切り替えの文字は欠けない() {
+        showDetail(AgendaBoardItems.meeting)
+        for (label in listOf("アラーム", "通知のみ", "鳴らさない", "10分前", "1時間前")) {
+            val layout = textLayout(label)
+            assertTrue("$label の文字の高さ ${layout.multiParagraph.height} 箱 ${layout.size.height}", !layout.didOverflowHeight)
+        }
+        assertDp("隣と同じ高さ", buttonBounds("鳴らさない").height.value, buttonBounds("アラーム").height.value)
     }
 
     @Test
