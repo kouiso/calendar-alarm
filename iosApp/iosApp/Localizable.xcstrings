@@ -12,6 +12,36 @@
         }
       }
     },
+    "%@ にもう一度": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Again at %@"
+          }
+        }
+      }
+    },
+    "%@ に鳴る": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings at %@"
+          }
+        }
+      }
+    },
+    "%@ に鳴る（5分前の通知の場合）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings at %@ (with a 5-minute notification)"
+          }
+        }
+      }
+    },
     "%@（%@）": {
       "localizations": {
         "en": {
@@ -218,6 +248,26 @@
         }
       }
     },
+    "6:30 に鳴ってスヌーズ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings at 6:30, then snoozed"
+          }
+        }
+      }
+    },
+    "9:00 の予定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A 9:00 event"
+          }
+        }
+      }
+    },
     "iPhone の標準": {
       "localizations": {
         "en": {
@@ -410,6 +460,16 @@
         }
       }
     },
+    "どの返事の招待を鳴らすか": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which invitations ring, by your reply"
+          }
+        }
+      }
+    },
     "まだオフのまま": {
       "localizations": {
         "en": {
@@ -450,6 +510,16 @@
         }
       }
     },
+    "アカウントを追加": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add an account"
+          }
+        }
+      }
+    },
     "アプリの設定": {
       "localizations": {
         "en": {
@@ -466,6 +536,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alarms"
+          }
+        }
+      }
+    },
+    "アラームが鳴っている画面に、天気を出します": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows the weather on the ringing alarm screen"
           }
         }
       }
@@ -550,6 +630,16 @@
         }
       }
     },
+    "カレンダーの通知の時刻にだけ鳴ります。通知の無い予定は開始時刻に鳴ります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings only at your calendar notification times. Events with no notification ring at the start time."
+          }
+        }
+      }
+    },
     "カレンダーへの書き込みに失敗しました": {
       "localizations": {
         "en": {
@@ -596,6 +686,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Snooze %lld min"
+          }
+        }
+      }
+    },
+    "スヌーズの長さ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snooze length"
           }
         }
       }
@@ -660,6 +760,16 @@
         }
       }
     },
+    "テーマ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Theme"
+          }
+        }
+      }
+    },
     "ファイルから選ぶ": {
       "localizations": {
         "en": {
@@ -676,6 +786,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add preset"
+          }
+        }
+      }
+    },
+    "ヘッダー": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Header"
           }
         }
       }
@@ -790,6 +910,26 @@
         }
       }
     },
+    "予定の何分前に鳴らすか": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How early to ring before an event"
+          }
+        }
+      }
+    },
+    "予定の画面の上に、今日の天気を出します": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows today’s weather at the top of the events screen"
+          }
+        }
+      }
+    },
     "予定の開始": {
       "localizations": {
         "en": {
@@ -820,6 +960,16 @@
         }
       }
     },
+    "今すぐ再同期": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync now"
+          }
+        }
+      }
+    },
     "休止 %lld": {
       "localizations": {
         "en": {
@@ -836,6 +986,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Skip dates"
+          }
+        }
+      }
+    },
+    "何分前に鳴らすか": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How early to ring"
           }
         }
       }
@@ -910,12 +1070,32 @@
         }
       }
     },
+    "取り込みの説明": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About calendar import"
+          }
+        }
+      }
+    },
     "取消": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Cancel"
+          }
+        }
+      }
+    },
+    "各予定のカレンダーの通知の時刻にだけ鳴ります。通知の無い予定は開始時刻に鳴ります。カレンダーや予定ごとに「何分前」を選んだ物は、その時刻で鳴ります": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each event rings only at its calendar notification times. Events with no notification ring at the start time. Calendars or events where you chose a time ring at that time"
           }
         }
       }
@@ -946,6 +1126,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Weather data by Open-Meteo.com"
+          }
+        }
+      }
+    },
+    "天気の地点": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weather location"
+          }
+        }
+      }
+    },
+    "天気を出す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show weather"
           }
         }
       }
@@ -1130,6 +1330,16 @@
         }
       }
     },
+    "直近 %lld 件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last %lld"
+          }
+        }
+      }
+    },
     "終了 (空=1時間)": {
       "localizations": {
         "en": {
@@ -1140,12 +1350,62 @@
         }
       }
     },
+    "終日": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All day"
+          }
+        }
+      }
+    },
+    "編集": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        }
+      }
+    },
     "聞く": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Listen"
+          }
+        }
+      }
+    },
+    "背景画像": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background image"
+          }
+        }
+      }
+    },
+    "背景画像を削除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the background image"
+          }
+        }
+      }
+    },
+    "背景画像を選ぶ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a background image"
           }
         }
       }
@@ -1420,12 +1680,42 @@
         }
       }
     },
+    "鳴動ログ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarm log"
+          }
+        }
+      }
+    },
+    "鳴動画面": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ringing screen"
+          }
+        }
+      }
+    },
     "鳴動画面で選べるスヌーズ": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Snooze choices on the ringing screen"
+          }
+        }
+      }
+    },
+    "＋ カレンダーの通知（重なれば1回）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+ calendar notifications (once if they overlap)"
           }
         }
       }

@@ -342,6 +342,12 @@
     <string name="settings_ring_timing_follow_hint">Each event rings only at its calendar notification times. Events with no notification ring at the start time. Calendars or events where you chose a time ring at that time</string>
     <string name="settings_ring_times_follow_desc">Rings only at your calendar notification times. Events with no notification ring at the start time.</string>
     <string name="settings_snooze_title">Snooze length</string>
+    <string name="settings_snooze_presets_title">Snooze choices on the ringing screen</string>
+    <string name="settings_theme_title">Theme</string>
+    <string name="settings_title_codes_title">Title codes</string>
+    <string name="settings_invite_filter_title">Which invitations ring, by your reply</string>
+    <string name="settings_minutes_before_title">How early to ring</string>
+    <string name="settings_ring_log_title">Alarm log</string>
     <string name="settings_weather_title">Show weather</string>
     <string name="settings_weather_location_title">Weather location</string>
     <string name="settings_weather_header_hint">Shows today’s weather at the top of the events screen</string>

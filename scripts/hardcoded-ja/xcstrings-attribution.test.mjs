@@ -1,4 +1,4 @@
-// iOS の出典表示 (#448) の鍵が Localizable.xcstrings に日英そろっていることを固定する。
+// iOS の出典表示 (#448) と設定の行の名前 (#482) の鍵が Localizable.xcstrings に日英そろっていることを固定する。
 // Android は StringParityTest が見るが iOS には無かったのでここで見る。Gradle 不要: node --test で動く
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -18,4 +18,36 @@ test("出典の鍵に英語の訳がある (#448)", () => {
   const en = entry.localizations?.en?.stringUnit;
   assert.equal(en?.state, "translated", "en の state が translated ではない");
   assert.ok(en.value?.includes("Open-Meteo"), "en の訳に提供元の名前が無い");
+});
+
+test("設定の行の名前と説明は、画面の文字と同じ鍵で英語の訳がある (#482)", () => {
+  const swift = readFileSync(join(root, "iosApp", "iosApp", "SettingsView.swift"), "utf8");
+  const keys = [
+    "テーマ",
+    "背景画像",
+    "タイトルコード",
+    "鳴動ログ",
+    "予定の開始",
+    "「○分前」の通知",
+    "どの返事の招待を鳴らすか",
+    "何分前に鳴らすか",
+    "終日",
+    "予定の何分前に鳴らすか",
+    "カレンダーの通知どおり",
+    "スヌーズの長さ",
+    "鳴動画面で選べるスヌーズ",
+    "天気を出す",
+    "天気の地点",
+    "ヘッダー",
+    "予定の画面の上に、今日の天気を出します",
+    "鳴動画面",
+    "アラームが鳴っている画面に、天気を出します",
+  ];
+  const notShown = keys.filter((key) => !swift.includes(`"${key}"`));
+  assert.deepEqual(notShown, [], "SettingsView.swift に無い名前");
+  const untranslated = keys.filter((key) => {
+    const en = xcstrings.strings[key]?.localizations?.en?.stringUnit;
+    return en?.state !== "translated" || !en.value;
+  });
+  assert.deepEqual(untranslated, [], "英語の訳が無い名前");
 });

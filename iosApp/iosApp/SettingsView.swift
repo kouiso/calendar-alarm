@@ -4,7 +4,7 @@ import PhotosUI
 import UniformTypeIdentifiers
 
 /// 設定タブ: Android 版のアイコン主導UIと同構成。
-/// 見出し・説明文なし — [アイコン + チップ/スイッチ] の行だけ。
+/// どの行にも何の設定かを示す名前を付ける (#482)。
 struct SettingsView: View {
     @EnvironmentObject var engine: Engine
     @EnvironmentObject var store: Store
@@ -171,35 +171,40 @@ struct SettingsView: View {
                         VStack(spacing: 14) {
                             // テーマ (10種の色スウォッチ)
                             IconRow("paintpalette.fill") {
-                                ScrollView(.horizontal) {
-                                    HStack(spacing: 10) {
-                                        ForEach(AppPalette.allCases, id: \.self) { p in
-                                            let sel = (store.state.themeId == "default" ? .indigo : AppPalette.byId(store.state.themeId)) == p
-                                            Button { store.setThemeId(p == .indigo ? "default" : p.rawValue) } label: {
-                                                VStack(spacing: 3) {
-                                                    Circle()
-                                                        .fill(p.accent)
-                                                        .frame(width: 26, height: 26)
-                                                        .overlay {
-                                                            if sel {
-                                                                Image(systemName: "checkmark")
-                                                                    .font(.system(size: 11, weight: .bold))
-                                                                    .foregroundStyle(.white)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("テーマ").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                                    ScrollView(.horizontal) {
+                                        HStack(spacing: 10) {
+                                            ForEach(AppPalette.allCases, id: \.self) { p in
+                                                let sel = (store.state.themeId == "default" ? .indigo : AppPalette.byId(store.state.themeId)) == p
+                                                Button { store.setThemeId(p == .indigo ? "default" : p.rawValue) } label: {
+                                                    VStack(spacing: 3) {
+                                                        Circle()
+                                                            .fill(p.accent)
+                                                            .frame(width: 26, height: 26)
+                                                            .overlay {
+                                                                if sel {
+                                                                    Image(systemName: "checkmark")
+                                                                        .font(.system(size: 11, weight: .bold))
+                                                                        .foregroundStyle(.white)
+                                                                }
                                                             }
-                                                        }
-                                                    Text(p.label)
-                                                        .font(NightTheme.font(9))
-                                                        .foregroundStyle(.secondary)
+                                                        Text(p.label)
+                                                            .font(NightTheme.font(9))
+                                                            .foregroundStyle(.secondary)
+                                                    }
                                                 }
+                                                .buttonStyle(.plain)
                                             }
-                                            .buttonStyle(.plain)
                                         }
                                     }
+                                    .scrollIndicators(.hidden)
                                 }
-                                .scrollIndicators(.hidden)
                             }
                             // カスタム背景
                             IconRow("photo.fill") {
+                                Text("背景画像").font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                Spacer()
                                 PhotosPicker(
                                     selection: $photoItem,
                                     matching: .images,
@@ -208,6 +213,7 @@ struct SettingsView: View {
                                     Image(systemName: "ellipsis")
                                         .font(.system(size: 16)).foregroundStyle(NightTheme.indigo)
                                 }
+                                .accessibilityLabel("背景画像を選ぶ")
                                 .onChange(of: photoItem) { _, item in
                                     Task {
                                         if let data = try? await item?.loadTransferable(type: Data.self) {
@@ -220,8 +226,8 @@ struct SettingsView: View {
                                         Image(systemName: "xmark")
                                             .font(.system(size: 13)).foregroundStyle(.secondary)
                                     }
+                                    .accessibilityLabel("背景画像を削除")
                                 }
-                                Spacer()
                             }
                             // 週番号と週の始まり (旧版の「Show Calendar Week」「First day of week」, #106)
                             IconRow("number") {
@@ -313,50 +319,60 @@ struct SettingsView: View {
                         VStack(spacing: 14) {
                             // 開始時の既定アクション
                             IconRow("alarm.fill") {
-                                Chips(items: actionOptions.map(\.0),
-                                      current: EventAction(rawValue: store.state.defaultStartAction) ?? .alarm) { a in
-                                    store.setDefaultStartAction(a); resync("default action")
-                                } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("予定の開始").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                                    Chips(items: actionOptions.map(\.0),
+                                          current: EventAction(rawValue: store.state.defaultStartAction) ?? .alarm) { a in
+                                        store.setDefaultStartAction(a); resync("default action")
+                                    } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
+                                }
                             }
                             // 「○分前」の通知の既定アクション
                             IconRow("bell.fill") {
-                                Chips(items: actionOptions.map(\.0),
-                                      current: EventAction(rawValue: store.state.defaultReminderAction) ?? .alarm) { a in
-                                    store.setDefaultReminderAction(a); resync("default action")
-                                } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("「○分前」の通知").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                                    Chips(items: actionOptions.map(\.0),
+                                          current: EventAction(rawValue: store.state.defaultReminderAction) ?? .alarm) { a in
+                                        store.setDefaultReminderAction(a); resync("default action")
+                                    } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
+                                }
                             }
                             // タイトルコード
                             IconRow("tag.fill") {
                                 let tc = store.state.titleCodes
+                                Text("タイトルコード").font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                Spacer()
                                 Text(tc.alwaysCodes.isEmpty && tc.neverCodes.isEmpty
                                      ? "—" : "○\(tc.alwaysCodes.count) ×\(tc.neverCodes.count)")
                                     .font(NightTheme.font(13)).foregroundStyle(.secondary)
-                                Spacer()
                                 Button("編集") { showCodes = true }
                                     .font(NightTheme.font(13)).foregroundStyle(NightTheme.indigo)
                             }
                             // 招待予定フィルタ (複数選択)
                             IconRow("person.2.fill") {
                                 let f = store.state.inviteFilter
-                                MultiChips(
-                                    items: [InviteStatus.accepted, .tentative, .needsAction, .declined],
-                                    isOn: { s in
-                                        switch s {
-                                        case .accepted: return f.accepted
-                                        case .tentative: return f.tentative
-                                        case .needsAction: return f.needsAction
-                                        case .declined: return f.declined
-                                        }
-                                    },
-                                    onToggle: { s in store.toggleInviteStatus(s); resync("invite filter") },
-                                    label: { s in
-                                        switch s {
-                                        case .accepted: return "出席"
-                                        case .tentative: return "未定"
-                                        case .needsAction: return "未回答"
-                                        case .declined: return "辞退"
-                                        }
-                                    })
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("どの返事の招待を鳴らすか").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                                    MultiChips(
+                                        items: [InviteStatus.accepted, .tentative, .needsAction, .declined],
+                                        isOn: { s in
+                                            switch s {
+                                            case .accepted: return f.accepted
+                                            case .tentative: return f.tentative
+                                            case .needsAction: return f.needsAction
+                                            case .declined: return f.declined
+                                            }
+                                        },
+                                        onToggle: { s in store.toggleInviteStatus(s); resync("invite filter") },
+                                        label: { s in
+                                            switch s {
+                                            case .accepted: return "出席"
+                                            case .tentative: return "未定"
+                                            case .needsAction: return "未回答"
+                                            case .declined: return "辞退"
+                                            }
+                                        })
+                                }
                             }
                             // 鳴らす予定の種類と「予定なし」を一か所でまとめて切り替える (#79)
                             VStack(alignment: .leading, spacing: 6) {
@@ -462,8 +478,11 @@ struct SettingsView: View {
                     Card {
                         HStack(spacing: 20) {
                             IconBtn("person.badge.plus") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
+                                .accessibilityLabel("アカウントを追加")
                             IconBtn("info.circle") { showAccountHelp = true }
+                                .accessibilityLabel("取り込みの説明")
                             IconBtn("arrow.clockwise") { resync("manual") }
+                                .accessibilityLabel("今すぐ再同期")
                             #if DEBUG
                             // 検証用: デモ予定を端末カレンダーへ投入して即 resync
                             IconBtn("ladybug") {
@@ -481,9 +500,11 @@ struct SettingsView: View {
                             Button { showLog.toggle() } label: {
                                 HStack {
                                     Image(systemName: "list.bullet").frame(width: 22).foregroundStyle(.secondary)
-                                    Text("直近 \(store.state.audit.count) 件")
+                                    Text("鳴動ログ")
                                         .font(NightTheme.font(13)).foregroundStyle(.secondary)
                                     Spacer()
+                                    Text("直近 \(store.state.audit.count) 件")
+                                        .font(NightTheme.font(13)).foregroundStyle(.secondary)
                                     Image(systemName: showLog ? "chevron.up" : "chevron.down")
                                         .font(.system(size: 12)).foregroundStyle(.tertiary)
                                 }
@@ -687,6 +708,7 @@ struct SettingsView: View {
                     Toggle("", isOn: Binding(get: { s.ring }, set: { var n = s; n.ring = $0; set(n) })).labelsHidden()
                 }
                 if s.ring {
+                    Text("何分前に鳴らすか").font(NightTheme.font(12)).foregroundStyle(.secondary)
                     Chips(items: [-1] + minutesOptions, current: s.minutesBefore ?? -1) { m in
                         var n = s; n.minutesBefore = m < 0 ? nil : m; set(n)
                     } label: { m in
@@ -729,21 +751,27 @@ struct SettingsView: View {
             if expanded {
                 VStack(alignment: .leading, spacing: 10) {
                     IconRow("bell.fill") {
-                        // -1 = 既定 (アカウントの既定、無ければアプリの既定)。選んだ時だけカレンダーの値として残す (#74)
-                        Chips(items: [-1] + minutesOptions,
-                              current: store.isCalendarMinutesChosen(cal.id) ? rule.minutesBefore : -1) { m in
-                            store.setCalendarMinutes(cal.id, m < 0 ? nil : m); resync("cal pref")
-                        } label: { m in
-                            m < 0 ? "既定（\(inherited == 0 ? String(localized: "開始時") : String(localized: "\(inherited)分前"))）"
-                                : (m == 0 ? "開始時" : "\(m)分前")
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("何分前に鳴らすか").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                            // -1 = 既定 (アカウントの既定、無ければアプリの既定)。選んだ時だけカレンダーの値として残す (#74)
+                            Chips(items: [-1] + minutesOptions,
+                                  current: store.isCalendarMinutesChosen(cal.id) ? rule.minutesBefore : -1) { m in
+                                store.setCalendarMinutes(cal.id, m < 0 ? nil : m); resync("cal pref")
+                            } label: { m in
+                                m < 0 ? "既定（\(inherited == 0 ? String(localized: "開始時") : String(localized: "\(inherited)分前"))）"
+                                    : (m == 0 ? "開始時" : "\(m)分前")
+                            }
                         }
                     }
                     IconRow("calendar.badge.clock") {
-                        Chips(items: allDayOptions.map(\.1), current: rule.allDayMinutes) { m in
-                            var r = rule; r.allDayMinutes = m
-                            store.setCalendarRule(cal.id, r); resync("cal pref")
-                        } label: { m in
-                            m < 0 ? "鳴らさない" : "\(m / 60):00"
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("終日").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                            Chips(items: allDayOptions.map(\.1), current: rule.allDayMinutes) { m in
+                                var r = rule; r.allDayMinutes = m
+                                store.setCalendarRule(cal.id, r); resync("cal pref")
+                            } label: { m in
+                                m < 0 ? "鳴らさない" : "\(m / 60):00"
+                            }
                         }
                     }
                     // 予定の開始 / 「○分前」の通知それぞれのアクション (Android と同じ3択)。
@@ -1047,9 +1075,10 @@ struct MultiChips<T: Hashable>: View {
 /// 設定の選択肢の下に、選んだ結果を例の時刻で見せる1行 (局長決定 2026-10-17 の5)。
 /// 計算は Android と同じ shared の SettingsPreview と揃える。
 struct PreviewLine: View {
-    let sample: String
-    let result: String
-    let note: String?
+    // LocalizedStringKey にして、Text が Localizable.xcstrings の英訳を引けるようにする
+    let sample: LocalizedStringKey
+    let result: LocalizedStringKey
+    let note: LocalizedStringKey?
     var body: some View {
         HStack(spacing: 6) {
             Text(sample).foregroundStyle(.secondary)
