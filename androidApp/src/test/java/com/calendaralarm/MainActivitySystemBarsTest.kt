@@ -1,12 +1,16 @@
 package com.calendaralarm
 
 import android.content.Intent
+import android.graphics.Color
+import android.os.Build
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -14,26 +18,40 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** 下の帯の印が画面の明暗に合い、3ボタン操作の時に下の帯へ明るい幕がかからない (#352) */
+/**
+ * 下の帯の3ボタンが、ダークでもライトでも読める (#352)。
+ * API 34 以下は OS が帯を塗るので帯の色と印の明暗の組、35 以上は帯が透明で後ろの下タブの面が見える事を確かめる
+ */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28, 34, 35])
 class MainActivitySystemBarsTest {
     @OptIn(ExperimentalTestApi::class)
     @get:Rule
     val compose = createEmptyComposeRule(effectContext = StandardTestDispatcher())
 
     @Test
-    @Config(sdk = [34], qualifiers = "ja-w360dp-h740dp-night-mdpi")
-    fun ダークでは印が明るい色になる() = assertBars(light = false)
+    @Config(qualifiers = "ja-w360dp-h740dp-night-mdpi")
+    fun ダークでは下の帯が下タブの面の色で印は明るい() = assertBar(surface = 0xFF12151C.toInt(), darkIcons = false)
 
     @Test
-    @Config(sdk = [34], qualifiers = "ja-w360dp-h740dp-notnight-mdpi")
-    fun ライトでは印が暗い色になる() = assertBars(light = true)
+    @Config(qualifiers = "ja-w360dp-h740dp-notnight-mdpi")
+    fun ライトでは下の帯が下タブの面の色で印は暗い() = assertBar(surface = 0xFFFFFFFF.toInt(), darkIcons = true)
 
-    private fun assertBars(light: Boolean) {
-        val activity = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN)).setup().get()
+    @Suppress("DEPRECATION") // 帯の色を読む方法はこれだけ
+    private fun assertBar(surface: Int, darkIcons: Boolean) {
+        val window = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN)).setup().get().window
         compose.waitForIdle()
-        val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-        assertEquals("下の帯の印の明暗", light, bars.isAppearanceLightNavigationBars)
-        assertFalse("下の帯に OS の幕がかかる", activity.window.isNavigationBarContrastEnforced)
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        assertEquals("下の帯の印の明暗", darkIcons, bars.isAppearanceLightNavigationBars)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            assertEquals("下の帯が透明でない", Color.TRANSPARENT, window.navigationBarColor)
+        } else {
+            assertEquals("下の帯の色が下タブの面と違う", surface, window.navigationBarColor)
+        }
+        val icons = if (darkIcons) Color.BLACK else Color.WHITE
+        assertTrue("印が帯の上で読めない", ColorUtils.calculateContrast(icons, surface) >= 4.5)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            assertFalse("下の帯に OS の幕がかかる", window.isNavigationBarContrastEnforced)
+        }
     }
 }

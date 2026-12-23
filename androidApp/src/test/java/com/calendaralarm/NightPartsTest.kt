@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.ColorUtils
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import com.calendaralarm.ui.theme.NightIconRings
 import com.calendaralarm.ui.theme.NightModalSheet
@@ -46,6 +47,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 /**
  * NightParts.kt の部品のうち、今ある物の形を固定する。
@@ -134,6 +136,28 @@ class NightPartsTest {
             assertEquals("中央の y=$y に線が出た", black, bitmap.getPixel(180, y))
         }
         assertEquals("角の丸みより下の左の縁に線が出た", black, bitmap.getPixel(0, 28))
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun 開いた面の線は面の上の縁にあり中を横切らない() {
+        lastItemBottom { content -> NightModalSheet(onDismissRequest = {}, content = content) }
+        // 面はダイアログの窓に出るので、画面の窓ではなくそちらを描く
+        val root = checkNotNull(ShadowDialog.getLatestDialog().window).decorView
+        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bitmap))
+        val card = Color(0xFF12151C).toArgb()
+        // つまみ (中央の 36dp) を避けた縦の1列。面の色が続く所を下から上へたどる
+        val x = 90
+        val bottom = compose.onNodeWithTag("last").getUnclippedBoundsInRoot().bottom.value.toInt() - 1
+        val top = (bottom downTo 0).first { it == 0 || bitmap.getPixel(x, it - 1) != card }
+        // 中身 460 とつまみの行 32 から、上の縁の線 1 を引いた高さだけ面の色が続く
+        assertEquals("面の色が途切れずに続く高さ (dp)", 491f, (bottom - top + 1).toFloat(), 1f)
+        val line = bitmap.getPixel(x, top - 1)
+        assertTrue(
+            "上の縁に線が無い (${Integer.toHexString(line)})",
+            ColorUtils.calculateLuminance(line) > ColorUtils.calculateLuminance(card),
+        )
     }
 
     @Test

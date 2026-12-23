@@ -4,6 +4,7 @@
 #   run.sh <apk> <out_dir> <phase>...
 #     272 350 352 407 408 337 : API 35 で撮る (337 は鳴らすので最後に置く)
 #     350-api32               : 正確なアラームの許可が欠ける列 (API 32 だけで起きる)
+#     352-api32               : 3ボタンの後ろの帯をアプリが塗る版 (API 34 以下)
 #   環境変数 PHASES_ONLY (空白区切り) があれば、その中の phase だけを撮る。
 #
 # どの画面も、uiautomator の中身が期待どおりと確かめてから撮る。
@@ -21,7 +22,7 @@ shift 2
 read -r -d '' -a ONLY <<< "${PHASES_ONLY:-}"
 for phase in "$@" ${ONLY[@]+"${ONLY[@]}"}; do
   case "$phase" in
-    272 | 350 | 350-api32 | 352 | 407 | 408 | 337) ;;
+    272 | 350 | 350-api32 | 352 | 352-api32 | 407 | 408 | 337) ;;
     *) echo "unknown phase: $phase" >&2; exit 2 ;;
   esac
 done
@@ -432,18 +433,36 @@ phase_352() {
       shot "tab-$route-bottom-dark" 15 --above-tab-bar
     fi
   done
+  three_button_shots
+}
+
+# 3ボタンの後ろの帯は、API 34 以下はアプリが色を渡し、35 以上は透明。両方の道をダークとライトで撮る
+three_button_shots() {
+  local mode t route label theme
   sh_ cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton >/dev/null
   sleep 5
-  launch
   PRECHECK=want_three_button
-  for t in "${TABS[@]}"; do
-    route=${t%%:*} label=${t#*:}
-    NOTE="three-button navigation"
-    tab_shot "tab-$route-3button-dark" "$route" "$label"
+  NOTE="three-button navigation"
+  for mode in yes no; do
+    theme=$(theme_name "$mode")
+    night "$mode"
+    launch
+    for t in "${TABS[@]}"; do
+      route=${t%%:*} label=${t#*:}
+      tab_shot "tab-$route-3button-$theme" "$route" "$label"
+    done
   done
   NOTE="" PRECHECK=""
   sh_ cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural >/dev/null
   sleep 5
+}
+
+phase_352_api32() {
+  reset_app
+  grant_all
+  new_calendar
+  event 定例 "$D0_0900" "$D0_1000"
+  three_button_shots
 }
 
 # ---------- #407 3日・月・時間軸・天気カード ----------

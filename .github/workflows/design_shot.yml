@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       phases:
-        description: 撮り直す phase (空白区切り。272 350 350-api32 352 407 408 337。空なら全部)
+        description: 撮り直す phase (空白区切り。272 350 350-api32 352 352-api32 407 408 337。空なら全部)
         required: false
         default: ''
         type: string
@@ -86,7 +86,7 @@ jobs:
           - api: 35
             phases: 272 350 352 407 408 337
           - api: 32
-            phases: 350-api32
+            phases: 350-api32 352-api32
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
