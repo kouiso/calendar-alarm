@@ -3,7 +3,8 @@ name: (design) screenshots at 360x740dp
 # デザイン差分の確かめ方にある「幅 360dp・高さ 740dp の画面のスクリーンショット」を撮る。
 #   board    : Robolectric の板の列の画像
 #   emulator : 実際の emulator の画面 (scripts/design-shot/run.sh)。API 32 は、正確なアラームの許可が
-#              欠ける画面だけ (API 33 以上はアプリが USE_EXACT_ALARM を持つので欠けない)
+#              欠ける画面 (API 33 以上はアプリが USE_EXACT_ALARM を持つので欠けない) と、
+#              3ボタンの後ろの帯をアプリが塗る下タブ (API 34 以下) だけ
 #   publish  : 画像を新しいブランチ evidence/design-shot-<sha>-<run_id> に置く
 # 撮る道具を変える PR は下書きでも回す (撮るのが目的の PR は下書きのまま使う)。
 
