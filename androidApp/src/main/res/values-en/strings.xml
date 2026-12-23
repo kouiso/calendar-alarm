@@ -238,7 +238,7 @@
     <string name="settings_extra_reminder_duplicate">That time is already added</string>
     <string name="settings_extra_reminder_field_days">Days</string>
     <string name="settings_extra_reminder_field_hours">Hours</string>
-    <string name="settings_extra_reminder_field_minutes">Minutes</string>
+    <string name="settings_extra_reminder_field_minutes">Mins</string>
     <string name="settings_extra_reminder_out_of_range">Use 0–30 days, 0–23 hours and 0–59 minutes</string>
     <string name="settings_extra_reminder_prompt">Enter how many days, hours and minutes before the event start to ring</string>
     <string name="settings_extra_reminder_title">Extra reminder</string>
@@ -309,8 +309,8 @@
     <string name="settings_title_codes_never">Codes that never ring</string>
     <string name="settings_title_codes_scope">Applies to</string>
     <string name="settings_title_codes_scope_both">Both</string>
-    <string name="settings_title_codes_scope_reminder">Reminders only</string>
-    <string name="settings_title_codes_scope_start">Start only</string>
+    <string name="settings_title_codes_scope_reminder">Before</string>
+    <string name="settings_title_codes_scope_start">Start</string>
     <string name="settings_weather_header">Header</string>
     <string name="settings_weather_location_hint">Location (e.g. Tokyo)</string>
     <string name="settings_weather_ringing_screen">Ringing screen</string>

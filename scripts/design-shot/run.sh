@@ -449,7 +449,7 @@ phase_288() {
   shot settings288-emu-en-calendar-row 15 --expect "Default (At start)" --expect "5 min before" --forbid "$japanese"
   scroll_to Edit
   tap Edit
-  shot settings288-emu-en-dialog-codes 15 --expect "Codes that always ring" --expect "Reminders only" --forbid "$japanese"
+  shot settings288-emu-en-dialog-codes 15 --expect "Codes that always ring" --expect "Before" --forbid "$japanese"
   tap Cancel
   scroll_to "Extra reminders for all events"
   tap Add --below "Extra reminders for all events"
