@@ -183,12 +183,15 @@ fun AgendaScreen(
         // 全ミュート中は解除できる帯を出す。解除後の再同期は設定の見張りが行う (#255)。読み込み前 (null) は出さない
         if (settings?.muteAll == true) {
             // 予定の行は読んだ時点の muteAll を持つので、解除の後に読み直さないと行のスイッチが効かないまま残る
-            MuteAllBanner(onUnmute = {
-                scope.launch {
-                    app.container.settings.setMuteAll(false)
-                    refreshKey++
-                }
-            })
+            MuteAllBanner(
+                onUnmute = {
+                    scope.launch {
+                        app.container.settings.setMuteAll(false)
+                        refreshKey++
+                    }
+                },
+                modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp),
+            )
         }
         if (ringStatus.showMissedBanner) {
             StatusBanner(

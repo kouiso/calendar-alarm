@@ -24,7 +24,7 @@ import com.calendaralarm.R
 @Composable
 internal fun MuteAllBanner(onUnmute: () -> Unit, modifier: Modifier = Modifier) {
     Card(
-        modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp),
+        modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
     ) {
