@@ -2,7 +2,7 @@
 # 360x740dp の emulator で画面を撮る。design_shot.yml から呼ばれる。
 #
 #   run.sh <apk> <out_dir> <phase>...
-#     272 280 333 338 340 342 350 352 354 407 408 416 337 : API 35 で撮る (337 は鳴らすので最後に置く)
+#     272 280 288 333 338 340 342 350 352 354 407 408 416 337 : API 35 で撮る (337 は鳴らすので最後に置く)
 #     350-api32               : 正確なアラームの許可が欠ける列 (API 32 だけで起きる)
 #     352-api32               : 3ボタンの後ろの帯をアプリが塗る版 (API 34 以下)
 #   環境変数 PHASES_ONLY (空白区切り) があれば、その中の phase だけを撮る。
@@ -22,7 +22,7 @@ shift 2
 read -r -d '' -a ONLY <<< "${PHASES_ONLY:-}"
 for phase in "$@" ${ONLY[@]+"${ONLY[@]}"}; do
   case "$phase" in
-    272 | 280 | 333 | 338 | 340 | 342 | 350 | 350-api32 | 352 | 352-api32 | 354 | 407 | 408 | 416 | 337) ;;
+    272 | 280 | 288 | 333 | 338 | 340 | 342 | 350 | 350-api32 | 352 | 352-api32 | 354 | 407 | 408 | 416 | 337) ;;
     *) echo "unknown phase: $phase" >&2; exit 2 ;;
   esac
 done
@@ -381,6 +381,69 @@ phase_280() {
   tap Alarms
   shot "$name-list-en" 20 --expect "Next tomorrow 6:00" --expect 're:Next (Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d+/\d+ 6:10'
   save_notice "$name-saved-once-en" 6:00 Save "Rings tomorrow at 6:00"
+  set_locale ja-JP
+  reset_app
+}
+
+# ---------- #288 設定の画面の日本語と英語 ----------
+
+# settings_pages <言語> <先頭のカードの文字> <shot の引数>...  設定を上から下まで1画面ずつ撮る。送っても変わらなくなったら終わり
+settings_pages() {
+  local lang=$1 first=$2 page prev="" now
+  shift 2
+  if ! wait_for "$first" 15; then
+    fail_shot "settings288-emu-$lang-01" "the settings screen did not open"
+    return 1
+  fi
+  for page in $(seq -w 1 20); do
+    shot "settings288-emu-$lang-$page" 15 "$@" || return 1
+    # はじいて行き過ぎないよう、ゆっくり送る
+    sh_ input swipe 540 1750 540 450 1500 >/dev/null
+    sleep 1
+    ui_dump "$OUT/.scroll.xml" || continue
+    now=$("${SHOT[@]}" signature "$OUT/.scroll.xml")
+    [ "$now" = "$prev" ] && return 0
+    prev=$now
+  done
+  fail_shot "settings288-emu-$lang-end" "the end of the settings screen was not reached in $page pages"
+}
+
+phase_288() {
+  # NOTE: 鳴る時刻の例の「（アプリ）」は #313、曜日の1文字は #290 で英語にするので、ここでは落とさない
+  local japanese='re:(?!.*（アプリ).*([ぁ-んァ-ヶ]|[一-龠]{2}).*'
+  night no
+  reset_app
+  grant_all
+  new_calendar work
+  launch
+  tap 設定
+  settings_pages ja 鳴る時刻 --expect 設定
+
+  set_locale en-US
+  launch
+  tap Settings
+  settings_pages en "Ring times" --expect Settings --forbid "$japanese"
+  launch
+  tap Settings
+  scroll_to "See all"
+  tap "See all"
+  shot settings288-emu-en-dialog-history 15 --expect "Ring history" --expect "No records yet" --expect Close --forbid "$japanese"
+  tap Close
+  scroll_to work
+  tap work
+  shot settings288-emu-en-calendar-row 15 --expect "Default (At start)" --expect "5 min before" --forbid "$japanese"
+  scroll_to Edit
+  tap Edit
+  shot settings288-emu-en-dialog-codes 15 --expect "Codes that always ring" --expect "Reminders only" --forbid "$japanese"
+  tap Cancel
+  scroll_to "Extra reminders for all events"
+  tap Add --below "Extra reminders for all events"
+  shot settings288-emu-en-dialog-extra 15 --expect "Extra reminder" --expect Hours --forbid "$japanese"
+  tap Cancel
+  scroll_to "How importing works"
+  tap "How importing works"
+  shot settings288-emu-en-dialog-help 15 --expect 're:Calendars from the accounts(.|\n)*' --forbid "$japanese"
+  tap Close
   set_locale ja-JP
   reset_app
 }
