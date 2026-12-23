@@ -103,14 +103,11 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * 上下の帯の印を、画面の明暗に合わせる。テーマはライトの1つだけなので、任せるとダークでも暗い印になる。
+     * 下の帯の印を、画面の明暗に合わせる。テーマはライトの1つだけなので、任せるとダークでも暗い印になる。
      * 3ボタン操作の時に OS が下の帯へかける明るい幕も外し、下タブの面を画面の端まで見せる
      */
-    private fun matchSystemBars(dark: Boolean) {
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !dark
-            isAppearanceLightNavigationBars = !dark
-        }
+    private fun matchNavigationBar(dark: Boolean) {
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !dark
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
     }
 
@@ -133,7 +130,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val dark = isSystemInDarkTheme()
-            SideEffect { matchSystemBars(dark) }
+            SideEffect { matchNavigationBar(dark) }
             // recomposition 毎に Flow を作り直すと collectAsState が
             // リセットされるため remember で固定する
             val themeIdFlow = remember { app.container.settings.flow.map { it.themeId } }
