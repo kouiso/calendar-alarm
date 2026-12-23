@@ -169,7 +169,7 @@ check_sdk "device_sdk_ok: 端末から読めなければ止める" 36 "" 1
 
 # NOTE: 呼び出しの行が消えると、違う API の端末で動いても気づけない。端末に入れる前に止める
 sdk_line=$(grep -nE '^device_sdk_ok \|\| \{.*exit 1; \}$' "$SRC" | head -1 | cut -d: -f1)
-install_line=$(grep -nE '^adb install ' "$SRC" | head -1 | cut -d: -f1)
+install_line=$(grep -nE '^[^#]*adb +install ' "$SRC" | head -1 | cut -d: -f1)
 if [ -n "$sdk_line" ] && [ -n "$install_line" ] && [ "$sdk_line" -lt "$install_line" ]; then
   echo "ok   device_sdk_ok: アプリを入れる前に呼び、違えば止まる"
 else

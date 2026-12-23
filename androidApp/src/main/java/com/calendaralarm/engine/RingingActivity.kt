@@ -243,10 +243,7 @@ class RingingActivity : ComponentActivity() {
         val pi = id?.let { NotificationAlarmService.pendingOpens.remove(it) }
         if (pi != null) {
             val options = if (Build.VERSION.SDK_INT >= 34) {
-                android.app.ActivityOptions.makeBasic()
-                    .setPendingIntentBackgroundActivityStartMode(
-                        sourceOpenStartMode(Build.VERSION.SDK_INT),
-                    ).toBundle()
+                sourceOpenOptions(Build.VERSION.SDK_INT).toBundle()
             } else {
                 null
             }
@@ -743,9 +740,17 @@ private fun SlideToStop(
     }
 }
 
+/** 「通知元を開く」で PendingIntent に添える指定。背景からの起動の許しが抜けると、元アプリが黙って開かない */
+@androidx.annotation.RequiresApi(34)
+@androidx.annotation.VisibleForTesting
+internal fun sourceOpenOptions(sdkInt: Int): android.app.ActivityOptions =
+    android.app.ActivityOptions.makeBasic()
+        .setPendingIntentBackgroundActivityStartMode(sourceOpenStartMode(sdkInt))
+
 /**
  * 「通知元を開く」で PendingIntent を送る時の、背景からの画面起動の指定。
  * API 36 で MODE_BACKGROUND_ACTIVITY_START_ALLOWED が非推奨になったので、36 以上は後継の定数を使う (#395)。
+ * 後継は今までの許しを全部含み、「他のアプリの上に重ねて表示」の権限なども根拠に数える。
  * API 34 未満では呼ばない (呼び出し側が SDK_INT で分ける)
  */
 @android.annotation.SuppressLint("InlinedApi")
