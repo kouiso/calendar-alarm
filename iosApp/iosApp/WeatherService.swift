@@ -113,7 +113,7 @@ final class WeatherService {
         )
     }
 
-    // NOTE: 通信の失敗は0件と扱わず、そこで止める (shared の WeatherApi.geocode と同じ動き)
+    // NOTE: 通信の失敗と HTTP のエラー応答は0件と扱わず、そこで止める (shared の WeatherApi.geocode と同じ動き)
     private func geocode(_ query: String) async -> (lat: Double, lon: Double)? {
         for name in SharedDomain.geocodeCandidates(query) {
             guard let res = await searchLocation(name) else { return nil }
@@ -131,7 +131,8 @@ final class WeatherService {
             .init(name: "format", value: "json"),
         ]
         guard let url = comps.url,
-              let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
+              let (data, response) = try? await URLSession.shared.data(from: url),
+              let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
         return try? JSONDecoder().decode(GeoResponse.self, from: data)
     }
 

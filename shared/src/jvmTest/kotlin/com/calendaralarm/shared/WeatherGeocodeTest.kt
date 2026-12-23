@@ -6,6 +6,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.runBlocking
@@ -80,6 +81,23 @@ class WeatherGeocodeTest {
         var calls = 0
         val engine = MockEngine { calls++; throw IllegalStateException("offline") }
         assertFailsWith<IllegalStateException> { runBlocking { WeatherApi(HttpClient(engine)).geocode("東京") } }
+        assertEquals(1, calls)
+    }
+
+    /** WHY: エラーの JSON にも results が無く、status を見ないと0件に読めて混んでいる所へもう1回送る */
+    @Test
+    fun HTTPのエラー応答は0件と扱わず探し直さない() {
+        var calls = 0
+        val engine = MockEngine {
+            calls++
+            respond(
+                """{"error":true,"reason":"limit exceeded"}""",
+                HttpStatusCode.TooManyRequests,
+                headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val client = HttpClient(engine) { install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) } }
+        assertNull(runBlocking { WeatherApi(client).geocode("東京") })
         assertEquals(1, calls)
     }
 }

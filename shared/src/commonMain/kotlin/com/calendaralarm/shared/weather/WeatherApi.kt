@@ -10,6 +10,7 @@ import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
+import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.toInstant
@@ -27,21 +28,28 @@ class WeatherApi(
         }
     },
 ) {
-    /** 場所文字列を地名検索して代表点を返す。[geocodeCandidates] の順に探し、どれも0件なら null。 */
+    /**
+     * 場所文字列を地名検索して代表点を返す。[geocodeCandidates] の順に探し、どれも0件なら null。
+     * HTTP のエラー応答は0件と扱わず、探し直さずに null を返す。
+     */
     suspend fun geocode(query: String): GeoPoint? {
-        for (name in geocodeCandidates(query)) search(name)?.let { return it }
+        for (name in geocodeCandidates(query)) {
+            val hits = search(name) ?: return null
+            hits.firstOrNull()?.let { return GeoPoint(name = it.name, latitude = it.latitude, longitude = it.longitude) }
+        }
         return null
     }
 
-    private suspend fun search(name: String): GeoPoint? {
-        val res: GeocodingResponse = http.get("https://geocoding-api.open-meteo.com/v1/search") {
+    /** 当たりの一覧。0件は空、HTTP のエラー応答は null。 */
+    private suspend fun search(name: String): List<GeoResult>? {
+        val response = http.get("https://geocoding-api.open-meteo.com/v1/search") {
             parameter("name", name)
             parameter("count", 1)
             parameter("language", "ja")
             parameter("format", "json")
-        }.body()
-        val hit = res.results?.firstOrNull() ?: return null
-        return GeoPoint(name = hit.name, latitude = hit.latitude, longitude = hit.longitude)
+        }
+        if (!response.status.isSuccess()) return null
+        return response.body<GeocodingResponse>().results.orEmpty()
     }
 
     /** 指定地点の5日予報。 */
