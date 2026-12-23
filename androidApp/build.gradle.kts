@@ -117,7 +117,7 @@ android {
                 // 既定では失敗の行番号しか出ず、assert のメッセージ (期待と実測の値) が CI のログに残らない。
                 // 失敗の理由を CI のログだけで読めるように、メッセージとスタックを全部出す
                 it.testLogging {
-                    events("started", "failed")
+                    events("failed")
                     exceptionFormat = TestExceptionFormat.FULL
                     showCauses = true
                 }
