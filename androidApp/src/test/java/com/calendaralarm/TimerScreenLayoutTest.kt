@@ -67,6 +67,37 @@ class TimerScreenLayoutTest {
         const val TALL_PHONE = 900
     }
 
+    // 一時の見張り (原因が分かったら消す)
+    @get:Rule
+    val testName = org.junit.rules.TestName()
+    private var watchdog: Thread? = null
+
+    @org.junit.Before
+    fun startWatchdog() {
+        val name = testName.methodName
+        watchdog = kotlin.concurrent.thread(isDaemon = true) {
+            try {
+                Thread.sleep(30_000)
+            } catch (e: InterruptedException) {
+                return@thread
+            }
+            val out = java.io.File("/tmp/timer-dump.txt")
+            repeat(4) { n ->
+                out.appendText("=== dump $n $name\n")
+                for ((t, stack) in Thread.getAllStackTraces()) {
+                    out.appendText("--- ${t.name} ${t.state}\n" + stack.joinToString("") { "  at $it\n" })
+                }
+                Thread.sleep(1_500)
+            }
+            Runtime.getRuntime().halt(3)
+        }
+    }
+
+    @org.junit.After
+    fun stopWatchdog() {
+        watchdog?.interrupt()
+    }
+
     private val app: CalendarAlarmApp get() = ApplicationProvider.getApplicationContext()
 
     private fun show(screenHeight: Int, navBar: Int) {
@@ -96,11 +127,6 @@ class TimerScreenLayoutTest {
     private fun click(text: String) {
         compose.onNodeWithText(text).performClick()
         compose.waitForIdle()
-    }
-
-    private fun clickAndAdvance(text: String) {
-        compose.onNodeWithText(text).performClick()
-        compose.mainClock.advanceTimeBy(500)
     }
 
     /** 縦に送れる親があれば送ってから、高さが欠けず帯の上に全部ある事を確かめる */
@@ -166,13 +192,9 @@ class TimerScreenLayoutTest {
     private fun assertFiveLaps(navBar: Int) {
         show(PHONE, navBar)
         click("ストップウォッチ")
-        // 動作中は表示が変わり続けて静まらず、時計の自動送りだと試験が終わらないので手で進める
-        compose.mainClock.autoAdvance = false
-        clickAndAdvance("開始")
-        repeat(5) { clickAndAdvance("ラップ") }
-        clickAndAdvance("停止")
-        compose.mainClock.autoAdvance = true
-        compose.waitForIdle()
+        click("開始")
+        repeat(5) { click("ラップ") }
+        click("停止")
         for (i in 5 downTo 1) assertFullyAboveBar("ラップ $i:", 16f)
     }
 

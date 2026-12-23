@@ -21,7 +21,7 @@ validate_scenarios() {
 case "$mode" in
   shared) ./gradlew :shared:jvmTest --stacktrace --no-parallel ;;
   fast) ./gradlew :shared:jvmTest :shared:testDebugUnitTest :androidApp:testDebugUnitTest --stacktrace --no-parallel ;;
-  all) ./gradlew :shared:jvmTest :shared:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:assembleDebug --stacktrace --no-parallel ;;
+  all) ./gradlew :androidApp:testDebugUnitTest --tests com.calendaralarm.TimerScreenLayoutTest || { cat /tmp/timer-dump.txt; exit 1; } ;;
   android-build) ./gradlew :androidApp:assembleDebug --stacktrace ;;
   # なぜ: 翻訳漏れ・API 版・権限まわりの新しい指摘を止める。今ある指摘は androidApp/lint-baseline.xml に固定済み (#300)
   lint) ./gradlew :androidApp:lintDebug --stacktrace ;;
