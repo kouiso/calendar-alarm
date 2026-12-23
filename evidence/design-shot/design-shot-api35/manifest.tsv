@@ -1,0 +1,52 @@
+mute-agenda-ja	PASS	
+mute-alarms-ja	PASS	
+mute-after-unmute-ja	PASS	
+mute-alarms-en	PASS	
+design333-emu-reasons-dark	PASS	
+design333-emu-reasons-light	PASS	
+ask-col1-dark	PASS	
+ask-col1-light	PASS	
+ask-col2-dark	PASS	
+ask-col2-light	PASS	
+ask-col4-dark	PASS	
+ask-col4-light	PASS	
+ask-col6-dark	PASS	
+ask-col6-light	PASS	
+tab-agenda-dark	PASS	
+tab-alarms-dark	PASS	
+tab-timer-dark	PASS	
+tab-settings-dark	PASS	
+tab-agenda-light	PASS	
+tab-alarms-light	PASS	
+tab-timer-light	PASS	
+tab-settings-light	PASS	
+tab-agenda-bottom-dark	PASS	
+tab-alarms-bottom-dark	PASS	
+tab-timer-bottom-dark	PASS	
+tab-settings-bottom-dark	PASS	
+tab-agenda-3button-dark	PASS	three-button navigation
+tab-alarms-3button-dark	PASS	three-button navigation
+tab-timer-3button-dark	PASS	three-button navigation
+tab-settings-3button-dark	PASS	three-button navigation
+tab-agenda-3button-light	PASS	three-button navigation
+tab-alarms-3button-light	PASS	three-button navigation
+tab-timer-3button-light	PASS	three-button navigation
+tab-settings-3button-light	PASS	three-button navigation
+design407-emu-views-1-dark	PASS	
+design407-emu-views-2-dark	PASS	
+design407-emu-views-3-dark	PASS	
+design407-emu-home-4-weather-dark	PASS	
+design407-emu-views-1-light	PASS	
+design407-emu-views-2-light	PASS	
+design407-emu-views-3-light	PASS	
+design407-emu-home-4-weather-light	PASS	
+design408-emu-home-1-headers-dark	PASS	
+design408-emu-home-1-headers-light	PASS	
+design408-emu-home-3-empty-dark	PASS	
+design408-emu-home-3-empty-light	PASS	
+ring337-test-locked-activity	PASS	 top=activity overlay_windows=0 ringing_activity_resumed=yes
+ring337-test-locked-overlay	EXPECTED-FAIL	OS does not show app overlays above the lock screen; not capturable, a real device should not either (handled in #337)
+ring337-test-app-activity	PASS	other app: com.google.android.deskclock top=activity overlay_windows=0 ringing_activity_resumed=yes
+ring337-test-app-overlay	PASS	other app: com.google.android.deskclock top=overlay overlay_windows=1 ringing_activity_resumed=no
+ring337-event-locked-activity	PASS	 top=activity overlay_windows=0 ringing_activity_resumed=yes
+ring337-event-locked-overlay	EXPECTED-FAIL	OS does not show app overlays above the lock screen; not capturable, a real device should not either (handled in #337)
