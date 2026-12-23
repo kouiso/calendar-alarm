@@ -12,15 +12,14 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height as dpHeight
 import androidx.test.core.app.ApplicationProvider
@@ -30,6 +29,7 @@ import com.calendaralarm.shared.model.AlarmKind
 import com.calendaralarm.ui.NIGHT_TAB_BAR_TAG
 import com.calendaralarm.ui.NightTabBar
 import com.calendaralarm.ui.NightTabItem
+import com.calendaralarm.ui.RING_PANE_TAG
 import com.calendaralarm.ui.TimerLayoutSpec
 import com.calendaralarm.ui.TimerScreen
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
@@ -65,6 +65,7 @@ class TimerScreenLayoutTest {
         const val PHONE = 740
         const val SHORT_PHONE = 640
         const val TALL_PHONE = 900
+        const val MAX_SWIPES = 3
     }
 
     private val app: CalendarAlarmApp get() = ApplicationProvider.getApplicationContext()
@@ -98,25 +99,25 @@ class TimerScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    private fun clickAndAdvance(text: String) {
-        compose.onNodeWithText(text).performClick()
-        compose.mainClock.advanceTimeBy(500)
-    }
-
-    /** 縦に送れる親があれば送ってから、高さが欠けず帯の上に全部ある事を確かめる */
+    /** 収まっていなければ指で上へ送ってから、高さが欠けず帯の上に全部ある事を確かめる */
     private fun assertFullyAboveBar(text: String, minHeight: Float) {
-        val scrollable = compose
-            .onAllNodes(hasScrollAction() and hasAnyDescendant(hasText(text, substring = true)))
-            .fetchSemanticsNodes()
-        if (scrollable.isNotEmpty()) {
-            compose.onNodeWithText(text, substring = true).performScrollTo()
+        fun bounds() = compose.onNodeWithText(text, substring = true).getUnclippedBoundsInRoot()
+        val bar = compose.onNodeWithTag(NIGHT_TAB_BAR_TAG).getUnclippedBoundsInRoot()
+        fun fits() = bounds().let {
+            it.dpHeight.value >= minHeight - 0.5f && it.bottom.value <= bar.top.value + 0.5f
+        }
+        // performScrollTo は端数の送り残しで終わらない事があるので、回数を限って指の動きで送る
+        var swipes = 0
+        val pane = compose.onAllNodesWithTag(RING_PANE_TAG)
+        while (swipes < MAX_SWIPES && !fits() && pane.fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithTag(RING_PANE_TAG).performTouchInput { swipeUp() }
             compose.mainClock.advanceTimeBy(1_000)
             compose.waitForIdle()
+            swipes++
         }
-        val node = compose.onNodeWithText(text, substring = true).getUnclippedBoundsInRoot()
-        val bar = compose.onNodeWithTag(NIGHT_TAB_BAR_TAG).getUnclippedBoundsInRoot()
+        val node = bounds()
         val segment = compose.onNodeWithText("ストップウォッチ").getUnclippedBoundsInRoot()
-        val values = "「$text」上端 ${node.top}・下端 ${node.bottom}・高さ ${node.dpHeight}・帯の上端 ${bar.top}・送れる親 ${scrollable.size}"
+        val values = "「$text」上端 ${node.top}・下端 ${node.bottom}・高さ ${node.dpHeight}・帯の上端 ${bar.top}・送った回数 $swipes"
         assertTrue("高さが $minHeight dp 以上。$values", node.dpHeight.value >= minHeight - 0.5f)
         assertTrue("帯の上に全部ある。$values", node.bottom.value <= bar.top.value + 0.5f)
         assertTrue("切り替えの下にある。$values", node.top.value >= segment.bottom.value)
@@ -166,13 +167,9 @@ class TimerScreenLayoutTest {
     private fun assertFiveLaps(navBar: Int) {
         show(PHONE, navBar)
         click("ストップウォッチ")
-        // 動作中は表示が変わり続けて静まらず、時計の自動送りだと試験が終わらないので手で進める
-        compose.mainClock.autoAdvance = false
-        clickAndAdvance("開始")
-        repeat(5) { clickAndAdvance("ラップ") }
-        clickAndAdvance("停止")
-        compose.mainClock.autoAdvance = true
-        compose.waitForIdle()
+        click("開始")
+        repeat(5) { click("ラップ") }
+        click("停止")
         for (i in 5 downTo 1) assertFullyAboveBar("ラップ $i:", 16f)
     }
 
