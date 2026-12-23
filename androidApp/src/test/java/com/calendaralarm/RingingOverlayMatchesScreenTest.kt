@@ -395,4 +395,11 @@ class RingingOverlayMatchesScreenTest {
         val root = overlay()
         assertEquals(RingingSlideSpec.BACKGROUND_ARGB, (root.background as ColorDrawable).color)
     }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun 重ねて出す停止画面の時刻は鳴動画面と同じ太さ200で描く() {
+        val time = overlay().findViewWithTag<TextView>(RING_TIME_TAG)
+        assertEquals("'wght' 200", time.fontVariationSettings)
+    }
 }

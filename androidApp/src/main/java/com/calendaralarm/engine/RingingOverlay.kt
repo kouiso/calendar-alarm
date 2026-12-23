@@ -252,7 +252,11 @@ object RingingOverlay {
             includeFontPadding = false
             // 書体が読めなくても停止には関わらないので、端末の既定の書体で出す
             runCatching { ResourcesCompat.getFont(context, R.font.outfit_extralight) }.getOrNull()
-                ?.let { setTypeface(it) }
+                ?.let {
+                    setTypeface(it)
+                    // 書体の初めの太さは 100。鳴動画面 (ExtraLight) と同じ 200 を渡す
+                    fontVariationSettings = "'wght' 200"
+                }
         }
         val dialFrame = FrameLayout(context).apply {
             addView(RingDialView(context, accent, RingingSlideSpec.dialInnerRatio(largeButtons)).apply {

@@ -23,6 +23,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,9 +31,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -257,23 +262,43 @@ fun NightSheetHandle() {
     }
 }
 
-private val NightSheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+private val NIGHT_SHEET_CORNER = 28.dp
+private val NightSheetShape = RoundedCornerShape(topStart = NIGHT_SHEET_CORNER, topEnd = NIGHT_SHEET_CORNER)
+
+/**
+ * .sheet の上の線 (box-shadow: 0 -1px 0 --hair)。面の上の縁に沿って、角の丸みが終わる所まで描く。
+ * ModalBottomSheet の modifier は面が下へずれる前の位置に効くので、border を渡すと線だけ画面の上に残る。
+ * 面と一緒に動く中身 (つまみの行) の側で描く
+ */
+internal fun Modifier.nightSheetTopLine(color: Color): Modifier = drawBehind {
+    val line = 1.dp.toPx()
+    val corner = NIGHT_SHEET_CORNER.toPx()
+    clipRect(bottom = corner) {
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(line / 2, line / 2),
+            size = Size(size.width - line, corner * 3),
+            cornerRadius = CornerRadius(corner - line / 2),
+            style = Stroke(width = line),
+        )
+    }
+}
 
 /**
  * .dim と .sheet: 下から出る面。上の角 28・面 --card・上に 1dp の --hair・つまみは [NightSheetHandle]。
- * 上の線は box-shadow: 0 -1px 0 --hair。左右と下の線は画面の端に重なり、白 6% なので見えない
+ * 半分の高さで止まる段があると下のボタンが切れるので、初めから全部を出す
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NightModalSheet(onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        modifier = Modifier.border(1.dp, NightTokens.hair, NightSheetShape),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = NightSheetShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 0.dp,
         scrimColor = NightTokens.scrim,
-        dragHandle = { NightSheetHandle() },
+        dragHandle = { Box(Modifier.nightSheetTopLine(NightTokens.hair)) { NightSheetHandle() } },
         content = content,
     )
 }

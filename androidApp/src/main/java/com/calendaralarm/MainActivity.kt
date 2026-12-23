@@ -10,6 +10,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -17,13 +18,16 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.core.view.WindowCompat
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -100,6 +104,20 @@ class MainActivity : ComponentActivity() {
         extractedNote.value?.let { outState.putString(STATE_EXTRACTED_NOTE, it) }
     }
 
+    /**
+     * 下の帯を下タブの面と同じ色に見せ、印をその色の上で読める明暗にする。
+     * API 35 以上は帯が透明で下タブの面が後ろまで続くので、3ボタン操作の時に OS がかける明るい幕を外す。
+     * API 34 以下は OS が帯を黒で塗るので、面の色を渡す。渡さないとライトの暗い印が黒の上で読めない
+     */
+    private fun matchNavigationBar(dark: Boolean, surface: Int) {
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !dark
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            @Suppress("DEPRECATION") // API 35 からは効かないが、34 以下で帯の色を決める方法はこれだけ
+            window.navigationBarColor = surface
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         savedInstanceState?.let { s ->
@@ -118,11 +136,14 @@ class MainActivity : ComponentActivity() {
             takeSharedText(intent)
         }
         setContent {
+            val dark = isSystemInDarkTheme()
             // recomposition 毎に Flow を作り直すと collectAsState が
             // リセットされるため remember で固定する
             val themeIdFlow = remember { app.container.settings.flow.map { it.themeId } }
             val themeId by themeIdFlow.collectAsState(initial = "default")
-            CalendarAlarmTheme(themeId = themeId) {
+            CalendarAlarmTheme(themeId = themeId, darkTheme = dark) {
+                val tabSurface = MaterialTheme.colorScheme.surfaceContainerLow.toArgb()
+                SideEffect { matchNavigationBar(dark, tabSurface) }
                 val bgFlow = remember { app.container.settings.flow.map { it.backgroundImageUri } }
                 val bgUri by bgFlow.collectAsState(initial = null)
                 AppBackground(bgUri) {

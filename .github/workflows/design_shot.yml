@@ -3,7 +3,8 @@ name: (design) screenshots at 360x740dp
 # デザイン差分の確かめ方にある「幅 360dp・高さ 740dp の画面のスクリーンショット」を撮る。
 #   board    : Robolectric の板の列の画像
 #   emulator : 実際の emulator の画面 (scripts/design-shot/run.sh)。API 32 は、正確なアラームの許可が
-#              欠ける画面だけ (API 33 以上はアプリが USE_EXACT_ALARM を持つので欠けない)
+#              欠ける画面 (API 33 以上はアプリが USE_EXACT_ALARM を持つので欠けない) と、
+#              3ボタンの後ろの帯をアプリが塗る下タブ (API 34 以下) だけ
 #   publish  : 画像を新しいブランチ evidence/design-shot-<sha>-<run_id> に置く
 # 撮る道具を変える PR は下書きでも回す (撮るのが目的の PR は下書きのまま使う)。
 
@@ -11,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       phases:
-        description: 撮り直す phase (空白区切り。272 350 350-api32 352 407 408 337。空なら全部)
+        description: 撮り直す phase (空白区切り。272 350 350-api32 352 352-api32 407 408 337。空なら全部)
         required: false
         default: ''
         type: string
@@ -86,7 +87,7 @@ jobs:
           - api: 35
             phases: 272 350 352 407 408 337
           - api: 32
-            phases: 350-api32
+            phases: 350-api32 352-api32
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
