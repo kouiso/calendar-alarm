@@ -45,7 +45,7 @@ class SettingRowNamesTest {
     private fun assertSettingsScreenNames(names: List<String>) {
         val app = ApplicationProvider.getApplicationContext<CalendarAlarmApp>()
         show { SettingsScreen(app.container.repository, app.container.settings) }
-        compose.waitUntil(timeoutMillis = 5_000) { count("背景画像") > 0 }
+        compose.waitUntil(timeoutMillis = 5_000) { count(app.getString(R.string.settings_background_image)) > 0 }
         assertEquals("名前の無い行", emptyList<String>(), names.filter { count(it) != 1 })
     }
 

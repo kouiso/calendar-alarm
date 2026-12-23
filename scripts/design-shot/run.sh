@@ -2,7 +2,7 @@
 # 360x740dp の emulator で画面を撮る。design_shot.yml から呼ばれる。
 #
 #   run.sh <apk> <out_dir> <phase>...
-#     272 333 338 340 342 350 352 354 407 408 416 337 : API 35 で撮る (337 は鳴らすので最後に置く)
+#     272 280 288 333 338 340 342 350 352 354 407 408 416 337 : API 35 で撮る (337 は鳴らすので最後に置く)
 #     350-api32               : 正確なアラームの許可が欠ける列 (API 32 だけで起きる)
 #     352-api32               : 3ボタンの後ろの帯をアプリが塗る版 (API 34 以下)
 #   環境変数 PHASES_ONLY (空白区切り) があれば、その中の phase だけを撮る。
@@ -22,7 +22,7 @@ shift 2
 read -r -d '' -a ONLY <<< "${PHASES_ONLY:-}"
 for phase in "$@" ${ONLY[@]+"${ONLY[@]}"}; do
   case "$phase" in
-    272 | 333 | 338 | 340 | 342 | 350 | 350-api32 | 352 | 352-api32 | 354 | 407 | 408 | 416 | 337) ;;
+    272 | 280 | 288 | 333 | 338 | 340 | 342 | 350 | 350-api32 | 352 | 352-api32 | 354 | 407 | 408 | 416 | 337) ;;
     *) echo "unknown phase: $phase" >&2; exit 2 ;;
   esac
 done
@@ -212,18 +212,27 @@ unlock_screen() {
 }
 
 set_locale() {
-  local locale=$1
-  sh_ setprop persist.sys.locale "$locale" >/dev/null
-  sh_ settings put system system_locales "$locale" >/dev/null
-  sh_ setprop sys.boot_completed 0 >/dev/null
-  sh_ stop >/dev/null
-  sh_ start >/dev/null
-  wait_boot
-  unlock_screen
-  log "locale=$locale config=$(sh_ am get-config | head -1)"
+  local locale=$1 config attempt
+  for attempt in 1 2 3; do
+    sh_ setprop persist.sys.locale "$locale" >/dev/null
+    sh_ settings put system system_locales "$locale" >/dev/null
+    # WHY: 設定は最大2秒遅れてディスクへ書かれる。書かれる前に止めると、前の言語のまま起動する
+    sleep 5
+    sh_ setprop sys.boot_completed 0 >/dev/null
+    sh_ stop >/dev/null
+    sh_ start >/dev/null
+    wait_boot
+    unlock_screen
+    config=$(sh_ am get-config | head -1)
+    log "locale=$locale attempt=$attempt config=$config"
+    case "$config" in *[-\ ]"${locale%-*}-r${locale#*-}-"*) return 0 ;; esac
+  done
+  record "locale-$locale" FAIL "the device did not switch to $locale"
+  return 1
 }
 
 night() { sh_ cmd uimode night "$1" >/dev/null; sleep 2; }
+font_scale() { sh_ settings put system font_scale "$1" >/dev/null; sleep 2; }
 theme_name() { [ "$1" = yes ] && echo dark || echo light; }
 
 appop() {
@@ -308,12 +317,157 @@ phase_272() {
   tap アラーム
   shot mute-alarms-ja 20 --expect すべてのアラームをミュート中です --expect 解除 --expect ミュート中 --expect 7:00 --forbid "re:次 .*"
   tap 解除
-  shot mute-after-unmute-ja 20 --expect "次 7:00" --forbid すべてのアラームをミュート中です --forbid ミュート中 --forbid 解除
-  set_locale en-US
+  shot mute-after-unmute-ja 20 --expect "次 明日 7:00" --forbid すべてのアラームをミュート中です --forbid ミュート中 --forbid 解除
+  set_locale en-US || return
   mute_setup
   tap Alarms
   shot mute-alarms-en 20 --expect "All alarms are muted" --expect Unmute --expect Muted --expect 7:00
-  set_locale ja-JP
+  set_locale ja-JP || exit 1
+}
+
+# ---------- #280 次に鳴る日時 ----------
+
+toast_shown() {
+  sh_ dumpsys notification | grep -F "TextToastRecord{" | grep -F ":$PKG/" | grep -qF " text=$1 "
+}
+
+# save_notice <name> <開く行の時刻> <保存の文字> <知らせの文>  編集の画面で保存し、知らせが出ている間に撮る
+save_notice() {
+  local name=$1 row=$2 save=$3 text=$4 xy deadline
+  if ! tap "$row" || ! scroll_to_end || ! xy=$("${SHOT[@]}" center "$OUT/.scroll.xml" "$save"); then
+    fail_shot "$name" "the save button was not reached"
+    return
+  fi
+  # shellcheck disable=SC2086
+  sh_ input tap $xy >/dev/null
+  # WHY: Toast は uiautomator の中身に出ないので、OS の知らせの列で確かめる
+  deadline=$((SECONDS + 15))
+  until toast_shown "$text"; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      sh_ dumpsys notification | grep -A5 "Toast Queue" > "$OUT/FAIL-$name.txt"
+      fail_shot "$name" "no toast: $text"
+      return
+    fi
+  done
+  sleep 1
+  if ! adb exec-out screencap -p > "$OUT/$name.png" || [ ! -s "$OUT/$name.png" ]; then
+    fail_shot "$name" "screencap failed"
+    return
+  fi
+  if toast_shown "$text"; then
+    record "$name" PASS "$text"
+  else
+    record "$name" FAIL "the toast was gone when the screen was captured: $text"
+  fi
+  # WHY: 前の知らせが残っている間に次を撮ると、どちらの知らせか分からない
+  sleep 4
+}
+
+# WHY: 端末の時計は 8 時台。60分以内の過去は保存の直後に鳴るので、それより前の 6 時台だけを使う
+phase_280() {
+  local mode monthly weekday day name=next280-emu
+  local weekdays=(日 月 火 水 木 金 土)
+  reset_app
+  grant_all
+  monthly=$(date -d "$(sh_ date +%Y-%m-15) +1 month" +%Y-%m-%d)
+  weekday=${weekdays[$(date -d "$monthly" +%w)]}
+  day=$(date -d "$monthly" +%-m/%-d)
+  harness ALARM --ei hour 6 --ei minute 0 --es label 一回 >/dev/null
+  harness ALARM --ei hour 6 --ei minute 10 --es label 毎月の分 --es monthlyFrom "$monthly" >/dev/null
+  harness ALARM --ei hour 6 --ei minute 20 --es label 切った分 --ez enabled false >/dev/null
+  for mode in no yes; do
+    night "$mode"
+    launch
+    tap アラーム
+    shot "$name-list-$(theme_name "$mode")" 20 --expect "次 明日 6:00" --expect "次 $day($weekday) 6:10" \
+      --expect 6:20 --forbid 're:次 .*6:20'
+  done
+  save_notice "$name-saved-once" 6:00 保存 "明日 6:00 に鳴ります"
+  save_notice "$name-saved-monthly" 6:10 保存 "$day($weekday) 6:10 に鳴ります"
+  save_notice "$name-saved-off" 6:20 保存 "保存しました。このアラームはオフです"
+  harness MUTE --ez on true >/dev/null
+  save_notice "$name-saved-muted" 6:00 保存 "保存しました。すべてのアラームをミュート中なので鳴りません"
+  # NOTE: 文は出ていれば PASS になる。Android は文字の Toast を2行で切るので、「鳴りません」まで見えるかは写真で見る
+  font_scale 2.0
+  save_notice "$name-saved-muted-large" 6:00 保存 "保存しました。すべてのアラームをミュート中なので鳴りません"
+  font_scale 1.0
+  harness MUTE --ez on false >/dev/null
+  set_locale en-US || return
+  launch
+  tap Alarms
+  shot "$name-list-en" 20 --expect "Next tomorrow 6:00" --expect 're:Next (Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d+/\d+ 6:10'
+  save_notice "$name-saved-once-en" 6:00 Save "Rings tomorrow at 6:00"
+  set_locale ja-JP || exit 1
+  reset_app
+}
+
+# ---------- #288 設定の画面の日本語と英語 ----------
+
+# settings_pages <言語> <先頭のカードの文字> <shot の引数>...  設定を上から下まで1画面ずつ撮る。送っても変わらなくなったら終わり
+settings_pages() {
+  local lang=$1 first=$2 page prev="" now
+  shift 2
+  if ! wait_for "$first" 15; then
+    fail_shot "settings288-emu-$lang-01" "the settings screen did not open"
+    return 1
+  fi
+  for page in $(seq -w 1 20); do
+    shot "settings288-emu-$lang-$page" 15 "$@" || return 1
+    # WHY: はじいて行き過ぎないよう、ゆっくり送る
+    sh_ input swipe 540 1750 540 450 1500 >/dev/null
+    sleep 1
+    ui_dump "$OUT/.scroll.xml" || continue
+    now=$("${SHOT[@]}" signature "$OUT/.scroll.xml")
+    [ "$now" = "$prev" ] && return 0
+    prev=$now
+  done
+  fail_shot "settings288-emu-$lang-end" "the end of the settings screen was not reached in $page pages"
+}
+
+phase_288() {
+  # NOTE: 鳴る時刻の例の「（アプリ）」は #313、曜日の1文字は #290 で英語にするので、ここでは落とさない
+  local japanese='re:(?!.*（アプリ).*([ぁ-んァ-ヶ]|[一-龠]{2}).*'
+  night no
+  reset_app
+  grant_all
+  new_calendar work
+  launch
+  tap 設定
+  settings_pages ja 鳴る時刻 --expect 設定
+
+  set_locale en-US || return
+  launch
+  tap Settings
+  settings_pages en "Ring times" --expect Settings --forbid "$japanese"
+  launch
+  tap Settings
+  scroll_to "See all"
+  tap "See all"
+  shot settings288-emu-en-dialog-history 15 --expect "Ring history" --expect "No records yet" --expect Close --forbid "$japanese"
+  tap Close
+  scroll_to work
+  tap work
+  shot settings288-emu-en-calendar-row 15 --expect "Default (At start)" --expect "5 min before" --forbid "$japanese"
+  scroll_to Edit
+  tap Edit
+  shot settings288-emu-en-dialog-codes 15 --expect "Codes that always ring" --expect "Before" --forbid "$japanese"
+  tap Cancel
+  scroll_to "Extra reminders for all events"
+  tap Add --below "Extra reminders for all events"
+  shot settings288-emu-en-dialog-extra 15 --expect "Extra reminder" --expect Hours --forbid "$japanese"
+  tap Cancel
+  scroll_to "How importing works"
+  tap "How importing works"
+  shot settings288-emu-en-dialog-help 15 --expect 're:Calendars from the accounts(.|\n)*' --forbid "$japanese"
+  tap Close
+  font_scale 2.0
+  launch
+  tap Settings
+  scroll_to "Again at 6:40"
+  shot settings288-emu-en-large 15 --expect "Rings at 6:30, then snooze" --expect "Again at 6:40" --forbid "$japanese"
+  font_scale 1.0
+  set_locale ja-JP || exit 1
+  reset_app
 }
 
 # ---------- #333 鳴らない理由 ----------
@@ -446,8 +600,8 @@ phase_340() {
     night "$mode"
     launch
     tap アラーム
-    shot "$name-list-$theme" 20 --expect 're:次のアラーム .* 起床' --expect "毎週 月火水木金" --expect "次 7:00" \
-      --expect "休止 1" --expect "次 8:30" --expect 22:30 --expect 1回のみ --expect アラーム追加
+    shot "$name-list-$theme" 20 --expect 're:次のアラーム .* 起床' --expect "毎週 月火水木金" --expect 're:次 (明日|\d+/\d+\(.\)) 7:00' \
+      --expect "休止 1" --expect 're:次 (明日|\d+/\d+\(.\)) 8:30' --expect 22:30 --expect 1回のみ --expect アラーム追加
     tap 8:30
     shot "$name-edit-$theme" 20 --expect アラーム編集 --expect ゴミ出し --expect 曜日 --expect 毎月
     # NOTE: 時計の形は板と違い縦に長い (#317) ので、下の面と保存は送ってから撮る
@@ -1029,7 +1183,7 @@ sh_ wm size 1080x2220 >/dev/null
 sh_ wm density 480 >/dev/null
 sh_ settings put system screen_off_timeout 1800000 >/dev/null
 sh_ cmd alarm set-timezone Asia/Tokyo >/dev/null
-set_locale ja-JP
+set_locale ja-JP || exit 1
 # 360x740dp でない端末の画像を残さない。指定が効いていれば最後の行がその値になる
 size=$(sh_ wm size | tail -1) density=$(sh_ wm density | tail -1)
 if [ "${size##* }" != 1080x2220 ] || [ "${density##* }" != 480 ]; then

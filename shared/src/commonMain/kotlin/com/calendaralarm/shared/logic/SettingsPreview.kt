@@ -11,6 +11,9 @@ object SettingsPreview {
     /** 例に使うアラームの時刻 (6:30)。 */
     const val SAMPLE_ALARM_MINUTE = 6 * 60 + 30
 
+    /** 例に使う次の予定の開始 (7:00)。 */
+    const val SAMPLE_NEXT_EVENT_MINUTE = 7 * 60
+
     /** [eventMinuteOfDay] の予定を [minutesBefore] 分前に鳴らす時の時刻 ("8:50")。日をまたげば前日の時刻。 */
     fun ringClock(eventMinuteOfDay: Int, minutesBefore: Int): String =
         clock(eventMinuteOfDay - minutesBefore)

@@ -19,6 +19,12 @@ tasks:
     cmds:
       - bash scripts/ci.sh ios
 
+  ci:ios:test:
+    desc: iOS の XCTest を simulator で実行（Xcode・xcodegen・iPhone の simulator が必要）
+    dir: '{{.TASKFILE_DIR}}'
+    cmds:
+      - bash scripts/ci.sh ios-test
+
   ci:emulator:
     desc: API 36 emulator のシナリオ実行と期待値評価 (CI の fix-api35 レーンだけ API 35)
     dir: '{{.TASKFILE_DIR}}'

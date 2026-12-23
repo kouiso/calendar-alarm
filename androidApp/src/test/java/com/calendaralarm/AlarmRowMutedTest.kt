@@ -5,7 +5,10 @@ import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmKind
 import com.calendaralarm.shared.model.StandaloneAlarm
@@ -37,7 +40,12 @@ class AlarmRowMutedTest {
         set(java.util.Calendar.MILLISECOND, 0)
     }.timeInMillis
 
-    private fun show(enabled: Boolean, withNext: Boolean, allMuted: Boolean) {
+    private fun show(
+        enabled: Boolean,
+        withNext: Boolean,
+        allMuted: Boolean,
+        now: State<Long> = mutableLongStateOf(System.currentTimeMillis()),
+    ) {
         val next = if (withNext) {
             AlarmInstance(
                 id = "s1", triggerAtMillis = todaySeven(), title = "",
@@ -53,6 +61,7 @@ class AlarmRowMutedTest {
                     alarm = StandaloneAlarm(id = 1, enabled = enabled, hour = 7, minute = 0),
                     nextInstance = next,
                     allMuted = allMuted,
+                    nowMillis = now.value,
                     onToggle = {},
                     onDelete = {},
                     onClick = {},
@@ -61,6 +70,17 @@ class AlarmRowMutedTest {
         }
         compose.waitUntil(5_000) {
             compose.onAllNodesWithText("7:00").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun 開いたまま日をまたぐと次の明日が今日になる() {
+        val now = mutableLongStateOf(todaySeven() - 24 * 3_600_000L)
+        show(enabled = true, withNext = true, allMuted = false, now = now)
+        compose.onNodeWithText("次 明日 7:00").assertExists()
+        compose.runOnIdle { now.longValue = todaySeven() - 3_600_000L }
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("次 今日 7:00").fetchSemanticsNodes().isNotEmpty()
         }
     }
 
@@ -74,14 +94,14 @@ class AlarmRowMutedTest {
     fun mutedEnabledRowWithNextShowsMutedLabelInsteadOfNext() {
         show(enabled = true, withNext = true, allMuted = true)
         assertEquals(1, compose.onAllNodesWithText("ミュート中").fetchSemanticsNodes().size)
-        assertEquals(0, compose.onAllNodesWithText("次 7:00").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("次 今日 7:00").fetchSemanticsNodes().size)
     }
 
     @Test
     fun unmutedRowShowsNextAndNoMutedLabel() {
         show(enabled = true, withNext = true, allMuted = false)
         assertEquals(0, compose.onAllNodesWithText("ミュート中").fetchSemanticsNodes().size)
-        assertEquals(1, compose.onAllNodesWithText("次 7:00").fetchSemanticsNodes().size)
+        assertEquals(1, compose.onAllNodesWithText("次 今日 7:00").fetchSemanticsNodes().size)
     }
 
     @Test

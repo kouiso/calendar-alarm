@@ -1,6 +1,7 @@
 package com.calendaralarm.ui
 
 import android.content.Intent
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -184,7 +186,8 @@ fun AlarmEditScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            TimePicker(state = timeState)
+            // WHY: 時計の針の向きは部品を作った時の時刻で決まるので、保存済みの時刻を読み込んだら作り直す
+            key(loaded) { TimePicker(state = timeState) }
 
             OutlinedTextField(
                 value = label,
@@ -329,27 +332,38 @@ fun AlarmEditScreen(
                 stringResource(R.string.common_save),
                 onClick = {
                     scope.launch {
-                        repository.upsertStandaloneAlarm(
-                            StandaloneAlarm(
-                                id = alarmId,
-                                enabled = enabled,
-                                hour = hour, minute = minute,
-                                daysOfWeek = if (repeatMode == RepeatMode.WEEKLY) days else emptySet(),
-                                label = label.trim(),
-                                soundUri = soundUri,
-                                snoozeMinutes = snooze,
-                                exceptions = exceptions,
-                                muteUntilUnlock = muteUntilUnlock,
-                                repeatMode = repeatMode,
-                                repeatInterval = repeatInterval,
-                                repeatAnchorMillis = when (repeatMode) {
-                                    RepeatMode.MONTHLY, RepeatMode.INTERVAL_DAYS,
-                                    RepeatMode.INTERVAL_WEEKS, RepeatMode.INTERVAL_MONTHS ->
-                                        anchorDate.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
-                                    else -> null
-                                },
-                            ),
+                        val alarm = StandaloneAlarm(
+                            id = alarmId,
+                            enabled = enabled,
+                            hour = hour, minute = minute,
+                            daysOfWeek = if (repeatMode == RepeatMode.WEEKLY) days else emptySet(),
+                            label = label.trim(),
+                            soundUri = soundUri,
+                            snoozeMinutes = snooze,
+                            exceptions = exceptions,
+                            muteUntilUnlock = muteUntilUnlock,
+                            repeatMode = repeatMode,
+                            repeatInterval = repeatInterval,
+                            repeatAnchorMillis = when (repeatMode) {
+                                RepeatMode.MONTHLY, RepeatMode.INTERVAL_DAYS,
+                                RepeatMode.INTERVAL_WEEKS, RepeatMode.INTERVAL_MONTHS ->
+                                    anchorDate.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
+                                else -> null
+                            },
                         )
+                        val id = repository.upsertStandaloneAlarm(alarm)
+                        val notice = AlarmSavedNotice.of(
+                            enabled = alarm.enabled,
+                            muteAll = settings.flow.first().muteAll,
+                            nextTriggerAtMillis = repository.nextStandaloneTriggerAt(id),
+                            nowMillis = System.currentTimeMillis(),
+                        )
+                        // WHY: この画面は直後に閉じるので、画面をまたいで残る Toast で知らせる
+                        Toast.makeText(
+                            context.applicationContext,
+                            alarmSavedNoticeText(context.resources, notice),
+                            Toast.LENGTH_LONG,
+                        ).show()
                         onDone()
                     }
                 },

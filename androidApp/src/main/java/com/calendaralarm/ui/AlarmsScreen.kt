@@ -34,6 +34,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
+import com.calendaralarm.shared.logic.NextRingDay
 import com.calendaralarm.shared.model.RepeatMode
 import com.calendaralarm.shared.model.StandaloneAlarm
 import com.calendaralarm.ui.theme.NightCard
@@ -76,6 +78,7 @@ fun AlarmsScreen(
     val settingsFlow = remember { settings.flow }
     val prefs by settingsFlow.collectAsState(initial = null)
     val allMuted = prefs?.muteAll == true
+    val nowMillis by rememberMinuteNow()
 
     Column(Modifier.fillMaxSize()) {
         NightPageTitle(stringResource(R.string.alarms_title)) {
@@ -138,6 +141,7 @@ fun AlarmsScreen(
                             alarm = alarm,
                             nextInstance = pending.firstOrNull { it.standaloneAlarmId == alarm.id },
                             allMuted = allMuted,
+                            nowMillis = nowMillis,
                             onToggle = { on ->
                                 scope.launch {
                                     repository.upsertStandaloneAlarm(alarm.copy(enabled = on))
@@ -205,6 +209,7 @@ internal fun AlarmRow(
     alarm: StandaloneAlarm,
     nextInstance: com.calendaralarm.shared.model.AlarmInstance?,
     allMuted: Boolean,
+    nowMillis: Long,
     onToggle: (Boolean) -> Unit,
     onDelete: () -> Unit,
     onClick: () -> Unit,
@@ -240,9 +245,9 @@ internal fun AlarmRow(
                     stringResource(R.string.alarms_row_muted)
                 } else {
                     nextInstance?.let {
-                        stringResource(
-                            R.string.alarms_next_short,
-                            SimpleDateFormat("H:mm", Locale.getDefault()).format(Date(it.triggerAtMillis)),
+                        nextRingRowText(
+                            LocalContext.current.resources,
+                            NextRingDay.of(it.triggerAtMillis, nowMillis),
                         )
                     }
                 }
@@ -292,17 +297,7 @@ private fun SkipBadge(count: Int) {
 
 /** 曜日の短い名前。日本語は「月」。月表示の「月」と同じ字なので、曜日は専用の文言を引く */
 @Composable
-internal fun weekdayShort(day: DayOfWeek): String = stringResource(
-    when (day) {
-        DayOfWeek.MONDAY -> R.string.weekday_short_monday
-        DayOfWeek.TUESDAY -> R.string.weekday_short_tuesday
-        DayOfWeek.WEDNESDAY -> R.string.weekday_short_wednesday
-        DayOfWeek.THURSDAY -> R.string.weekday_short_thursday
-        DayOfWeek.FRIDAY -> R.string.weekday_short_friday
-        DayOfWeek.SATURDAY -> R.string.weekday_short_saturday
-        else -> R.string.weekday_short_sunday
-    },
-)
+internal fun weekdayShort(day: DayOfWeek): String = stringResource(weekdayShortRes(day))
 
 @Composable
 private fun repeatLabel(alarm: StandaloneAlarm): String =

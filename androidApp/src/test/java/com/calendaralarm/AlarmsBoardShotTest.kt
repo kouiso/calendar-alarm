@@ -77,7 +77,7 @@ class AlarmsBoardShotTest {
             id = "s${alarm.id}", triggerAtMillis = at(alarm.hour, alarm.minute), title = alarm.label,
             kind = AlarmKind.STANDALONE, standaloneAlarmId = alarm.id,
         ).takeIf { alarm.enabled },
-        allMuted = false, onToggle = {}, onDelete = {}, onClick = {},
+        allMuted = false, nowMillis = System.currentTimeMillis(), onToggle = {}, onDelete = {}, onClick = {},
     )
 
     @Test
