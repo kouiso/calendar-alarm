@@ -612,9 +612,19 @@ export_audit() {
   fi
 }
 
+# 端末の API が期待と違えば止める (EXPECT_DEVICE_SDK が空なら確かめない)。
+# CI が「API 36 で確かめた」と言えるのは、ここを通った時だけ (#395)
+device_sdk_ok() {
+  local want=${EXPECT_DEVICE_SDK:-} got
+  got=$(sh_ getprop ro.build.version.sdk)
+  log "device sdk=$got (expected: ${want:-any})"
+  [ -z "$want" ] || [ "$got" = "$want" ]
+}
+
 # ---------- 本体 ----------
 
 log "booted: $(sh_ getprop ro.build.fingerprint)"
+device_sdk_ok || { log "device sdk mismatch"; exit 1; }
 adb install -r -g "$APK" > "$OUT/install.txt" 2>&1 || { cat "$OUT/install.txt"; exit 1; }
 APP_UID=$(sh_ pm list packages -U "$PKG" | sed -n "s/^package:$PKG uid:\([0-9]*\).*/\1/p" | head -1)
 log "app uid=$APP_UID"
@@ -652,6 +662,7 @@ sh_ logcat -d -v threadtime > "$OUT/logcat.txt" 2>&1
   echo "## alarm stop E2E (emulator)"
   echo
   echo "- device: $(sh_ getprop ro.build.fingerprint)"
+  echo "- sdk: $(sh_ getprop ro.build.version.sdk)"
   echo "- apk: $APK"
   echo
   echo "| scenario | result | code | detail |"

@@ -1,11 +1,12 @@
 name: (verify) alarm stop E2E (emulator)
 
-# 鳴動中の停止UIと停止経路をエミュレータ (API 35 / x86_64) で検証する。
+# 鳴動中の停止UIと停止経路をエミュレータ (API 36 / x86_64。fix-api35 レーンだけ API 35) で検証する。
 # 公開リポジトリなので GitHub-hosted ubuntu-latest (KVM 有り) は無料。
 #
 # PR / emu-verify/** への push では 3 レーンを並べる:
 #   fix              : 対象コミット。unlocked / race / locked / locked_screen_on の全シナリオ PASS が期待値
 #   fix-minified     : 同じコミットを release と同じ R8 (縮小・難読化・最適化) で作った e2eMinified variant (署名だけ debug 鍵) で。release が出す APK でも停止経路が壊れないことの門 (#220)
+#   fix-api35        : fix と同じ4シナリオを API 35 の端末で。Android 15 の利用者が残る間、35 での停止の壊れも CI が止める (#395)
 #   control-3d106817 : FAD 配布版 (オーバーレイ抑止ゲート入り) を陰性対照に同じシナリオを流し、
 #                      停止UI欠落 (STOP_UI_MISSING) を再現できること = テストがバグを検出できることを確かめる
 # workflow_dispatch では任意の ref を 1 レーンで検証する。
@@ -62,6 +63,9 @@ concurrency:
 env:
   # 陰性対照: ユーザーの FAD 配布版 (AlarmService の `!fsiOk &&` ゲートで FSI 許可時にオーバーレイが出ない)
   CONTROL_SHA: 3d106817a95987a3b22c0669f8cc6490bceb29b1
+  # 端末の API はここだけに書く (#395)。2か所に書くと片方だけ変わる
+  EMULATOR_API_LEVEL: "36"
+  EMULATOR_API_LEVEL_PREV: "35"
 
 jobs:
   plan:
@@ -92,12 +96,14 @@ jobs:
               echo "stop-ui-missing (negative control) runs the unlocked scenario only" >&2; exit 1
             fi
             lanes=$(jq -cn --arg ref "${INPUT_APP_REF:-$HEAD_SHA}" --arg exp "$INPUT_EXPECT" --arg sc "$INPUT_SCENARIOS" --argjson mn "${INPUT_MINIFY:-false}" \
-              '[{name: "dispatch", app_ref: $ref, expect: $exp, scenarios: $sc, minify: $mn}]')
+              --argjson api "$EMULATOR_API_LEVEL" \
+              '[{name: "dispatch", app_ref: $ref, expect: $exp, scenarios: $sc, minify: $mn, api: $api}]')
           else
-            lanes=$(jq -cn --arg head "$HEAD_SHA" --arg ctl "$CONTROL_SHA" \
-              '[{name: "fix", app_ref: $head, expect: "pass", scenarios: "unlocked race locked locked_screen_on", minify: false},
-                {name: "fix-minified", app_ref: $head, expect: "pass", scenarios: "unlocked race locked locked_screen_on", minify: true},
-                {name: "control-3d106817", app_ref: $ctl, expect: "stop-ui-missing", scenarios: "unlocked", minify: false}]')
+            lanes=$(jq -cn --arg head "$HEAD_SHA" --arg ctl "$CONTROL_SHA" --argjson api "$EMULATOR_API_LEVEL" --argjson prev "$EMULATOR_API_LEVEL_PREV" \
+              '[{name: "fix", app_ref: $head, expect: "pass", scenarios: "unlocked race locked locked_screen_on", minify: false, api: $api},
+                {name: "fix-minified", app_ref: $head, expect: "pass", scenarios: "unlocked race locked locked_screen_on", minify: true, api: $api},
+                {name: "fix-api35", app_ref: $head, expect: "pass", scenarios: "unlocked race locked locked_screen_on", minify: false, api: $prev},
+                {name: "control-3d106817", app_ref: $ctl, expect: "stop-ui-missing", scenarios: "unlocked", minify: false, api: $api}]')
           fi
           echo "lanes=$lanes" >> "$GITHUB_OUTPUT"
           echo "$lanes" | jq .
@@ -158,8 +164,9 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           SCENARIOS: ${{ matrix.lane.scenarios }}
+          EXPECT_DEVICE_SDK: ${{ matrix.lane.api }}
         with:
-          api-level: 35
+          api-level: ${{ matrix.lane.api }}
           target: google_apis
           arch: x86_64
           disable-animations: true
