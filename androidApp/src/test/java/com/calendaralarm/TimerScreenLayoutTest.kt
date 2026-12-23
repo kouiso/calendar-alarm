@@ -69,7 +69,7 @@ class TimerScreenLayoutTest {
 
     private val app: CalendarAlarmApp get() = ApplicationProvider.getApplicationContext()
 
-    private fun show(screenHeight: Int, navBar: Int, laps: List<Long> = emptyList()) {
+    private fun show(screenHeight: Int, navBar: Int) {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         val tabs = listOf(NightTabItem("timer", R.string.tab_timer, Icons.Default.Timer))
         activity.setContent {
@@ -77,7 +77,7 @@ class TimerScreenLayoutTest {
                 Column(Modifier.fillMaxWidth().height(screenHeight.dp)) {
                     Spacer(Modifier.height(STATUS_BAR.dp))
                     Box(Modifier.weight(1f)) {
-                        TimerScreen(app.container.repository, app.container.settings, laps)
+                        TimerScreen(app.container.repository, app.container.settings)
                     }
                     NightTabBar(tabs, "timer", {})
                     Spacer(Modifier.height(navBar.dp))
@@ -96,6 +96,11 @@ class TimerScreenLayoutTest {
     private fun click(text: String) {
         compose.onNodeWithText(text).performClick()
         compose.waitForIdle()
+    }
+
+    private fun clickAndAdvance(text: String) {
+        compose.onNodeWithText(text).performClick()
+        compose.mainClock.advanceTimeBy(500)
     }
 
     /** 縦に送れる親があれば送ってから、高さが欠けず帯の上に全部ある事を確かめる */
@@ -159,8 +164,15 @@ class TimerScreenLayoutTest {
     }
 
     private fun assertFiveLaps(navBar: Int) {
-        show(PHONE, navBar, laps = List(5) { (it + 1) * 1_000L })
+        show(PHONE, navBar)
         click("ストップウォッチ")
+        // 動作中は表示が変わり続けて静まらず、時計の自動送りだと試験が終わらないので手で進める
+        compose.mainClock.autoAdvance = false
+        clickAndAdvance("開始")
+        repeat(5) { clickAndAdvance("ラップ") }
+        clickAndAdvance("停止")
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
         for (i in 5 downTo 1) assertFullyAboveBar("ラップ $i:", 16f)
     }
 
