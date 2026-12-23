@@ -25,19 +25,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -48,17 +44,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.calendaralarm.R
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -73,7 +66,9 @@ import com.calendaralarm.engine.readInterruptionFilter
 import com.calendaralarm.engine.readPolicyAllowsAlarms
 import com.calendaralarm.ui.theme.NightCard
 import com.calendaralarm.ui.theme.NightDivider
+import com.calendaralarm.ui.theme.NightIconButton
 import com.calendaralarm.ui.theme.NightListCard
+import com.calendaralarm.ui.theme.NightSwitch
 import com.calendaralarm.ui.theme.NightTokens
 import com.calendaralarm.ui.theme.NightTopBar
 import com.calendaralarm.ui.theme.StatusColors
@@ -303,21 +298,12 @@ internal fun TroubleshootingContent(
 ) {
     Column(Modifier.fillMaxSize()) {
         NightTopBar(stringResource(R.string.trouble_title), onBack, titleSize = 19.sp) {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .testTag("troubleshoot_refresh")
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onRecheck),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Default.Refresh,
-                    contentDescription = stringResource(R.string.trouble_recheck),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+            NightIconButton(
+                Icons.Default.Refresh,
+                stringResource(R.string.trouble_recheck),
+                onClick = onRecheck,
+                modifier = Modifier.testTag("troubleshoot_refresh"),
+            )
         }
         LazyColumn(
             Modifier.fillMaxSize().testTag("troubleshoot_list"),
@@ -360,14 +346,10 @@ private fun ForceFsiRow(settings: SettingsRepository) {
                 modifier = Modifier.weight(1f),
                 fontSize = 15.sp, lineHeight = 21.75.sp, fontWeight = FontWeight.Medium,
             )
-            // WHY: 既定だと押せる広さの 48 まで行の高さが伸び、板の .sw (高さ 32) と面の余白が合わない。
-            // 押せる広さは Compose が置いた大きさの外まで広げて 48 を保つ
-            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                Switch(
-                    checked = prefs?.forceFullScreen ?: true,
-                    onCheckedChange = { v -> scope.launch { settings.setForceFullScreen(v) } },
-                )
-            }
+            NightSwitch(
+                checked = prefs?.forceFullScreen ?: true,
+                onCheckedChange = { v -> scope.launch { settings.setForceFullScreen(v) } },
+            )
         }
         Text(
             stringResource(R.string.trouble_force_fsi_desc),
