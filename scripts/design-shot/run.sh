@@ -472,13 +472,19 @@ phase_407() {
     shot "design407-emu-views-3-$theme" 20 --expect 定例 --expect 09:00
     tap 一覧
     tap 定例
-    # 天気は面を開いた時に1回だけ取りに行くので、出なければ開き直して1回だけやり直す
-    if ! wait_for "$forecast" 20; then
-      sh_ input keyevent KEYCODE_BACK >/dev/null
-      sleep 2
+    # 天気は面を開いた時に1回だけ取りに行くので、出なければアプリを開き直して取り直す (4回まで、合わせて2分以内)
+    local try=0 left deadline=$((SECONDS + 120))
+    until wait_for "$forecast" 15; do
+      left=$((deadline - SECONDS))
+      if [ "$try" -ge 4 ] || [ "$left" -le 25 ]; then
+        NOTE="weather card did not load after $try retries (needs network)"
+        break
+      fi
+      try=$((try + 1))
+      launch
+      tap 一覧
       tap 定例
-      wait_for "$forecast" 20 || NOTE="weather card did not load after a retry (needs network)"
-    fi
+    done
     shot "design407-emu-home-4-weather-$theme" 10 --expect 定例 --expect 渋谷 --expect "$forecast" || failed=yes
     NOTE=""
   done
