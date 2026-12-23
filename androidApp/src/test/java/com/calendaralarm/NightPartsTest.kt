@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.ColorUtils
+import com.calendaralarm.ui.NightSegment
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import com.calendaralarm.ui.theme.NightBanner
 import com.calendaralarm.ui.theme.NightIconRings
@@ -67,6 +68,23 @@ class NightPartsTest {
     @OptIn(ExperimentalTestApi::class)
     @get:Rule
     val compose = createEmptyComposeRule(effectContext = StandardTestDispatcher())
+
+    @Test
+    fun 切り替えの高さは44で外の余白は2() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent {
+            CalendarAlarmTheme(darkTheme = true) {
+                NightSegment(listOf("一覧", "3日"), 0, {}, Modifier.fillMaxWidth().testTag("segment"))
+            }
+        }
+        compose.waitForIdle()
+        val segment = compose.onNodeWithTag("segment").getUnclippedBoundsInRoot()
+        val first = compose.onNodeWithText("一覧").getUnclippedBoundsInRoot()
+        val second = compose.onNodeWithText("3日").getUnclippedBoundsInRoot()
+        assertEquals("高さ", 44f, segment.height.value, 0.5f)
+        assertEquals("外の余白", 2f, first.left.value - segment.left.value, 0.5f)
+        assertEquals("ボタンの間", 2f, second.left.value - first.right.value, 0.5f)
+    }
 
     @Test
     fun 印の輪は外の丸の線が切られない81() {
