@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -24,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -192,6 +194,128 @@ fun NightButton(
     }
 }
 
+/** .ob: 高さ 52・角 26・背景なし・内側 1dp の --out・文字 15 Medium --tx。押せない時は濃さ .45 */
+@Composable
+fun NightOutlineButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Box(
+        modifier
+            .height(52.dp)
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(NightShapes.pill)
+            .border(1.dp, NightTokens.out, NightShapes.pill)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+/**
+ * .c: 高さ 40 (既定)・角は丸ごと・左右 15・背景 --raised と内側 1dp の --hair・文字 13 Medium --tx。
+ * 選択中は背景 --ac・文字 --onac・SemiBold・線なし。押せない時は濃さ .45
+ */
+@Composable
+fun NightChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    height: Dp = 40.dp,
+) {
+    Box(
+        modifier
+            .heightIn(min = height)
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(NightShapes.pill)
+            .background(if (selected) MaterialTheme.colorScheme.primary else NightTokens.raised)
+            .then(if (selected) Modifier else Modifier.border(1.dp, NightTokens.hair, NightShapes.pill))
+            .selectable(selected, enabled = enabled, role = Role.Checkbox, onClick = onClick)
+            .padding(horizontal = 15.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        NightChoiceText(label, selected)
+    }
+}
+
+/** .d: 丸 36 (既定)・背景 --raised・文字 13 Medium --tx。選択中は背景 --ac・文字 --onac・SemiBold */
+@Composable
+fun NightDayCircle(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 36.dp,
+) {
+    Box(
+        modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(if (selected) MaterialTheme.colorScheme.primary else NightTokens.raised)
+            .selectable(selected, role = Role.Checkbox, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        NightChoiceText(label, selected)
+    }
+}
+
+@Composable
+private fun NightChoiceText(label: String, selected: Boolean) {
+    Text(
+        label,
+        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        fontSize = 13.sp,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+        maxLines = 1,
+        softWrap = false,
+    )
+}
+
+/** .ib: 44×44 の押せる印 (印 22・色は既定で --mu) */
+@Composable
+fun NightIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    Box(
+        modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+    }
+}
+
+/**
+ * .sw: 52×32。Material3 の Switch は触れる範囲のために高さ 48 で場所を取り、板の間 2 や帯の高さ 78 が崩れるので、
+ * 場所は見た目の 32 にする (触れる範囲は 48 のまま)
+ */
+@Composable
+fun NightSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Switch(checked = checked, onCheckedChange = onCheckedChange, modifier = modifier.height(32.dp), enabled = enabled)
+}
+
 /** .lnk: 幅いっぱい・高さ 44 以上・14sp Medium・--mu・背景なし */
 @Composable
 fun NightLinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -207,6 +331,27 @@ fun NightLinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+/** .hero の輪1つ。中心は欄の右端と上端からの距離 */
+internal data class HeroRing(val centerFromRight: Dp, val centerFromTop: Dp, val radius: Dp, val alpha: Float)
+
+/** .hero::before (148・right -9・top -33) と ::after (104・right 13・top -11)。線は枠の内側なので半径は 0.5 小さい */
+internal val HERO_RINGS = listOf(
+    HeroRing(65.dp, 41.dp, 73.5.dp, 1f),
+    HeroRing(65.dp, 41.dp, 51.5.dp, 0.6f),
+)
+
+/** 二重の輪を線 1dp で描く。欄の外にはみ出すので、clip は呼ぶ側が先に付ける */
+fun Modifier.nightHeroRings(color: Color): Modifier = drawBehind {
+    HERO_RINGS.forEach { ring ->
+        drawCircle(
+            color = color.copy(alpha = color.alpha * ring.alpha),
+            radius = ring.radius.toPx(),
+            center = Offset(size.width - ring.centerFromRight.toPx(), ring.centerFromTop.toPx()),
+            style = Stroke(width = 1.dp.toPx()),
         )
     }
 }
@@ -395,5 +540,31 @@ fun NightTopBar(
             lineHeight = titleSize * 1.35f,
         )
         actions()
+    }
+}
+
+/** .top.pl: 高さ 78 以上・余白 上 26 下 8 左右 20。文字は 30sp SemiBold (大きさは #406 が直す) */
+@Composable
+fun NightPageTitle(
+    title: String,
+    modifier: Modifier = Modifier,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 78.dp)
+            .padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            modifier = Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 30.sp,
+            fontWeight = FontWeight.SemiBold,
+            lineHeight = 40.5.sp,
+        )
+        trailing()
     }
 }

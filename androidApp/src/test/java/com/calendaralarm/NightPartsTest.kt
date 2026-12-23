@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
@@ -37,11 +39,16 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.ColorUtils
+import com.calendaralarm.ui.NightSegment
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
+import com.calendaralarm.ui.theme.HERO_RINGS
+import com.calendaralarm.ui.theme.HeroRing
 import com.calendaralarm.ui.theme.NightBanner
 import com.calendaralarm.ui.theme.NightIconRings
 import com.calendaralarm.ui.theme.NightModalSheet
+import com.calendaralarm.ui.theme.NightShapes
 import com.calendaralarm.ui.theme.OutfitFontFamily
+import com.calendaralarm.ui.theme.nightHeroRings
 import com.calendaralarm.ui.theme.nightSheetTopLine
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
@@ -58,7 +65,6 @@ import org.robolectric.shadows.ShadowDialog
 
 /**
  * NightParts.kt の部品のうち、今ある物の形を固定する。
- * (#338 の NightChip などは #338 側で足す。ここは #348・#350・#352・#416 が使う分だけ)
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -67,6 +73,47 @@ class NightPartsTest {
     @OptIn(ExperimentalTestApi::class)
     @get:Rule
     val compose = createEmptyComposeRule(effectContext = StandardTestDispatcher())
+
+    @Test
+    fun 切り替えの高さは44で外の余白は2() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent {
+            CalendarAlarmTheme(darkTheme = true) {
+                NightSegment(listOf("一覧", "3日"), 0, {}, Modifier.fillMaxWidth().testTag("segment"))
+            }
+        }
+        compose.waitForIdle()
+        val segment = compose.onNodeWithTag("segment").getUnclippedBoundsInRoot()
+        val first = compose.onNodeWithText("一覧").getUnclippedBoundsInRoot()
+        val second = compose.onNodeWithText("3日").getUnclippedBoundsInRoot()
+        assertEquals("高さ", 44f, segment.height.value, 0.5f)
+        assertEquals("外の余白", 2f, first.left.value - segment.left.value, 0.5f)
+        assertEquals("ボタンの間", 2f, second.left.value - first.right.value, 0.5f)
+    }
+
+    @Test
+    fun 次のアラームの欄の輪はCSSの値で欄の中だけに描く() {
+        assertEquals(
+            listOf(HeroRing(65.dp, 41.dp, 73.5.dp, 1f), HeroRing(65.dp, 41.dp, 51.5.dp, 0.6f)),
+            HERO_RINGS,
+        )
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent {
+            Column(Modifier.fillMaxSize().background(Color.Black)) {
+                Box(Modifier.size(300.dp, 80.dp).clip(NightShapes.hero).nightHeroRings(Color.White))
+            }
+        }
+        compose.waitForIdle()
+        val decor = activity.window.decorView
+        val bitmap = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
+        decor.draw(Canvas(bitmap))
+        val red = { x: Int, y: Int -> (bitmap.getPixel(x, y) shr 16) and 0xFF }
+        // 中心は x = 300 - 65 = 235・y = 41。左の端は外の輪が 161.5、内の輪が 183.5
+        assertTrue("外の輪 ${red(161, 41)}", red(161, 41) > 200)
+        assertTrue("内の輪 ${red(183, 41)}", red(183, 41) in 100..200)
+        assertEquals("輪の外", 0, red(150, 41))
+        assertEquals("欄の下へは出ない", 0, (80 until 120).maxOf { y -> (0 until 300).maxOf { x -> red(x, y) } })
+    }
 
     @Test
     fun 印の輪は外の丸の線が切られない81() {

@@ -56,6 +56,32 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(shot.above_tab_bar(tree(node("末尾"))), "tab bar not found")
 
 
+class CenterTest(unittest.TestCase):
+    def test_nearest_below(self):
+        root = tree(node("選ぶ", 100, 200), node("アラーム音: 標準", 300, 400), node("選ぶ", 420, 500), node("選ぶ", 900, 1000))
+        found = shot.nearest_below(root, "選ぶ", "アラーム音: 標準")
+        self.assertEqual(shot.bounds(found)[1], 420)
+
+    def test_nothing_below(self):
+        root = tree(node("選ぶ", 100, 200), node("アラーム音: 標準", 300, 400))
+        self.assertIsNone(shot.nearest_below(root, "選ぶ", "アラーム音: 標準"))
+        self.assertIsNone(shot.nearest_below(root, "選ぶ", "無い文字"))
+
+
+class AlarmClockTest(unittest.TestCase):
+    def test_reserved(self):
+        dump = (
+            "  Next alarm clock information: \n"
+            "    user:0 pendingSend:false time:1798070400000 = 2026-12-24 09:00:00.000 = +12h0m0s0ms\n"
+        )
+        self.assertEqual(shot.alarm_clock(dump), 1798070400000)
+
+    def test_none(self):
+        self.assertIsNone(shot.alarm_clock("  Next alarm clock information: \n\n  Pending alarms per uid: []\n"))
+        with self.assertRaises(ValueError):
+            shot.alarm_clock("Can't find service: alarm")
+
+
 def ui(package, text):
     return f'<node package="{package}" text="{text}" content-desc="" bounds="[0,0][10,10]"/>'
 

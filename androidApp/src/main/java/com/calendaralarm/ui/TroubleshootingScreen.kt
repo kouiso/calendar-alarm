@@ -15,33 +15,24 @@ import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.outlined.Circle
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,12 +44,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.calendaralarm.R
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -69,6 +64,14 @@ import com.calendaralarm.engine.AlarmService
 import com.calendaralarm.engine.dndAllowsAlarms
 import com.calendaralarm.engine.readInterruptionFilter
 import com.calendaralarm.engine.readPolicyAllowsAlarms
+import com.calendaralarm.ui.theme.NightCard
+import com.calendaralarm.ui.theme.NightDivider
+import com.calendaralarm.ui.theme.NightIconButton
+import com.calendaralarm.ui.theme.NightListCard
+import com.calendaralarm.ui.theme.NightSwitch
+import com.calendaralarm.ui.theme.NightTokens
+import com.calendaralarm.ui.theme.NightTopBar
+import com.calendaralarm.ui.theme.StatusColors
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -243,10 +246,9 @@ object TroubleshootChecks {
 }
 
 /**
- * トラブルシューティング画面。各項目の状態をアイコンで示し、足りない項目はタップで設定画面へ飛ぶ。
+ * トラブルシューティング画面。各項目の状態を言葉の札で示し、足りない項目はタップで設定画面へ飛ぶ。
  * 右上の更新ボタンと、設定画面から戻った時 (ON_RESUME) に再検査する。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TroubleshootingScreen(repository: AlarmRepository, settings: SettingsRepository, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -267,39 +269,65 @@ fun TroubleshootingScreen(repository: AlarmRepository, settings: SettingsReposit
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.trouble_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { tick++ }, modifier = Modifier.testTag("troubleshoot_refresh")) {
-                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.trouble_recheck))
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding).testTag("troubleshoot_list"),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            items(items, key = { it.key }) { item -> TroubleshootRow(item) { context.openSafely(item.fix) } }
-            item(key = "force_fsi") {
-                ForceFsiRow(settings)
-            }
-            // 鳴動の記録と端末の状態を文字にまとめて共有する (#286)
-            item(key = "share_log") {
-                ShareLogRow(onClick = { showShare = true })
-            }
-        }
-    }
+    TroubleshootingContent(
+        items = items,
+        settings = settings,
+        onBack = onBack,
+        onRecheck = { tick++ },
+        onFix = { context.openSafely(it.fix) },
+        onShare = { showShare = true },
+    )
     if (showShare) {
         ShareLogDialog(repository, settings, onDismiss = { showShare = false })
+    }
+}
+
+internal const val TROUBLESHOOT_CHECKS_CARD_TAG = "troubleshoot_checks"
+internal const val TROUBLESHOOT_FORCE_CARD_TAG = "troubleshoot_force"
+internal fun troubleshootDotTag(key: String) = "troubleshoot_dot_$key"
+
+/** 画面の見た目 (板 p153.dc.html の列1・列2)。点検の結果を試験で決められるよう、端末の状態を読む所と分ける */
+@Composable
+internal fun TroubleshootingContent(
+    items: List<TroubleshootItem>,
+    settings: SettingsRepository,
+    onBack: () -> Unit,
+    onRecheck: () -> Unit,
+    onFix: (TroubleshootItem) -> Unit,
+    onShare: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        NightTopBar(stringResource(R.string.trouble_title), onBack, titleSize = 19.sp) {
+            NightIconButton(
+                Icons.Default.Refresh,
+                stringResource(R.string.trouble_recheck),
+                onClick = onRecheck,
+                modifier = Modifier.testTag("troubleshoot_refresh"),
+            )
+        }
+        LazyColumn(
+            Modifier.fillMaxSize().testTag("troubleshoot_list"),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // WHY: 読み込み前から項目を置く。後から足すと一覧は下の面を見えている位置に保ち、点検が上に隠れて開く
+            item(key = "checks") {
+                if (items.isNotEmpty()) TroubleshootChecksCard(items, onFix)
+            }
+            item(key = "force_fsi") { ForceFsiRow(settings) }
+            item(key = "share_log") { ShareLogRow(onClick = onShare) }
+        }
+    }
+}
+
+/** 点検を1つの面に並べる。行の間に線を引く */
+@Composable
+internal fun TroubleshootChecksCard(items: List<TroubleshootItem>, onFix: (TroubleshootItem) -> Unit) {
+    NightListCard(Modifier.testTag(TROUBLESHOOT_CHECKS_CARD_TAG)) {
+        items.forEachIndexed { i, item ->
+            if (i > 0) NightDivider()
+            TroubleshootRow(item) { onFix(item) }
+        }
     }
 }
 
@@ -308,21 +336,24 @@ fun TroubleshootingScreen(repository: AlarmRepository, settings: SettingsReposit
 private fun ForceFsiRow(settings: SettingsRepository) {
     val scope = rememberCoroutineScope()
     val prefs by settings.flow.collectAsState(initial = null)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    NightCard(Modifier.testTag(TROUBLESHOOT_FORCE_CARD_TAG)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Text(
                 stringResource(R.string.trouble_force_fsi),
-                style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.weight(1f),
+                fontSize = 15.sp, lineHeight = 21.75.sp, fontWeight = FontWeight.Medium,
             )
-            Switch(
+            NightSwitch(
                 checked = prefs?.forceFullScreen ?: true,
                 onCheckedChange = { v -> scope.launch { settings.setForceFullScreen(v) } },
             )
         }
         Text(
             stringResource(R.string.trouble_force_fsi_desc),
-            style = MaterialTheme.typography.bodySmall,
+            fontSize = 12.sp, lineHeight = 18.6.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -342,72 +373,99 @@ internal fun Context.openSafely(intent: Intent?) {
     }
 }
 
+/** 状態の札の色 (面, 文字)。板の --oks/--ok、--ngs/--ng、--raised/--mu。対象外は板に無いので参考と同じにする */
+@Composable
+internal fun troubleshootChipColors(state: CheckState): Pair<Color, Color> = when (state) {
+    CheckState.OK -> StatusColors.okBackground to StatusColors.ok
+    CheckState.NG -> StatusColors.warnBackground to StatusColors.warn
+    CheckState.NA, CheckState.INFO -> NightTokens.raised to MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+/** .chip: 高さ 24 以上・角 12・左右 10・11 SemiBold・左に文字と同じ色の 6 の点 */
+@Composable
+private fun TroubleshootStateChip(state: CheckState, key: String, modifier: Modifier = Modifier) {
+    val (face, color) = troubleshootChipColors(state)
+    val label = stringResource(
+        when (state) {
+            CheckState.OK -> R.string.trouble_state_ok
+            CheckState.NG -> R.string.trouble_state_ng
+            CheckState.NA -> R.string.trouble_state_na
+            CheckState.INFO -> R.string.trouble_state_info
+        },
+    )
+    Row(
+        modifier
+            .heightIn(min = 24.dp)
+            .background(face, RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(Modifier.size(6.dp).testTag(troubleshootDotTag(key)).background(color, CircleShape))
+        Text(
+            label,
+            // WHY: 行の読み上げの説明に状態を残す (前は左の印が持っていた)
+            modifier = Modifier.semantics { contentDescription = label },
+            color = color,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
 @Composable
 internal fun TroubleshootRow(item: TroubleshootItem, onFix: () -> Unit) {
-    val ng = item.state == CheckState.NG
-    val info = item.state == CheckState.INFO
     val na = item.state == CheckState.NA
+    // WHY: 開く先が無い行 (本人が選んだ動きを知らせるだけの参考) は押せる要素にしない。押しても何も起きない行を作らない
+    val fixable = (item.state == CheckState.NG || item.state == CheckState.INFO) && item.fix != null
     val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-    // 状態は印の色と形だけに頼らず、言葉の札でも出す (#228: 色の見分けが付きにくい人のため)
-    val (stateRes, stateColor) = when (item.state) {
-        CheckState.OK -> R.string.trouble_state_ok to MaterialTheme.colorScheme.primary
-        CheckState.NG -> R.string.trouble_state_ng to MaterialTheme.colorScheme.error
-        CheckState.NA -> R.string.trouble_state_na to dim
-        CheckState.INFO -> R.string.trouble_state_info to MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
             .testTag("troubleshoot_${item.key}")
-            // 開く先が無い行 (本人が選んだ動きを知らせるだけの参考) は押せる要素にしない。押しても何も起きない行を作らない
-            .then(if ((ng || info) && item.fix != null) Modifier.clickable(onClick = onFix) else Modifier)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .then(if (fixable) Modifier.clickable(onClick = onFix) else Modifier)
+            .padding(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        when (item.state) {
-            CheckState.OK -> Icon(Icons.Default.CheckCircle, stringResource(R.string.trouble_state_ok), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-            CheckState.NG -> Icon(Icons.Default.Error, stringResource(R.string.trouble_state_ng), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(24.dp))
-            CheckState.NA -> Icon(Icons.Outlined.Circle, stringResource(R.string.trouble_state_na), tint = dim, modifier = Modifier.size(24.dp))
-            CheckState.INFO -> Icon(Icons.Default.Info, stringResource(R.string.trouble_state_info), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
-        }
-        Spacer(Modifier.width(20.dp))
-        Column(Modifier.weight(1f)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text(
                 item.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
                 color = if (na) dim else MaterialTheme.colorScheme.onSurface,
+                fontSize = 14.sp, lineHeight = 20.3.sp, fontWeight = FontWeight.Medium,
             )
-            Row(Modifier.padding(top = 2.dp)) {
-                Text(
-                    stringResource(stateRes),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = stateColor,
-                    modifier = Modifier
-                        .background(stateColor.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
-            Text(
-                if (na) stringResource(R.string.trouble_not_needed) else item.description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (na) dim else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            // 直せる行は「設定を開く」と書く。右の印だけでは行き先が分からないため (#228)
-            if ((ng || info) && item.fix != null) {
+            // WHY: 状態は色だけに頼らず言葉の札で出す (#228: 色の見分けが付きにくい人のため)
+            TroubleshootStateChip(item.state, item.key, Modifier.testTag("troubleshoot_state_${item.key}"))
+        }
+        Text(
+            if (na) stringResource(R.string.trouble_not_needed) else item.description,
+            color = if (na) dim else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp, lineHeight = 18.6.sp,
+        )
+        if (fixable) {
+            Row(
+                Modifier.heightIn(min = 44.dp).testTag("troubleshoot_open_${item.key}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text(
                     stringResource(R.string.common_open_settings),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 2.dp),
+                    fontSize = 13.sp, lineHeight = 18.85.sp, fontWeight = FontWeight.SemiBold,
+                )
+                Icon(
+                    Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
                 )
             }
-        }
-        if ((ng || info) && item.fix != null) {
-            Spacer(Modifier.width(12.dp))
-            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = stringResource(R.string.common_open_settings))
         }
     }
 }

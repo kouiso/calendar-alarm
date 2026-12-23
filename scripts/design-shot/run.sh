@@ -2,7 +2,7 @@
 # 360x740dp の emulator で画面を撮る。design_shot.yml から呼ばれる。
 #
 #   run.sh <apk> <out_dir> <phase>...
-#     272 333 350 352 407 408 337 : API 35 で撮る (337 は鳴らすので最後に置く)
+#     272 333 338 340 342 350 352 354 407 408 416 337 : API 35 で撮る (337 は鳴らすので最後に置く)
 #     350-api32               : 正確なアラームの許可が欠ける列 (API 32 だけで起きる)
 #     352-api32               : 3ボタンの後ろの帯をアプリが塗る版 (API 34 以下)
 #   環境変数 PHASES_ONLY (空白区切り) があれば、その中の phase だけを撮る。
@@ -22,7 +22,7 @@ shift 2
 read -r -d '' -a ONLY <<< "${PHASES_ONLY:-}"
 for phase in "$@" ${ONLY[@]+"${ONLY[@]}"}; do
   case "$phase" in
-    272 | 333 | 350 | 350-api32 | 352 | 352-api32 | 407 | 408 | 337) ;;
+    272 | 333 | 338 | 340 | 342 | 350 | 350-api32 | 352 | 352-api32 | 354 | 407 | 408 | 416 | 337) ;;
     *) echo "unknown phase: $phase" >&2; exit 2 ;;
   esac
 done
@@ -136,11 +136,11 @@ fail_shot() {
   record "$1" FAIL "$2"
 }
 
-# 一致する文字か content-desc を押す。複数あれば一番下の物 (下タブ・予定の行) を押す
+# tap <文字か content-desc> [--below <文字>]  複数あれば一番下の物 (下タブ・予定の行) か、--below の下で一番近い物を押す
 tap() {
-  local query=$1 xy deadline=$((SECONDS + 15))
+  local xy deadline=$((SECONDS + 15))
   while :; do
-    if ui_dump "$OUT/.tap.xml" && xy=$("${SHOT[@]}" center "$OUT/.tap.xml" "$query"); then
+    if ui_dump "$OUT/.tap.xml" && xy=$("${SHOT[@]}" center "$OUT/.tap.xml" "$@"); then
       # shellcheck disable=SC2086
       sh_ input tap $xy >/dev/null
       sleep 2
@@ -149,7 +149,7 @@ tap() {
     [ "$SECONDS" -lt "$deadline" ] || break
     sleep 1
   done
-  log "tap target not found: $query"
+  log "tap target not found: $*"
   return 1
 }
 
@@ -174,6 +174,21 @@ scroll_to_end() {
     prev=$now
   done
   log "scroll did not settle after $i swipes"
+  return 1
+}
+
+# 文字が画面の上から6割に入るまで送る (その下に出る物も下タブに隠れないように)
+scroll_to() {
+  local xy i
+  for i in $(seq 1 25); do
+    if ui_dump "$OUT/.scroll.xml" && xy=$("${SHOT[@]}" center "$OUT/.scroll.xml" "$1") && [ "${xy#* }" -le 1300 ]; then
+      return 0
+    fi
+    # はじいて行き過ぎないよう、ゆっくり送る
+    sh_ input swipe 540 1500 540 900 1200 >/dev/null
+    sleep 1
+  done
+  log "not reached by scrolling: $1 ($i swipes)"
   return 1
 }
 
@@ -252,12 +267,12 @@ launch() {
   sleep 3
 }
 
-# new_calendar [名前]  CALENDAR_ID に入れる
+# new_calendar [名前] [色]  CALENDAR_ID に入れる
 new_calendar() {
-  local name=${1:-design}
+  local name=${1:-design} color=${2:--7686920}
   sh_ "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=design&account_type=LOCAL' \
     --bind account_name:s:design --bind account_type:s:LOCAL --bind name:s:$name --bind calendar_displayName:s:$name \
-    --bind calendar_color:i:-7686920 --bind calendar_access_level:i:700 --bind ownerAccount:s:design --bind visible:i:1 --bind sync_events:i:1"
+    --bind calendar_color:i:$color --bind calendar_access_level:i:700 --bind ownerAccount:s:design --bind visible:i:1 --bind sync_events:i:1"
   CALENDAR_ID=$(sh_ content query --uri content://com.android.calendar/calendars --projection _id:name |
     sed -n 's/.*_id=\([0-9]*\), name='"$name"'$/\1/p' | tail -1)
   [ -n "$CALENDAR_ID" ] || log "calendar was not created"
@@ -331,6 +346,206 @@ phase_333() {
     shot "design333-emu-reasons-$(theme_name "$mode")" 30 --expect 会議 --expect 定例 \
       --expect 招待の返事で対象外 --expect カレンダーが鳴らさない設定 --forbid design --forbid muted
   done
+}
+
+# ---------- #338 予定の画面 ----------
+
+# 板の見本の4件。何分前は、カレンダーごとの設定で決める
+agenda_board_events() {
+  new_calendar 仕事
+  harness CALENDAR_MINUTES --es id "$CALENDAR_ID" --ei minutes 10 >/dev/null
+  event 定例ミーティング "$D0_0900" "$D0_1000" 会議室A
+  allday 出張 "$D1_ALLDAY" "$D1_ALLDAY_END"
+  new_calendar プライベート -744523
+  harness CALENDAR_MINUTES --es id "$CALENDAR_ID" --ei minutes 30 >/dev/null
+  event 歯医者 "$((D0_0900 + 16200000))" "$((D0_0900 + 18000000))"
+  new_calendar 趣味 -7941433
+  event ジム "$((D0_0900 + 32400000))" "$((D0_0900 + 36000000))"
+}
+
+# agenda_shots <板の列> <shot の引数>...  開き直して、ダークとライトで撮る。AGENDA_TAPS を順に押してから撮る
+AGENDA_TAPS=()
+agenda_shots() {
+  local col=$1 mode theme label
+  shift
+  for mode in yes no; do
+    theme=$(theme_name "$mode")
+    night "$mode"
+    launch
+    for label in ${AGENDA_TAPS[@]+"${AGENDA_TAPS[@]}"}; do tap "$label"; done
+    shot "design338-emu-$col-$theme" 20 "$@"
+  done
+  AGENDA_TAPS=()
+}
+
+phase_338() {
+  local missed="直近24時間に鳴らせなかったアラームが1件あります"
+  reset_app
+  grant_all
+  agenda_shots home-3 --expect この先2週間の予定はありません --expect なし
+
+  agenda_board_events
+  # 予定の詳細で札を押すと、その場で保存して面が閉じる。次に開くと札が選ばれ「既定に戻す」が出る
+  launch
+  tap 10分前
+  tap +5分前
+  agenda_shots home-1 --expect "10分前 +1" --expect 30分前 --expect 歯医者 --expect ジム --expect 今日 --expect 次のアラーム \
+    --expect 8:50 --forbid 既定に戻す --forbid "$missed"
+  # NOTE: 題は上の「次のアラーム」にも出るので、行にしか無い札を押す
+  AGENDA_TAPS=("10分前 +1")
+  agenda_shots home-4 --expect 会議室A --expect 鳴らさない --expect 1時間前 --expect +5分前 --expect 既定に戻す
+  AGENDA_TAPS=(3日)
+  agenda_shots views-1 --expect 歯医者 --expect 出張 --expect 're:\d{1,2}\(.\)' --forbid 今日
+  AGENDA_TAPS=(月)
+  agenda_shots views-2 --expect 日 --expect 土 --expect "10分前 +1"
+  AGENDA_TAPS=(時間軸)
+  agenda_shots views-3 --expect 09:00 --expect 're:今 \d\d:\d\d' --expect 9:00〜10:00
+
+  tap 一覧
+  tap 歯医者
+  tap 通知のみ
+  AGENDA_TAPS=(歯医者)
+  agenda_shots p142-1 --expect 通知のみ --expect 30分前 --expect 既定に戻す
+
+  # WHY: 許可が足りないと起動した時に許可を頼む面が重なるので、「あとで」で閉じてから撮る
+  harness MISSED --es label 起床 >/dev/null
+  agenda_shots p153-3 --expect "$missed" --expect 原因を見る --expect 定例ミーティング --forbid 直す
+  appop USE_FULL_SCREEN_INTENT deny
+  AGENDA_TAPS=(あとで)
+  agenda_shots home-2 --expect "$missed" --expect 許可が1つ足りません。鳴らない・止められないことがあります \
+    --expect 直す --expect 原因を見る --expect 定例ミーティング
+  appop USE_FULL_SCREEN_INTENT allow
+
+  # 週番号は、週の違う2日が並ぶ予定で撮る
+  reset_app
+  grant_all
+  new_calendar 仕事
+  event 定例ミーティング "$D0_0900" "$D0_1000"
+  event 定例 "$((D0_0900 + 604800000))" "$((D0_1000 + 604800000))"
+  harness SHOW --ez weeks true --ez next true >/dev/null
+  agenda_shots p151-2 --expect 次のアラーム --expect 定例 --expect 're:第\d+週'
+  harness SHOW --ez weeks false --ez next false >/dev/null
+  agenda_shots p151-3 --expect 定例 --forbid 次のアラーム --forbid 're:第\d+週'
+  # 鳴る前に予約を消す
+  reset_app
+}
+
+# ---------- #340 アラームの一覧と編集 ----------
+
+# WHY: 端末の時計は 8:00 なので、8:30 が今日の曜日に当たっても鳴らないよう、休止日を今日にする
+phase_340() {
+  local mode theme today name=design340-emu-alarms
+  reset_app
+  grant_all
+  today=$(sh_ date +%Y-%m-%d)
+  harness ALARM --ei hour 7 --ei minute 0 --es label 起床 --es days 12345 >/dev/null
+  harness ALARM --ei hour 8 --ei minute 30 --es label ゴミ出し --es days 25 --es skip "$today" >/dev/null
+  harness ALARM --ei hour 22 --ei minute 30 --es label 薬 --ez enabled false >/dev/null
+  for mode in yes no; do
+    theme=$(theme_name "$mode")
+    night "$mode"
+    launch
+    tap アラーム
+    shot "$name-list-$theme" 20 --expect 're:次のアラーム .* 起床' --expect "毎週 月火水木金" --expect "次 7:00" \
+      --expect "休止 1" --expect "次 8:30" --expect 22:30 --expect 1回のみ --expect アラーム追加
+    tap 8:30
+    shot "$name-edit-$theme" 20 --expect アラーム編集 --expect ゴミ出し --expect 曜日 --expect 毎月
+    # NOTE: 時計の形は板と違い縦に長い (#317) ので、下の面と保存は送ってから撮る
+    scroll_to_end
+    shot "$name-edit-bottom-$theme" 15 --expect 火 --expect 休止日 --expect 're:\d+/\d+' --expect 10分 \
+      --expect ロック解除まで鳴らさない --expect 保存
+  done
+  reset_app
+}
+
+# ---------- #342 タイマーとストップウォッチ ----------
+
+# 動いている間は画面が変わり続けて uiautomator が中身を取れないので、押す場所は始める前に全部読む
+stopwatch_two_laps() {
+  local start lap
+  wait_for リセット 15 || return 1
+  start=$("${SHOT[@]}" center "$OUT/.wait.xml" 開始) && lap=$("${SHOT[@]}" center "$OUT/.wait.xml" ラップ) || return 1
+  # shellcheck disable=SC2086
+  {
+    sh_ input tap $start
+    sleep 2
+    sh_ input tap $lap
+    sleep 2
+    sh_ input tap $lap
+    sleep 1
+    sh_ input tap $start
+  } >/dev/null
+  sleep 1
+}
+
+alarm_clock() {
+  sh_ dumpsys alarm > "$OUT/.alarm.txt"
+  "${SHOT[@]}" alarm-clock "$OUT/.alarm.txt"
+}
+
+# 分を回して選び、開始で予約され、キャンセルで消える事を見る。鳴る前に必ず消すので音は出ない
+timer_reservation() {
+  local name=design342-emu-reservation five start chip at minutes rc
+  launch
+  tap タイマー
+  if ! wait_for "ゆで卵 5分" 15 || ! five=$("${SHOT[@]}" center "$OUT/.wait.xml" 5) ||
+    ! start=$("${SHOT[@]}" center "$OUT/.wait.xml" 開始) || ! chip=$("${SHOT[@]}" center "$OUT/.wait.xml" "ゆで卵 5分"); then
+    fail_shot "$name" "the timer tab did not open"
+    return
+  fi
+  rc=0
+  alarm_clock >/dev/null || rc=$?
+  if [ "$rc" -ne 1 ]; then
+    fail_shot "$name" "another alarm is already reserved, or the alarm dump is unreadable (rc $rc)"
+    return
+  fi
+  sh_ input swipe "${five% *}" "${five#* }" "${five% *}" "$((${five#* } - 120))" 800 >/dev/null
+  sleep 2
+  # shellcheck disable=SC2086
+  sh_ input tap $start >/dev/null
+  sleep 2
+  if ! at=$(alarm_clock); then
+    grep -A8 "Next alarm clock information" "$OUT/.alarm.txt" > "$OUT/FAIL-$name.txt"
+    fail_shot "$name" "no reservation after start"
+  else
+    minutes=$(((at - $(sh_ date +%s) * 1000 + 30000) / 60000))
+    adb exec-out screencap -p > "$OUT/$name.png"
+    # キャンセルは、止まっている時の札の行と同じ高さに幅いっぱいで出る
+    sh_ input tap 540 "${chip#* }" >/dev/null
+    sleep 2
+    rc=0
+    alarm_clock >/dev/null || rc=$?
+    if [ "$minutes" -le 5 ] || [ "$minutes" -gt 90 ]; then
+      record "$name" FAIL "reserved $minutes min ahead, expected 6-90 (the wheel was turned from 5)"
+    elif [ "$rc" -ne 1 ]; then
+      record "$name" FAIL "the reservation is still there after cancel, or the alarm dump is unreadable (rc $rc)"
+    else
+      record "$name" PASS "reserved $minutes min ahead by the wheel, gone after cancel"
+    fi
+  fi
+}
+
+phase_342() {
+  local mode theme
+  reset_app
+  grant_all
+  for mode in yes no; do
+    theme=$(theme_name "$mode")
+    night "$mode"
+    launch
+    tap タイマー
+    shot "design342-emu-timer-$theme" 20 --expect "ゆで卵 5分" --expect 4 --expect 5 --expect 6 --timer-button
+    tap ストップウォッチ
+    if stopwatch_two_laps; then
+      shot "design342-emu-stopwatch-$theme" 15 --expect 開始 --expect リセット \
+        --expect 're:ラップ 2: \d+:\d\d\.\d\d' --expect 're:ラップ 1: \d+:\d\d\.\d\d' --forbid 停止
+    else
+      fail_shot "design342-emu-stopwatch-$theme" "the stopwatch did not open"
+    fi
+  done
+  timer_reservation
+  # 途中で失敗しても予約を残さない
+  reset_app
 }
 
 # ---------- #350 許可を頼む画面 ----------
@@ -499,17 +714,46 @@ phase_352_api32() {
   three_button_shots
 }
 
+# ---------- #354 トラブルシューティング ----------
+
+# WHY: 要対応の行は、開いた後に全画面の通知の許可を外して「再チェック」で出す (先に外すと、起動した時に許可を頼む面が重なる)
+phase_354() {
+  local mode theme name=design354-emu-trouble
+  reset_app
+  grant_all
+  for mode in yes no; do
+    theme=$(theme_name "$mode")
+    appop USE_FULL_SCREEN_INTENT allow
+    night "$mode"
+    launch
+    tap 設定
+    # NOTE: 入口は設定の下の端の近くにある
+    scroll_to_end
+    tap トラブルシューティング
+    shot "$name-1-top-$theme" 20 --expect 再チェック --expect カレンダー権限あり --expect 通知が有効です \
+      --expect OK --expect 参考 --expect 設定を開く --forbid 要対応
+    appop USE_FULL_SCREEN_INTENT deny
+    tap 再チェック
+    scroll_to 全画面アラーム通知が許可されていません
+    shot "$name-2-action-$theme" 15 --expect 全画面アラーム通知が許可されていません --expect 要対応 --expect 設定を開く \
+      --expect おやすみモード中にアラーム可能
+    scroll_to_end
+    shot "$name-2-bottom-$theme" 15 --expect 再チェック --expect フルスクリーン通知を強制する --expect 記録を共有 --above-tab-bar
+  done
+  appop USE_FULL_SCREEN_INTENT allow
+}
+
 # ---------- #407 3日・月・時間軸・天気カード ----------
 
 phase_407() {
-  local mode theme failed="" forecast='re:渋谷・\d\d:\d\d の予報'
+  local mode theme failed="" forecast='re:東京・\d\d:\d\d の予報'
   reset_app
   grant_all
   new_calendar
-  # 板の地点は「東京」だが、アプリの地点検索 (language=ja, count=1) は「東京」が 0 件で天気が出ないので「渋谷」で撮る
-  event 定例 "$D0_0900" "$D0_1000" 渋谷
+  # 「東京」は地点検索がそのままでは0件なので、「東京都」で探し直す所 (#500) も通る
+  event 定例 "$D0_0900" "$D0_1000" 東京
   allday 出張 "$D0_ALLDAY" "$D0_ALLDAY_END"
-  harness WEATHER --es location 渋谷 >/dev/null
+  harness WEATHER --es location 東京 >/dev/null
   for mode in yes no; do
     theme=$(theme_name "$mode")
     night "$mode"
@@ -538,7 +782,7 @@ phase_407() {
       tap 一覧
       tap 定例
     done
-    shot "design407-emu-home-4-weather-$theme" 10 --expect 定例 --expect 渋谷 --expect "$forecast" || failed=yes
+    shot "design407-emu-home-4-weather-$theme" 10 --expect 定例 --expect 東京 --expect "$forecast" || failed=yes
     NOTE=""
   done
   [ -z "$failed" ] || diagnose_weather
@@ -573,6 +817,47 @@ phase_408() {
     launch
     shot "design408-emu-home-3-empty-$(theme_name "$mode")" 30 --expect この先2週間の予定はありません --forbid 出張
   done
+}
+
+# ---------- #416 音のファイルを続けて読めない時の知らせ ----------
+
+# 音のファイルを選ぶ標準の画面を止める・戻す。止めている間は harness の DesignShotPicker が代わりに答える
+system_picker() {
+  local pkg
+  for pkg in com.google.android.documentsui com.android.documentsui; do
+    sh_ pm path "$pkg" | grep -q '^package:' || continue
+    if [ "$1" = off ]; then
+      sh_ pm disable-user --user 0 "$pkg" >/dev/null
+    else
+      sh_ pm enable --user 0 "$pkg" >/dev/null
+    fi
+  done
+}
+
+phase_416() {
+  local mode theme picker banner="音声への継続アクセスを取得できませんでした。端末に保存したファイルを選び直してください。"
+  reset_app
+  grant_all
+  system_picker off
+  picker=$(sh_ "cmd package resolve-activity --brief -a android.intent.action.OPEN_DOCUMENT -c android.intent.category.DEFAULT -t '*/*'" | tail -1)
+  for mode in yes no; do
+    theme=$(theme_name "$mode")
+    if [[ $picker != "$PKG/"*DesignShotPicker ]]; then
+      fail_shot "design416-emu-sound-failed-$theme" "the picker is '$picker', not the harness"
+      continue
+    fi
+    night "$mode"
+    launch
+    tap 設定
+    scroll_to "アラーム音: 標準"
+    tap 選ぶ --below "アラーム音: 標準"
+    shot "design416-emu-sound-failed-$theme" 15 --expect "$banner" --expect "アラーム音: 標準" --forbid 標準に戻す
+    # 「標準に戻す」は音を選んである時だけ出るので、選んだ状態にしてから押し、知らせが消えるのを見る
+    harness SOUND --es uri content://media/external/audio/media/1 >/dev/null
+    tap 標準に戻す
+    shot "design416-emu-sound-reset-$theme" 15 --expect "アラーム音: 標準" --forbid "$banner" --forbid 標準に戻す
+  done
+  system_picker on
 }
 
 # ---------- #337 鳴動画面と重ねて出す停止画面 ----------

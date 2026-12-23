@@ -26,6 +26,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.db.ScheduledInstanceEntity
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmKind
+import com.calendaralarm.ui.CLOCK_TAG
 import com.calendaralarm.ui.NIGHT_TAB_BAR_TAG
 import com.calendaralarm.ui.NightTabBar
 import com.calendaralarm.ui.NightTabItem
@@ -139,28 +140,23 @@ class TimerScreenLayoutTest {
     fun 低い画面でも送れば開始ボタンが見える() = assertStartButton(SHORT_PHONE, BUTTON_BAR)
 
     @Test
-    fun 余裕のある画面では輪が260dpで中身が中央に寄る() {
+    fun 余裕のある画面では輪が248dpで上から22ずつ空けて並ぶ() {
         show(TALL_PHONE, GESTURE_BAR)
         waitForText("ゆで卵")
-        // 切り替えの項目の下は、内側の余白 4 と外側の余白 14
-        val paneTop = compose.onNodeWithText("ストップウォッチ").getUnclippedBoundsInRoot().bottom.value + 4 + 14
-        val paneBottom = compose.onNodeWithTag(NIGHT_TAB_BAR_TAG).getUnclippedBoundsInRoot().top.value
+        val clock = compose.onNodeWithTag(CLOCK_TAG).getUnclippedBoundsInRoot()
         val button = compose.onNodeWithText("開始").getUnclippedBoundsInRoot()
-        // 輪 260 + 28 + チップ 44 + 28 + ボタン 64
-        val content = 260 + 28 + 44 + 28 + 64
-        assertEquals(
-            "ボタンの下端 (面 $paneTop〜$paneBottom)",
-            (paneTop + paneBottom) / 2 + content / 2f,
-            button.bottom.value,
-            1f,
-        )
+        assertEquals(248f, clock.dpHeight.value, 0.5f)
+        // 切り替えの項目の下は、内側の余白 2 と間 22
+        assertEquals(compose.onNodeWithText("ストップウォッチ").getUnclippedBoundsInRoot().bottom.value + 2 + 22, clock.top.value, 1f)
+        // 輪の下は、間 22 + チップ 44 + 間 22
+        assertEquals(clock.bottom.value + 22 + 44 + 22, button.top.value, 1f)
     }
 
     @Test
-    fun 輪の直径は残りの高さで200から260まで() {
-        val below = 164.dp
-        assertEquals(260.dp, TimerLayoutSpec.ringDiameter(600.dp, below))
-        assertEquals(220.dp, TimerLayoutSpec.ringDiameter(432.dp, below))
+    fun 輪の直径は残りの高さで200から248まで() {
+        val below = 152.dp
+        assertEquals(248.dp, TimerLayoutSpec.ringDiameter(600.dp, below))
+        assertEquals(220.dp, TimerLayoutSpec.ringDiameter(388.dp, below))
         assertEquals(200.dp, TimerLayoutSpec.ringDiameter(300.dp, below))
     }
 

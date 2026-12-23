@@ -5,5 +5,15 @@
         <receiver
             android:name="com.calendaralarm.designshot.DesignShotReceiver"
             android:exported="true" />
+        <activity
+            android:name="com.calendaralarm.designshot.DesignShotPicker"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.OPEN_DOCUMENT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

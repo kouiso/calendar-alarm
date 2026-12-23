@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.calendaralarm.AppContainer
 import com.calendaralarm.CalendarAlarmApp
+import com.calendaralarm.data.db.ScheduledInstanceEntity
 import com.calendaralarm.engine.AlarmReceiver
 import com.calendaralarm.engine.AlarmService
 import com.calendaralarm.shared.model.AlarmInstance
@@ -13,6 +14,8 @@ import com.calendaralarm.shared.model.StandaloneAlarm
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
 
 /**
  * 画面撮影専用の操作口 (scripts/design-shot/inject.sh が CI 上でだけ debug ソースセットへ差し込む。
@@ -41,13 +44,35 @@ class DesignShotReceiver : BroadcastReceiver() {
         when (intent.action?.substringAfterLast('.')) {
             "MUTE" -> container.settings.setMuteAll(intent.getBooleanExtra("on", true))
             "CALENDAR_OFF" -> container.repository.setCalendarPref(string("id"), enabled = false, minutesBefore = null)
+            "CALENDAR_MINUTES" -> container.repository.setCalendarPref(
+                string("id"), enabled = true, minutesBefore = intent.getIntExtra("minutes", 0),
+            )
+            "SHOW" -> {
+                container.settings.setShowWeekNumbers(intent.getBooleanExtra("weeks", false))
+                container.settings.setShowNextEvent(intent.getBooleanExtra("next", true))
+            }
+            // 鳴らさずに「鳴らず」の記録だけを作る (予定の画面の見逃しの帯はこの記録を数える)
+            "MISSED" -> container.repository.audit(
+                "MISS", "design-shot",
+                ring = ScheduledInstanceEntity(
+                    id = "design-shot-missed", triggerAtMillis = System.currentTimeMillis() - 3_600_000L,
+                    title = string("label"), kind = AlarmKind.STANDALONE.name, eventId = null, standaloneAlarmId = null,
+                    snoozeMinutes = 5, soundUri = null, minutesBefore = 0, eventStartMillis = null, snoozeSeq = 0,
+                    state = "MISSED",
+                ),
+            )
             "THEME" -> container.settings.setThemeId(string("id"))
             "WEATHER" -> container.settings.setWeatherLocation(string("location"))
+            "SOUND" -> container.settings.setDefaultSoundUri(string("uri"))
             "ALARM" -> container.repository.upsertStandaloneAlarm(
                 StandaloneAlarm(
                     hour = intent.getIntExtra("hour", 7),
                     minute = intent.getIntExtra("minute", 0),
                     label = intent.getStringExtra("label") ?: "",
+                    enabled = intent.getBooleanExtra("enabled", true),
+                    // 月曜 1 から日曜 7 までの数字を続けて書く ("25" は火・金)
+                    daysOfWeek = intent.getStringExtra("days").orEmpty().map { DayOfWeek(it.digitToInt()) }.toSet(),
+                    exceptions = setOfNotNull(intent.getStringExtra("skip")?.let(LocalDate::parse)),
                 ),
             )
             "SCHEDULE" -> {

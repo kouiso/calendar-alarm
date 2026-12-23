@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,13 +16,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -47,6 +46,8 @@ import androidx.compose.ui.unit.sp
 import com.calendaralarm.R
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.shared.logic.WeekCalendar
+import com.calendaralarm.ui.theme.NightDivider
+import com.calendaralarm.ui.theme.NightListCard
 import com.calendaralarm.ui.theme.StatusColors
 import kotlin.time.Clock
 import kotlinx.datetime.DatePeriod
@@ -58,6 +59,13 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 
 private val viewTz = TimeZone.currentSystemDefault()
+
+/** 時間軸の予定の題と時刻の行の高さ。板の 1.35 倍 (17.5) は書体の高さより低く、短い予定で時刻が切れるので 20 にする */
+private val blockTitleLine = 20.sp
+private val blockRangeLine = 14.sp
+
+/** 時間軸の目盛りの文字の大きさ。幅 36 はこの大きさの時の値 */
+private val axisTextSize = 11.sp
 
 internal fun eventDateOf(item: AlarmRepository.AgendaItem): LocalDate =
     eventDate(item.event)
@@ -85,9 +93,9 @@ fun MonthView(
     val gridStart = WeekCalendar.monthGridStart(first, firstWeekday)
     val byDay = items.groupBy { eventDateOf(it) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         // 曜日ヘッダ (日曜=nowLine の赤, 土曜=板の --gg の青。日付の数字は色分けしない)
-        Row {
+        Row(Modifier.height(22.dp)) {
             WeekCalendar.weekdayOrder(firstWeekday).forEach { day ->
                 Text(
                     day.jaShort(),
@@ -103,21 +111,22 @@ fun MonthView(
             val monthEnd = LocalDate(first.year, first.monthNumber, 1)
                 .plus(DatePeriod(months = 1)).minus(DatePeriod(days = 1))
             if (weekStart > monthEnd) return@repeat
-            Row(Modifier.padding(vertical = 2.dp)) {
+            Row {
                 repeat(7) { d ->
                     val date = weekStart + DatePeriod(days = d)
                     val inMonth = date.month == month.month
                     val dayItems = byDay[date].orEmpty()
                     Column(
-                        Modifier.weight(1f).aspectRatio(0.72f)
+                        Modifier.weight(1f).height(40.dp)
                             .clickable { onSelectDay(date) },
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        // 34px 日付サークル。テーマ色は「鳴る/オン」だけに使うので中立色にする (#51 PR3)
+                        // 日付の丸。テーマ色は「鳴る/オン」だけに使うので中立色にする (#51 PR3)
                         // 今日 = 文字色で塗った丸、選択日 = surfaceVariant の塗りに outline の枠
                         val selected = date == focusDate && date != today
                         Box(
-                            Modifier.size(34.dp)
+                            Modifier.size(30.dp)
                                 .background(
                                     when {
                                         date == today -> MaterialTheme.colorScheme.onSurface
@@ -165,27 +174,26 @@ fun MonthView(
         // 選択日のイベント一覧
         focusDate?.let { day ->
             val dayItems = byDay[day].orEmpty()
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
                 "${day.monthNumber}/${day.dayOfMonth}(${day.dayOfWeek.jaShort()})",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(vertical = 4.dp),
+                modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 8.dp),
             )
             if (dayItems.isEmpty()) {
                 Text(
                     stringResource(R.string.agenda_no_events),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 6.dp),
                 )
             } else {
-                Card(
-                    Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-                ) {
-                    dayItems.forEach { EventRow(it, onClick = { onSelectEvent(it) }) }
+                NightListCard {
+                    dayItems.forEachIndexed { i, item ->
+                        if (i > 0) NightDivider()
+                        EventRow(item, onClick = { onSelectEvent(item) })
+                    }
                 }
             }
             Spacer(Modifier.height(24.dp))
@@ -203,24 +211,24 @@ fun ThreeDayView(
 ) {
     val today = Clock.System.now().toLocalDateTime(viewTz).date
     val byDay = items.groupBy { eventDateOf(it) }
-    Row(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         repeat(3) { i ->
             val date = startDate + DatePeriod(days = i)
             val dayItems = byDay[date].orEmpty()
             Column(
                 Modifier.weight(1f).fillMaxSize()
                     .clickable { onSelectDay(date) }
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 4.dp),
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // 日ヘッダカード: 今日は surfaceVariant。テーマ色は「鳴る/オン」専用なので使わない (#51 PR3)
+                // 日ヘッダカード: 今日は板の --bd (outline)。テーマ色は「鳴る/オン」専用なので使わない (#51 PR3)
                 Text(
                     "${date.dayOfMonth}(${date.dayOfWeek.jaShort()})",
-                    Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                    Modifier.fillMaxWidth()
                         .background(
-                            if (date == today) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+                            if (date == today) MaterialTheme.colorScheme.outline else Color.Transparent,
                             RoundedCornerShape(12.dp),
-                        ).padding(vertical = 4.dp),
+                        ).padding(vertical = 5.dp),
                     textAlign = TextAlign.Center,
                     fontSize = 20.sp,
                     fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
@@ -231,24 +239,24 @@ fun ThreeDayView(
                     val allDay = item.event.allDay ||
                         item.event.endMillis - item.event.startMillis >= 23L * 3_600_000L
                     Column(
-                        Modifier.fillMaxWidth().padding(bottom = 6.dp)
-                            .background(
-                                Color(item.calendarColor).copy(alpha = 0.16f),
-                                RoundedCornerShape(12.dp),
-                            )
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(item.calendarColor).copy(alpha = 0.16f))
                             .clickable { onSelectEvent(item) }
-                            .padding(6.dp),
+                            .padding(horizontal = 9.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
                             if (allDay) stringResource(R.string.agenda_all_day) else hm(item.event.startMillis),
                             fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
                             fontSize = 11.sp,
+                            lineHeight = 15.4.sp,
                             fontWeight = FontWeight.Normal,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
                             item.event.title.ifBlank { stringResource(R.string.agenda_untitled) },
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.2.sp, fontWeight = FontWeight.Medium),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -299,7 +307,7 @@ fun DayTimelineView(
             scroll.scrollTo(y.toInt().coerceAtLeast(0))
         }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = 10.dp)) {
         if (allDayItems.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 allDayItems.forEach { item ->
@@ -315,23 +323,32 @@ fun DayTimelineView(
             }
             Spacer(Modifier.height(8.dp))
         }
+        // WHY: 目盛りの幅・線・予定の左を同じ倍率で広げ、大きい文字の設定でも目盛りが切れず予定に重ならないようにする
+        val axisScale = with(density) { axisTextSize.toDp() } / 11.dp
+        val axisWidth = 36.dp * axisScale
         Box(Modifier.fillMaxWidth().height(hourHeight * 24)) {
             // 時間目盛り
             repeat(24) { h ->
                 Row(
                     Modifier.fillMaxWidth().offset(y = hourHeight * h),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
                     Text(
                         "%02d:00".format(h),
-                        Modifier.width(44.dp),
-                        fontSize = 11.sp,
+                        Modifier.width(axisWidth).offset(y = (-7).dp * axisScale),
+                        fontSize = axisTextSize,
+                        // WHY: 行の高さの半分だけ上へずらし、文字の中央を線にそろえる
+                        lineHeight = 14.sp,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        softWrap = false,
                         fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Box(
                         Modifier.weight(1f).height(1.dp)
-                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                            .background(MaterialTheme.colorScheme.outlineVariant),
                     )
                 }
             }
@@ -343,19 +360,20 @@ fun DayTimelineView(
                 val durMin = ((e - s) / 60_000L).coerceAtMost(24L * 60 - startMin)
                 val top = hourHeight * (startMin / 60f)
                 val h = hourHeight * (durMin / 60f)
+                // WHY: 板の上下 5 のままだと1時間より短い予定は文字の高さが残らないので、残りを上下に分ける
+                val textHeight = with(density) { blockTitleLine.toDp() + if (durMin >= 45) blockRangeLine.toDp() else 0.dp }
+                val blockPadding = ((h - textHeight) / 2).coerceIn(0.dp, 5.dp)
                 Column(
-                    Modifier.padding(start = 48.dp).fillMaxWidth()
+                    Modifier.padding(start = axisWidth + 10.dp, end = 2.dp).fillMaxWidth()
                         .offset(y = top).height(h)
-                        .background(
-                            Color(item.calendarColor).copy(alpha = 0.25f),
-                            RoundedCornerShape(6.dp),
-                        )
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(item.calendarColor).copy(alpha = 0.25f))
                         .clickable { onSelectEvent(item) }
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                        .padding(horizontal = 10.dp, vertical = blockPadding),
                 ) {
                     Text(
                         item.event.title.ifBlank { stringResource(R.string.agenda_untitled) },
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = blockTitleLine, fontWeight = FontWeight.Medium),
                         maxLines = if (durMin < 45) 1 else 3,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -364,6 +382,7 @@ fun DayTimelineView(
                             stringResource(R.string.agenda_time_range, hm(s), hm(e)),
                             fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
                             fontSize = 11.sp,
+                            lineHeight = blockRangeLine,
                             fontWeight = FontWeight.Normal,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -375,22 +394,25 @@ fun DayTimelineView(
             if (isToday) {
                 val lineColor = com.calendaralarm.ui.theme.StatusColors.nowLine
                 val label = stringResource(R.string.agenda_now_label, "%02d:%02d".format(nowMinute / 60, nowMinute % 60))
+                // WHY: 行の高さ (16sp) の半分だけ上へずらし、行の中央の線を今の時刻に置く。大きい文字では行も伸びる
+                val halfLine = 8.dp * (with(density) { 10.sp.toDp() } / 10.dp)
                 Row(
-                    Modifier.fillMaxWidth().offset(y = hourHeight * (nowMinute / 60f) - 8.dp)
+                    Modifier.fillMaxWidth().offset(y = hourHeight * (nowMinute / 60f) - halfLine)
                         .semantics { contentDescription = label },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // 時刻目盛りの文字に重なるので、面の色で下地を敷いて読めるようにする
                     Text(
                         label,
-                        Modifier.width(44.dp).background(MaterialTheme.colorScheme.surface),
+                        Modifier.widthIn(min = axisWidth).background(MaterialTheme.colorScheme.surface),
                         fontSize = 10.sp,
+                        lineHeight = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
                         color = lineColor,
                         maxLines = 1,
                     )
-                    Box(Modifier.size(8.dp).background(lineColor, CircleShape))
+                    Box(Modifier.padding(start = 4.dp).size(8.dp).background(lineColor, CircleShape))
                     Box(Modifier.weight(1f).height(2.dp).background(lineColor))
                 }
             }

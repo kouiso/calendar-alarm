@@ -13,6 +13,10 @@ object StatusColors {
     val ok: Color
         @Composable get() = if (isSystemInDarkTheme()) Color(0xFF6FD6A6) else Color(0xFF18734B)
 
+    /** 準備OK の札の面。板の --oks */
+    val okBackground: Color
+        @Composable get() = if (isSystemInDarkTheme()) Color(0x216FD6A6) else Color(0x1A18734B)
+
     val warn: Color
         @Composable get() = if (isSystemInDarkTheme()) Color(0xFFFF8A80) else Color(0xFFB3261E)
 
