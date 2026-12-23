@@ -2,7 +2,7 @@
 # 360x740dp の emulator で画面を撮る。design_shot.yml から呼ばれる。
 #
 #   run.sh <apk> <out_dir> <phase>...
-#     272 333 338 340 342 350 352 354 407 408 416 337 : API 35 で撮る (337 は鳴らすので最後に置く)
+#     272 280 333 338 340 342 350 352 354 407 408 416 337 : API 35 で撮る (337 は鳴らすので最後に置く)
 #     350-api32               : 正確なアラームの許可が欠ける列 (API 32 だけで起きる)
 #     352-api32               : 3ボタンの後ろの帯をアプリが塗る版 (API 34 以下)
 #   環境変数 PHASES_ONLY (空白区切り) があれば、その中の phase だけを撮る。
@@ -22,7 +22,7 @@ shift 2
 read -r -d '' -a ONLY <<< "${PHASES_ONLY:-}"
 for phase in "$@" ${ONLY[@]+"${ONLY[@]}"}; do
   case "$phase" in
-    272 | 333 | 338 | 340 | 342 | 350 | 350-api32 | 352 | 352-api32 | 354 | 407 | 408 | 416 | 337) ;;
+    272 | 280 | 333 | 338 | 340 | 342 | 350 | 350-api32 | 352 | 352-api32 | 354 | 407 | 408 | 416 | 337) ;;
     *) echo "unknown phase: $phase" >&2; exit 2 ;;
   esac
 done
@@ -308,12 +308,81 @@ phase_272() {
   tap アラーム
   shot mute-alarms-ja 20 --expect すべてのアラームをミュート中です --expect 解除 --expect ミュート中 --expect 7:00 --forbid "re:次 .*"
   tap 解除
-  shot mute-after-unmute-ja 20 --expect "次 7:00" --forbid すべてのアラームをミュート中です --forbid ミュート中 --forbid 解除
+  shot mute-after-unmute-ja 20 --expect "次 明日 7:00" --forbid すべてのアラームをミュート中です --forbid ミュート中 --forbid 解除
   set_locale en-US
   mute_setup
   tap Alarms
   shot mute-alarms-en 20 --expect "All alarms are muted" --expect Unmute --expect Muted --expect 7:00
   set_locale ja-JP
+}
+
+# ---------- #280 次に鳴る日時 ----------
+
+toast_shown() {
+  sh_ dumpsys notification | grep -F "TextToastRecord{" | grep -F ":$PKG/" | grep -qF " text=$1 "
+}
+
+# save_notice <name> <開く行の時刻> <保存の文字> <知らせの文>  編集の画面で保存し、知らせが出ている間に撮る
+save_notice() {
+  local name=$1 row=$2 save=$3 text=$4 xy deadline
+  if ! tap "$row" || ! scroll_to_end || ! xy=$("${SHOT[@]}" center "$OUT/.scroll.xml" "$save"); then
+    fail_shot "$name" "the save button was not reached"
+    return
+  fi
+  # shellcheck disable=SC2086
+  sh_ input tap $xy >/dev/null
+  # WHY: Toast は uiautomator の中身に出ないので、OS の知らせの列で確かめる
+  deadline=$((SECONDS + 15))
+  until toast_shown "$text"; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      sh_ dumpsys notification | grep -A5 "Toast Queue" > "$OUT/FAIL-$name.txt"
+      fail_shot "$name" "no toast: $text"
+      return
+    fi
+  done
+  sleep 1
+  adb exec-out screencap -p > "$OUT/$name.png"
+  if toast_shown "$text"; then
+    record "$name" PASS "$text"
+  else
+    record "$name" FAIL "the toast was gone when the screen was captured: $text"
+  fi
+  # 次の知らせと重ねない
+  sleep 4
+}
+
+# WHY: 端末の時計は 8 時台。60分以内の過去は保存の直後に鳴るので、それより前の 6 時台だけを使う
+phase_280() {
+  local mode monthly weekday day name=next280-emu
+  local weekdays=(日 月 火 水 木 金 土)
+  reset_app
+  grant_all
+  monthly=$(date -d "$(sh_ date +%Y-%m-15) +1 month" +%Y-%m-%d)
+  weekday=${weekdays[$(date -d "$monthly" +%w)]}
+  day=$(date -d "$monthly" +%-m/%-d)
+  harness ALARM --ei hour 6 --ei minute 0 --es label 一回 >/dev/null
+  harness ALARM --ei hour 6 --ei minute 10 --es label 毎月の分 --es monthlyFrom "$monthly" >/dev/null
+  harness ALARM --ei hour 6 --ei minute 20 --es label 切った分 --ez enabled false >/dev/null
+  for mode in no yes; do
+    night "$mode"
+    launch
+    tap アラーム
+    shot "$name-list-$(theme_name "$mode")" 20 --expect "次 明日 6:00" --expect "次 $day($weekday) 6:10" \
+      --expect 6:20 --forbid 're:次 .*6:20'
+  done
+  save_notice "$name-saved-once" 6:00 保存 "明日 6:00 に鳴ります"
+  save_notice "$name-saved-monthly" 6:10 保存 "$day($weekday) 6:10 に鳴ります"
+  save_notice "$name-saved-off" 6:20 保存 "保存しました。このアラームはオフです"
+  harness MUTE --ez on true >/dev/null
+  save_notice "$name-saved-muted" 6:00 保存 "保存しました。すべてのアラームをミュート中なので鳴りません"
+  harness MUTE --ez on false >/dev/null
+  set_locale en-US
+  launch
+  tap Alarms
+  shot "$name-list-en" 20 --expect "Next tomorrow 6:00" --expect 're:Next (Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d+/\d+ 6:10'
+  save_notice "$name-saved-once-en" 6:00 Save "Rings tomorrow at 6:00"
+  set_locale ja-JP
+  reset_app
 }
 
 # ---------- #333 鳴らない理由 ----------
@@ -446,8 +515,8 @@ phase_340() {
     night "$mode"
     launch
     tap アラーム
-    shot "$name-list-$theme" 20 --expect 're:次のアラーム .* 起床' --expect "毎週 月火水木金" --expect "次 7:00" \
-      --expect "休止 1" --expect "次 8:30" --expect 22:30 --expect 1回のみ --expect アラーム追加
+    shot "$name-list-$theme" 20 --expect 're:次のアラーム .* 起床' --expect "毎週 月火水木金" --expect 're:次 (明日|\d+/\d+\(.\)) 7:00' \
+      --expect "休止 1" --expect 're:次 (明日|\d+/\d+\(.\)) 8:30' --expect 22:30 --expect 1回のみ --expect アラーム追加
     tap 8:30
     shot "$name-edit-$theme" 20 --expect アラーム編集 --expect ゴミ出し --expect 曜日 --expect 毎月
     # NOTE: 時計の形は板と違い縦に長い (#317) ので、下の面と保存は送ってから撮る
