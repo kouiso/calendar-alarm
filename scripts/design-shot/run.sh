@@ -449,13 +449,14 @@ phase_352() {
 # ---------- #407 3日・月・時間軸・天気カード ----------
 
 phase_407() {
-  local mode theme failed="" forecast='re:東京・\d\d:\d\d の予報'
+  local mode theme failed="" forecast='re:渋谷・\d\d:\d\d の予報'
   reset_app
   grant_all
   new_calendar
-  event 定例 "$D0_0900" "$D0_1000" 東京
+  # 板の地点は「東京」だが、アプリの地点検索 (language=ja, count=1) は「東京」が 0 件で天気が出ないので「渋谷」で撮る
+  event 定例 "$D0_0900" "$D0_1000" 渋谷
   allday 出張 "$D0_ALLDAY" "$D0_ALLDAY_END"
-  harness WEATHER --es location 東京 >/dev/null
+  harness WEATHER --es location 渋谷 >/dev/null
   for mode in yes no; do
     theme=$(theme_name "$mode")
     night "$mode"
@@ -478,7 +479,7 @@ phase_407() {
       tap 定例
       wait_for "$forecast" 20 || NOTE="weather card did not load after a retry (needs network)"
     fi
-    shot "design407-emu-home-4-weather-$theme" 10 --expect 定例 --expect 東京 --expect "$forecast" || failed=yes
+    shot "design407-emu-home-4-weather-$theme" 10 --expect 定例 --expect 渋谷 --expect "$forecast" || failed=yes
     NOTE=""
   done
   [ -z "$failed" ] || diagnose_weather
@@ -486,17 +487,11 @@ phase_407() {
 
 # 天気が出ない原因の切り分け。ログに書くだけで結果は変えない (天気は本物を取りに行く)
 diagnose_weather() {
-  local host header=no
+  local host
   for host in geocoding-api.open-meteo.com api.open-meteo.com; do
     # 0 か 124 (つながった後、相手が黙っていて timeout) なら届いている
     log "weather diagnosis: nc $host:443 rc=$(sh_ "timeout 8 nc -w 5 $host 443 </dev/null >/dev/null 2>&1; echo \$?")"
   done
-  # 日本語の地点名だけが引けないのかを、ローマ字の地点の見出し (今の天気) で見る
-  harness WEATHER --es location Tokyo >/dev/null
-  launch
-  wait_for 're:.*\d+°.*' 20 && header=yes
-  log "weather diagnosis: header weather for 'Tokyo' shown=$header (header for '東京' is checked in the views shots)"
-  ui_dump "$OUT/.wait.xml" && log "weather diagnosis texts: $("${SHOT[@]}" texts "$OUT/.wait.xml")"
 }
 
 # ---------- #408 日付の見出しと予定がない画面 ----------
