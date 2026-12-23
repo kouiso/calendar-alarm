@@ -2,7 +2,7 @@
 # 360x740dp の emulator で画面を撮る。design_shot.yml から呼ばれる。
 #
 #   run.sh <apk> <out_dir> <phase>...
-#     272 333 342 350 352 407 408 416 337 : API 35 で撮る (337 は鳴らすので最後に置く)
+#     272 333 342 350 352 354 407 408 416 337 : API 35 で撮る (337 は鳴らすので最後に置く)
 #     350-api32               : 正確なアラームの許可が欠ける列 (API 32 だけで起きる)
 #     352-api32               : 3ボタンの後ろの帯をアプリが塗る版 (API 34 以下)
 #   環境変数 PHASES_ONLY (空白区切り) があれば、その中の phase だけを撮る。
@@ -22,7 +22,7 @@ shift 2
 read -r -d '' -a ONLY <<< "${PHASES_ONLY:-}"
 for phase in "$@" ${ONLY[@]+"${ONLY[@]}"}; do
   case "$phase" in
-    272 | 333 | 342 | 350 | 350-api32 | 352 | 352-api32 | 407 | 408 | 416 | 337) ;;
+    272 | 333 | 342 | 350 | 350-api32 | 352 | 352-api32 | 354 | 407 | 408 | 416 | 337) ;;
     *) echo "unknown phase: $phase" >&2; exit 2 ;;
   esac
 done
@@ -598,6 +598,35 @@ phase_352_api32() {
   new_calendar
   event 定例 "$D0_0900" "$D0_1000"
   three_button_shots
+}
+
+# ---------- #354 トラブルシューティング ----------
+
+# WHY: 要対応の行は、開いた後に全画面の通知の許可を外して「再チェック」で出す (先に外すと、起動した時に許可を頼む面が重なる)
+phase_354() {
+  local mode theme name=design354-emu-trouble
+  reset_app
+  grant_all
+  for mode in yes no; do
+    theme=$(theme_name "$mode")
+    appop USE_FULL_SCREEN_INTENT allow
+    night "$mode"
+    launch
+    tap 設定
+    # NOTE: 入口は設定の下の端の近くにある
+    scroll_to_end
+    tap トラブルシューティング
+    shot "$name-1-top-$theme" 20 --expect 再チェック --expect カレンダー権限あり --expect 通知が有効です \
+      --expect OK --expect 参考 --expect 設定を開く --forbid 要対応
+    appop USE_FULL_SCREEN_INTENT deny
+    tap 再チェック
+    scroll_to 全画面アラーム通知が許可されていません
+    shot "$name-2-action-$theme" 15 --expect 全画面アラーム通知が許可されていません --expect 要対応 --expect 設定を開く \
+      --expect おやすみモード中にアラーム可能
+    scroll_to_end
+    shot "$name-2-bottom-$theme" 15 --expect 再チェック --expect フルスクリーン通知を強制する --expect 記録を共有 --above-tab-bar
+  done
+  appop USE_FULL_SCREEN_INTENT allow
 }
 
 # ---------- #407 3日・月・時間軸・天気カード ----------
