@@ -1,8 +1,12 @@
 package com.calendaralarm
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
@@ -10,6 +14,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -26,8 +31,10 @@ import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import com.calendaralarm.ui.theme.NightIconRings
 import com.calendaralarm.ui.theme.NightModalSheet
 import com.calendaralarm.ui.theme.OutfitFontFamily
+import com.calendaralarm.ui.theme.nightSheetTopLine
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -86,6 +93,28 @@ class NightPartsTest {
         // 半分で止まる段があると、最後の部品は画面 (740) の下へ出る
         val b = compose.onNodeWithTag("last").getUnclippedBoundsInRoot()
         assertTrue("最後の部品の下端 ${b.bottom.value}dp が画面の下端 740dp を超えた", b.bottom.value <= 740f)
+    }
+
+    @Test
+    fun 面の上の線は上の縁だけに出る() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent {
+            CalendarAlarmTheme(darkTheme = true) {
+                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                    Box(Modifier.fillMaxWidth().height(100.dp).nightSheetTopLine(Color.White))
+                }
+            }
+        }
+        compose.waitForIdle()
+        val root = activity.window.decorView
+        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bitmap))
+        val black = Color.Black.toArgb()
+        assertNotEquals("上の縁の中央に線が無い", black, bitmap.getPixel(180, 0))
+        for (y in listOf(1, 28, 50, 83, 84, 99, 100)) {
+            assertEquals("中央の y=$y に線が出た", black, bitmap.getPixel(180, y))
+        }
+        assertEquals("角の丸みより下の左の縁に線が出た", black, bitmap.getPixel(0, 28))
     }
 
     @Test

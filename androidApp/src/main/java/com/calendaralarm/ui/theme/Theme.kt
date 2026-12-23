@@ -9,9 +9,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -102,12 +104,20 @@ val AppFontFamily = FontFamily(
 
 // 時刻・数字表示用書体: Outfit (Thin系幾何学サンセリフ、数字専用・OFL)。
 // Night UI 仕様では大きな時刻は ExtraLight/Light、並びの時刻は Medium。
+// ファイルは5つとも太さを変えられる書体で、初めの太さは 100。太さを渡さないと全部 100 で描かれる
 val OutfitFontFamily = FontFamily(
-    Font(R.font.outfit_extralight, FontWeight.ExtraLight),
-    Font(R.font.outfit_light, FontWeight.Light),
-    Font(R.font.outfit_regular, FontWeight.Normal),
-    Font(R.font.outfit_medium, FontWeight.Medium),
-    Font(R.font.outfit_semibold, FontWeight.SemiBold),
+    outfitFont(R.font.outfit_extralight, FontWeight.ExtraLight),
+    outfitFont(R.font.outfit_light, FontWeight.Light),
+    outfitFont(R.font.outfit_regular, FontWeight.Normal),
+    outfitFont(R.font.outfit_medium, FontWeight.Medium),
+    outfitFont(R.font.outfit_semibold, FontWeight.SemiBold),
+)
+
+@OptIn(ExperimentalTextApi::class)
+private fun outfitFont(resId: Int, weight: FontWeight): Font = Font(
+    resId,
+    weight,
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
 )
 
 private val baseTypography = Typography()

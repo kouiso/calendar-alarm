@@ -17,6 +17,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -24,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.core.view.WindowCompat
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -100,6 +102,18 @@ class MainActivity : ComponentActivity() {
         extractedNote.value?.let { outState.putString(STATE_EXTRACTED_NOTE, it) }
     }
 
+    /**
+     * 上下の帯の印を、画面の明暗に合わせる。テーマはライトの1つだけなので、任せるとダークでも暗い印になる。
+     * 3ボタン操作の時に OS が下の帯へかける明るい幕も外し、下タブの面を画面の端まで見せる
+     */
+    private fun matchSystemBars(dark: Boolean) {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         savedInstanceState?.let { s ->
@@ -118,6 +132,8 @@ class MainActivity : ComponentActivity() {
             takeSharedText(intent)
         }
         setContent {
+            val dark = isSystemInDarkTheme()
+            SideEffect { matchSystemBars(dark) }
             // recomposition 毎に Flow を作り直すと collectAsState が
             // リセットされるため remember で固定する
             val themeIdFlow = remember { app.container.settings.flow.map { it.themeId } }
