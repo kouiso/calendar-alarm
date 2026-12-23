@@ -2,8 +2,12 @@ package com.calendaralarm
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -11,12 +15,20 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import com.calendaralarm.ui.theme.NightIconRings
+import com.calendaralarm.ui.theme.NightModalSheet
+import com.calendaralarm.ui.theme.OutfitFontFamily
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,5 +68,42 @@ class NightPartsTest {
         val b = compose.onNodeWithTag("rings").getUnclippedBoundsInRoot()
         assertEquals("印の輪の幅 (期待 81dp・実測 ${b.width.value}dp)", 81f, b.width.value, 0.01f)
         assertEquals("印の輪の高さ (期待 81dp・実測 ${b.height.value}dp)", 81f, b.height.value, 0.01f)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun 画面の半分より高い面も下まで全部出る() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent {
+            CalendarAlarmTheme(darkTheme = true) {
+                NightModalSheet(onDismissRequest = {}) {
+                    Box(Modifier.fillMaxWidth().height(420.dp))
+                    Box(Modifier.fillMaxWidth().height(40.dp).testTag("last"))
+                }
+            }
+        }
+        compose.waitForIdle()
+        // 半分で止まる段があると、最後の部品は画面 (740) の下へ出る
+        val b = compose.onNodeWithTag("last").getUnclippedBoundsInRoot()
+        assertTrue("最後の部品の下端 ${b.bottom.value}dp が画面の下端 740dp を超えた", b.bottom.value <= 740f)
+    }
+
+    @Test
+    fun 数字の書体は太さごとに幅が違う() {
+        val weights = listOf(
+            FontWeight.ExtraLight, FontWeight.Light, FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold,
+        )
+        var widths = emptyList<Int>()
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent {
+            val measurer = rememberTextMeasurer()
+            widths = weights.map {
+                measurer.measure("12/23", TextStyle(fontFamily = OutfitFontFamily, fontWeight = it, fontSize = 100.sp))
+                    .size.width
+            }
+        }
+        compose.waitForIdle()
+        // 太さを渡さないと5つとも初めの太さ (100) で描かれ、幅が全部同じになる
+        assertEquals("太さごとの幅 $widths", weights.size, widths.distinct().size)
     }
 }
