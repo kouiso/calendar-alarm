@@ -1,0 +1,159 @@
+package com.calendaralarm
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.calendaralarm.ui.leadLabel
+import com.calendaralarm.ui.reminderOffsetLabel
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** 設定の画面の文言が文字リソースから引ける (#288)。日本語は移す前の直書きと一字一句同じにする */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SettingsStringsTest {
+
+    private class Text(val id: Int, val japanese: String, vararg val args: Any)
+
+    private val res get() = ApplicationProvider.getApplicationContext<Context>().resources
+
+    private val texts = listOf(
+        Text(R.string.common_collapse, "畳む"),
+        Text(R.string.common_expand, "開く"),
+        Text(R.string.minutes_before_at_start, "開始時"),
+        Text(R.string.settings_account_add_google, "Google アカウントを追加"),
+        Text(R.string.settings_account_device, "端末のカレンダー"),
+        Text(R.string.settings_account_ring, "このアカウントの予定で鳴らす"),
+        Text(R.string.settings_account_unused, "このアプリでは使っていません（端末からは消していません）"),
+        Text(R.string.settings_account_use, "使う"),
+        Text(R.string.settings_auto_snooze, "放置したら自動でスヌーズ"),
+        Text(R.string.settings_auto_snooze_count, "3回", 3),
+        Text(R.string.settings_auto_snooze_limit, "自動スヌーズの回数上限"),
+        Text(R.string.settings_background_image, "背景画像"),
+        Text(R.string.settings_background_set, "背景: 設定済み"),
+        Text(R.string.settings_calendar_add_account, "アカウントを追加"),
+        Text(R.string.settings_calendar_import_help, "取り込みの説明"),
+        Text(R.string.settings_calendar_import_help_body, "端末に登録されたアカウントのカレンダーは自動で取り込まれます。\n\nMicrosoft(Outlook/Exchange) は Outlook アプリの「カレンダーと同期」をオンにするか、端末設定で Exchange アカウントを追加すると出てきます。"),
+        Text(R.string.settings_calendar_resync_now, "今すぐ再同期"),
+        Text(R.string.settings_calendar_row_all_day, "終日は8:00", "8:00"),
+        Text(R.string.settings_default_minutes_label, "既定（10分前）", "10分前"),
+        Text(R.string.settings_event_type_absence, "不在"),
+        Text(R.string.settings_event_type_birthday, "誕生日"),
+        Text(R.string.settings_event_type_event, "予定"),
+        Text(R.string.settings_event_type_focus_time, "サイレントモード"),
+        Text(R.string.settings_event_type_free, "「予定なし」にした予定"),
+        Text(R.string.settings_event_type_task, "タスク"),
+        Text(R.string.settings_event_type_workplace, "勤務場所"),
+        Text(R.string.settings_event_types_desc, "種類は予定のタイトルから推定します。Google 連携をすると Google の種類で判定します。"),
+        Text(R.string.settings_event_types_title, "鳴らす予定の種類"),
+        Text(R.string.settings_extra_reminder_duplicate, "同じ時刻はすでに登録済みです"),
+        Text(R.string.settings_extra_reminder_field_days, "日"),
+        Text(R.string.settings_extra_reminder_field_hours, "時間"),
+        Text(R.string.settings_extra_reminder_field_minutes, "分"),
+        Text(R.string.settings_extra_reminder_out_of_range, "0〜30日・0〜23時間・0〜59分で指定してください"),
+        Text(R.string.settings_extra_reminder_prompt, "予定の開始の何日前・何時間前・何分前に鳴らすかを入力してください"),
+        Text(R.string.settings_extra_reminder_title, "追加リマインダー"),
+        Text(R.string.settings_extra_reminders, "全イベントへの追加リマインダー"),
+        Text(R.string.settings_extra_reminders_desc, "予定ごとの指定とは別に、全ての予定に共通で鳴らす時刻を登録します。同じ時刻は1回だけ鳴ります"),
+        Text(R.string.settings_first_weekday, "週の始まり"),
+        Text(R.string.settings_google_link, "連携"),
+        Text(R.string.settings_google_link_another, "別のアカウントも連携する"),
+        Text(R.string.settings_google_linked, "連携中: a@example.com", "a@example.com"),
+        Text(R.string.settings_google_not_linked, "未連携 (種別はタイトル推測)"),
+        Text(R.string.settings_google_unlink, "解除"),
+        Text(R.string.settings_health_alarm_volume, "アラーム音量"),
+        Text(R.string.settings_health_battery, "電池最適化"),
+        Text(R.string.settings_health_collapse, "項目を畳む"),
+        Text(R.string.settings_health_expand, "項目を開く"),
+        Text(R.string.settings_health_oem_note, "メーカー独自の節電機能がある端末では、メーカー設定でもこのアプリを「保護」にしてください。"),
+        Text(R.string.settings_health_open_permissions, "権限の一覧を開く（全部許可・項目ごとに切替）"),
+        Text(R.string.settings_health_test_ring, "テストで鳴らす（10秒後）"),
+        Text(R.string.settings_health_title, "鳴動の状態"),
+        Text(R.string.settings_import_reminders, "カレンダーの通知設定を使う"),
+        Text(R.string.settings_import_reminders_desc, "開始時刻の鳴動に加えて、予定に設定された「○分前」通知の時刻でも鳴らします。端末から実値を取得できない既定通知は設定の既定値（5分前）として扱います", 5),
+        Text(R.string.settings_invite_accepted, "出席"),
+        Text(R.string.settings_invite_declined, "辞退"),
+        Text(R.string.settings_invite_needs_action, "未回答"),
+        Text(R.string.settings_invite_tentative, "未定"),
+        Text(R.string.settings_mute_all, "すべてのアラームをミュート"),
+        Text(R.string.settings_next_alarm_sample_event, "チーム朝会 · 7:00 開始", "7:00"),
+        Text(R.string.settings_next_alarm_sample_label, "次のアラーム"),
+        Text(R.string.settings_preview_again_at, "6:40 にもう一度", "6:40"),
+        Text(R.string.settings_preview_plus_calendar, "＋ カレンダーの通知（重なれば1回）"),
+        Text(R.string.settings_preview_rings_at, "8:50 に鳴る", "8:50"),
+        Text(R.string.settings_preview_sample_event, "9:00 の予定", "9:00"),
+        Text(R.string.settings_preview_sample_snooze, "6:30 に鳴ってスヌーズ", "6:30"),
+        Text(R.string.settings_ring_crescendo, "音量を徐々に上げる"),
+        Text(R.string.settings_ring_duration, "鳴動持続時間"),
+        Text(R.string.settings_ring_duration_seconds, "30秒", 30),
+        Text(R.string.settings_ring_duration_unlimited, "制限なし"),
+        Text(R.string.settings_ring_history_title, "鳴動の記録"),
+        Text(R.string.settings_ring_log_dismissed, "停止"),
+        Text(R.string.settings_ring_log_empty, "まだ記録がありません"),
+        Text(R.string.settings_ring_log_missed, "鳴らず"),
+        Text(R.string.settings_ring_log_recent, "最近の鳴動"),
+        Text(R.string.settings_ring_log_see_all, "すべて見る"),
+        Text(R.string.settings_ring_log_snoozed, "スヌーズ"),
+        Text(R.string.settings_ring_times_app_only, "アプリで選んだ時刻に鳴ります。「カレンダーの通知設定を使う」がオフなので、Google カレンダーの通知では鳴りません。"),
+        Text(R.string.settings_ring_times_google_note, "例の Google の時刻は「5分前」の通知の場合です。"),
+        Text(R.string.settings_ring_times_title, "鳴る時刻"),
+        Text(R.string.settings_ring_times_with_calendar, "Google カレンダーの通知の時刻に鳴ります。アプリで選ぶと、その時刻にも足して鳴ります。同じ時刻なら1回だけです。"),
+        Text(R.string.settings_ring_vibrate, "バイブレーション"),
+        Text(R.string.settings_show_next_alarm, "メイン画面に次のアラームを出す"),
+        Text(R.string.settings_show_week_numbers, "予定一覧に週番号を出す"),
+        Text(R.string.settings_sound_access_lost, "音声への継続アクセスを取得できませんでした。端末に保存したファイルを選び直してください。"),
+        Text(R.string.settings_sound_custom, "アラーム音: カスタム"),
+        Text(R.string.settings_sound_default, "アラーム音: 標準"),
+        Text(R.string.settings_sound_pick, "選ぶ"),
+        Text(R.string.settings_sound_volume_percent, "音量: 80%", 80),
+        Text(R.string.settings_sound_volume_system, "音量: 端末設定"),
+        Text(R.string.settings_theme_selected, "選択中"),
+        Text(R.string.settings_title_codes_always, "必ず鳴らすコード"),
+        Text(R.string.settings_title_codes_edit, "編集"),
+        Text(R.string.settings_title_codes_never, "鳴らさないコード"),
+        Text(R.string.settings_title_codes_scope, "適用範囲"),
+        Text(R.string.settings_title_codes_scope_both, "両方"),
+        Text(R.string.settings_title_codes_scope_reminder, "通知分のみ"),
+        Text(R.string.settings_title_codes_scope_start, "開始のみ"),
+        Text(R.string.settings_weather_header, "ヘッダー"),
+        Text(R.string.settings_weather_location_hint, "地点 (例: 東京)"),
+        Text(R.string.settings_weather_ringing_screen, "鳴動画面"),
+    )
+
+    @Test
+    @Config(qualifiers = "ja")
+    fun japaneseKeepsTheOldText() {
+        assertEquals(texts.map { it.japanese }, texts.map { res.getString(it.id, *it.args) })
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun englishHasNoJapanese() {
+        val left = texts
+            .map { t -> res.getString(t.id, *t.args.map { if (it is String) "x" else it }.toTypedArray()) }
+            .filter { it.isBlank() || Regex("[\\u3000-\\u30ff\\u4e00-\\u9fff\\uff00-\\uffef]").containsMatchIn(it) }
+        assertEquals(emptyList<String>(), left)
+    }
+
+    @Test
+    @Config(qualifiers = "ja")
+    fun reminderOffsetLabelFollowsTheLanguage_ja() {
+        assertEquals(
+            listOf("1日1時間前", "20分前", "2日3時間4分前", "0分前"),
+            listOf(1500, 20, 3064, 0).map { reminderOffsetLabel(res, it) },
+        )
+        assertEquals(listOf("開始時", "5分前", "1時間前"), listOf(0, 5, 60).map { leadLabel(res, it) })
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun reminderOffsetLabelFollowsTheLanguage_en() {
+        assertEquals(
+            listOf("1 d 1 h before", "20 min before"),
+            listOf(1500, 20).map { reminderOffsetLabel(res, it) },
+        )
+        assertEquals(listOf("At start", "5 min before", "1 h before"), listOf(0, 5, 60).map { leadLabel(res, it) })
+    }
+}

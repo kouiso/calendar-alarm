@@ -10,11 +10,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.InviteStatus
 import androidx.compose.material.icons.Icons
@@ -23,6 +26,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import com.calendaralarm.ui.IconChipRow
 import com.calendaralarm.ui.InviteFilterRow
+import com.calendaralarm.ui.SettingsScreen
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,7 +45,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w360dp-h800dp-xxhdpi", fontScale = 1.3f)
+@Config(sdk = [34], qualifiers = "ja-w360dp-h800dp-xxhdpi", fontScale = 1.3f)
 class SettingRowLayoutTest {
 
     @OptIn(ExperimentalTestApi::class)
@@ -107,6 +111,28 @@ class SettingRowLayoutTest {
             val b = compose.onNodeWithText("${m}分", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             assertTrue("${m}分 が画面の中にあること (right=${b.right} root=$rootRight)", b.right <= rootRight)
             assertTrue("${m}分 の幅が潰れないこと (width=${b.width} height=${b.height})", b.width > b.height)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h9000dp-mdpi")
+    fun `英語の長い見出しがスイッチに重ならない`() {
+        val app = ApplicationProvider.getApplicationContext<CalendarAlarmApp>()
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent { MaterialTheme { SettingsScreen(app.container.repository, app.container.settings) } }
+        val titles = listOf(
+            "Gradually increase volume", "Vibration", "Snooze automatically if left ringing", "Mute all alarms",
+        )
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText(titles.last()).fetchSemanticsNodes().isNotEmpty()
+        }
+        val switches = compose.onAllNodes(isToggleable()).fetchSemanticsNodes().map { it.boundsInRoot }
+        titles.forEach { title ->
+            val text = compose.onNodeWithText(title).fetchSemanticsNode().boundsInRoot
+            val switch = switches.first { text.center.y in it.top..it.bottom }
+            assertTrue("$title (right=${text.right}) がスイッチ (left=${switch.left}) に重なる", text.right <= switch.left)
+            assertTrue("$title のスイッチの幅が潰れる (${switch.width})", switch.width >= 52f)
+            assertTrue("$title のスイッチがカードの余白へ出る (${switch.right})", switch.right <= 330f)
         }
     }
 }
