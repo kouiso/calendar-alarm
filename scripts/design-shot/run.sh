@@ -2,7 +2,7 @@
 # 360x740dp の emulator で画面を撮る。design_shot.yml から呼ばれる。
 #
 #   run.sh <apk> <out_dir> <phase>...
-#     272 333 342 350 352 407 408 337 : API 35 で撮る (337 は鳴らすので最後に置く)
+#     272 333 342 350 352 407 408 416 337 : API 35 で撮る (337 は鳴らすので最後に置く)
 #     350-api32               : 正確なアラームの許可が欠ける列 (API 32 だけで起きる)
 #     352-api32               : 3ボタンの後ろの帯をアプリが塗る版 (API 34 以下)
 #   環境変数 PHASES_ONLY (空白区切り) があれば、その中の phase だけを撮る。
@@ -22,7 +22,7 @@ shift 2
 read -r -d '' -a ONLY <<< "${PHASES_ONLY:-}"
 for phase in "$@" ${ONLY[@]+"${ONLY[@]}"}; do
   case "$phase" in
-    272 | 333 | 342 | 350 | 350-api32 | 352 | 352-api32 | 407 | 408 | 337) ;;
+    272 | 333 | 342 | 350 | 350-api32 | 352 | 352-api32 | 407 | 408 | 416 | 337) ;;
     *) echo "unknown phase: $phase" >&2; exit 2 ;;
   esac
 done
@@ -136,11 +136,11 @@ fail_shot() {
   record "$1" FAIL "$2"
 }
 
-# 一致する文字か content-desc を押す。複数あれば一番下の物 (下タブ・予定の行) を押す
+# tap <文字か content-desc> [--below <文字>]  複数あれば一番下の物 (下タブ・予定の行) か、--below の下で一番近い物を押す
 tap() {
-  local query=$1 xy deadline=$((SECONDS + 15))
+  local xy deadline=$((SECONDS + 15))
   while :; do
-    if ui_dump "$OUT/.tap.xml" && xy=$("${SHOT[@]}" center "$OUT/.tap.xml" "$query"); then
+    if ui_dump "$OUT/.tap.xml" && xy=$("${SHOT[@]}" center "$OUT/.tap.xml" "$@"); then
       # shellcheck disable=SC2086
       sh_ input tap $xy >/dev/null
       sleep 2
@@ -149,7 +149,7 @@ tap() {
     [ "$SECONDS" -lt "$deadline" ] || break
     sleep 1
   done
-  log "tap target not found: $query"
+  log "tap target not found: $*"
   return 1
 }
 
@@ -174,6 +174,21 @@ scroll_to_end() {
     prev=$now
   done
   log "scroll did not settle after $i swipes"
+  return 1
+}
+
+# 文字が画面の上から6割に入るまで送る (その下に出る物も下タブに隠れないように)
+scroll_to() {
+  local xy i
+  for i in $(seq 1 25); do
+    if ui_dump "$OUT/.scroll.xml" && xy=$("${SHOT[@]}" center "$OUT/.scroll.xml" "$1") && [ "${xy#* }" -le 1300 ]; then
+      return 0
+    fi
+    # はじいて行き過ぎないよう、ゆっくり送る
+    sh_ input swipe 540 1500 540 900 1200 >/dev/null
+    sleep 1
+  done
+  log "not reached by scrolling: $1 ($i swipes)"
   return 1
 }
 
@@ -659,6 +674,47 @@ phase_408() {
     launch
     shot "design408-emu-home-3-empty-$(theme_name "$mode")" 30 --expect この先2週間の予定はありません --forbid 出張
   done
+}
+
+# ---------- #416 音のファイルを続けて読めない時の知らせ ----------
+
+# 音のファイルを選ぶ標準の画面を止める・戻す。止めている間は harness の DesignShotPicker が代わりに答える
+system_picker() {
+  local pkg
+  for pkg in com.google.android.documentsui com.android.documentsui; do
+    sh_ pm path "$pkg" | grep -q '^package:' || continue
+    if [ "$1" = off ]; then
+      sh_ pm disable-user --user 0 "$pkg" >/dev/null
+    else
+      sh_ pm enable --user 0 "$pkg" >/dev/null
+    fi
+  done
+}
+
+phase_416() {
+  local mode theme picker banner="音声への継続アクセスを取得できませんでした。端末に保存したファイルを選び直してください。"
+  reset_app
+  grant_all
+  system_picker off
+  picker=$(sh_ "cmd package resolve-activity --brief -a android.intent.action.OPEN_DOCUMENT -c android.intent.category.DEFAULT -t '*/*'" | tail -1)
+  for mode in yes no; do
+    theme=$(theme_name "$mode")
+    if [[ $picker != "$PKG/"*DesignShotPicker ]]; then
+      fail_shot "design416-emu-sound-failed-$theme" "the picker is '$picker', not the harness"
+      continue
+    fi
+    night "$mode"
+    launch
+    tap 設定
+    scroll_to "アラーム音: 標準"
+    tap 選ぶ --below "アラーム音: 標準"
+    shot "design416-emu-sound-failed-$theme" 15 --expect "$banner" --expect "アラーム音: 標準" --forbid 標準に戻す
+    # 「標準に戻す」は音を選んである時だけ出るので、選んだ状態にしてから押し、知らせが消えるのを見る
+    harness SOUND --es uri content://media/external/audio/media/1 >/dev/null
+    tap 標準に戻す
+    shot "design416-emu-sound-reset-$theme" 15 --expect "アラーム音: 標準" --forbid "$banner" --forbid 標準に戻す
+  done
+  system_picker on
 }
 
 # ---------- #337 鳴動画面と重ねて出す停止画面 ----------

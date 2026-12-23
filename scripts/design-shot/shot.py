@@ -4,7 +4,8 @@
 サブコマンド:
   check <ui.xml> [--expect Q]... [--forbid Q]... [--above-tab-bar] [--timer-button]
       画面が期待の状態なら exit 0。違えば理由を出して exit 1
-  center <ui.xml> <Q>   一致するノードのうち一番下の物の中心 "x y" (無ければ exit 1)
+  center <ui.xml> <Q> [--below Q]
+      一致するノードのうち一番下の物の中心 "x y" (無ければ exit 1)。--below は、その文字より下で一番近い物
   alarm-clock <dumpsys_alarm.txt>   次に鳴る予約の時刻 (epoch ミリ秒。無ければ exit 1)
   texts <ui.xml>        見えている text の一覧
   signature <ui.xml>    画面の中身の指紋 (スクロールが端に着いたかの判定)
@@ -170,6 +171,14 @@ def times(epoch):
     return values
 
 
+def nearest_below(root, query, anchor):
+    anchors = find(root, anchor)
+    if not anchors:
+        return None
+    bottom = bounds(anchors[-1])[3]
+    return next((n for n in find(root, query) if bounds(n)[1] >= bottom), None)
+
+
 def alarm_clock(dump):
     """dumpsys alarm の「Next alarm clock information」にある setAlarmClock の予約"""
     section = dump.partition("Next alarm clock information")[2]
@@ -189,6 +198,7 @@ def main(argv):
     c = sub.add_parser("center")
     c.add_argument("xml")
     c.add_argument("query")
+    c.add_argument("--below")
     sub.add_parser("alarm-clock").add_argument("dump")
     for name in ("texts", "signature"):
         sub.add_parser(name).add_argument("xml")
@@ -224,10 +234,13 @@ def main(argv):
         print("; ".join(reasons))
         return 1 if reasons else 0
     if args.cmd == "center":
-        found = find(root, args.query)
-        if not found:
+        if args.below:
+            target = nearest_below(root, args.query, args.below)
+        else:
+            target = next(reversed(find(root, args.query)), None)
+        if target is None:
             return 1
-        x1, y1, x2, y2 = bounds(found[-1])
+        x1, y1, x2, y2 = bounds(target)
         print(f"{(x1 + x2) // 2} {(y1 + y2) // 2}")
         return 0
     if args.cmd == "texts":
