@@ -534,6 +534,7 @@ object RingingOverlay {
             text = "スライドして停止 ›"
             textSize = RingingSlideSpec.SLIDE_LABEL_SP.toFloat()
             setTextColor(fg)
+            setTypeface(planSemiBold(context) ?: semiBold(typeface))
             gravity = Gravity.CENTER
         }
         slider.addView(label, FrameLayout.LayoutParams(
@@ -552,7 +553,7 @@ object RingingOverlay {
         thumb.addView(View(context).apply {
             background = GradientDrawable().apply {
                 setColor(onAccent)
-                cornerRadius = dp(3).toFloat()
+                cornerRadius = dp(RingingSlideSpec.STOP_ICON_CORNER_DP).toFloat()
             }
         }, FrameLayout.LayoutParams(dp(RingingSlideSpec.STOP_ICON_DP), dp(RingingSlideSpec.STOP_ICON_DP)).apply {
             gravity = Gravity.CENTER

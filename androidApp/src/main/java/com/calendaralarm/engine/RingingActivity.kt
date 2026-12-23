@@ -736,7 +736,7 @@ private fun SlideToStop(
             contentAlignment = Alignment.Center,
         ) {
             // 丸の中は停止の■ (デザイン正本: 矢印ではなく停止アイコン)
-            Box(Modifier.size(RingingSlideSpec.STOP_ICON_DP.dp).clip(RoundedCornerShape(4.dp)).background(onAccent))
+            Box(Modifier.size(RingingSlideSpec.STOP_ICON_DP.dp).clip(RoundedCornerShape(RingingSlideSpec.STOP_ICON_CORNER_DP.dp)).background(onAccent))
         }
     }
 }
