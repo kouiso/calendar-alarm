@@ -2,7 +2,7 @@
 # 360x740dp の emulator で画面を撮る。design_shot.yml から呼ばれる。
 #
 #   run.sh <apk> <out_dir> <phase>...
-#     272 333 342 350 352 354 407 408 416 337 : API 35 で撮る (337 は鳴らすので最後に置く)
+#     272 333 340 342 350 352 354 407 408 416 337 : API 35 で撮る (337 は鳴らすので最後に置く)
 #     350-api32               : 正確なアラームの許可が欠ける列 (API 32 だけで起きる)
 #     352-api32               : 3ボタンの後ろの帯をアプリが塗る版 (API 34 以下)
 #   環境変数 PHASES_ONLY (空白区切り) があれば、その中の phase だけを撮る。
@@ -22,7 +22,7 @@ shift 2
 read -r -d '' -a ONLY <<< "${PHASES_ONLY:-}"
 for phase in "$@" ${ONLY[@]+"${ONLY[@]}"}; do
   case "$phase" in
-    272 | 333 | 342 | 350 | 350-api32 | 352 | 352-api32 | 354 | 407 | 408 | 416 | 337) ;;
+    272 | 333 | 340 | 342 | 350 | 350-api32 | 352 | 352-api32 | 354 | 407 | 408 | 416 | 337) ;;
     *) echo "unknown phase: $phase" >&2; exit 2 ;;
   esac
 done
@@ -346,6 +346,34 @@ phase_333() {
     shot "design333-emu-reasons-$(theme_name "$mode")" 30 --expect 会議 --expect 定例 \
       --expect 招待の返事で対象外 --expect カレンダーが鳴らさない設定 --forbid design --forbid muted
   done
+}
+
+# ---------- #340 アラームの一覧と編集 ----------
+
+# WHY: 端末の時計は 8:00 なので、8:30 が今日の曜日に当たっても鳴らないよう、休止日を今日にする
+phase_340() {
+  local mode theme today name=design340-emu-alarms
+  reset_app
+  grant_all
+  today=$(sh_ date +%Y-%m-%d)
+  harness ALARM --ei hour 7 --ei minute 0 --es label 起床 --es days 12345 >/dev/null
+  harness ALARM --ei hour 8 --ei minute 30 --es label ゴミ出し --es days 25 --es skip "$today" >/dev/null
+  harness ALARM --ei hour 22 --ei minute 30 --es label 薬 --ez enabled false >/dev/null
+  for mode in yes no; do
+    theme=$(theme_name "$mode")
+    night "$mode"
+    launch
+    tap アラーム
+    shot "$name-list-$theme" 20 --expect 're:次のアラーム .* 起床' --expect "毎週 月火水木金" --expect "次 7:00" \
+      --expect "休止 1" --expect "次 8:30" --expect 22:30 --expect 1回のみ --expect アラーム追加
+    tap 8:30
+    shot "$name-edit-$theme" 20 --expect アラーム編集 --expect ゴミ出し --expect 曜日 --expect 毎月 --forbid タイマー
+    # NOTE: 時計の形は板と違い縦に長い (#317) ので、下の面と保存は送ってから撮る
+    scroll_to_end
+    shot "$name-edit-bottom-$theme" 15 --expect 火 --expect 休止日 --expect 're:\d+/\d+' --expect 10分 \
+      --expect ロック解除まで鳴らさない --expect 保存
+  done
+  reset_app
 }
 
 # ---------- #342 タイマーとストップウォッチ ----------

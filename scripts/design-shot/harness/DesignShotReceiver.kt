@@ -13,6 +13,8 @@ import com.calendaralarm.shared.model.StandaloneAlarm
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
 
 /**
  * 画面撮影専用の操作口 (scripts/design-shot/inject.sh が CI 上でだけ debug ソースセットへ差し込む。
@@ -49,6 +51,10 @@ class DesignShotReceiver : BroadcastReceiver() {
                     hour = intent.getIntExtra("hour", 7),
                     minute = intent.getIntExtra("minute", 0),
                     label = intent.getStringExtra("label") ?: "",
+                    enabled = intent.getBooleanExtra("enabled", true),
+                    // 月曜 1 から日曜 7 までの数字を続けて書く ("25" は火・金)
+                    daysOfWeek = intent.getStringExtra("days").orEmpty().map { DayOfWeek(it.digitToInt()) }.toSet(),
+                    exceptions = setOfNotNull(intent.getStringExtra("skip")?.let(LocalDate::parse)),
                 ),
             )
             "SCHEDULE" -> {
