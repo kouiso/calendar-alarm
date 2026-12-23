@@ -485,7 +485,7 @@ alarm_clock() {
 
 # 分を回して選び、開始で予約され、キャンセルで消える事を見る。鳴る前に必ず消すので音は出ない
 timer_reservation() {
-  local name=design342-emu-reservation five start chip at minutes
+  local name=design342-emu-reservation five start chip at minutes rc
   launch
   tap タイマー
   if ! wait_for "ゆで卵 5分" 15 || ! five=$("${SHOT[@]}" center "$OUT/.wait.xml" 5) ||
@@ -493,8 +493,10 @@ timer_reservation() {
     fail_shot "$name" "the timer tab did not open"
     return
   fi
-  if alarm_clock >/dev/null; then
-    fail_shot "$name" "another alarm is already reserved"
+  rc=0
+  alarm_clock >/dev/null || rc=$?
+  if [ "$rc" -ne 1 ]; then
+    fail_shot "$name" "another alarm is already reserved, or the alarm dump is unreadable (rc $rc)"
     return
   fi
   sh_ input swipe "${five% *}" "${five#* }" "${five% *}" "$((${five#* } - 120))" 800 >/dev/null
@@ -511,10 +513,12 @@ timer_reservation() {
     # キャンセルは、止まっている時の札の行と同じ高さに幅いっぱいで出る
     sh_ input tap 540 "${chip#* }" >/dev/null
     sleep 2
+    rc=0
+    alarm_clock >/dev/null || rc=$?
     if [ "$minutes" -le 5 ] || [ "$minutes" -gt 90 ]; then
       record "$name" FAIL "reserved $minutes min ahead, expected 6-90 (the wheel was turned from 5)"
-    elif alarm_clock >/dev/null; then
-      record "$name" FAIL "the reservation is still there after cancel"
+    elif [ "$rc" -ne 1 ]; then
+      record "$name" FAIL "the reservation is still there after cancel, or the alarm dump is unreadable (rc $rc)"
     else
       record "$name" PASS "reserved $minutes min ahead by the wheel, gone after cancel"
     fi

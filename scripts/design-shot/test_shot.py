@@ -78,7 +78,8 @@ class AlarmClockTest(unittest.TestCase):
 
     def test_none(self):
         self.assertIsNone(shot.alarm_clock("  Next alarm clock information: \n\n  Pending alarms per uid: []\n"))
-        self.assertIsNone(shot.alarm_clock("user:0 time:1798070400000"))
+        with self.assertRaises(ValueError):
+            shot.alarm_clock("Can't find service: alarm")
 
 
 def ui(package, text):
