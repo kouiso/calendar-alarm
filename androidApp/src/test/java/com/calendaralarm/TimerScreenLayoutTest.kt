@@ -98,6 +98,11 @@ class TimerScreenLayoutTest {
         compose.waitForIdle()
     }
 
+    private fun clickAndAdvance(text: String) {
+        compose.onNodeWithText(text).performClick()
+        compose.mainClock.advanceTimeBy(500)
+    }
+
     /** 縦に送れる親があれば送ってから、高さが欠けず帯の上に全部ある事を確かめる */
     private fun assertFullyAboveBar(text: String, minHeight: Float) {
         val scrollable = compose
@@ -161,9 +166,13 @@ class TimerScreenLayoutTest {
     private fun assertFiveLaps(navBar: Int) {
         show(PHONE, navBar)
         click("ストップウォッチ")
-        click("開始")
-        repeat(5) { click("ラップ") }
-        click("停止")
+        // 動作中は表示が変わり続けて静まらず、時計の自動送りだと試験が終わらないので手で進める
+        compose.mainClock.autoAdvance = false
+        clickAndAdvance("開始")
+        repeat(5) { clickAndAdvance("ラップ") }
+        clickAndAdvance("停止")
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
         for (i in 5 downTo 1) assertFullyAboveBar("ラップ $i:", 16f)
     }
 
