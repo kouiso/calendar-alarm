@@ -19,7 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 下の帯の3ボタンが、ダークでもライトでも読める (#352)。
+ * 上の時計・電池の印 (#501) と下の帯の3ボタン (#352) が、ダークでもライトでも読める。
  * API 34 以下は OS が帯を塗るので帯の色と印の明暗の組、35 以上は帯が透明な事を確かめる (後ろの面は design_shot の写真で見る)
  */
 @RunWith(RobolectricTestRunner::class)
@@ -31,17 +31,18 @@ class MainActivitySystemBarsTest {
 
     @Test
     @Config(qualifiers = "ja-w360dp-h740dp-night-mdpi")
-    fun ダークでは下の帯が下タブの面の色で印は明るい() = assertBar(surface = 0xFF12151C.toInt(), darkIcons = false)
+    fun ダークでは下の帯が下タブの面の色で上下の印は明るい() = assertBar(surface = 0xFF12151C.toInt(), darkIcons = false)
 
     @Test
     @Config(qualifiers = "ja-w360dp-h740dp-notnight-mdpi")
-    fun ライトでは下の帯が下タブの面の色で印は暗い() = assertBar(surface = 0xFFFFFFFF.toInt(), darkIcons = true)
+    fun ライトでは下の帯が下タブの面の色で上下の印は暗い() = assertBar(surface = 0xFFFFFFFF.toInt(), darkIcons = true)
 
     @Suppress("DEPRECATION") // 帯の色を読む方法はこれだけ
     private fun assertBar(surface: Int, darkIcons: Boolean) {
         val window = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN)).setup().get().window
         compose.waitForIdle()
         val bars = WindowCompat.getInsetsController(window, window.decorView)
+        assertEquals("上の時計・電池の印の明暗", darkIcons, bars.isAppearanceLightStatusBars)
         assertEquals("下の帯の印の明暗", darkIcons, bars.isAppearanceLightNavigationBars)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             assertEquals("下の帯が透明でない", Color.TRANSPARENT, window.navigationBarColor)
