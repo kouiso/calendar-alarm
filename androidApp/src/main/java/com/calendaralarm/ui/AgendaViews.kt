@@ -27,9 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -289,13 +287,7 @@ fun DayTimelineView(
     }
     val timed = dayItems - allDayItems.toSet()
     // 1分ごとに今の時刻を取り直す。開いたまま日付が変わったら前日の画面から線を消すため、今日かどうかもここから出す
-    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L)
-            nowMillis = System.currentTimeMillis()
-        }
-    }
+    val nowMillis by rememberMinuteNow()
     val isToday = date == kotlinx.datetime.Instant.fromEpochMilliseconds(nowMillis).toLocalDateTime(viewTz).date
     val nowMinute = minuteOfDay(nowMillis)
     val scroll = rememberScrollState()

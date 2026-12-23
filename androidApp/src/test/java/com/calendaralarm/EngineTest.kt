@@ -248,6 +248,39 @@ class EngineTest {
     }
 
     @Test
+    fun `今すぐ鳴らす予約が断られたら次の時刻を返さない`() = runBlocking {
+        var allow = false
+        val denied = AlarmRepository(
+            db = db,
+            scheduler = object : AlarmScheduler(context) {
+                override fun schedule(instance: AlarmInstance) = allow
+            },
+            calendarReader = CalendarContractReader(context),
+            settings = SettingsRepository(context),
+            hasCalendarPermission = { false },
+            appScope = CoroutineScope(Dispatchers.IO),
+        )
+        val justNow = java.time.LocalDateTime.now().minusMinutes(5)
+        val alarm = StandaloneAlarm(hour = justNow.hour, minute = justNow.minute)
+        val id = denied.upsertStandaloneAlarm(alarm)
+        assertEquals(1, db.scheduledInstances().liveForAlarm(id).size)
+        assertNull(denied.nextStandaloneTriggerAt(id))
+
+        allow = true
+        val ok = denied.upsertStandaloneAlarm(alarm)
+        assertNotNull(denied.nextStandaloneTriggerAt(ok))
+    }
+
+    @Test
+    fun `読む前に鳴り始めた回も次の時刻として返す`() = runBlocking {
+        val justNow = java.time.LocalDateTime.now().minusMinutes(5)
+        val id = repository.upsertStandaloneAlarm(StandaloneAlarm(hour = justNow.hour, minute = justNow.minute))
+        val row = db.scheduledInstances().liveForAlarm(id).single()
+        db.scheduledInstances().setState(row.id, "FIRED")
+        assertEquals(row.triggerAtMillis, repository.nextStandaloneTriggerAt(id))
+    }
+
+    @Test
     fun `スヌーズは元を SNOOZED にして追従インスタンスを予約する`() = runBlocking {
         val inst = AlarmInstance(
             id = "tm:x", triggerAtMillis = System.currentTimeMillis() - 1000,

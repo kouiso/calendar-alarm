@@ -1312,6 +1312,9 @@ class AlarmRepository(
             db.scheduledInstances().upsert(listOf(ScheduledInstanceEntity.of(fire)))
             if (!scheduler.schedule(fire.copy(triggerAtMillis = Clock.System.now().toEpochMilliseconds()))) {
                 audit("EXACT_DENIED", fire.id)
+                fireNowDenied += fire.id
+            } else {
+                fireNowDenied -= fire.id
             }
         }
         audit(
@@ -1433,9 +1436,18 @@ class AlarmRepository(
         return id
     }
 
+    // WHY: 今すぐ鳴らす予約が断られても、見逃しの記録を残すため行は PENDING のままにする。鳴ると知らせないよう別に覚える
+    private val fireNowDenied: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     /** [alarmId] が次に鳴る時刻。実際に予約した行から読む。予約が無ければ null (#280) */
-    suspend fun nextStandaloneTriggerAt(alarmId: Long): Long? =
-        db.scheduledInstances().nextPendingTriggerForAlarm(alarmId)
+    suspend fun nextStandaloneTriggerAt(alarmId: Long): Long? {
+        val rows = db.scheduledInstances().liveForAlarm(alarmId)
+        val pending = rows.firstOrNull { it.state == AlarmState.PENDING.name && it.id !in fireNowDenied }
+        if (pending != null) return pending.triggerAtMillis
+        // WHY: 今すぐ鳴る回は、ここで読む前に鳴り始めて FIRED になる事がある
+        val since = Clock.System.now().toEpochMilliseconds() - AlarmExpander.FIRE_GRACE.inWholeMilliseconds
+        return rows.lastOrNull { it.state == AlarmState.FIRED.name && it.triggerAtMillis >= since }?.triggerAtMillis
+    }
 
     suspend fun deleteStandaloneAlarm(id: Long) {
         db.standaloneAlarms().delete(id)

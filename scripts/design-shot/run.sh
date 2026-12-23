@@ -342,7 +342,10 @@ save_notice() {
     fi
   done
   sleep 1
-  adb exec-out screencap -p > "$OUT/$name.png"
+  if ! adb exec-out screencap -p > "$OUT/$name.png" || [ ! -s "$OUT/$name.png" ]; then
+    fail_shot "$name" "screencap failed"
+    return
+  fi
   if toast_shown "$text"; then
     record "$name" PASS "$text"
   else

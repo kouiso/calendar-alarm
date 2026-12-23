@@ -75,7 +75,7 @@ class AlarmsShapeTest {
     private fun showRow(exceptions: Set<LocalDate> = emptySet()) = show {
         AlarmRow(
             alarm = StandaloneAlarm(id = 1, hour = 7, minute = 0, label = "起床", daysOfWeek = WEEKDAYS, exceptions = exceptions),
-            nextInstance = null, allMuted = false, onToggle = {}, onDelete = {}, onClick = {},
+            nextInstance = null, allMuted = false, nowMillis = System.currentTimeMillis(), onToggle = {}, onDelete = {}, onClick = {},
         )
     }
 
@@ -106,6 +106,7 @@ class AlarmsShapeTest {
         show {
             AlarmRow(
                 alarm = StandaloneAlarm(id = 1, hour = 7, minute = 0), nextInstance = null, allMuted = false,
+                nowMillis = System.currentTimeMillis(),
                 onToggle = { log += "toggle $it" }, onDelete = { log += "delete" }, onClick = { log += "edit" },
             )
         }

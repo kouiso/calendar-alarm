@@ -78,6 +78,7 @@ fun AlarmsScreen(
     val settingsFlow = remember { settings.flow }
     val prefs by settingsFlow.collectAsState(initial = null)
     val allMuted = prefs?.muteAll == true
+    val nowMillis by rememberMinuteNow()
 
     Column(Modifier.fillMaxSize()) {
         NightPageTitle(stringResource(R.string.alarms_title)) {
@@ -140,6 +141,7 @@ fun AlarmsScreen(
                             alarm = alarm,
                             nextInstance = pending.firstOrNull { it.standaloneAlarmId == alarm.id },
                             allMuted = allMuted,
+                            nowMillis = nowMillis,
                             onToggle = { on ->
                                 scope.launch {
                                     repository.upsertStandaloneAlarm(alarm.copy(enabled = on))
@@ -207,6 +209,7 @@ internal fun AlarmRow(
     alarm: StandaloneAlarm,
     nextInstance: com.calendaralarm.shared.model.AlarmInstance?,
     allMuted: Boolean,
+    nowMillis: Long,
     onToggle: (Boolean) -> Unit,
     onDelete: () -> Unit,
     onClick: () -> Unit,
@@ -244,7 +247,7 @@ internal fun AlarmRow(
                     nextInstance?.let {
                         nextRingRowText(
                             LocalContext.current.resources,
-                            NextRingDay.of(it.triggerAtMillis, System.currentTimeMillis()),
+                            NextRingDay.of(it.triggerAtMillis, nowMillis),
                         )
                     }
                 }

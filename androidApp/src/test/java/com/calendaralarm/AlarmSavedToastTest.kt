@@ -17,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,11 +71,14 @@ class AlarmSavedToastTest {
     @Test
     fun 過ぎた時刻の1回のみは次の日時を知らせてから閉じる() {
         val next = passed.plusDays(1)
-        val day = if (next.toLocalDate() == LocalDateTime.now().toLocalDate()) "今日" else "明日"
-        assertEquals(
-            listOf("$day %d:%02d に鳴ります".format(next.hour, next.minute)),
-            savedToasts(StandaloneAlarm(hour = passed.hour, minute = passed.minute)),
-        )
+        fun expected(): List<String> {
+            val day = if (next.toLocalDate() == LocalDateTime.now().toLocalDate()) "今日" else "明日"
+            return listOf("$day %d:%02d に鳴ります".format(next.hour, next.minute))
+        }
+        // WHY: 保存の途中で日をまたぐと文が変わるので、前と後のどちらかに合えばよい
+        val before = expected()
+        val actual = savedToasts(StandaloneAlarm(hour = passed.hour, minute = passed.minute))
+        assertTrue("$actual", actual == before || actual == expected())
     }
 
     @Test
