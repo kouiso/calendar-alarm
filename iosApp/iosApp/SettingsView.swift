@@ -1075,7 +1075,6 @@ struct MultiChips<T: Hashable>: View {
 /// 設定の選択肢の下に、選んだ結果を例の時刻で見せる1行 (局長決定 2026-10-17 の5)。
 /// 計算は Android と同じ shared の SettingsPreview と揃える。
 struct PreviewLine: View {
-    // LocalizedStringKey にして、Text が Localizable.xcstrings の英訳を引けるようにする
     let sample: LocalizedStringKey
     let result: LocalizedStringKey
     let note: LocalizedStringKey?

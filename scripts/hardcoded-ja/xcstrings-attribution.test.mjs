@@ -43,8 +43,10 @@ test("設定の行の名前と説明は、画面の文字と同じ鍵で英語�
     "鳴動画面",
     "アラームが鳴っている画面に、天気を出します",
   ];
-  const notShown = keys.filter((key) => !swift.includes(`"${key}"`));
-  assert.deepEqual(notShown, [], "SettingsView.swift に無い名前");
+  // WHY: 同じ名前が2か所にある行は、有無だけを見ると片方が消えても気づけない
+  const places = { "予定の開始": 2, "「○分前」の通知": 2, "何分前に鳴らすか": 2 };
+  const missing = keys.filter((key) => swift.split(`"${key}"`).length - 1 < (places[key] ?? 1));
+  assert.deepEqual(missing, [], "SettingsView.swift に足りない名前");
   const untranslated = keys.filter((key) => {
     const en = xcstrings.strings[key]?.localizations?.en?.stringUnit;
     return en?.state !== "translated" || !en.value;

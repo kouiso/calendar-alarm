@@ -25,7 +25,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** 設定のチップや値だけだった行に、何の設定かを示す名前が出る (#482)。直す前は名前の node が無く落ちる */
+/** 設定のチップや値だけだった行に、何の設定かを示す名前が出る (#482) */
 @RunWith(RobolectricTestRunner::class)
 // NOTE: 設定は LazyColumn なので、下の方のカードまで描かれるよう画面を高くする
 @Config(sdk = [34], qualifiers = "ja-w360dp-h6000dp-mdpi")
