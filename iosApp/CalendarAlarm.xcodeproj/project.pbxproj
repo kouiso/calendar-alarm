@@ -17,6 +17,7 @@
 		1CE003037AC626E59CCD42F8 /* AlarmStopIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 718CE6D806B5B18E35707156 /* AlarmStopIntent.swift */; };
 		1FE6A64E84AB17C9C5EC1DEE /* AlarmSoundLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8EB8DEF9DAD9CCF3FED35DE /* AlarmSoundLibrary.swift */; };
 		29622F303C81E6C8561DA830 /* outfit_extralight.ttf in Resources */ = {isa = PBXBuildFile; fileRef = CF4FE1923E95F87EA8A05028 /* outfit_extralight.ttf */; };
+		29D3D7F4A3ABEDB81064D524 /* next-ring-day.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5690468EEC49A50F2FEF1AA /* next-ring-day.swift */; };
 		2C48431DBDA0DF45F9D75583 /* diagnosis-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DC0168732CA8F32750FBF0A /* diagnosis-test.swift */; };
 		594C6BFB8F20D35A691D5C26 /* engine-capacity-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEE1451858DDF52489468B87 /* engine-capacity-test.swift */; };
 		7C1D5E90A2B34F6688D0C3E1 /* screen-shot-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = A94F20C7D1E8456B93F07A12 /* screen-shot-test.swift */; };
@@ -28,6 +29,7 @@
 		4E39CD6EA7BC70A764AACD7A /* Engine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24F9472624F7ECEBFD26FF3E /* Engine.swift */; };
 		4E485751888C27D65F6C4ABA /* MailImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B399458D4913DD152149CADA /* MailImportView.swift */; };
 		4F6BD3C9781EB50C7D026E32 /* OffAppStopPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EEE1565D963DCF58E797F77 /* OffAppStopPlan.swift */; };
+		51EC23CB1C6C8E71D1996C90 /* next-ring-day-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F79430D8F7A26E16D219C72 /* next-ring-day-test.swift */; };
 		527FA63B36E6904F7443EAAA /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 4F470A49A1B03919D9490580 /* PrivacyInfo.xcprivacy */; };
 		54E5C67790C94D5298C69492 /* CalendarAlarmWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 218C782FC3E24320A8442DC3 /* CalendarAlarmWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		56C929D3E057A4F1B62C284A /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70278C1DA89E0C3594F39E2A /* SettingsView.swift */; };
@@ -148,6 +150,7 @@
 		8AB501A24631D260182EFEC1 /* ring-status-summary-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ring-status-summary-test.swift"; sourceTree = "<group>"; };
 		8D9FE2D91349946227BD8E55 /* PermissionAsker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionAsker.swift; sourceTree = "<group>"; };
 		8DD3A0F17E4F13654090ABE8 /* outfit_light.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = outfit_light.ttf; sourceTree = "<group>"; };
+		8F79430D8F7A26E16D219C72 /* next-ring-day-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "next-ring-day-test.swift"; sourceTree = "<group>"; };
 		90ED19FA826B4A1503E171A1 /* MailShareExt.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = MailShareExt.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		93E52D4230819F38EC3DE33A /* plex_sans_jp_light.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = plex_sans_jp_light.ttf; sourceTree = "<group>"; };
 		982C5C9DA1E0E6814EDAD684 /* AlarmKitScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmKitScheduler.swift; sourceTree = "<group>"; };
@@ -165,6 +168,7 @@
 		BAB229DAF4F036F5841F17AE /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		BB616EF89213098FB6D00332 /* preset_beep.caf */ = {isa = PBXFileReference; path = preset_beep.caf; sourceTree = "<group>"; };
 		C3DB907D283B90CDEE0E5F06 /* engine-off-app-stop-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "engine-off-app-stop-test.swift"; sourceTree = "<group>"; };
+		C5690468EEC49A50F2FEF1AA /* next-ring-day.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "next-ring-day.swift"; sourceTree = "<group>"; };
 		C59894E1200D6FB530B33BED /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		C694CCA1128C6527CB1476DC /* outfit_semibold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = outfit_semibold.ttf; sourceTree = "<group>"; };
 		C705954A5DE07B4702ABE926 /* next-event-settings-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "next-event-settings-test.swift"; sourceTree = "<group>"; };
@@ -233,6 +237,7 @@
 				078F9CBCFA341BB85CA4AD40 /* follow-calendar-reminders-test.swift */,
 				5278F07C10319A652C3E40B6 /* invite-default-migration-test.swift */,
 				C705954A5DE07B4702ABE926 /* next-event-settings-test.swift */,
+				8F79430D8F7A26E16D219C72 /* next-ring-day-test.swift */,
 				D6464B22E89509B51558CFD5 /* repeat-anchor-test.swift */,
 				8AB501A24631D260182EFEC1 /* ring-status-summary-test.swift */,
 				AECCA8E3197BA59E900D5152 /* ringing-localization-test.swift */,
@@ -284,6 +289,7 @@
 				BAB229DAF4F036F5841F17AE /* Localizable.xcstrings */,
 				B399458D4913DD152149CADA /* MailImportView.swift */,
 				3C4B1C1CFBE436D31467257B /* Models.swift */,
+				C5690468EEC49A50F2FEF1AA /* next-ring-day.swift */,
 				2EEE1565D963DCF58E797F77 /* OffAppStopPlan.swift */,
 				01AB4C06EB145E37B770350C /* OpenRouterService.swift */,
 				8D9FE2D91349946227BD8E55 /* PermissionAsker.swift */,
@@ -559,6 +565,7 @@
 				67D727399541DA5E179B3D93 /* follow-calendar-reminders-test.swift in Sources */,
 				95C5226BC1A6DFEDB19A8904 /* invite-default-migration-test.swift in Sources */,
 				34F77FE82785A6CFE029DCE7 /* next-event-settings-test.swift in Sources */,
+				51EC23CB1C6C8E71D1996C90 /* next-ring-day-test.swift in Sources */,
 				FF30D6737C2B689164562259 /* repeat-anchor-test.swift in Sources */,
 				0813B860C22B08164B3EB633 /* ring-status-summary-test.swift in Sources */,
 				8BC62EA88163A9C19DEA60E3 /* ringing-localization-test.swift in Sources */,
@@ -608,6 +615,7 @@
 				BD5D619B846CB9BA9C171212 /* TitleCodesSheet.swift in Sources */,
 				C85633A926A38048ACF31244 /* WeatherBackdropView.swift in Sources */,
 				78335F051083F14CA2C916EE /* WeatherService.swift in Sources */,
+				29D3D7F4A3ABEDB81064D524 /* next-ring-day.swift in Sources */,
 				AFFCC564CECA94EEBC56CA98 /* ring-history.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

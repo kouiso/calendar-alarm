@@ -7,7 +7,12 @@ struct AlarmsView: View {
     @State private var editing: StandaloneAlarmDTO? = nil
     @State private var editingNew = false
     @State private var deleteTarget: StandaloneAlarmDTO? = nil
-
+    /// 保存の直後に下へ3秒出す知らせ (#281)
+    @State private var savedNotice: String? = nil
+    @State private var noticeTask: Task<Void, Never>? = nil
+    /// 開いたまま日付が変わったら「明日」を「今日」に直すため、1分ごとに描き直す
+    @State private var clockTick = Date()
+    private static let minuteTimer = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
     var body: some View {
         NavigationStack {
@@ -39,8 +44,9 @@ struct AlarmsView: View {
                     if let next = nextAlarmInstance {
                         NextAlarmBanner(instance: next, accent: accent)
                     }
+                    let nowMillis = minuteNow
                     ForEach(store.state.standaloneAlarms.sorted { ($0.hour, $0.minute) < ($1.hour, $1.minute) }) { a in
-                        alarmRow(a)
+                        alarmRow(a, nowMillis: nowMillis)
                     }
                     if store.state.standaloneAlarms.isEmpty {
                         VStack(spacing: 12) {
@@ -53,9 +59,26 @@ struct AlarmsView: View {
                 .padding()
             }
             .background(Color(uiColor: .systemGroupedBackground))
+            .onReceive(Self.minuteTimer) { clockTick = $0 }
+            .overlay(alignment: .bottom) {
+                if let savedNotice {
+                    Button {
+                        noticeTask?.cancel()
+                        self.savedNotice = nil
+                    } label: {
+                        Text(savedNotice)
+                            .font(NightTheme.font(13))
+                            .foregroundStyle(NightTheme.nightBg)
+                            .padding(.horizontal, 18).padding(.vertical, 12)
+                            .background(NightTheme.onNight, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 16).padding(.bottom, 12)
+                }
+            }
         }
         .sheet(item: $editing) { a in
-            AlarmEditView(alarm: a, isNew: editingNew)
+            AlarmEditView(alarm: a, isNew: editingNew, onSaved: { announceSaved($0) })
         }
         .alert("このアラームを削除する?", isPresented: .constant(deleteTarget != nil), presenting: deleteTarget) { a in
             Button("削除", role: .destructive) {
@@ -71,12 +94,18 @@ struct AlarmsView: View {
     /// 最も近い pending のスタンドアロンアラームインスタンス (次発バナー用)
     private var nextAlarmInstance: AlarmInstanceDTO? {
         store.state.scheduled.values
-            .filter { $0.instance.standaloneAlarmId != nil && $0.state == .pending }
+            .filter { $0.instance.standaloneAlarmId != nil && $0.state == .pending && $0.alarmKitId != nil }
             .map { $0.instance }
             .min { $0.triggerAtMillis < $1.triggerAtMillis }
     }
 
-    private func alarmRow(_ a: StandaloneAlarmDTO) -> some View {
+    /// 今の時刻。clockTick を読んで1分ごとに取り直す
+    private var minuteNow: Int64 {
+        _ = clockTick
+        return Engine.nowMillis
+    }
+
+    private func alarmRow(_ a: StandaloneAlarmDTO, nowMillis: Int64) -> some View {
         let muted = store.state.muteAll && a.enabled
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
@@ -98,7 +127,8 @@ struct AlarmsView: View {
                     if muted {
                         Text("ミュート中").font(NightTheme.font(11)).foregroundStyle(.tertiary)
                     } else if let next = nextInstance(a) {
-                        Text("次 \(Engine.hm(next.triggerAtMillis))").font(NightTheme.font(11)).foregroundStyle(.tertiary)
+                        Text(NextRingDay.rowText(NextRingDay.of(triggerAtMillis: next.triggerAtMillis, nowMillis: nowMillis)))
+                            .font(NightTheme.font(11)).foregroundStyle(.tertiary)
                     }
                 }
             }
@@ -139,27 +169,48 @@ struct AlarmsView: View {
     }
 
     /// 曜日の短い名前 (日本語は「月」)。「月」は月表示のタブと同じ字になるので、曜日は専用の鍵で訳を引く
-    static func weekdayShort(_ day: String) -> String {
+    nonisolated static func weekdayShort(_ day: String) -> String {
         NSLocalizedString("weekday-short-\(day)", comment: "曜日の短い名前。day は SUNDAY〜SATURDAY")
     }
 
+    /// 次に鳴る行。OS に予約できなかった行 (予約 id が空) は鳴らないので出さない
     private func nextInstance(_ a: StandaloneAlarmDTO) -> AlarmInstanceDTO? {
         store.state.scheduled.values
-            .filter { $0.instance.standaloneAlarmId == a.id && $0.state == .pending && $0.instance.triggerAtMillis > Engine.nowMillis }
+            .filter { $0.instance.standaloneAlarmId == a.id && $0.state == .pending && $0.alarmKitId != nil && $0.instance.triggerAtMillis > Engine.nowMillis }
             .map { $0.instance }
             .sorted { $0.triggerAtMillis < $1.triggerAtMillis }
             .first
+    }
+
+    /// 保存したアラームを予約し直し、次に鳴る日時を下に3秒出す
+    private func announceSaved(_ alarmId: Int64) {
+        let savedAt = Engine.nowMillis
+        // NOTE: 「1回のみ」は予約の間に鳴り終わるとオフになるので、保存した時の値を先に読む
+        let enabled = store.state.standaloneAlarms.first { $0.id == alarmId }?.enabled ?? false
+        noticeTask?.cancel()
+        noticeTask = Task {
+            await engine.resync(reason: "alarm save")
+            if Task.isCancelled { return }
+            // NOTE: アラームの許可が無い間は、前に予約できた行が残っていても鳴らない
+            let next = engine.schedulerAuthorized
+                ? AlarmSavedNotice.nextTriggerAt(alarmId: alarmId, in: store.state.scheduled, savedAtMillis: savedAt) : nil
+            savedNotice = AlarmSavedNotice.of(enabled: enabled, muteAll: store.state.muteAll,
+                                              nextTriggerAtMillis: next, nowMillis: Engine.nowMillis).text
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { savedNotice = nil }
+        }
     }
 }
 
 /// アラーム編集: アイコン行構成 (曜日/休止日/スヌーズ/音/ラベル)。
 struct AlarmEditView: View {
-    @EnvironmentObject var engine: Engine
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
 
     @State var alarm: StandaloneAlarmDTO
     let isNew: Bool
+    /// 保存した id を渡す。予約し直しは、結果を知らせる一覧の側で行う
+    var onSaved: (Int64) -> Void = { _ in }
     @State private var newException = Date()
     @State private var anchorDate = Date()
     // NOTE: 開いたまま端末のタイムゾーンが変わっても、出した日と保存する日を同じにするため、開いた時の値を控える
@@ -280,9 +331,9 @@ struct AlarmEditView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
                         applyAnchor()
-                        _ = store.upsertAlarm(alarm)
+                        let id = store.upsertAlarm(alarm)
                         dismiss()
-                        Task { await engine.resync(reason: "alarm save") }
+                        onSaved(id)
                     }
                     .font(NightTheme.font(16, weight: .semibold))
                 }

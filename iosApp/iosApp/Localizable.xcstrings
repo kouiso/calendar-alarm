@@ -52,6 +52,16 @@
         }
       }
     },
+    "%lld/%lld(%@) %@ に鳴ります": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings %3$@ %1$lld/%2$lld at %4$@"
+          }
+        }
+      }
+    },
     "%lld:00": {
       "localizations": {
         "en": {
@@ -1010,6 +1020,16 @@
         }
       }
     },
+    "今日 %@ に鳴ります": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings today at %@"
+          }
+        }
+      }
+    },
     "休止 %lld": {
       "localizations": {
         "en": {
@@ -1066,6 +1086,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Save"
+          }
+        }
+      }
+    },
+    "保存しました。このアラームはオフです": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. This alarm is off"
+          }
+        }
+      }
+    },
+    "保存しました。この先に鳴る日がありません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. There is no upcoming ring"
+          }
+        }
+      }
+    },
+    "保存しました。すべてのアラームをミュート中なので鳴りません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. All alarms are muted, so it will not ring"
           }
         }
       }
@@ -1260,6 +1310,16 @@
         }
       }
     },
+    "明日 %@ に鳴ります": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings tomorrow at %@"
+          }
+        }
+      }
+    },
     "時刻": {
       "localizations": {
         "en": {
@@ -1320,12 +1380,32 @@
         }
       }
     },
-    "次 %@": {
+    "次 %lld/%lld(%@) %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Next %@"
+            "value": "Next %3$@ %1$lld/%2$lld %4$@"
+          }
+        }
+      }
+    },
+    "次 今日 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next today %@"
+          }
+        }
+      }
+    },
+    "次 明日 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next tomorrow %@"
           }
         }
       }
