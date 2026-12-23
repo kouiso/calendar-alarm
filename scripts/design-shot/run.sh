@@ -212,15 +212,22 @@ unlock_screen() {
 }
 
 set_locale() {
-  local locale=$1
-  sh_ setprop persist.sys.locale "$locale" >/dev/null
-  sh_ settings put system system_locales "$locale" >/dev/null
-  sh_ setprop sys.boot_completed 0 >/dev/null
-  sh_ stop >/dev/null
-  sh_ start >/dev/null
-  wait_boot
-  unlock_screen
-  log "locale=$locale config=$(sh_ am get-config | head -1)"
+  local locale=$1 config attempt
+  for attempt in 1 2 3; do
+    sh_ setprop persist.sys.locale "$locale" >/dev/null
+    sh_ settings put system system_locales "$locale" >/dev/null
+    # WHY: 設定は最大2秒遅れてディスクへ書かれる。書かれる前に止めると、前の言語のまま起動する
+    sleep 5
+    sh_ setprop sys.boot_completed 0 >/dev/null
+    sh_ stop >/dev/null
+    sh_ start >/dev/null
+    wait_boot
+    unlock_screen
+    config=$(sh_ am get-config | head -1)
+    log "locale=$locale attempt=$attempt config=$config"
+    case "$config" in *"-${locale%-*}-r${locale#*-}-"*) return 0 ;; esac
+  done
+  record "locale-$locale" FAIL "the device did not switch to $locale"
 }
 
 night() { sh_ cmd uimode night "$1" >/dev/null; sleep 2; }
