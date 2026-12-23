@@ -50,6 +50,19 @@ final class CapacityWaitTests: XCTestCase {
         let restored = try JSONDecoder().decode(Store.Persisted.self, from: JSONEncoder().encode(state))
         XCTAssertEqual(restored.capacityWait, CapacityWait(count: 7))
     }
+
+    func testReservedThroughIsTheLastReservationBeforeTheFirstWaiting() {
+        XCTAssertEqual(CapacityWait.reservedThrough(reserved: [10, 20, 30], waiting: [40, 50]), 30)
+        XCTAssertEqual(CapacityWait.reservedThrough(reserved: [10, 20, 60], waiting: [40]), 20)
+        XCTAssertNil(CapacityWait.reservedThrough(reserved: [10], waiting: []))
+        XCTAssertNil(CapacityWait.reservedThrough(reserved: [50], waiting: [40]))
+    }
+
+    func testWaitWithoutTheTimeStillLoads() throws {
+        let state = try JSONDecoder().decode(Store.Persisted.self, from: Data(#"{"capacityWait":{"count":3}}"#.utf8))
+        XCTAssertEqual(state.capacityWait?.count, 3)
+        XCTAssertNil(state.capacityWait?.reservedThroughMillis)
+    }
 }
 
 @MainActor
@@ -107,6 +120,17 @@ final class EngineCapacityTests: XCTestCase {
         XCTAssertEqual(capacityRows.count, 1)
         XCTAssertEqual(fake.booked.count, NotificationScheduler.maxCapacity)
         XCTAssertEqual(engine.store.state.capacityWait, first)
+    }
+
+    func testReservedThroughIsSavedWithTheWait() async throws {
+        _ = addSixDailyAlarms()
+
+        await engine.resync(reason: "test")
+
+        let last = try XCTUnwrap(engine.store.state.scheduled.values
+            .filter { $0.state == .pending && $0.alarmKitId != nil }
+            .map { $0.instance.triggerAtMillis }.max())
+        XCTAssertEqual(engine.store.state.capacityWait?.reservedThroughMillis, last)
     }
 
     func testWaitClearsWhenEverythingFits() async {

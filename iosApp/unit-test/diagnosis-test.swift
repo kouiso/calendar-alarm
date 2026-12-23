@@ -245,6 +245,15 @@ final class DiagnosisPlanTests: XCTestCase {
         XCTAssertEqual(items.first { $0.id == "failures" }?.state, .ok)
     }
 
+    func testCapacityDetailShowsTheLastReservedTime() throws {
+        let tokyo = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        // NOTE: 値は 2026-11-30T00:00:00Z
+        XCTAssertEqual(DiagnosisPlan.capacityDetail(reservedThroughMillis: 1_795_996_800_000, zone: tokyo),
+                       "11月30日 9:00 の分まで予約済みです。その先は近づいたら予約します。")
+        XCTAssertEqual(DiagnosisPlan.capacityDetail(reservedThroughMillis: nil, zone: tokyo),
+                       "近いものから先に予約しています。その先は近づいたら予約します。")
+    }
+
     /// #136: 「アプリの外で止めた扱いにした回数」の行は 1 回以上ある時だけ出す。0 では出さない
     func testBootDismissedItemOnlyWhenCounted() {
         var input = baseInput(usesRealAlarms: true)

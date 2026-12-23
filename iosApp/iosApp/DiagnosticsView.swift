@@ -44,6 +44,7 @@ struct DiagnosisInput {
     /// 時刻は先だが OS に予約できておらず、次の resync で入れ直しを待っている行の件数
     var unreservedCount: Int = 0
     var capacityWaitCount: Int = 0
+    var reservedThroughMillis: Int64? = nil
     var lastFired: AuditEntry?
     /// 直近24時間で、届いたか確かめられなかった通知の件数 (通知で鳴らす iOS だけ)
     var unconfirmedCount: Int = 0
@@ -117,6 +118,18 @@ enum DiagnosisPlan {
         scheduled.filter { $0.state == .pending && $0.alarmKitId == nil && $0.instance.triggerAtMillis > nowMillis }.count
     }
 
+    static func capacityDetail(reservedThroughMillis: Int64?, zone: TimeZone = .current) -> String {
+        guard let through = reservedThroughMillis else {
+            return "近いものから先に予約しています。その先は近づいたら予約します。"
+        }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ja_JP")
+        f.timeZone = zone
+        f.dateFormat = "M月d日 H:mm"
+        let at = f.string(from: Date(timeIntervalSince1970: TimeInterval(through) / 1000))
+        return "\(at) の分まで予約済みです。その先は近づいたら予約します。"
+    }
+
     static func items(_ i: DiagnosisInput) -> [DiagnosisItem] {
         var out: [DiagnosisItem] = []
         out.append(DiagnosisItem(
@@ -178,7 +191,7 @@ enum DiagnosisPlan {
             out.append(DiagnosisItem(
                 id: "capacity", state: .info,
                 title: "予約待ちのアラームが\(i.capacityWaitCount)件あります",
-                detail: "近いものから先に予約しています。その先は近づいたら予約します。",
+                detail: capacityDetail(reservedThroughMillis: i.reservedThroughMillis),
                 fix: nil))
         }
         if let next = i.nextAlarm {
@@ -364,6 +377,7 @@ struct DiagnosticsView: View {
                                                countdownIds: engine.nativeCountdownIds(), nowMillis: now),
             unreservedCount: DiagnosisPlan.unreservedCount(rows, nowMillis: now),
             capacityWaitCount: store.state.capacityWait?.count ?? 0,
+            reservedThroughMillis: store.state.capacityWait?.reservedThroughMillis,
             lastFired: DiagnosisPlan.lastFired(store.state.audit),
             unconfirmedCount: DiagnosisPlan.unconfirmedCount(store.state.audit, nowMillis: now),
             auditCount: store.state.audit.count,

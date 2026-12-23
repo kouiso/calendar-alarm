@@ -612,10 +612,17 @@ enum SnoozePresets {
 
 struct CapacityWait: Codable, Hashable {
     var count: Int
+    var reservedThroughMillis: Int64? = nil
 
     /// NOTE: 件数が同じ間も書くと、裏の再同期のたびに同じ行が増えて50件の記録が埋まる (#263)
     static func auditDetail(previous: CapacityWait?, waiting: Int) -> String? {
         guard waiting > 0, previous?.count != waiting else { return nil }
         return "予約待ち \(waiting)件"
+    }
+
+    /// NOTE: 近い予定が予約待ちに回り遠い予約が残ることがある。一番遠い予約の時刻を出すと、その間も予約済みに見える (#264)
+    static func reservedThrough(reserved: [Int64], waiting: [Int64]) -> Int64? {
+        guard let first = waiting.min() else { return nil }
+        return reserved.filter { $0 <= first }.max()
     }
 }

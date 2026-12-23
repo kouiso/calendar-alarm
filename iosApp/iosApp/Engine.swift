@@ -515,7 +515,18 @@ final class Engine: ObservableObject {
         if let detail = CapacityWait.auditDetail(previous: store.state.capacityWait, waiting: waiting.count) {
             store.audit("CAPACITY_SKIP", detail)
         }
-        store.setCapacityWait(waiting.isEmpty ? nil : CapacityWait(count: waiting.count))
+        if waiting.isEmpty {
+            store.setCapacityWait(nil)
+        } else {
+            let reserved = store.state.scheduled.values
+                .filter {
+                    $0.state == .pending && $0.alarmKitId != nil
+                        && $0.instance.delivery != EventAction.notify.rawValue && $0.instance.triggerAtMillis > now
+                }
+                .map { $0.instance.triggerAtMillis }
+            let through = CapacityWait.reservedThrough(reserved: reserved, waiting: waiting.map { $0.triggerAtMillis })
+            store.setCapacityWait(CapacityWait(count: waiting.count, reservedThroughMillis: through))
+        }
 
         store.pruneOldInstances(nowMillis: now)
         // 止めた・見逃したで鳴る予約が無くなった音はここで片付く
