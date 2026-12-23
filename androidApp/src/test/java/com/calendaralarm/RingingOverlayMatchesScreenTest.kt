@@ -1,18 +1,24 @@
 package com.calendaralarm
 
+import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -45,6 +51,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.Calendar
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -354,6 +361,33 @@ class RingingOverlayMatchesScreenTest {
             app.getString(R.string.ring_starts_soon),
             (after.findViewWithTag<View>(RING_STARTS_IN_TAG) as TextView).text.toString(),
         )
+    }
+
+    @Test
+    fun `停止の丸の中の四角の角丸が盤の値になる`() {
+        val thumb = overlay().findViewWithTag<ViewGroup>(SLIDE_THUMB_TAG)
+        val square = thumb.getChildAt(0).background as GradientDrawable
+        // mdpi なので 1dp = 1px
+        assertEquals(RingingSlideSpec.STOP_ICON_CORNER_DP.toFloat(), square.cornerRadius, 0f)
+    }
+
+    // 書体の太さ (Typeface.weight) は本物の描画系でないと読めないので、この試験だけ NATIVE にする
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun `スライダーの文字の太さが鳴動画面と同じになる`() {
+        val now = System.currentTimeMillis()
+        launchScreen("default", large = false, triggerAt = now, eventStart = now + 15 * 60_000L)
+        // トラックが子の意味情報をまとめるので、まとめる前の木から文字を探す
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("スライドして停止 ›", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val expected = checkNotNull(layouts.single().layoutInput.style.fontWeight) { "鳴動画面の文字に太さの指定が無い" }
+
+        val track = overlay().findViewWithTag<ViewGroup>(SLIDE_TRACK_TAG)
+        val label = track.getChildAt(0) as TextView
+        assertEquals("スライドして停止 ›", label.text.toString())
+        // 書体の指定が無い TextView は typeface が null になり、既定の太さで描かれる
+        assertEquals(expected.weight, (label.typeface ?: Typeface.DEFAULT).weight)
     }
 
     @Test
