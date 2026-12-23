@@ -460,6 +460,26 @@
         }
       }
     },
+    "すべてのアラームをミュート中です": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All alarms are muted"
+          }
+        }
+      }
+    },
+    "すべてのアラームをミュート中です。通知とタイマーは届きます": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All alarms are muted. Notifications and timers still arrive"
+          }
+        }
+      }
+    },
     "どの返事の招待を鳴らすか": {
       "localizations": {
         "en": {
@@ -830,6 +850,16 @@
         }
       }
     },
+    "ミュート中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muted"
+          }
+        }
+      }
+    },
     "ラップ": {
       "localizations": {
         "en": {
@@ -956,6 +986,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "read your events and ring ahead of time"
+          }
+        }
+      }
+    },
+    "予約中のアラームはありません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No alarms scheduled"
           }
         }
       }
@@ -1340,6 +1380,28 @@
         }
       }
     },
+    "直近24時間に鳴らせなかったアラームが%lld件あります": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld alarm could not ring in the last 24 hours"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld alarms could not ring in the last 24 hours"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "終了 (空=1時間)": {
       "localizations": {
         "en": {
@@ -1410,6 +1472,16 @@
         }
       }
     },
+    "解除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unmute"
+          }
+        }
+      }
+    },
     "設定でオンにする": {
       "localizations": {
         "en": {
@@ -1426,6 +1498,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Turn on “%@” in Settings to %@."
+          }
+        }
+      }
+    },
+    "許可が%lldつ足りません。このままだと鳴らないことがあります": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld permission is missing. Alarms may not ring"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld permissions are missing. Alarms may not ring"
+                }
+              }
+            }
           }
         }
       }
@@ -1676,6 +1770,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rings: %@"
+          }
+        }
+      }
+    },
+    "鳴る準備ができています": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready to ring"
           }
         }
       }

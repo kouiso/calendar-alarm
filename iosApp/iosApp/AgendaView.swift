@@ -36,6 +36,12 @@ struct AgendaView: View {
                             }
                             .buttonStyle(.plain)
                         }
+                        if store.state.muteAll {
+                            MuteAllBanner {
+                                store.setMuteAll(false)
+                                Task { await engine.resync(reason: "mute all: banner") }
+                            }
+                        }
                         if ringStatus.recentMissed > 0 {
                             // 行き先は件数と同じ鳴動の記録 (24時間分が必ず残る)。件数で消える監査ログには送らない
                             NavigationLink { MissedAlarmsView(records: recentMissedRecords) } label: {
@@ -169,7 +175,8 @@ struct AgendaView: View {
         let missing = PermissionPlan.missingForRinging(center.states,
                                                        notifyDeliveryAhead: displayEvents.contains { $0.notifies },
                                                        alarmMirrorsNotify: !engine.usesRealAlarms)
-        return RingStatusSummary(missingPermissions: missing, recentMissed: recentMissedRecords.count, hasNextAlarm: nextAlarm != nil)
+        return RingStatusSummary(missingPermissions: missing, recentMissed: recentMissedRecords.count, hasNextAlarm: nextAlarm != nil,
+                                 allMuted: store.state.muteAll)
     }
 
     /// 直近24時間に鳴らせなかった予約 (件数と一覧の両方の元)。監査ログ (50件) や予約の行 (単発を使い直すと消える)
@@ -338,6 +345,28 @@ struct StatusBanner: View {
     }
 }
 
+/// 「アラームをすべてミュート」の間、予定とアラームのタブに出す帯 (#273)。その場で解除できる
+struct MuteAllBanner: View {
+    let onUnmute: () -> Void
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            Text("すべてのアラームをミュート中です").font(NightTheme.font(12)).foregroundStyle(.primary)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: onUnmute) {
+                // NOTE: 字だけだと押せる所が狭いので、帯の高さいっぱいを押せるようにする
+                Text("解除").font(NightTheme.font(12, weight: .semibold)).foregroundStyle(NightTheme.indigo)
+                    .padding(.vertical, 10).padding(.horizontal, 14)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.leading, 14)
+        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+    }
+}
+
 /// 直近24時間に鳴らせなかったアラームの一覧 (見逃しバナーの行き先)。件数と同じ予約の行を並べる
 struct MissedAlarmsView: View {
     let records: [AuditEntry]
@@ -374,12 +403,14 @@ struct RingStatusSummary {
     let missingPermissions: Int
     let recentMissed: Int
     let hasNextAlarm: Bool
+    var allMuted: Bool = false
 
     var line: String {
-        if missingPermissions > 0 { return "許可が\(missingPermissions)つ足りません。このままだと鳴らないことがあります" }
-        if recentMissed > 0 { return "直近24時間に鳴らせなかったアラームが\(recentMissed)件あります" }
-        if !hasNextAlarm { return "予約中のアラームはありません" }
-        return "鳴る準備ができています"
+        if missingPermissions > 0 { return String(localized: "許可が\(missingPermissions)つ足りません。このままだと鳴らないことがあります") }
+        if allMuted { return String(localized: "すべてのアラームをミュート中です。通知とタイマーは届きます") }
+        if recentMissed > 0 { return String(localized: "直近24時間に鳴らせなかったアラームが\(recentMissed)件あります") }
+        if !hasNextAlarm { return String(localized: "予約中のアラームはありません") }
+        return String(localized: "鳴る準備ができています")
     }
 }
 

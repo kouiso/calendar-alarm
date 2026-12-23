@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		00FE057011931AD95770F145 /* engine-sound-change-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AD851BAB943D3DB6E272879 /* engine-sound-change-test.swift */; };
 		06DB54446C328E66FFD1A494 /* AlarmKitScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 982C5C9DA1E0E6814EDAD684 /* AlarmKitScheduler.swift */; };
+		0813B860C22B08164B3EB633 /* ring-status-summary-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AB501A24631D260182EFEC1 /* ring-status-summary-test.swift */; };
 		0C71E3214560534A9DFDB0F7 /* engine-stop-confirm-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0453484223D2EF2A16853A4B /* engine-stop-confirm-test.swift */; };
 		0EDE4CE8267312F25F224805 /* plex_sans_jp_regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D2AF8727D8A981996E1355D9 /* plex_sans_jp_regular.ttf */; };
 		12F8D12737B1B7401B66CA1E /* outfit_medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 64370CDCC54B81F0CD76CFAC /* outfit_medium.ttf */; };
@@ -144,6 +145,7 @@
 		7384BC516B1FE4FB2F672E67 /* WeatherService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherService.swift; sourceTree = "<group>"; };
 		7A3A04452A7A85976807934D /* TitleCodesSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleCodesSheet.swift; sourceTree = "<group>"; };
 		8688F25F9579677C2080FB0E /* RingingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RingingView.swift; sourceTree = "<group>"; };
+		8AB501A24631D260182EFEC1 /* ring-status-summary-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ring-status-summary-test.swift"; sourceTree = "<group>"; };
 		8D9FE2D91349946227BD8E55 /* PermissionAsker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionAsker.swift; sourceTree = "<group>"; };
 		8DD3A0F17E4F13654090ABE8 /* outfit_light.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = outfit_light.ttf; sourceTree = "<group>"; };
 		90ED19FA826B4A1503E171A1 /* MailShareExt.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = MailShareExt.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -232,6 +234,7 @@
 				5278F07C10319A652C3E40B6 /* invite-default-migration-test.swift */,
 				C705954A5DE07B4702ABE926 /* next-event-settings-test.swift */,
 				D6464B22E89509B51558CFD5 /* repeat-anchor-test.swift */,
+				8AB501A24631D260182EFEC1 /* ring-status-summary-test.swift */,
 				AECCA8E3197BA59E900D5152 /* ringing-localization-test.swift */,
 				FF88FE737D7DF6DAF9D183AD /* ringing-window-render-test.swift */,
 				6CF0A04B53494A2C1258428E /* snooze-presets-test.swift */,
@@ -557,6 +560,7 @@
 				95C5226BC1A6DFEDB19A8904 /* invite-default-migration-test.swift in Sources */,
 				34F77FE82785A6CFE029DCE7 /* next-event-settings-test.swift in Sources */,
 				FF30D6737C2B689164562259 /* repeat-anchor-test.swift in Sources */,
+				0813B860C22B08164B3EB633 /* ring-status-summary-test.swift in Sources */,
 				8BC62EA88163A9C19DEA60E3 /* ringing-localization-test.swift in Sources */,
 				5A07798B1780DD37A04D83F4 /* ringing-window-render-test.swift in Sources */,
 				62477EB76C5B27D505648E4F /* snooze-presets-test.swift in Sources */,

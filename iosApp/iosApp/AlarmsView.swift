@@ -30,6 +30,12 @@ struct AlarmsView: View {
                         }
                     }
                     .padding(.bottom, 4)
+                    if store.state.muteAll {
+                        MuteAllBanner {
+                            store.setMuteAll(false)
+                            Task { await engine.resync(reason: "mute all: banner") }
+                        }
+                    }
                     if let next = nextAlarmInstance {
                         NextAlarmBanner(instance: next, accent: accent)
                     }
@@ -71,12 +77,13 @@ struct AlarmsView: View {
     }
 
     private func alarmRow(_ a: StandaloneAlarmDTO) -> some View {
-        HStack(spacing: 12) {
+        let muted = store.state.muteAll && a.enabled
+        return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(String(format: "%02d:%02d", a.hour, a.minute))
                         .font(NightTheme.numFont(44, weight: .light))
-                        .foregroundStyle(a.enabled ? .primary : .secondary)
+                        .foregroundStyle(a.enabled && !muted ? .primary : .secondary)
                     Text(repeatLabel(a))
                         .font(NightTheme.font(13))
                         .foregroundStyle(.secondary)
@@ -88,7 +95,9 @@ struct AlarmsView: View {
                     if !a.exceptions.isEmpty {
                         Text("休止 \(a.exceptions.count)").font(NightTheme.font(11)).foregroundStyle(.tertiary)
                     }
-                    if let next = nextInstance(a) {
+                    if muted {
+                        Text("ミュート中").font(NightTheme.font(11)).foregroundStyle(.tertiary)
+                    } else if let next = nextInstance(a) {
                         Text("次 \(Engine.hm(next.triggerAtMillis))").font(NightTheme.font(11)).foregroundStyle(.tertiary)
                     }
                 }
