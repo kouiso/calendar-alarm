@@ -19,6 +19,7 @@ import kotlinx.datetime.Instant
  * - SCHEDULE: タイマーと同じ経路 (scheduleAdhoc → AlarmManager.setAlarmClock) で
  *   N 秒後の鳴動を予約し、インスタンス id を放送の結果データで返す
  * - DISMISS: 鳴動通知/オーバーレイの「停止」と同じ放送 (AlarmReceiver 宛) を送る
+ * - SNOOZE: 鳴動画面の「スヌーズ」と同じく AlarmService へ直接送る (AlarmReceiver は SNOOZE を受けない)
  *
  * 既存のアプリ API だけを使うので、修正前のコミットにも同じものを差し込める。
  */
@@ -62,14 +63,33 @@ class EmuHarnessReceiver : BroadcastReceiver() {
                 )
                 resultCode = 1
             }
+            ACTION_SNOOZE -> {
+                try {
+                    // NOTE: 裏からの startService は、鳴動サービスが前面で動いている間だけ通る。
+                    // 鳴っていない時の例外を握ると「送れた」と読み違えるので、結果コードで返す
+                    context.startService(
+                        Intent(context, AlarmService::class.java).apply {
+                            action = AlarmService.ACTION_SNOOZE
+                            putExtra(AlarmService.EXTRA_INSTANCE_ID, intent.getStringExtra(EXTRA_ID))
+                            putExtra(AlarmService.EXTRA_SNOOZE_MINUTES, intent.getIntExtra(EXTRA_MINUTES, 1))
+                        },
+                    )
+                    resultCode = 1
+                } catch (e: Exception) {
+                    resultCode = 2
+                    resultData = "${e.javaClass.simpleName}: ${e.message}"
+                }
+            }
         }
     }
 
     companion object {
         const val ACTION_SCHEDULE = "com.calendaralarm.emu.SCHEDULE"
         const val ACTION_DISMISS = "com.calendaralarm.emu.DISMISS"
+        const val ACTION_SNOOZE = "com.calendaralarm.emu.SNOOZE"
         const val EXTRA_SECONDS = "seconds"
         const val EXTRA_LABEL = "label"
         const val EXTRA_ID = "id"
+        const val EXTRA_MINUTES = "minutes"
     }
 }

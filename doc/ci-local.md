@@ -80,8 +80,13 @@ CI と同じ API 36、google_apis、x86_64 の emulator を準備する (API 35 
 修正側は `EXPECT=pass` と次の全シナリオを使う。
 
 ```text
-SCENARIOS="unlocked race locked locked_screen_on"
+SCENARIOS="unlocked race locked locked_screen_on snooze reboot"
 ```
+
+- `snooze`: 鳴動中に1分のスヌーズを送り、止まってから約1分後にもう一度鳴って停止できるか
+- `reboot`: 予約してから端末を再起動し、ロックを解除した後に時刻どおり鳴って停止できるか（ロック解除の前に鳴るかは見ない。#236）
+
+CI の `fix-api35` レーンは停止の4つ（`unlocked race locked locked_screen_on`）だけを回す。
 
 陰性対照は既存の `3d106817a95987a3b22c0669f8cc6490bceb29b1` を使う。
 別の隔離 checkout と APK、証跡先を指定する。

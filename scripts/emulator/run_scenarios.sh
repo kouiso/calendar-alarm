@@ -7,6 +7,8 @@
 #     race     : 鳴動サービス起動を検知した直後に停止 (鳴り始めの一瞬の停止) → 10秒間ゾンビ鳴動が無いか
 #     locked   : PIN ロック + 画面OFF で鳴動 → 鳴動画面とオーバーレイが重なっていないか → 停止できるか
 #     locked_screen_on : 同上をロック画面点灯中に鳴動させる
+#     snooze   : 鳴動中に 1 分のスヌーズ → 3秒以内に止まるか → 約 1 分後にもう一度鳴って停止できるか
+#     reboot   : 予約してから端末を再起動 → ロック解除の後、時刻どおり鳴って停止できるか
 #
 # 結果: <out_dir>/results.tsv (scenario<TAB>PASS|FAIL<TAB>理由コード<TAB>詳細), summary.md, 採取物一式。
 # 1 つでも FAIL なら exit 1。
@@ -16,7 +18,7 @@ APK=${1:?apk}
 OUT=${2:?out dir}
 shift 2
 SCENARIOS=("$@")
-[ ${#SCENARIOS[@]} -gt 0 ] || SCENARIOS=(unlocked race locked locked_screen_on)
+[ ${#SCENARIOS[@]} -gt 0 ] || SCENARIOS=(unlocked race locked locked_screen_on snooze reboot)
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 CHECK=(python3 "$HERE/emu_check.py")
@@ -182,6 +184,34 @@ schedule() {
 harness_dismiss() {
   sh_ am broadcast --include-stopped-packages -n "$HARNESS" \
     -a com.calendaralarm.emu.DISMISS ${1:+--es id "$1"} >/dev/null
+}
+
+# NOTE: $1 = id、$2 = 分。鳴動サービスへ届けられなければ 1
+harness_snooze() {
+  local out
+  out=$(sh_ am broadcast --include-stopped-packages -n "$HARNESS" \
+    -a com.calendaralarm.emu.SNOOZE --es id "$1" --ei minutes "$2")
+  log "snooze: $out"
+  grep -q 'result=1\b' <<<"$out"
+}
+
+boot_id() { timeout 10 adb shell cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '\r'; }
+
+# NOTE: $1 = 秒。BOOT_ID_BEFORE と違う起動が終わるまで待つ。時間切れは 1
+wait_boot() {
+  local deadline=$(( $(date +%s) + $1 )) id
+  while [ "$(date +%s)" -lt "$deadline" ]; do
+    timeout $(( deadline - $(date +%s) + 1 )) adb wait-for-device >/dev/null 2>&1
+    # NOTE: adb reboot の直後は落ちる前の端末がまだ答え、sys.boot_completed も 1 のまま。
+    # 起動ごとに変わる boot_id も見ないと、再起動していないのに終わったと読む
+    id=$(boot_id)
+    if [ -n "$id" ] && [ "$id" != "$BOOT_ID_BEFORE" ] &&
+      [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
 }
 
 wait_fire() {
@@ -599,6 +629,114 @@ locked_restore() {
   unlock_screen
 }
 
+# NOTE: 鳴り始めから 3 秒待ち、3 つの検出器が全部鳴動を見ている事を確かめる。見ていなければ結果を記録して 1 を返す
+confirm_ringing() {
+  local name=$1 p=$2 st a s n
+  sleep 3
+  st=$(STATE_KEEP="$p.pre" stop_state_retry)
+  read -r a s n <<<"$st"
+  if state_capture_failed "$st"; then
+    record "$name" FAIL INFRA_ERROR "could not capture pre-stop state after 3 retries (players service notif)=$st"; return 1
+  fi
+  if ! probes_ringing "$a" "$s" "$n"; then
+    record "$name" FAIL PROBE_PRECONDITION "ringing (players service notif)=$st; every probe must see the ring"; return 1
+  fi
+}
+
+scenario_snooze() {
+  local name=snooze p="$OUT/snooze" id t_snooze t_refire t_stop gap
+  unlock_screen
+  start_recording "$name"
+  id=$(schedule 45 EmuSnooze)
+  [ -n "$id" ] || { stop_recording "$name"; record "$name" FAIL SCHEDULE_FAILED "harness broadcast failed"; return; }
+  if ! wait_fire 120; then
+    stop_recording "$name"; record "$name" FAIL NO_FIRE "AlarmService did not start within 120s ($id)"; return
+  fi
+  if ! confirm_ringing "$name" "$p.first"; then
+    cleanup_ring; stop_recording "$name"; return
+  fi
+  if ! harness_snooze "$id" 1; then
+    cleanup_ring; stop_recording "$name"
+    record "$name" FAIL SNOOZE_SEND_FAILED "harness could not send snooze to AlarmService ($id)"; return
+  fi
+  t_snooze=$(now_ms)
+  if ! wait_stopped "$t_snooze" 3000; then
+    capture "$p.after_snooze"; cleanup_ring; stop_recording "$name"
+    record "$name" FAIL SNOOZE_NOT_STOPPED "state after snooze (players service notif)=${LAST_STATE}"; return
+  fi
+  if ! wait_fire 150; then
+    capture "$p.no_refire"; stop_recording "$name"
+    record "$name" FAIL SNOOZE_NO_REFIRE "did not ring again within 150s after a 1-minute snooze ($id)"; return
+  fi
+  t_refire=$(now_ms)
+  gap=$(( t_refire - t_snooze ))
+  if [ "$gap" -lt 55000 ]; then
+    capture "$p.early"; cleanup_ring; stop_recording "$name"
+    record "$name" FAIL SNOOZE_EARLY "rang again ${gap}ms after a 1-minute snooze"; return
+  fi
+  if ! confirm_ringing "$name" "$p.refire"; then
+    cleanup_ring; stop_recording "$name"; return
+  fi
+  # NOTE: 鳴り直しはスヌーズで作られた別の id なので、id を付けずに今の鳴動を止める
+  harness_dismiss
+  t_stop=$(now_ms)
+  if ! wait_stopped "$t_stop" 3000; then
+    capture "$p.after"; cleanup_ring; stop_recording "$name"
+    record "$name" FAIL NOT_STOPPED "state after stop=${LAST_STATE}"; return
+  fi
+  stop_recording "$name"
+  record "$name" PASS OK "refired $(( gap / 1000 ))s after snooze; stopped ${STOPPED_AFTER_MS}ms"
+}
+
+# NOTE: 予約してから再起動し、ロックを解除した後に時刻どおり鳴るか。ロック解除の前に鳴るかは見ない (#236)
+scenario_reboot() {
+  local name=reboot p="$OUT/reboot" id t_due t_fire t_stop
+  unlock_screen
+  t_due=$(( $(date +%s) + 240 ))
+  id=$(schedule 240 EmuReboot)
+  [ -n "$id" ] || { record "$name" FAIL SCHEDULE_FAILED "harness broadcast failed"; return; }
+  # NOTE: 「アプリを起動した」印は端末に遅れて (約10秒) 書かれる。書かれる前に再起動すると、
+  # 入れた直後や強制停止の後のアプリへ BOOT_COMPLETED が届かず、アプリの不具合に見える
+  sleep 12
+  # NOTE: logcat は再起動で消えるので、それまでのシナリオの分をここで残す
+  sh_ logcat -d -v threadtime > "$OUT/logcat.before_reboot.txt" 2>&1
+  BOOT_ID_BEFORE=$(boot_id)
+  if [ -z "$BOOT_ID_BEFORE" ]; then
+    harness_dismiss "$id"
+    record "$name" FAIL INFRA_ERROR "BOOT_ID_UNREADABLE: cannot tell a finished reboot from the old boot"; return
+  fi
+  adb reboot
+  if ! wait_boot 240; then
+    record "$name" FAIL INFRA_ERROR "REBOOT_TIMEOUT: device did not boot within 240s"; return
+  fi
+  apply_device_setup
+  unlock_screen
+  if [ "$(date +%s)" -ge "$t_due" ]; then
+    capture "$p.too_slow"; cleanup_ring "$id"
+    record "$name" FAIL INFRA_ERROR "BOOT_TOO_SLOW: due time passed before the device was ready"; return
+  fi
+  if ! wait_fire $(( t_due - $(date +%s) + 60 )); then
+    capture "$p.no_fire"
+    record "$name" FAIL NO_FIRE_AFTER_REBOOT "AlarmService did not start within 60s after due ($id)"; return
+  fi
+  t_fire=$(date +%s)
+  if [ $(( t_due - t_fire )) -ge 5 ]; then
+    capture "$p.early"; cleanup_ring "$id"
+    record "$name" FAIL FIRED_EARLY "fired $(( t_due - t_fire ))s before due"; return
+  fi
+  if ! confirm_ringing "$name" "$p.fire"; then
+    cleanup_ring "$id"; return
+  fi
+  capture "$p.fire"
+  harness_dismiss "$id"
+  t_stop=$(now_ms)
+  if ! wait_stopped "$t_stop" 3000; then
+    capture "$p.after"; cleanup_ring "$id"
+    record "$name" FAIL NOT_STOPPED "state after stop=${LAST_STATE}"; return
+  fi
+  record "$name" PASS OK "fired $(( t_fire - t_due ))s after due following reboot; stopped ${STOPPED_AFTER_MS}ms"
+}
+
 export_audit() {
   local d="$OUT/db"
   mkdir -p "$d"
@@ -610,6 +748,16 @@ export_audit() {
   else
     echo "audit DB export failed" > "$OUT/audit_log.tsv"
   fi
+}
+
+# NOTE: 最初と、再起動の後の 2 回当てる (stayon などが再起動で戻っても同じ条件で判定するため)
+apply_device_setup() {
+  sh_ appops set "$PKG" SYSTEM_ALERT_WINDOW allow
+  sh_ appops set "$PKG" USE_FULL_SCREEN_INTENT allow
+  sh_ appops set "$PKG" SCHEDULE_EXACT_ALARM allow >/dev/null 2>&1
+  sh_ settings put system screen_off_timeout 1800000
+  adb shell svc power stayon true
+  sh_ settings put global heads_up_notifications_enabled 1
 }
 
 # 端末の API が期待と違えば止める (EXPECT_DEVICE_SDK が空なら確かめない)。
@@ -631,16 +779,11 @@ log "app uid=$APP_UID"
 # uid が取れないと音の検出器が常に 0 を返し、停止の判定が素通りになる
 [ -n "$APP_UID" ] || { log "could not resolve app uid; audio probe would be blind"; exit 1; }
 sh_ pm grant "$PKG" android.permission.POST_NOTIFICATIONS
-sh_ appops set "$PKG" SYSTEM_ALERT_WINDOW allow
-sh_ appops set "$PKG" USE_FULL_SCREEN_INTENT allow
-sh_ appops set "$PKG" SCHEDULE_EXACT_ALARM allow >/dev/null 2>&1
+apply_device_setup
 {
   echo "--- appops"; sh_ appops get "$PKG"
   echo "--- permissions"; sh_ dumpsys package "$PKG" | grep -E "granted=|USE_FULL_SCREEN_INTENT|SYSTEM_ALERT_WINDOW"
 } > "$OUT/permissions.txt" 2>&1
-sh_ settings put system screen_off_timeout 1800000
-adb shell svc power stayon true
-sh_ settings put global heads_up_notifications_enabled 1
 sh_ pm list packages > "$OUT/packages.txt" 2>&1
 
 if wait_media_scan; then

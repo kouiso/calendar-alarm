@@ -66,7 +66,7 @@ check "初回から採れる値はそのまま" "1 1 1" "1 1 1" 1
 if state_capture_failed "err err err"; then echo "ok   state_capture_failed err"; else echo "FAIL state_capture_failed err" >&2; fail=1; fi
 if state_capture_failed "0 1 1"; then echo "FAIL state_capture_failed 0 1 1" >&2; fail=1; else echo "ok   state_capture_failed 0 1 1"; fi
 
-# 呼び出し側 (run_scenarios.sh の 2 か所) の並び: stop_state_retry → state_capture_failed →
+# 呼び出し側 (run_scenarios.sh の 3 か所) の並び: stop_state_retry → state_capture_failed →
 # FAIL INFRA_ERROR → probes_ringing。採取失敗を probes_ringing より先に INFRA_ERROR にしないと、
 # 採れなかっただけの回が PROBE_PRECONDITION (鳴っていない) に化ける。行番号は grep で拾うので、行が動いても追従する。
 # 行頭 (空白の後) が # の行は数えない。コメントにして殺した行を「ある」と読まないため
@@ -83,14 +83,14 @@ branch_last_cmd() {
     { last = $0 }
   ' "$SRC"
 }
-ends_with_return='(^|;)[[:space:]]*return[[:space:]]*$'
+ends_with_return='(^|;)[[:space:]]*return( 1)?[[:space:]]*$'
 mapfile -t L_RETRY < <(lines_of 'st=\$\(STATE_KEEP="[^"]*" stop_state_retry\)')
 mapfile -t L_CAPFAIL < <(lines_of '^[[:space:]]*if state_capture_failed "\$st"; then')
 mapfile -t L_INFRA < <(lines_of 'record "\$name" FAIL INFRA_ERROR "could not capture pre-stop')
 mapfile -t L_PROBES < <(lines_of '^[[:space:]]*if ! probes_ringing "\$a" "\$s" "\$n"; then')
 sites=${#L_RETRY[@]}
-if [ "$sites" -ne 2 ] || [ "${#L_CAPFAIL[@]}" -ne "$sites" ] || [ "${#L_INFRA[@]}" -ne "$sites" ] || [ "${#L_PROBES[@]}" -ne "$sites" ]; then
-  echo "FAIL 呼び出し側の数が揃わない: retry=${#L_RETRY[@]} capfail=${#L_CAPFAIL[@]} infra=${#L_INFRA[@]} probes=${#L_PROBES[@]} (want 各 2)" >&2
+if [ "$sites" -ne 3 ] || [ "${#L_CAPFAIL[@]}" -ne "$sites" ] || [ "${#L_INFRA[@]}" -ne "$sites" ] || [ "${#L_PROBES[@]}" -ne "$sites" ]; then
+  echo "FAIL 呼び出し側の数が揃わない: retry=${#L_RETRY[@]} capfail=${#L_CAPFAIL[@]} infra=${#L_INFRA[@]} probes=${#L_PROBES[@]} (want 各 3)" >&2
   fail=1
 else
   for i in $(seq 0 $((sites - 1))); do
@@ -167,14 +167,121 @@ check_sdk "device_sdk_ok: 期待と同じなら通す" 36 36 0
 check_sdk "device_sdk_ok: 期待と違えば止める" 36 35 1
 check_sdk "device_sdk_ok: 端末から読めなければ止める" 36 "" 1
 
-# NOTE: 呼び出しの行が消えると、違う API の端末で動いても気づけない。端末に入れる前に止める
-sdk_line=$(grep -nE '^device_sdk_ok \|\| \{.*exit 1; \}$' "$SRC" | head -1 | cut -d: -f1)
-install_line=$(grep -nE '^[^#]*adb +install ' "$SRC" | head -1 | cut -d: -f1)
-if [ -n "$sdk_line" ] && [ -n "$install_line" ] && [ "$sdk_line" -lt "$install_line" ]; then
-  echo "ok   device_sdk_ok: アプリを入れる前に呼び、違えば止まる"
+# NOTE: 行の並びだけを見ると、呼び出しを if false で囲んでも通る。device_sdk_ok の定義から
+# adb install の行までを取り出し、adb を差し替えて実際に流す
+awk '$0 == "device_sdk_ok() {" { p = 1 } p { print } p && /^[^#]*adb +install / { exit }' "$SRC" > "$work/sdk-gate.sh"
+check_gate() { # name fake_sdk want_rc want_installs
+  local rc installs
+  : > "$work/installs"
+  (
+    adb() { [ "$1" != install ] || echo install >> "$work/installs"; }
+    OUT=$work APK=app.apk EXPECT_DEVICE_SDK=36 FAKE_SDK=$2
+    # shellcheck disable=SC1091
+    . "$work/sdk-gate.sh"
+  ) >/dev/null 2>&1
+  rc=$?
+  installs=$(wc -l < "$work/installs" | tr -d ' ')
+  if [ "$rc" = "$3" ] && [ "$installs" = "$4" ]; then
+    echo "ok   $1"
+  else
+    echo "FAIL $1: rc=$rc installs=$installs (want $3 / $4)" >&2
+    fail=1
+  fi
+}
+check_gate "端末の API が期待と違えば、アプリを入れずに終了コード 1 で止まる" 35 1 0
+check_gate "端末の API が期待と同じなら、アプリを入れる" 36 0 1
+
+# ---------- snooze / reboot (#356) ----------
+# NOTE: 時計と端末を差し替えて、シナリオを最初から最後まで流す。時計は sleep でだけ進む
+for fn in schedule harness_dismiss harness_snooze boot_id wait_boot wait_fire wait_stopped record \
+  probes_ringing cleanup_ring confirm_ringing apply_device_setup scenario_snooze scenario_reboot; do
+  extract "$fn" > "$work/$fn.sh"
+  # NOTE: 1 行で書いた関数は extract が拾えない
+  [ "$fn" != boot_id ] && [ "$fn" != probes_ringing ] || grep "^$fn() {.*}\$" "$SRC" > "$work/$fn.sh"
+  if [ ! -s "$work/$fn.sh" ]; then echo "FAIL: $fn が $SRC に見つからない" >&2; exit 1; fi
+done
+
+fake_now() { echo "$(<"$work/clock")"; }
+fake_set() { echo "$2" > "$work/dev.$1"; }
+fake_get() { echo "$(<"$work/dev.$1")"; }
+# NOTE: 「何秒後」を時刻に直す。空 (鳴らない) は空のまま
+fake_after() { if [ -n "$2" ]; then fake_set "$1" $(($(fake_now) + $2)); else fake_set "$1" ""; fi; }
+fake_ringing() { local at; at=$(fake_get ring_at); [ -n "$at" ] && [ "$(fake_now)" -ge "$at" ]; }
+fake_adb() {
+  local now; now=$(fake_now)
+  case "$*" in
+    *emu.SCHEDULE*)
+      fake_after ring_at "${FIRST_RING-$(sed 's/.*--ei seconds \([0-9]*\).*/\1/' <<<"$*")}"
+      echo 'Broadcast completed: result=1, data="tm:1"' ;;
+    *emu.SNOOZE*)
+      if [ -n "${SNOOZE_REFUSED:-}" ]; then echo 'Broadcast completed: result=2, data="IllegalStateException: x"'; return; fi
+      echo 'Broadcast completed: result=1'
+      [ -n "${SNOOZE_IGNORED:-}" ] || fake_after ring_at "${REFIRE_AFTER-60}" ;;
+    *emu.DISMISS*) [ -n "${STOP_IGNORED:-}" ] || fake_set ring_at "" ;;
+    reboot)
+      [ -n "${REBOOT_IGNORED:-}" ] || fake_after boot_done "${BOOT_SECS:-40}"
+      [ -z "${RING_AFTER_REBOOT+x}" ] || fake_after ring_at "$RING_AFTER_REBOOT" ;;
+    *boot_id*) if [ -z "$(fake_get boot_done)" ]; then echo old; else echo new; fi ;;
+    *sys.boot_completed*) if [ -z "$(fake_get boot_done)" ] || [ "$now" -ge "$(fake_get boot_done)" ]; then echo 1; fi ;;
+    *"appops set"*) echo appops >> "$work/setup" ;;
+  esac
+}
+check_scenario() { # scenario want_result want_code want_detail [VAR=値 ...]
+  local sc=$1 want=$2 code=$3 detail=$4 got
+  shift 4
+  echo 1000 > "$work/clock"
+  : > "$work/dev.ring_at"; : > "$work/dev.boot_done"; : > "$work/results.tsv"; : > "$work/setup"
+  (
+    for v in "$@"; do declare "$v"; done
+    for f in schedule harness_dismiss harness_snooze boot_id wait_boot wait_fire wait_stopped record \
+      probes_ringing cleanup_ring confirm_ringing apply_device_setup scenario_snooze scenario_reboot; do
+      # shellcheck disable=SC1090
+      . "$work/$f.sh"
+    done
+    OUT=$work PKG=com.calendaralarm HARNESS=h
+    date() { if [ "$1" = +%s ]; then fake_now; else echo "$(fake_now)000"; fi; }
+    now_ms() { date +%s%3N; }
+    sleep() { local s=${1%%.*}; [ "$s" -gt 0 ] || s=1; echo $(($(fake_now) + s)) > "$work/clock"; }
+    timeout() { shift; "$@"; }
+    adb() { fake_adb "$@"; }
+    sh_() { fake_adb shell "$@"; }
+    service_alive() { fake_ringing; }
+    stop_state() { if fake_ringing; then echo "${RING_STATE:-1 1 1}"; else echo "0 0 0"; fi; }
+    unlock_screen() { :; }; capture() { :; }; start_recording() { :; }; stop_recording() { :; }
+    "scenario_$sc"
+  ) >/dev/null 2>"$work/scenario.err"
+  got=$(cat "$work/results.tsv")
+  if [ "$(wc -l < "$work/results.tsv" | tr -d ' ')" = 1 ] && [[ "$got" == "$sc"$'\t'"$want"$'\t'"$code"$'\t'*"$detail"* ]]; then
+    echo "ok   $sc → $want $code${*:+ ($*)}"
+  else
+    echo "FAIL $sc ($*): got='$got' (want $want $code '$detail')" >&2
+    cat "$work/scenario.err" >&2
+    fail=1
+  fi
+}
+check_scenario snooze PASS OK "refired 60s after snooze"
+check_scenario snooze FAIL NO_FIRE "" FIRST_RING=
+check_scenario snooze FAIL PROBE_PRECONDITION "0 1 1" "RING_STATE=0 1 1"
+check_scenario snooze FAIL INFRA_ERROR "err err err" "RING_STATE=err err err"
+check_scenario snooze FAIL SNOOZE_SEND_FAILED "" SNOOZE_REFUSED=1
+check_scenario snooze FAIL SNOOZE_NOT_STOPPED "" SNOOZE_IGNORED=1
+check_scenario snooze FAIL SNOOZE_NO_REFIRE "" REFIRE_AFTER=
+check_scenario snooze FAIL SNOOZE_EARLY "" REFIRE_AFTER=30
+check_scenario snooze FAIL NOT_STOPPED "" STOP_IGNORED=1
+
+check_scenario reboot PASS OK "fired 0s after due"
+if [ "$(wc -l < "$work/setup" | tr -d ' ')" = 3 ]; then
+  echo "ok   reboot: 再起動の後に端末の設定を当て直す"
 else
-  echo "FAIL device_sdk_ok: 呼び出しが無いか、adb install より後にある" >&2
+  echo "FAIL reboot: 再起動の後に端末の設定を当て直していない" >&2
   fail=1
 fi
+check_scenario reboot FAIL NO_FIRE_AFTER_REBOOT "" RING_AFTER_REBOOT=
+check_scenario reboot FAIL FIRED_EARLY "" RING_AFTER_REBOOT=100
+check_scenario reboot FAIL PROBE_PRECONDITION "0 1 1" "RING_STATE=0 1 1"
+check_scenario reboot FAIL NOT_STOPPED "" STOP_IGNORED=1
+check_scenario reboot FAIL INFRA_ERROR REBOOT_TIMEOUT BOOT_SECS=9999
+check_scenario reboot FAIL INFRA_ERROR REBOOT_TIMEOUT REBOOT_IGNORED=1
+check_scenario reboot FAIL INFRA_ERROR BOOT_TOO_SLOW BOOT_SECS=235
 
 exit "$fail"
