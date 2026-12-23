@@ -55,6 +55,12 @@ export const ALLOWLIST = [
     pattern: /^shared\/src\/commonMain\/kotlin\/com\/calendaralarm\/shared\/logic\/DiagnosticReport\.kt$/,
     callees: ["Regex"],
   },
+  {
+    // WHY: 地点検索 (#500) で検索サービスへ渡す地名の照合用で、画面に出す文言ではない。
+    // 同じファイルの describe は画面の文言なので、ファイル全体は許さず PlaceSuffix( の直接引数だけを数えない。
+    pattern: /^shared\/src\/commonMain\/kotlin\/com\/calendaralarm\/shared\/weather\/WeatherApi\.kt$/,
+    callees: ["PlaceSuffix"],
+  },
 ];
 
 // 診断ログ用の呼び出しの直接引数は数えない。設定の「鳴動ログ」には detail がそのまま出るが、

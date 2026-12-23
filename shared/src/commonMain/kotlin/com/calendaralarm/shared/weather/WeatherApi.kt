@@ -27,11 +27,15 @@ class WeatherApi(
         }
     },
 ) {
-    /** 場所文字列を地名検索して代表点を返す。見つからなければ null。 */
+    /** 場所文字列を地名検索して代表点を返す。[geocodeCandidates] の順に探し、どれも0件なら null。 */
     suspend fun geocode(query: String): GeoPoint? {
-        if (query.isBlank()) return null
+        for (name in geocodeCandidates(query)) search(name)?.let { return it }
+        return null
+    }
+
+    private suspend fun search(name: String): GeoPoint? {
         val res: GeocodingResponse = http.get("https://geocoding-api.open-meteo.com/v1/search") {
-            parameter("name", query)
+            parameter("name", name)
             parameter("count", 1)
             parameter("language", "ja")
             parameter("format", "json")
@@ -179,6 +183,22 @@ class WeatherApi(
     }
 
     companion object {
+        /**
+         * 地点検索に渡す文字を、試す順に返す。iOS も同じ順で探す (#500)。
+         *
+         * WHY: 検索サービスは「大阪」「京都」では0件だが「大阪市」「京都市」なら見つかる。
+         * 「都」は東京だけに付ける。ほかの言葉に付けると外国の地点が当たる (「大学」→ メキシコの「大学都市」)。
+         */
+        fun geocodeCandidates(query: String): List<String> {
+            val name = query.trim()
+            if (name.isEmpty()) return emptyList()
+            return listOf(query, name + PLACE_SUFFIXES.first { it.place == null || it.place == name }.suffix)
+        }
+
+        private class PlaceSuffix(val place: String?, val suffix: String)
+
+        private val PLACE_SUFFIXES = listOf(PlaceSuffix("東京", "都"), PlaceSuffix(null, "市"))
+
         /**
          * WMO weather code → 種類。shared には文字リソースが無いので、画面の文言は持たずに種類だけ返し、
          * Android は [WeatherKind] から文字リソースを引く (ja/en)。コードと種類の対応はここ1箇所に置く。
