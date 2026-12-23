@@ -280,7 +280,7 @@ private fun SkipBadge(count: Int) {
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        // 書体の行の高さは 22 を超えるので、行の高さを文字に合わせて札を伸ばさない
+        // WHY: 書体の行の高さは 22 を超えるので、行の高さを文字に合わせて札を伸ばさない
         Text(
             stringResource(R.string.alarms_skipped_count, count),
             fontSize = 11.sp,

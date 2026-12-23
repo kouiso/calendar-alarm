@@ -202,6 +202,27 @@ class AlarmsShapeTest {
         assertEquals(false, compose.onNodeWithText("水").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
     }
 
+    /** 幅 320 では丸7つが1行に入らない。折り返さないと「土」がつぶれて選べない */
+    @Test
+    @Config(qualifiers = "ja-w320dp-h640dp-notnight-mdpi")
+    fun 幅320でも曜日の丸は7つとも面の中に収まり選べる() {
+        showEdit()
+        compose.onNodeWithText("曜日").performScrollTo().performClick()
+        compose.waitForIdle()
+        for (label in listOf("日", "月", "火", "水", "木", "金", "土")) {
+            val circle = compose.onNodeWithText(label).performScrollTo().bounds()
+            assertEquals("$label の幅", 36f, circle.width.value, 0.5f)
+            assertEquals("$label の高さ", 36f, circle.height.value, 0.5f)
+            assertTrue("$label の右端 ${circle.right}", circle.right.value <= 288.5f)
+        }
+        val firstRow = compose.onNodeWithText("日").bounds()
+        val lastRow = compose.onNodeWithText("土").bounds()
+        assertEquals("行の間", 6f, (lastRow.top - firstRow.bottom).value, 0.5f)
+        compose.onNodeWithText("土").performClick()
+        compose.waitForIdle()
+        assertEquals(true, compose.onNodeWithText("土").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
+    }
+
     @Test
     fun 下の面は3本の線で区切り保存は高さ52() {
         showEdit()

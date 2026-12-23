@@ -167,7 +167,7 @@ fun AlarmEditScreen(
     }
 
     Scaffold(
-        // 端末の帯の余白は外側の Scaffold (MainScaffold) が入れているので、ここで重ねない
+        // WHY: 端末の帯の余白は外側の Scaffold (MainScaffold) が入れているので、ここで重ねない
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             NightTopBar(
@@ -198,7 +198,7 @@ fun AlarmEditScreen(
             // 繰り返しモード (元アプリ: 1回のみ/曜日/毎月/x日ごと/x週ごと/xヶ月ごと)
             val repeatDescription = stringResource(R.string.alarm_edit_repeat)
             NightCard(Modifier.semantics { contentDescription = repeatDescription }, spacing = 8.dp) {
-                // 英語表記では6枚が1行に収まらず末尾が描画されないため、折り返して全部を選べるようにする
+                // WHY: 英語表記では6枚が1行に収まらず末尾が描画されないため、折り返して全部を選べるようにする
                 ChipFlow {
                     listOf(
                         RepeatMode.ONCE to R.string.repeat_chip_once, RepeatMode.WEEKLY to R.string.repeat_chip_weekly,
@@ -209,7 +209,11 @@ fun AlarmEditScreen(
                     }
                 }
                 if (repeatMode == RepeatMode.WEEKLY) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // WHY: 丸7つは 288 要り、幅 320 の画面では1行に入らない。折り返さないと「土」がつぶれて選べない
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         val order = listOf(
                             DayOfWeek.SUNDAY, DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
                             DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY,
