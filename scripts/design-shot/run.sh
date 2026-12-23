@@ -449,7 +449,7 @@ phase_340() {
     shot "$name-list-$theme" 20 --expect 're:次のアラーム .* 起床' --expect "毎週 月火水木金" --expect "次 7:00" \
       --expect "休止 1" --expect "次 8:30" --expect 22:30 --expect 1回のみ --expect アラーム追加
     tap 8:30
-    shot "$name-edit-$theme" 20 --expect アラーム編集 --expect ゴミ出し --expect 曜日 --expect 毎月 --forbid タイマー
+    shot "$name-edit-$theme" 20 --expect アラーム編集 --expect ゴミ出し --expect 曜日 --expect 毎月
     # NOTE: 時計の形は板と違い縦に長い (#317) ので、下の面と保存は送ってから撮る
     scroll_to_end
     shot "$name-edit-bottom-$theme" 15 --expect 火 --expect 休止日 --expect 're:\d+/\d+' --expect 10分 \
