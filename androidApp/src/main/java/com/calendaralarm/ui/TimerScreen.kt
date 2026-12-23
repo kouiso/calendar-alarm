@@ -71,7 +71,12 @@ import kotlin.math.sin
  * タイマーの鳴動はアラームと同じ経路 = 止めるまで鳴る。
  */
 @Composable
-fun TimerScreen(repository: AlarmRepository, settings: SettingsRepository) {
+fun TimerScreen(
+    repository: AlarmRepository,
+    settings: SettingsRepository,
+    /** 試験用。動作させるとテストの時計が静まらないので、ラップは外から入れられるようにする */
+    initialLaps: List<Long> = emptyList(),
+) {
     var tab by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         Text(
@@ -88,7 +93,7 @@ fun TimerScreen(repository: AlarmRepository, settings: SettingsRepository) {
         )
         when (tab) {
             0 -> TimerPane(repository, settings)
-            else -> StopwatchPane()
+            else -> StopwatchPane(initialLaps)
         }
     }
 }
@@ -315,11 +320,11 @@ private fun TimerPane(repository: AlarmRepository, settings: SettingsRepository)
 }
 
 @Composable
-private fun StopwatchPane() {
+private fun StopwatchPane(initialLaps: List<Long>) {
     var running by remember { mutableStateOf(false) }
     var baseMillis by remember { mutableLongStateOf(0L) }
     var accum by remember { mutableLongStateOf(0L) }
-    var laps by remember { mutableStateOf(listOf<Long>()) }
+    var laps by remember { mutableStateOf(initialLaps) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(running) {
