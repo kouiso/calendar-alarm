@@ -80,3 +80,7 @@ jobs:
 
       - name: Build iOS app for simulator (no signing)
         run: bash scripts/ci.sh ios
+
+      # WHY: iosAppTests (XCTest) はどこからも走っていなかった (#310)。署名・Secrets・配布なしの simulator 実行だけ
+      - name: Run iOS unit tests on simulator (no signing)
+        run: bash scripts/ci.sh ios-test

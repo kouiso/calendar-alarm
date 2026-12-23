@@ -71,6 +71,43 @@ test "$(cat "$COMMAND_LOG")" = 'gradlew :shared:jvmTest :shared:testDebugUnitTes
 (cd "$fixture"; task ci:ios) > "$fixture/output" 2>&1
 printf '%s\n' 'xcodegen generate' 'xcodebuild -project CalendarAlarm.xcodeproj -target iosApp -sdk iphonesimulator -configuration Debug build' > "$fixture/ios-expected"
 diff -u "$fixture/ios-expected" "$COMMAND_LOG"
+# XCTest の入口 (#310)。xcrun は一覧を返す偽物にする
+cat > "$fixture/bin/xcrun" <<'XCRUN'
+#!/usr/bin/env bash
+printf '%s\n' "xcrun $*" >> "$COMMAND_LOG"
+cat "$SIMCTL_LIST"
+XCRUN
+chmod +x "$fixture/bin/xcrun"
+export SIMCTL_LIST="$fixture/simctl-list"
+xctest='xcodebuild test -project CalendarAlarm.xcodeproj -scheme iosApp -destination'
+# ios-test: 行き先を環境変数で渡すと simctl を呼ばない
+: > "$COMMAND_LOG"
+(cd "$fixture"; IOS_TEST_DESTINATION='platform=iOS Simulator,name=Fixture Phone' task ci:ios:test) > "$fixture/output" 2>&1
+printf '%s\n' 'xcodegen generate' "$xctest platform=iOS Simulator,name=Fixture Phone" > "$fixture/ios-expected"
+diff -u "$fixture/ios-expected" "$COMMAND_LOG"
+# ios-test: 行き先が無ければ一覧の最後の iPhone を使う
+cat > "$SIMCTL_LIST" <<'LIST'
+== Devices ==
+-- iOS 18.5 --
+    iPhone 16 (11111111-1111-1111-1111-111111111111) (Shutdown)
+    iPad Air (33333333-3333-3333-3333-333333333333) (Shutdown)
+-- iOS 26.1 --
+    iPhone 17 (22222222-2222-2222-2222-222222222222) (Shutdown)
+    iPad Pro (44444444-4444-4444-4444-444444444444) (Shutdown)
+LIST
+: > "$COMMAND_LOG"
+(cd "$fixture"; unset IOS_TEST_DESTINATION; bash scripts/ci.sh ios-test) > "$fixture/output" 2>&1
+printf '%s\n' 'xcrun simctl list devices available' 'xcodegen generate' "$xctest platform=iOS Simulator,id=22222222-2222-2222-2222-222222222222" > "$fixture/ios-expected"
+diff -u "$fixture/ios-expected" "$COMMAND_LOG"
+# ios-test: iPhone が無ければ xcodebuild を呼ばずに落ちる
+printf '%s\n' '-- iOS 26.1 --' '    iPad Pro (44444444-4444-4444-4444-444444444444) (Shutdown)' > "$SIMCTL_LIST"
+: > "$COMMAND_LOG"
+if (cd "$fixture"; unset IOS_TEST_DESTINATION; bash scripts/ci.sh ios-test) > "$fixture/output" 2>&1; then expected_failure; fi
+grep -q 'No available iPhone simulator' "$fixture/output"
+test "$(cat "$COMMAND_LOG")" = 'xcrun simctl list devices available'
+# ios-test: xcodegen か xcodebuild が落ちたら落ちる
+: > "$COMMAND_LOG"
+if (cd "$fixture"; GRADLE_FAIL=true IOS_TEST_DESTINATION=x bash scripts/ci.sh ios-test) > "$fixture/output" 2>&1; then expected_failure; fi
 # release の配布物の入口 (#453): bundleRelease と assembleRelease を両方呼び、版の引数は渡した時だけ付く
 : > "$COMMAND_LOG"
 rm -rf "$fixture/androidApp/build"
@@ -139,4 +176,4 @@ cp -R "$fixture/scripts/emulator" "$fixture/verifier/scripts/emulator"
 cp "$fixture/gradlew" "$fixture/cloud app/gradlew"
 (cd "$fixture"; bash verifier/scripts/ci.sh emulator-build 'cloud app') > "$fixture/output" 2>&1
 test -f "$fixture/cloud app/androidApp/src/debug/AndroidManifest.xml"
-echo 'OK actual Task profiles, one Gradle invocation, harness overwrite rejection, scenario arguments and real evaluator safety'
+echo 'OK actual Task profiles, one Gradle invocation, harness overwrite rejection, scenario arguments and real evaluator safety, ios-test destination'

@@ -40,6 +40,18 @@ case "$mode" in
   ios)
     (cd iosApp; xcodegen generate; xcodebuild -project CalendarAlarm.xcodeproj -target iosApp -sdk iphonesimulator -configuration Debug build)
     ;;
+  ios-test)
+    # WHY: runner と手元の Mac で入っている simulator の名前が違う。名前を決め打ちせず、使える iPhone の最後の1台を使う (#310)
+    destination="${IOS_TEST_DESTINATION:-}"
+    if [ -z "$destination" ]; then
+      devices="$(xcrun simctl list devices available)"
+      udid="$(printf '%s\n' "$devices" | grep -E '^ +iPhone ' | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' | tail -1 || true)"
+      if [ -z "$udid" ]; then printf '%s\n' "$devices" >&2; echo 'No available iPhone simulator. Set IOS_TEST_DESTINATION.' >&2; exit 1; fi
+      destination="platform=iOS Simulator,id=$udid"
+    fi
+    echo "ios-test destination: $destination"
+    (cd iosApp; xcodegen generate; xcodebuild test -project CalendarAlarm.xcodeproj -scheme iosApp -destination "$destination")
+    ;;
   ios-logic)
     # なぜ: iOS の XCTest はシミュレータが要る。画面と SharedKit に依存しない計算だけを macOS の swiftc で検査する
     out="$(mktemp -d)"
