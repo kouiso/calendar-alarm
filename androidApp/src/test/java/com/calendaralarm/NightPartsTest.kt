@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,9 +21,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -32,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.ColorUtils
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
+import com.calendaralarm.ui.theme.NightBanner
 import com.calendaralarm.ui.theme.NightIconRings
 import com.calendaralarm.ui.theme.NightModalSheet
 import com.calendaralarm.ui.theme.OutfitFontFamily
@@ -51,7 +58,7 @@ import org.robolectric.shadows.ShadowDialog
 
 /**
  * NightParts.kt の部品のうち、今ある物の形を固定する。
- * (#338 の NightChip・NightBanner などは #338 側で足す。ここは #348・#350・#352 が使う分だけ)
+ * (#338 の NightChip などは #338 側で足す。ここは #348・#350・#352・#416 が使う分だけ)
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -114,6 +121,25 @@ class NightPartsTest {
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
         return last.getUnclippedBoundsInRoot().bottom.value
+    }
+
+    @Test
+    fun バナーのボタンは渡した時だけ出て押せる() {
+        var clicks = 0
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent {
+            CalendarAlarmTheme(darkTheme = true) {
+                Column {
+                    NightBanner("知らせだけ", Color.Red, Color.White)
+                    NightBanner("直せる知らせ", Color.Red, Color.White, action = "直す", onAction = { clicks++ })
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onAllNodes(hasClickAction()).assertCountEquals(1)
+        compose.onNodeWithText("直す").assertHeightIsAtLeast(44.dp).performClick()
+        compose.waitForIdle()
+        assertEquals(1, clicks)
     }
 
     @Test

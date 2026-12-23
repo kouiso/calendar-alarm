@@ -57,15 +57,16 @@ jobs:
             --tests com.calendaralarm.AskSheetBoardShotTest \
             --tests com.calendaralarm.NightTabBarBoardShotTest \
             --tests com.calendaralarm.AgendaViewsDesignTest \
-            --tests com.calendaralarm.AgendaDayHeaderAndEmptyTest
+            --tests com.calendaralarm.AgendaDayHeaderAndEmptyTest \
+            --tests com.calendaralarm.SoundSelectionFailedBannerTest
 
       - name: Check the number of images
-        # ask 12 + tab 8 + design407 8 + design408 4
+        # ask 12 + tab 8 + design407 8 + design408 4 + sound-failed 2
         run: |
           count=$(find build/board-shots -name '*.png' | wc -l)
           echo "board shots: $count"
           find build/board-shots -name '*.png' | sort
-          [ "$count" -ge 32 ] || { echo "expected at least 32 images" >&2; exit 1; }
+          [ "$count" -ge 34 ] || { echo "expected at least 34 images" >&2; exit 1; }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

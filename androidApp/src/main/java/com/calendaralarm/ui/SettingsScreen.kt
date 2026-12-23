@@ -128,6 +128,7 @@ import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.InviteStatus
 import com.calendaralarm.shared.model.TitleCodeSettings
 import com.calendaralarm.ui.theme.AppPalette
+import com.calendaralarm.ui.theme.NightBanner
 import com.calendaralarm.ui.theme.StatusColors
 import com.google.android.gms.auth.api.identity.Identity
 import kotlinx.coroutines.Dispatchers
@@ -1420,6 +1421,20 @@ private fun AuditRow(log: AuditLogEntity) {
     }
 }
 
+internal const val SOUND_FAILED_BANNER_TAG = "sound-failed-banner"
+
+/** 続けて読む許可を取れない音のファイルを選んだ時の知らせ (p146.dc.html 列3)。visible が false なら何も描かない */
+@Composable
+internal fun SoundSelectionFailedBanner(visible: Boolean, modifier: Modifier = Modifier) {
+    if (!visible) return
+    NightBanner(
+        message = "音声への継続アクセスを取得できませんでした。端末に保存したファイルを選び直してください。",
+        containerColor = StatusColors.warnBackground,
+        contentColor = StatusColors.warn,
+        modifier = modifier.fillMaxWidth().testTag(SOUND_FAILED_BANNER_TAG),
+    )
+}
+
 // ---- 鳴動設定: 元アプリの音量系 (独立音量・徐々に音量UP・バイブ・持続時間) + 一括ミュート ----
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1494,14 +1509,7 @@ private fun RingingCard(
                     )
                 }
             }
-            if (soundSelectionFailed) {
-                Text(
-                    "音声への継続アクセスを取得できませんでした。端末に保存したファイルを選び直してください。",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(start = 32.dp),
-                )
-            }
+            SoundSelectionFailedBanner(soundSelectionFailed, Modifier.padding(top = 8.dp))
             // スヌーズプリセット (鳴動画面の +N分 ボタンに出る一覧)
             IconChipRow(Icons.Default.Snooze) {
                 listOf(1, 5, 10, 15, 20, 30, 45, 60, 90).forEach { m ->
