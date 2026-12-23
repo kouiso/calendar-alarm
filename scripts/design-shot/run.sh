@@ -1,0 +1,730 @@
+#!/usr/bin/env bash
+# 360x740dp の emulator で画面を撮る。design_shot.yml から呼ばれる。
+#
+#   run.sh <apk> <out_dir> <phase>...
+#     272 350 352 407 408 337 : API 35 で撮る (337 は鳴らすので最後に置く)
+#     350-api32               : 正確なアラームの許可が欠ける列 (API 32 だけで起きる)
+#   環境変数 PHASES_ONLY (空白区切り) があれば、その中の phase だけを撮る。
+#
+# どの画面も、uiautomator の中身が期待どおりと確かめてから撮る。
+# 結果: <out_dir>/manifest.tsv (name<TAB>PASS|FAIL|EXPECTED-FAIL<TAB>理由)。失敗した画面は <結果>-<name>.png。
+# EXPECTED-FAIL は OS の決まりで撮れない画面 (ロック中の重ねた窓)。1 つでも FAIL なら exit 1。
+# pipefail は使わない: grep -q が先に終わると書く側が SIGPIPE で失敗し、在る物を無いと読む
+set -u
+
+usage="usage: run.sh <apk> <out_dir> <phase>..."
+APK=${1:?$usage}
+OUT=${2:?$usage}
+shift 2
+[ $# -gt 0 ] || { echo "$usage" >&2; exit 2; }
+# 手動実行の入力の打ち間違いを、何も撮らずに成功にしない
+read -r -d '' -a ONLY <<< "${PHASES_ONLY:-}"
+for phase in "$@" ${ONLY[@]+"${ONLY[@]}"}; do
+  case "$phase" in
+    272 | 350 | 350-api32 | 352 | 407 | 408 | 337) ;;
+    *) echo "unknown phase: $phase" >&2; exit 2 ;;
+  esac
+done
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+SHOT=(python3 "$HERE/shot.py")
+# E2E の判定の小道具を読むだけで使う (応答なしダイアログ・重ねた窓の数)
+EMU=(python3 "$HERE/../emulator/emu_check.py")
+PKG=com.calendaralarm
+RECEIVER="$PKG/.designshot.DesignShotReceiver"
+SLIDE_DESC="スライドして停止"
+PIN=1111
+
+mkdir -p "$OUT"
+: > "$OUT/manifest.tsv"
+
+log() { echo "[$(date -u +%H:%M:%S)] $*" >&2; }
+sh_() { adb shell "$@" 2>&1 | tr -d '\r'; }
+
+record() {
+  printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$OUT/manifest.tsv"
+  log "RESULT $1: $2 $3"
+}
+
+# ---------- 画面 ----------
+
+ui_dump() {
+  local dst=$1 _ xy
+  for _ in 1 2 3 4; do
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1
+    if sh_ uiautomator dump --windows /sdcard/ui.xml | grep -q "dumped to" ||
+      sh_ uiautomator dump /sdcard/ui.xml | grep -q "dumped to"; then
+      if adb pull /sdcard/ui.xml "$dst" >/dev/null 2>&1; then
+        # 他アプリの「応答なし」は閉じて取り直す。自アプリの物は閉じない
+        if xy=$("${EMU[@]}" anr-wait "$dst" "Calendar Alarm"); then
+          # shellcheck disable=SC2086
+          sh_ input tap $xy >/dev/null
+          sleep 2
+          continue
+        fi
+        return 0
+      fi
+    fi
+    sleep 1
+  done
+  rm -f "$dst"
+  return 1
+}
+
+crash_report() {
+  adb logcat -d -b crash 2>/dev/null | grep -q "Process: $PKG" || return 0
+  echo "--- crash log ($PKG)"
+  adb logcat -d -b crash 2>/dev/null | grep -A40 "FATAL EXCEPTION" | tail -60
+}
+
+# 撮る前に追加で確かめる関数の名前。shot の reason に理由を入れて非ゼロを返すと失敗にする
+PRECHECK=""
+# 撮れなかった時に、OS の決まりどおりの結果かを確かめる関数の名前
+EXPECTED_CHECK=""
+# 鳴動の画面で見えていた窓。manifest に添える
+WINDOW_STATE=""
+# 失敗の理由に添える注記
+NOTE=""
+
+# shot <name> <待つ秒数> <shot.py check の引数>...
+shot() {
+  local name=$1 limit=$2 xml deadline reason="ui dump failed" ok=0
+  shift 2
+  WINDOW_STATE=""
+  xml="$OUT/$name.xml"
+  deadline=$((SECONDS + limit))
+  while :; do
+    if ui_dump "$xml" && reason=$("${SHOT[@]}" check "$xml" "$@"); then
+      # 画面の切り替わりの途中を撮らないよう、1秒後にもう一度確かめる
+      sleep 1
+      if ui_dump "$xml" && reason=$("${SHOT[@]}" check "$xml" "$@"); then
+        if [ -z "$PRECHECK" ] || "$PRECHECK"; then
+          ok=1
+          break
+        fi
+      fi
+    fi
+    [ "$SECONDS" -lt "$deadline" ] || break
+    sleep 1
+  done
+  if [ "$ok" = 1 ] && adb exec-out screencap -p > "$OUT/$name.png" && [ -s "$OUT/$name.png" ]; then
+    record "$name" PASS "$NOTE${WINDOW_STATE:+ $WINDOW_STATE}"
+    return 0
+  fi
+  [ "$ok" = 1 ] && reason="screencap failed"
+  if [ "$ok" = 0 ] && [ -n "$EXPECTED_CHECK" ] && "$EXPECTED_CHECK" "$xml"; then
+    adb exec-out screencap -p > "$OUT/EXPECTED-FAIL-$name.png" 2>/dev/null
+    mv "$xml" "$OUT/EXPECTED-FAIL-$name.xml"
+    record "$name" EXPECTED-FAIL "OS does not show app overlays above the lock screen; not capturable, a real device should not either (handled in #337)"
+    return 0
+  fi
+  adb exec-out screencap -p > "$OUT/FAIL-$name.png" 2>/dev/null
+  [ -f "$xml" ] && mv "$xml" "$OUT/FAIL-$name.xml"
+  record "$name" FAIL "${reason}${NOTE:+ ($NOTE)}${WINDOW_STATE:+ $WINDOW_STATE}"
+  if [ -f "$OUT/FAIL-$name.xml" ]; then
+    echo "--- visible texts at $name"
+    "${SHOT[@]}" texts "$OUT/FAIL-$name.xml"
+  fi
+  crash_report
+  return 1
+}
+
+# 撮る前の段で失敗した画面を記録し、その時の画面を残す
+fail_shot() {
+  adb exec-out screencap -p > "$OUT/FAIL-$1.png" 2>/dev/null
+  record "$1" FAIL "$2"
+}
+
+# 一致する文字か content-desc を押す。複数あれば一番下の物 (下タブ・予定の行) を押す
+tap() {
+  local query=$1 xy deadline=$((SECONDS + 15))
+  while :; do
+    if ui_dump "$OUT/.tap.xml" && xy=$("${SHOT[@]}" center "$OUT/.tap.xml" "$query"); then
+      # shellcheck disable=SC2086
+      sh_ input tap $xy >/dev/null
+      sleep 2
+      return 0
+    fi
+    [ "$SECONDS" -lt "$deadline" ] || break
+    sleep 1
+  done
+  log "tap target not found: $query"
+  return 1
+}
+
+# 撮影の前の待ち。結果は記録しない
+wait_for() {
+  local query=$1 deadline=$((SECONDS + $2))
+  while :; do
+    ui_dump "$OUT/.wait.xml" && "${SHOT[@]}" check "$OUT/.wait.xml" --expect "$query" >/dev/null && return 0
+    [ "$SECONDS" -lt "$deadline" ] || return 1
+    sleep 1
+  done
+}
+
+scroll_to_end() {
+  local prev="" now i
+  for i in $(seq 1 25); do
+    sh_ input swipe 540 1600 540 500 200 >/dev/null
+    sleep 1
+    ui_dump "$OUT/.scroll.xml" || continue
+    now=$("${SHOT[@]}" signature "$OUT/.scroll.xml")
+    [ "$now" = "$prev" ] && return 0
+    prev=$now
+  done
+  log "scroll did not settle after $i swipes"
+  return 1
+}
+
+# ---------- 端末 ----------
+
+wait_boot() {
+  local deadline=$((SECONDS + 240))
+  adb wait-for-device
+  until [ "$(sh_ getprop sys.boot_completed)" = 1 ] && sh_ pm path android | grep -q '^package:'; do
+    [ "$SECONDS" -lt "$deadline" ] || { log "boot did not complete"; return 1; }
+    sleep 3
+  done
+  sleep 10
+}
+
+unlock_screen() {
+  sh_ input keyevent KEYCODE_WAKEUP >/dev/null
+  sleep 1
+  sh_ wm dismiss-keyguard >/dev/null
+  sleep 1
+}
+
+set_locale() {
+  local locale=$1
+  sh_ setprop persist.sys.locale "$locale" >/dev/null
+  sh_ settings put system system_locales "$locale" >/dev/null
+  sh_ setprop sys.boot_completed 0 >/dev/null
+  sh_ stop >/dev/null
+  sh_ start >/dev/null
+  wait_boot
+  unlock_screen
+  log "locale=$locale config=$(sh_ am get-config | head -1)"
+}
+
+night() { sh_ cmd uimode night "$1" >/dev/null; sleep 2; }
+theme_name() { [ "$1" = yes ] && echo dark || echo light; }
+
+appop() {
+  # 版によって uid ごとの指定が優先するので、両方に書く
+  sh_ appops set --uid "$PKG" "$1" "$2" >/dev/null
+  sh_ appops set "$PKG" "$1" "$2" >/dev/null
+}
+
+reset_app() {
+  sh_ am force-stop "$PKG" >/dev/null
+  sh_ pm clear "$PKG" >/dev/null
+  sh_ content delete --uri "'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=design&account_type=LOCAL'" \
+    --where "\"account_name='design'\"" >/dev/null
+}
+
+grant() { sh_ pm grant "$PKG" "android.permission.$1" >/dev/null; }
+
+grant_all() {
+  grant READ_CALENDAR
+  grant WRITE_CALENDAR
+  grant POST_NOTIFICATIONS
+  appop SCHEDULE_EXACT_ALARM allow
+  appop USE_FULL_SCREEN_INTENT allow
+}
+
+# harness <ACTION> <am の extra>...  結果の data を出す
+harness() {
+  local action=$1 out
+  shift
+  out=$(sh_ am broadcast --include-stopped-packages -n "$RECEIVER" -a "com.calendaralarm.designshot.$action" "$@")
+  if ! grep -q "result=1," <<< "$out"; then
+    log "harness $action failed: $out"
+    return 1
+  fi
+  sed -n 's/.*result=1, data="\([^"]*\)".*/\1/p' <<< "$out"
+}
+
+launch() {
+  sh_ am force-stop "$PKG" >/dev/null
+  sh_ am start -W -n "$PKG/.MainActivity" >/dev/null
+  sleep 3
+}
+
+new_calendar() {
+  sh_ "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=design&account_type=LOCAL' \
+    --bind account_name:s:design --bind account_type:s:LOCAL --bind name:s:design --bind calendar_displayName:s:design \
+    --bind calendar_color:i:-7686920 --bind calendar_access_level:i:700 --bind ownerAccount:s:design --bind visible:i:1 --bind sync_events:i:1"
+  CALENDAR_ID=$(sh_ content query --uri content://com.android.calendar/calendars --projection _id:account_name |
+    sed -n 's/.*_id=\([0-9]*\), account_name=design.*/\1/p' | tail -1)
+  [ -n "$CALENDAR_ID" ] || log "calendar was not created"
+}
+
+# event <題> <開始ms> <終了ms> [場所]
+event() {
+  sh_ "content insert --uri content://com.android.calendar/events --bind calendar_id:i:${CALENDAR_ID:-0} \
+    --bind title:s:$1 --bind dtstart:l:$2 --bind dtend:l:$3 --bind eventTimezone:s:Asia/Tokyo ${4:+--bind eventLocation:s:$4}"
+}
+
+allday() {
+  sh_ "content insert --uri content://com.android.calendar/events --bind calendar_id:i:${CALENDAR_ID:-0} \
+    --bind title:s:$1 --bind dtstart:l:$2 --bind dtend:l:$3 --bind allDay:i:1 --bind eventTimezone:s:UTC"
+}
+
+# ---------- #272 全ミュートの帯 ----------
+
+mute_setup() {
+  reset_app
+  grant_all
+  new_calendar
+  event 定例 "$D1_0900" "$D1_1000"
+  harness ALARM --ei hour 7 --ei minute 0 --es label 起床 >/dev/null
+  harness MUTE --ez on true >/dev/null
+  launch
+}
+
+phase_272() {
+  night yes
+  mute_setup
+  shot mute-agenda-ja 30 --expect すべてのアラームをミュート中です --expect 解除 --expect 定例
+  tap アラーム
+  shot mute-alarms-ja 20 --expect すべてのアラームをミュート中です --expect 解除 --expect ミュート中 --expect 7:00 --forbid "re:次 .*"
+  tap 解除
+  shot mute-after-unmute-ja 20 --expect "次 7:00" --forbid すべてのアラームをミュート中です --forbid ミュート中 --forbid 解除
+  set_locale en-US
+  mute_setup
+  tap Alarms
+  shot mute-alarms-en 20 --expect "All alarms are muted" --expect Unmute --expect Muted --expect 7:00
+  set_locale ja-JP
+}
+
+# ---------- #350 許可を頼む画面 ----------
+
+# 今出ている面をダークとライトで撮る。面の状態は作り直しをまたいで残る
+ask_shots() {
+  local col=$1 mode
+  shift
+  for mode in yes no; do
+    night "$mode"
+    shot "ask-$col-$(theme_name "$mode")" 20 "$@"
+  done
+  night yes
+}
+
+ask_fresh() {
+  night yes
+  reset_app
+}
+
+phase_350() {
+  ask_fresh
+  launch
+  ask_shots col1 --expect 予定に合わせて、前もって鳴らすために --expect 許可する --expect あとで
+
+  ask_fresh
+  grant READ_CALENDAR
+  launch
+  ask_shots col2 --expect 鳴ったことを知らせるために --expect 許可する --expect あとで
+
+  ask_fresh
+  grant READ_CALENDAR
+  grant POST_NOTIFICATIONS
+  appop USE_FULL_SCREEN_INTENT deny
+  launch
+  ask_shots col4 --expect 鳴った時に、すぐ止められるように --expect 設定でオンにする --expect あとで
+
+  # 列6: ボタンで設定を開き、最後の許可を入れて戻る
+  tap 設定でオンにする
+  appop USE_FULL_SCREEN_INTENT allow
+  sh_ input keyevent KEYCODE_BACK >/dev/null
+  sleep 3
+  ask_shots col6 --expect これで、鳴ってすぐ止められる --expect 10秒後に鳴らしてみる --expect 閉じる
+}
+
+phase_350_api32() {
+  ask_fresh
+  grant READ_CALENDAR
+  appop SCHEDULE_EXACT_ALARM deny
+  launch
+  ask_shots col3 --expect 時刻ちょうどに鳴らすために --expect 設定でオンにする --expect あとで
+
+  # 列5: 設定を開いて、オンにせずに戻る
+  tap 設定でオンにする
+  sh_ input keyevent KEYCODE_BACK >/dev/null
+  sleep 3
+  ask_shots col5 --expect まだオフのまま --expect もう一度設定を開く --expect あとで
+}
+
+# ---------- #352 下タブ ----------
+
+# tab_shot <name> <経路> <下タブの名前>
+tab_shot() {
+  local name=$1 route=$2 label=$3
+  local args=(--expect 予定 --expect アラーム --expect タイマー --expect 設定 --expect "$(tab_marker "$route")")
+  case "$route" in
+    agenda) args+=(--expect 定例) ;;
+    timer) args+=(--timer-button) ;;
+  esac
+  tap "$label"
+  shot "$name" 15 "${args[@]}"
+}
+
+TABS=(agenda:予定 alarms:アラーム timer:タイマー settings:設定)
+
+# そのタブにしか無い物
+tab_marker() {
+  case "$1" in
+    agenda) echo 予定を検索 ;;
+    alarms) echo アラーム追加 ;;
+    timer) echo ストップウォッチ ;;
+    settings) echo 鳴動の状態 ;;
+  esac
+}
+
+# 端末のナビゲーションの方式 (3ボタン=0、ジェスチャー=2)。切り替わらないまま撮らないよう確かめる
+check_nav() {
+  local mode
+  mode=$(sh_ settings get secure navigation_mode)
+  [ "$mode" = "$1" ] && return 0
+  reason="navigation_mode is $mode, expected $1"
+  return 1
+}
+want_gesture() { check_nav 2; }
+want_three_button() { check_nav 0; }
+
+phase_352() {
+  local mode t route label day from to i theme
+  reset_app
+  grant_all
+  new_calendar
+  for day in 0 1 2 3 4 5 6; do
+    from="D${day}_0900" to="D${day}_1000"
+    event 定例 "${!from}" "${!to}"
+  done
+  for i in 0 1 2 3 4 5; do
+    harness ALARM --ei hour $((6 + i)) --ei minute 30 --es label "朝$i" >/dev/null
+  done
+  sh_ cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural >/dev/null
+  sleep 3
+  PRECHECK=want_gesture
+  for mode in yes no; do
+    theme=$(theme_name "$mode")
+    night "$mode"
+    launch
+    for t in "${TABS[@]}"; do
+      route=${t%%:*} label=${t#*:}
+      tab_shot "tab-$route-$theme" "$route" "$label"
+    done
+  done
+  night yes
+  launch
+  for t in "${TABS[@]}"; do
+    route=${t%%:*} label=${t#*:}
+    tap "$label"
+    # 別のタブの下端を撮らないよう、送る前にそのタブに居る事を確かめる
+    if ! wait_for "$(tab_marker "$route")" 10; then
+      fail_shot "tab-$route-bottom-dark" "the $route tab did not open"
+    elif ! scroll_to_end; then
+      fail_shot "tab-$route-bottom-dark" "scroll did not settle"
+    elif [ "$route" = timer ]; then
+      shot "tab-$route-bottom-dark" 15 --above-tab-bar --timer-button
+    else
+      shot "tab-$route-bottom-dark" 15 --above-tab-bar
+    fi
+  done
+  sh_ cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton >/dev/null
+  sleep 5
+  launch
+  PRECHECK=want_three_button
+  for t in "${TABS[@]}"; do
+    route=${t%%:*} label=${t#*:}
+    NOTE="three-button navigation"
+    tab_shot "tab-$route-3button-dark" "$route" "$label"
+  done
+  NOTE="" PRECHECK=""
+  sh_ cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural >/dev/null
+  sleep 5
+}
+
+# ---------- #407 3日・月・時間軸・天気カード ----------
+
+phase_407() {
+  local mode theme failed="" forecast='re:渋谷・\d\d:\d\d の予報'
+  reset_app
+  grant_all
+  new_calendar
+  # 板の地点は「東京」だが、アプリの地点検索 (language=ja, count=1) は「東京」が 0 件で天気が出ないので「渋谷」で撮る
+  event 定例 "$D0_0900" "$D0_1000" 渋谷
+  allday 出張 "$D0_ALLDAY" "$D0_ALLDAY_END"
+  harness WEATHER --es location 渋谷 >/dev/null
+  for mode in yes no; do
+    theme=$(theme_name "$mode")
+    night "$mode"
+    launch
+    tap 3日
+    # 曜日つきの日だけの見出しは3日表示にしか無い。「今日」と「~終了時刻」は一覧にしか無い
+    shot "design407-emu-views-1-$theme" 20 --expect 定例 --expect 出張 --expect 're:\d{1,2}\(.\)' \
+      --forbid 今日 --forbid 're:~\d{1,2}:\d\d'
+    tap 月
+    shot "design407-emu-views-2-$theme" 20 --expect 日 --expect 土
+    tap 時間軸
+    # 今日の時間軸は今の時刻の近くまで送られて開くので、終日の「出張」は上に隠れる
+    shot "design407-emu-views-3-$theme" 20 --expect 定例 --expect 09:00
+    tap 一覧
+    tap 定例
+    # 天気は面を開いた時に1回だけ取りに行くので、出なければアプリを開き直して取り直す (4回まで、合わせて2分以内)
+    local try=0 left deadline=$((SECONDS + 120))
+    until wait_for "$forecast" 15; do
+      left=$((deadline - SECONDS))
+      if [ "$try" -ge 4 ] || [ "$left" -le 25 ]; then
+        NOTE="weather card did not load after $try retries (needs network)"
+        break
+      fi
+      try=$((try + 1))
+      launch
+      tap 一覧
+      tap 定例
+    done
+    shot "design407-emu-home-4-weather-$theme" 10 --expect 定例 --expect 渋谷 --expect "$forecast" || failed=yes
+    NOTE=""
+  done
+  [ -z "$failed" ] || diagnose_weather
+}
+
+# 天気が出ない原因の切り分け。ログに書くだけで結果は変えない (天気は本物を取りに行く)
+diagnose_weather() {
+  local host
+  for host in geocoding-api.open-meteo.com api.open-meteo.com; do
+    # 0 か 124 (つながった後、相手が黙っていて timeout) なら届いている
+    log "weather diagnosis: nc $host:443 rc=$(sh_ "timeout 8 nc -w 5 $host 443 </dev/null >/dev/null 2>&1; echo \$?")"
+  done
+}
+
+# ---------- #408 日付の見出しと予定がない画面 ----------
+
+phase_408() {
+  local mode
+  reset_app
+  grant_all
+  new_calendar
+  allday 出張 "$D0_ALLDAY" "$D0_ALLDAY_END"
+  allday 定例 "$D1_ALLDAY" "$D1_ALLDAY_END"
+  for mode in yes no; do
+    night "$mode"
+    launch
+    shot "design408-emu-home-1-headers-$(theme_name "$mode")" 30 --expect 今日 --expect 明日 --expect 出張 --expect 定例
+  done
+  sh_ content delete --uri content://com.android.calendar/events --where "\"calendar_id=${CALENDAR_ID:-0}\"" >/dev/null
+  for mode in yes no; do
+    night "$mode"
+    launch
+    shot "design408-emu-home-3-empty-$(theme_name "$mode")" 30 --expect この先2週間の予定はありません --forbid 出張
+  done
+}
+
+# ---------- #337 鳴動画面と重ねて出す停止画面 ----------
+
+service_alive() { sh_ dumpsys activity services "$PKG" | grep -q "engine.AlarmService"; }
+
+wait_fire() {
+  local deadline=$((SECONDS + $1))
+  until service_alive; do
+    [ "$SECONDS" -lt "$deadline" ] || return 1
+    sleep 1
+  done
+}
+
+# 起動直後は音の一覧の登録が済んでおらず鳴らせないので、走査の完了を待つ (run_scenarios.sh と同じ印)
+wait_media_scan() {
+  local deadline=$((SECONDS + 90))
+  until adb logcat -d 2>/dev/null | grep -qE 'Scanned internal due to REASON_MOUNTED, found [1-9][0-9]* items'; do
+    [ "$SECONDS" -lt "$deadline" ] || { log "media scan not seen; continuing"; return 0; }
+    sleep 5
+  done
+}
+
+# 他アプリを前面にする。設定アプリは重ねた窓を隠すことがあるので、隠すなら次の候補にする
+FG_PKG=""
+open_other_app() {
+  local pkg top
+  for pkg in com.android.settings com.google.android.deskclock com.google.android.contacts \
+    com.google.android.documentsui com.android.documentsui com.android.chrome; do
+    sh_ pm path "$pkg" | grep -q '^package:' || continue
+    sh_ pm grant "$pkg" android.permission.POST_NOTIFICATIONS >/dev/null
+    if [ "$pkg" = com.android.settings ]; then
+      sh_ am start -W -a android.settings.SETTINGS >/dev/null
+    else
+      sh_ monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null
+    fi
+    sleep 5
+    top=$(sh_ dumpsys activity activities | grep -m1 topResumedActivity)
+    grep -q " $pkg/" <<< "$top" || continue
+    sh_ dumpsys window windows > "$OUT/.fg.window.txt"
+    if [ -z "$("${EMU[@]}" hiding-windows "$OUT/.fg.window.txt")" ]; then
+      FG_PKG=$pkg
+      return 0
+    fi
+    log "$pkg hides third-party overlays; trying the next app"
+    sh_ input keyevent KEYCODE_HOME >/dev/null
+  done
+  FG_PKG=none
+  return 1
+}
+
+# 2種類の窓のうち、画面に出ているのがねらいの方かを確かめる。重ねた窓はアプリの窓より常に上に出る
+check_window() {
+  local want=$1 overlays resumed=no top=none
+  sh_ dumpsys window windows > "$OUT/.ring.window.txt"
+  overlays=$("${EMU[@]}" overlay "$OUT/.ring.window.txt" "$PKG")
+  sh_ dumpsys activity activities | grep -qE "(topResumedActivity|ResumedActivity).*engine\.RingingActivity" && resumed=yes
+  if [ "${overlays:-0}" != 0 ]; then top=overlay; elif [ "$resumed" = yes ]; then top=activity; fi
+  WINDOW_STATE="top=$top overlay_windows=$overlays ringing_activity_resumed=$resumed"
+  if [ "$top" != "$want" ] || { [ "$want" = overlay ] && [ "$resumed" = yes ]; }; then
+    reason="wrong window: wanted $want"
+    return 1
+  fi
+}
+want_activity() { check_window activity; }
+want_overlay() { check_window overlay; }
+
+# ロック中の重ねた窓が撮れない時、鳴動が起きていて通知がロック画面に出ている事まで確かめる。
+# ring_shot の title を読む
+locked_overlay_hidden() {
+  local why
+  service_alive || return 1
+  sh_ dumpsys window | grep -q "isKeyguardShowing=true" || return 1
+  sh_ dumpsys activity activities | grep -qE "ResumedActivity.*engine\.RingingActivity" && return 1
+  sh_ dumpsys window windows > "$OUT/.ring.window.txt"
+  ui_dump "$1" || return 1
+  why=$("${SHOT[@]}" locked-overlay "$1" "$OUT/.ring.window.txt" "$title") && return 0
+  log "not the expected lock screen result: $why"
+  return 1
+}
+
+# ring_shot <name> <activity|overlay> <locked|app> <test|event>
+ring_shot() {
+  local name=$1 ui=$2 where=$3 kind=$4 id title=テスト鳴動 starts=まもなく開始 startsIn=0 lock=""
+  if [ "$kind" = event ]; then title=定例 starts='re:\d+分後に開始' startsIn=10; fi
+  unlock_screen
+  # 開いた事のある画面が残ると、そこから鳴動画面が開いて重ねた窓が畳まれる
+  sh_ am force-stop "$PKG" >/dev/null
+  if [ "$ui" = activity ]; then
+    appop USE_FULL_SCREEN_INTENT allow
+  else
+    appop USE_FULL_SCREEN_INTENT deny
+  fi
+  appop SYSTEM_ALERT_WINDOW allow
+  NOTE=""
+  if [ "$where" = app ]; then
+    if ! open_other_app; then
+      record "$name" FAIL "no other app could be brought to the front without hiding overlays"
+      sh_ input keyevent KEYCODE_HOME >/dev/null
+      return 1
+    fi
+    NOTE="other app: $FG_PKG"
+  else
+    sh_ locksettings set-pin "$PIN" | grep -q "Pin set to" || lock="set-pin failed"
+  fi
+  if ! id=$(harness SCHEDULE --ei seconds 25 --ei startsIn "$startsIn" --es label "$title"); then
+    record "$name" FAIL "could not schedule the ring"
+  else
+    [ "$where" = locked ] && sh_ input keyevent KEYCODE_SLEEP >/dev/null
+    if ! wait_fire 100; then
+      record "$name" FAIL "alarm service did not start"
+    else
+      sleep 5
+      if [ "$where" = locked ]; then
+        # 重ねた窓は消えた画面を点けないので、ロックを解かずに画面だけ点ける
+        sh_ input keyevent KEYCODE_WAKEUP >/dev/null
+        sleep 2
+        sh_ dumpsys window | grep -q "isKeyguardShowing=true" || lock="keyguard not showing"
+      elif [ "$ui" = activity ]; then
+        # ロック解除中は全画面の通知が画面を開かないので、通知を押した時と同じ画面を開く (adb root)
+        sh_ am start -n "$PKG/.engine.RingingActivity" --es instance_id "$id" >/dev/null
+        sleep 3
+      fi
+      if [ -n "$lock" ]; then
+        record "$name" FAIL "$lock"
+      else
+        PRECHECK="want_$ui"
+        [ "$where-$ui" = locked-overlay ] && EXPECTED_CHECK=locked_overlay_hidden
+        shot "$name" 25 --expect "$SLIDE_DESC" --expect "$title" --expect "$starts" \
+          --expect "re:スヌーズ \d+分" --expect "re:\d+月\d+日 \(.\)"
+        PRECHECK="" EXPECTED_CHECK=""
+        sh_ dumpsys window windows | grep -E "Window #[0-9]+ .*$PKG|ty=APPLICATION_OVERLAY" > "$OUT/$name.window.txt"
+      fi
+    fi
+    harness DISMISS --es id "$id" >/dev/null
+    sleep 3
+  fi
+  service_alive && sh_ am force-stop "$PKG" >/dev/null
+  if [ "$where" = locked ]; then
+    sh_ input keyevent KEYCODE_WAKEUP >/dev/null
+    sh_ locksettings clear --old "$PIN" >/dev/null
+  fi
+  unlock_screen
+  sh_ input keyevent KEYCODE_HOME >/dev/null
+  NOTE=""
+}
+
+phase_337() {
+  local ui
+  night yes
+  reset_app
+  grant_all
+  harness THEME --es id forest >/dev/null
+  launch
+  sh_ input keyevent KEYCODE_HOME >/dev/null
+  wait_media_scan
+  for ui in activity overlay; do ring_shot "ring337-test-locked-$ui" "$ui" locked test; done
+  for ui in activity overlay; do ring_shot "ring337-test-app-$ui" "$ui" app test; done
+  for ui in activity overlay; do ring_shot "ring337-event-locked-$ui" "$ui" locked event; done
+}
+
+# ---------- 本体 ----------
+
+wait_boot || exit 1
+adb root >/dev/null || { echo "adb root failed" >&2; exit 1; }
+sleep 3
+adb wait-for-device
+sh_ wm size 1080x2220 >/dev/null
+sh_ wm density 480 >/dev/null
+sh_ settings put system screen_off_timeout 1800000 >/dev/null
+sh_ cmd alarm set-timezone Asia/Tokyo >/dev/null
+set_locale ja-JP
+# 360x740dp でない端末の画像を残さない。指定が効いていれば最後の行がその値になる
+size=$(sh_ wm size | tail -1) density=$(sh_ wm density | tail -1)
+if [ "${size##* }" != 1080x2220 ] || [ "${density##* }" != 480 ]; then
+  echo "screen is not 360x740dp: $size / $density" >&2
+  exit 1
+fi
+
+# 予定の時刻より前の朝にそろえる (時間軸は今の時刻の近くを開き、次のアラームは今日の予定になる)
+sh_ settings put global auto_time 0 >/dev/null
+eval "$("${SHOT[@]}" times "$(sh_ date +%s)")"
+sh_ date "$CLOCK_0800" >/dev/null
+log "device time: $(sh_ date)"
+eval "$("${SHOT[@]}" times "$(sh_ date +%s)")"
+
+adb install -r "$APK" || exit 1
+
+for phase in "$@"; do
+  if [ ${#ONLY[@]} -gt 0 ] && [[ " ${ONLY[*]} " != *" $phase "* ]]; then
+    continue
+  fi
+  log "=== phase $phase"
+  "phase_${phase//-/_}"
+  PRECHECK="" EXPECTED_CHECK="" NOTE=""
+done
+
+rm -f "$OUT"/.*.xml "$OUT"/.*.txt
+echo "=== manifest"
+cat "$OUT/manifest.tsv"
+if [ ! -s "$OUT/manifest.tsv" ]; then
+  # PHASES_ONLY でこの環境の分が無い時は、撮らないのが正しい
+  [ ${#ONLY[@]} -gt 0 ] && exit 0
+  log "no shot was taken"
+  exit 1
+fi
+if grep -q $'\tFAIL\t' "$OUT/manifest.tsv"; then exit 1; fi
+exit 0

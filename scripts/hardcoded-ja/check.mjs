@@ -212,7 +212,7 @@ export function countAll(root) {
 //   base      : 比べる相手。PR では base ブランチの baseline (省略時は prBaseline と同じ)
 //   renames   : { 新パス: 旧パス }。rename されたファイルは旧パスの base の数を上限として引き継ぐ
 // 増加 (今の数 > base の上限) は kind なしの {file, was, now}。
-// understated: 今の数 > PR の baseline (手で下げすぎた・項目を消した。merge 後に master が赤くなる)
+// understated: 今の数 > PR の baseline (手で下げすぎた・項目を消した。merge 後に main が赤くなる)
 // raised: PR の baseline > base の上限。 stale: 今の数 < PR の baseline (下げ忘れ)。
 export function compare(current, prBaseline, base = prBaseline, renames = {}) {
   const ceiling = (file) => base[file] ?? (renames[file] !== undefined ? base[renames[file]] ?? 0 : 0);
@@ -251,7 +251,7 @@ export function formatError(e) {
   }
   if (e.kind === "understated") {
     return `${e.file}: 日本語の文字列リテラルは ${e.now} 個あるのに、baseline は ${e.was} 個しかありません (手で下げすぎ、または項目の削除)。` +
-      "baseline は --update で作り直してください。このまま merge すると master の検査が赤になります。";
+      "baseline は --update で作り直してください。このまま merge すると main の検査が赤になります。";
   }
   if (e.kind === "raised") {
     return `${e.file}: baseline が base ブランチの ${e.was} 個から ${e.now} 個に引き上げられています。baseline は下げる方向にしか変えられません。` +

@@ -178,11 +178,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # デフォルトブランチは master (develop は 2024 年の Flutter 版で放置中)。
-      # かつては develop 強制だったが全 PR が master 向けなので常に落ちていた (#28)
-      - name: Fail if base branch is not master
+      # デフォルトブランチは main (2026-12-22 に master から改名。develop は 2024 年の Flutter 版で放置中)。
+      # かつては develop 強制だったが全 PR が既定ブランチ向けなので常に落ちていた (#28)
+      - name: Fail if base branch is not main
         run: |
-          if [[ "${{ github.base_ref }}" != "master" ]]; then
-            echo "Error: Base branch is not 'master'. Please change the base branch to 'master'."
+          if [[ "${{ github.base_ref }}" != "main" ]]; then
+            echo "Error: Base branch is not 'main'. Please change the base branch to 'main'."
             exit 1
           fi

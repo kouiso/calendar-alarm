@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 画面撮影専用。inject.sh が CI 上でのみ androidApp/src/debug へ差し込む -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name="com.calendaralarm.designshot.DesignShotReceiver"
+            android:exported="true" />
+    </application>
+</manifest>

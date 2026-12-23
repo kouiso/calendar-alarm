@@ -100,6 +100,8 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        // AGP 9 で既定が false になった。defaultConfig の resValue（印刷サービスの有効・無効）に要る
+        resValues = true
     }
 
     testOptions {
@@ -133,6 +135,9 @@ android {
     kotlin {
         compilerOptions {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+            // kotlinx-datetime 0.7 以降は Clock を標準ライブラリの kotlin.time.Clock に任せる。
+            // kotlin.time の Clock・Instant は ExperimentalTime の印付きなので、モジュール全体で許す
+            optIn.add("kotlin.time.ExperimentalTime")
         }
     }
 }
@@ -161,7 +166,7 @@ dependencies {
     implementation(libs.kotlinx.datetime)
     implementation(libs.kotlinx.coroutines.android)
     // Googleカレンダー連携 (Calendar API の eventType 取得に必要)
-    implementation("com.google.android.gms:play-services-auth:21.3.0")
+    implementation("com.google.android.gms:play-services-auth:22.0.0")
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.pdfbox.android)
     // 落ちた時の stack trace を自動で集める。Analytics は入れない (breadcrumb が無くても集計と通知は動く)

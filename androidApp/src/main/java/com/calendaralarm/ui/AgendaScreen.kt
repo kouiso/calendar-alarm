@@ -133,7 +133,7 @@ fun AgendaScreen(
     var searchQuery by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
     var focusDate by remember {
-        mutableStateOf(kotlinx.datetime.Clock.System.now().toLocalDateTime(tz).date)
+        mutableStateOf(kotlin.time.Clock.System.now().toLocalDateTime(tz).date)
     }
     val pending by repository.pendingFlow().collectAsState(initial = emptyList())
     val settings by app.container.settings.flow.collectAsState(initial = null)
@@ -213,7 +213,7 @@ fun AgendaScreen(
                 onSelect = { i ->
                     viewMode = modes[i]
                     if (modes[i] != ViewMode.LIST) {
-                        focusDate = kotlinx.datetime.Clock.System.now()
+                        focusDate = kotlin.time.Clock.System.now()
                             .toLocalDateTime(tz).date
                     }
                 },
@@ -489,7 +489,7 @@ internal fun AgendaEmptyState(searching: Boolean) {
 
 @Composable
 private fun DayHeader(date: LocalDate, showWeekNumber: Boolean = false) {
-    val today = kotlinx.datetime.Clock.System.now().toLocalDateTime(tz).date
+    val today = kotlin.time.Clock.System.now().toLocalDateTime(tz).date
     // 言葉と、今日かどうか。色を言葉の文字で分けない
     val rel: Pair<String, Boolean>? = when (date) {
         today -> "今日" to true

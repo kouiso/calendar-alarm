@@ -25,7 +25,7 @@ import com.calendaralarm.ui.jaShort
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import com.calendaralarm.ui.theme.OutfitFontFamily
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone

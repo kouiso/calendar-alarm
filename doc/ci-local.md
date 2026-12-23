@@ -13,7 +13,7 @@ UTF-8 のロケールが要る。テスト名が日本語なので、`C` など�
 
 `task ci:ios` は既存手順と同じ iOS simulator ビルドである。
 Xcode と xcodegen が必要である。署名、端末登録、配布は行わない。
-`iosApp/**`・`shared/**`・Gradle 関連（`build.gradle.kts`・`settings.gradle.kts`・`gradle.properties`・`gradle/**`・`gradlew*`）・`scripts/ci.sh`・この workflow 自身を変える PR と master への push では、同じ simulator ビルドを `.github/workflows/ios_build.yml`（標準の macOS ランナー、署名・Secrets・配布なし）が走らせる。
+`iosApp/**`・`shared/**`・Gradle 関連（`build.gradle.kts`・`settings.gradle.kts`・`gradle.properties`・`gradle/**`・`gradlew*`）・`scripts/ci.sh`・この workflow 自身を変える PR と main への push では、同じ simulator ビルドを `.github/workflows/ios_build.yml`（標準の macOS ランナー、署名・Secrets・配布なし）が走らせる。
 `bash scripts/ci.sh ios-logic` は iOS の画面や SharedKit に依存しない計算（`iosApp/iosApp/ring-history.swift`）を
 macOS の swiftc で動かす単体テストである。シミュレータは要らない。
 Android の検査成功を iOS や emulator の成功とは扱わない。
@@ -31,7 +31,7 @@ Gradle も Android SDK も要らず、Node 22 だけで数秒で終わる。Andr
 - 比べる相手は base ブランチの `scripts/hardcoded-ja-baseline.json`（ファイルごとの個数）。PR（`GITHUB_BASE_REF` あり）では `git show origin/<base>:scripts/hardcoded-ja-baseline.json` で読むので、PR の中で baseline を上げても通らない。workflow は `fetch-depth: 0` で base ref を取る。ローカルや push では作業ツリーのファイルと比べる。
 - 1 ファイルでも base より増える、または載っていないファイルに 1 個でも出れば失敗する。baseline ファイルを base より上げる変更も失敗する。baseline を下げるのは通る。
 - 減ったのに baseline を下げていないときも失敗する（余白を後の PR が再利用できないように）。`node scripts/hardcoded-ja/check.mjs --update` を実行し、下がった数字をコミットする。
-- baseline を実際の数より手で下げた（項目を消した）ときも失敗する。merge 後に master が赤になるため。baseline は手で編集せず `--update` で作る。
+- baseline を実際の数より手で下げた（項目を消した）ときも失敗する。merge 後に main が赤になるため。baseline は手で編集せず `--update` で作る。
 - ファイルの rename は `git diff --name-status -M origin/<base>...HEAD` で検出し、旧パスの base の数を新パスの上限として引き継ぐ。分割（1 ファイルを複数に分ける）は検出しない。分割するときは、先に文言を resources へ移して数を減らしてから分けるか、元のファイルを残す。rename の検出はコミットを読み、数えるのは作業ツリーなので、手元で確かめるときは rename をコミットしてから回す（コミット前だと `understated` と出る）。
 - `audit` などと同じ名前の自前関数で包んだ文字列は数えない（名前だけで見ているため）。
 - base に baseline ファイルがまだ無いとき（この検査を入れる最初の PR）だけ、その PR の baseline を基準にする。base ref が取れないときは失敗する。
@@ -104,3 +104,23 @@ CI の `CI contract test` workflow（`.github/workflows/ci-contract.yml`、go-ta
 契約検査では Gradle、Xcode、実デバイス呼出しを代替する。
 既存 harness 注入と evaluator は実際のコードを実行する。
 この結果は実 SDK の build、emulator、実機、配布の成功とは区別する。
+
+## デザイン差分のスクリーンショット
+
+「360×740dp の emulator で撮って板と並べる」確かめ方の画像は、`.github/workflows/design_shot.yml`（`(design) screenshots at 360x740dp`）が GitHub のランナーで撮る。
+手動実行か、この workflow と `scripts/design-shot/**` を変える PR（下書きを含む）で回る。
+
+- 画像は `evidence/design-shot-<sha の先頭7文字>-<run_id>` ブランチの `evidence/design-shot/` に置かれる（同じ repo の PR と手動実行だけ）
+- `evidence/design-shot-*` ブランチは自動では消えずたまるので、使い終わった物は手で消す
+- 画面ごとの結果は `manifest.tsv` と job のログの末尾にある。失敗した画面は `FAIL-<名前>.png`
+- `EXPECTED-FAIL` は OS の決まりで撮れない画面（ロック中の重ねた停止画面。#337 で扱う）。鳴動の通知がロック画面に出ている事を確かめた時だけ付き、job は落とさない
+- 期待の文字を uiautomator の中身で確かめてから撮る。確かめられない画面は PASS にしない
+- 撮り直しは手動実行の `phases` で絞る。手元の KVM のある機械では次で撮れる（`adb root` が効く google_apis の emulator を起こしておく）。端末のアプリのデータ・画面の大きさ・時計・言語を書き換えるので、使い捨ての emulator で流す。`inject.sh` が差し込んだ `androidApp/src/debug` はコミットせず、終わったら消す
+
+```bash
+bash scripts/design-shot/inject.sh "$PWD"
+LC_ALL=C.UTF-8 ./gradlew :androidApp:assembleDebug
+bash scripts/design-shot/run.sh androidApp/build/outputs/apk/debug/androidApp-debug.apk build/design-shot 272
+python3 scripts/design-shot/test_shot.py   # 判定の部品の試験 (adb 不要)
+rm -rf androidApp/src/debug                 # 差し込んだ操作口の片付け
+```

@@ -6,16 +6,20 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +46,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.calendaralarm.data.AlarmRepository
@@ -52,7 +59,7 @@ import com.calendaralarm.ui.theme.OutfitFontFamily
 import com.calendaralarm.shared.model.AlarmKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.datetime.Instant
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -87,16 +94,58 @@ fun TimerScreen(repository: AlarmRepository, settings: SettingsRepository) {
     }
 }
 
+/** タイマーとストップウォッチの縦の寸法。配置と輪の直径の計算で同じ値を使う */
+internal object TimerLayoutSpec {
+    val PANE_PADDING = 24.dp
+    val RING_MAX = 260.dp
+    val RING_MIN = 200.dp
+    val RING_GAP = 28.dp
+    val CHIP_HEIGHT = 44.dp
+    val START_HEIGHT = 64.dp
+    val RUNNING_GAP = 32.dp
+    val CONTROL_HEIGHT = 52.dp
+    val LAP_GAP = 16.dp
+    const val LAPS_SHOWN = 5
+
+    /** 面の高さから余白と輪以外の中身を引いた残りを、輪の直径にする */
+    fun ringDiameter(paneHeight: Dp, belowRing: Dp): Dp =
+        (paneHeight - PANE_PADDING * 2 - belowRing).coerceIn(RING_MIN, RING_MAX)
+}
+
+internal const val RING_PANE_TAG = "timer-ring-pane"
+
+/**
+ * 輪と操作を中央に置く面。低い画面では輪を縮め、それでも入らなければ縦に送る。
+ * [belowRing] は輪より下の中身の高さ。
+ */
+@Composable
+private fun RingPane(belowRing: Dp, content: @Composable ColumnScope.(ringDiameter: Dp) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val diameter = TimerLayoutSpec.ringDiameter(maxHeight, belowRing)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .testTag(RING_PANE_TAG)
+                .verticalScroll(rememberScrollState())
+                // 送りの内側でも面の高さは保つ (中央寄せのため)
+                .heightIn(min = maxHeight)
+                .padding(TimerLayoutSpec.PANE_PADDING),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) { content(diameter) }
+    }
+}
+
 /**
  * 時計フェイス風リング。60分の目盛りを描き、中央に大きな数字を置く。
  * 進捗は持たない (鳴動エンジン側は残秒しか知らない) が、視覚的な「時計らしさ」を出す。
  */
 @Composable
-private fun ClockRing(content: @Composable () -> Unit) {
+private fun ClockRing(diameter: Dp, content: @Composable () -> Unit) {
     val ring = MaterialTheme.colorScheme.outlineVariant
     val accent = MaterialTheme.colorScheme.primary
     Box(contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(260.dp)) {
+        Canvas(Modifier.size(diameter)) {
             val r = size.minDimension / 2f
             drawCircle(
                 color = ring,
@@ -149,14 +198,14 @@ private fun TimerPane(repository: AlarmRepository, settings: SettingsRepository)
         }
     }
 
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
+    val belowRing = with(TimerLayoutSpec) {
+        if (timer != null) RUNNING_GAP + CONTROL_HEIGHT
+        else RING_GAP + CHIP_HEIGHT + RING_GAP + START_HEIGHT
+    }
+    RingPane(belowRing) { ringDiameter ->
         if (timer != null) {
             val remain = (timer.triggerAtMillis - nowMillis).coerceAtLeast(0)
-            ClockRing {
+            ClockRing(ringDiameter) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         formatRemaining(remain),
@@ -175,15 +224,15 @@ private fun TimerPane(repository: AlarmRepository, settings: SettingsRepository)
                     )
                 }
             }
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(TimerLayoutSpec.RUNNING_GAP))
             OutlinedButton(
                 onClick = { scope.launch { repository.onDismissed(timer.id) } },
-                modifier = Modifier.height(52.dp),
+                modifier = Modifier.height(TimerLayoutSpec.CONTROL_HEIGHT),
             ) {
                 Text(stringResource(R.string.common_cancel))
             }
         } else {
-            ClockRing {
+            ClockRing(ringDiameter) {
                 // ダイヤル中央は分数ホイール (Outfit 大数字 + 「分」)。スナップで1-90分。
                 MinuteWheel(
                     minutes = presetSeconds?.let { it / 60 } ?: (minutesInput.toIntOrNull() ?: 5),
@@ -193,7 +242,7 @@ private fun TimerPane(repository: AlarmRepository, settings: SettingsRepository)
                     },
                 )
             }
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(TimerLayoutSpec.RING_GAP))
             // 定型タイマープリセット (元アプリ: ゆで卵/パスタ等)。タップで分数セット、
             // 長押しで削除、「＋」で現在の分数を名前付き保存。
             Row(
@@ -248,7 +297,7 @@ private fun TimerPane(repository: AlarmRepository, settings: SettingsRepository)
                     text = { Text(stringResource(R.string.timer_preset_delete_confirm, target.label)) },
                 )
             }
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(TimerLayoutSpec.RING_GAP))
             Button(
                 onClick = {
                     val durationMillis = presetSeconds?.let { it * 1_000L }
@@ -262,7 +311,7 @@ private fun TimerPane(repository: AlarmRepository, settings: SettingsRepository)
                         repository.scheduleAdhoc(inst)
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(64.dp),
+                modifier = Modifier.fillMaxWidth().height(TimerLayoutSpec.START_HEIGHT),
                 shape = RoundedCornerShape(32.dp),
             ) { Text(stringResource(R.string.common_start), fontSize = 20.sp, fontWeight = FontWeight.SemiBold) }
         }
@@ -285,12 +334,13 @@ private fun StopwatchPane() {
     }
     val elapsed = accum + if (running) nowMillis - baseMillis else 0L
 
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        ClockRing {
+    val lapStyle = MaterialTheme.typography.bodyMedium
+    val lapHeight = with(LocalDensity.current) { lapStyle.lineHeight.toDp() }
+    val shownLaps = laps.asReversed().take(TimerLayoutSpec.LAPS_SHOWN)
+    val belowRing = with(TimerLayoutSpec) { RING_GAP + CONTROL_HEIGHT + LAP_GAP } + lapHeight * shownLaps.size
+
+    RingPane(belowRing) { ringDiameter ->
+        ClockRing(ringDiameter) {
             Text(
                 formatStopwatch(elapsed),
                 fontSize = 48.sp,
@@ -299,7 +349,7 @@ private fun StopwatchPane() {
                 letterSpacing = (-2).sp,
             )
         }
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(TimerLayoutSpec.RING_GAP))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(
                 onClick = {
@@ -311,27 +361,27 @@ private fun StopwatchPane() {
                         running = true
                     }
                 },
-                modifier = Modifier.height(52.dp),
+                modifier = Modifier.height(TimerLayoutSpec.CONTROL_HEIGHT),
             ) {
                 Text(stringResource(if (running) R.string.common_stop else R.string.common_start), fontSize = 16.sp)
             }
             OutlinedButton(
                 onClick = { laps = laps + elapsed },
                 enabled = running,
-                modifier = Modifier.height(52.dp),
+                modifier = Modifier.height(TimerLayoutSpec.CONTROL_HEIGHT),
             ) { Text(stringResource(R.string.timer_lap)) }
             OutlinedButton(
                 onClick = {
                     running = false; accum = 0L; laps = emptyList()
                 },
-                modifier = Modifier.height(52.dp),
+                modifier = Modifier.height(TimerLayoutSpec.CONTROL_HEIGHT),
             ) { Text(stringResource(R.string.timer_reset)) }
         }
-        Spacer(Modifier.height(16.dp))
-        laps.asReversed().take(5).forEachIndexed { i, lap ->
+        Spacer(Modifier.height(TimerLayoutSpec.LAP_GAP))
+        shownLaps.forEachIndexed { i, lap ->
             Text(
                 stringResource(R.string.timer_lap_row, laps.size - i, formatStopwatch(lap)),
-                style = MaterialTheme.typography.bodyMedium,
+                style = lapStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -358,7 +408,7 @@ private fun PresetChip(
             color = if (selected) accent
             else MaterialTheme.colorScheme.outline,
         ),
-        modifier = Modifier.height(44.dp).combinedClickable(
+        modifier = Modifier.height(TimerLayoutSpec.CHIP_HEIGHT).combinedClickable(
             onClick = onClick,
             onLongClick = onLongClick,
         ),

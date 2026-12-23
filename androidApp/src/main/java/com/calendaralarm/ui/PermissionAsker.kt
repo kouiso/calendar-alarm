@@ -40,7 +40,7 @@ import com.calendaralarm.ui.theme.NightModalSheet
 import com.calendaralarm.ui.theme.NightTokens
 import com.calendaralarm.ui.theme.StatusColors
 import kotlinx.coroutines.launch
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 
 /**
  * アプリを開いた時に、足りない許可を1つずつ自動で頼む (局長決定 2026-10-17 の1)。

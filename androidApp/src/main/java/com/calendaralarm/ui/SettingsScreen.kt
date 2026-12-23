@@ -1,5 +1,6 @@
 package com.calendaralarm.ui
 
+import android.accounts.AccountManager
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -88,6 +90,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -126,10 +129,11 @@ import com.calendaralarm.shared.model.InviteStatus
 import com.calendaralarm.shared.model.TitleCodeSettings
 import com.calendaralarm.ui.theme.AppPalette
 import com.calendaralarm.ui.theme.StatusColors
+import com.google.android.gms.auth.api.identity.Identity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1144,18 +1148,43 @@ private fun EventRulesCard(
                 onToggleType = { t -> scope.launch { settings.toggleEventType(t) } },
                 onToggleFree = { v -> scope.launch { settings.setRingFree(v) } },
             )
-            // Googleカレンダー連携 (eventType を API の正本から取得)
-            val googleLauncher = rememberLauncherForActivityResult(
+            // Googleカレンダー連携 (eventType を API の正本から取得)。
+            // OS の画面でアカウントを選び、そのアカウントにイベント読取の同意を求めてから登録する
+            val googleContext = LocalContext.current
+            var pendingGoogleEmail by rememberSaveable { mutableStateOf<String?>(null) }
+            val linkGoogleAccount: (String) -> Unit = { email ->
+                scope.launch {
+                    settings.addGoogleAccount(email)
+                    repository.resync("google-link")
+                }
+            }
+            val googleConsentLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.StartIntentSenderForResult()
+            ) { res ->
+                val email = pendingGoogleEmail
+                pendingGoogleEmail = null
+                // 同意画面で戻る・拒否した時は登録しない (トークンが取れないアカウントを連携中に見せないため)
+                val granted = res.resultCode == Activity.RESULT_OK && runCatching {
+                    Identity.getAuthorizationClient(googleContext).getAuthorizationResultFromIntent(res.data)
+                }.isSuccess
+                if (granted && email != null) linkGoogleAccount(email)
+            }
+            val googleChooserLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.StartActivityForResult()
             ) { res ->
-                runCatching {
-                    com.google.android.gms.auth.api.signin.GoogleSignIn
-                        .getSignedInAccountFromIntent(res.data).result?.email
-                }.getOrNull()?.let { email ->
-                    scope.launch {
-                        settings.addGoogleAccount(email)
-                        repository.resync("google-link")
-                    }
+                res.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)?.let { email ->
+                    Identity.getAuthorizationClient(googleContext)
+                        .authorize(com.calendaralarm.data.calendar.GoogleCalendarTypes.authorizationRequest(email))
+                        .addOnSuccessListener { result ->
+                            val consent = result.pendingIntent
+                            if (result.hasResolution() && consent != null) {
+                                pendingGoogleEmail = email
+                                googleConsentLauncher.launch(IntentSenderRequest.Builder(consent.intentSender).build())
+                            } else {
+                                // 以前に同意済みなら同意画面は出ないので、そのまま登録する
+                                linkGoogleAccount(email)
+                            }
+                        }
                 }
             }
             // 連携は複数アカウント持てる (#74)。アカウントごとに解除できる
@@ -1172,16 +1201,14 @@ private fun EventRulesCard(
                 }
             }
             IconSettingRow(Icons.Default.AccountCircle) {
-                val localContext = LocalContext.current
                 Text(
                     if (prefs.googleAccountEmails.isEmpty()) "未連携 (種別はタイトル推測)" else "別のアカウントも連携する",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = {
-                    // 別アカウントを選べるよう、前回のサインインを外してから選択画面を出す
-                    val client = com.calendaralarm.data.calendar.GoogleCalendarTypes.signInClient(localContext)
-                    client.signOut().addOnCompleteListener { googleLauncher.launch(client.signInIntent) }
+                    // OS の選択画面は毎回アカウントを選ばせるので、別アカウントもここから足せる
+                    googleChooserLauncher.launch(com.calendaralarm.data.calendar.GoogleCalendarTypes.accountChooserIntent())
                 }) { Text("連携") }
             }
             // 予定側リマインダーの取込 (既定ON: 元カレンダー通知の「何分前」で鳴らす)
