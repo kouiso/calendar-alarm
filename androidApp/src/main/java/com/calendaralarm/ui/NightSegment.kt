@@ -15,12 +15,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.calendaralarm.ui.theme.NightTokens
 
-/** .seg: 外の角 16・外の余白 2・ボタンの間 2。ボタンは高さ 40・角 12・文字 14 (選択中 SemiBold、ほか Medium) */
+/** .seg: 外の角 16・外の余白 2・ボタンの間 2。ボタンは高さ 40・角 12・文字 14 (選択中 SemiBold、ほか Medium)。selected が -1 ならどれも選ばない */
 @Composable
 fun NightSegment(
     labels: List<String>,
@@ -43,7 +45,8 @@ fun NightSegment(
                     .height(40.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (sel) NightTokens.segOn else Color.Transparent)
-                    .clickable { onSelect(i) },
+                    .clickable { onSelect(i) }
+                    .semantics { this.selected = sel },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

@@ -307,8 +307,13 @@ fun NightIconButton(
  * 場所は見た目の 32 にする (触れる範囲は 48 のまま)
  */
 @Composable
-fun NightSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    Switch(checked = checked, onCheckedChange = onCheckedChange, modifier = modifier.height(32.dp))
+fun NightSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Switch(checked = checked, onCheckedChange = onCheckedChange, modifier = modifier.height(32.dp), enabled = enabled)
 }
 
 /** .lnk: 幅いっぱい・高さ 44 以上・14sp Medium・--mu・背景なし */
@@ -326,6 +331,27 @@ fun NightLinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+/** .hero の輪1つ。中心は欄の右端と上端からの距離 */
+internal data class HeroRing(val centerFromRight: Dp, val centerFromTop: Dp, val radius: Dp, val alpha: Float)
+
+/** .hero::before (148・right -9・top -33) と ::after (104・right 13・top -11)。線は枠の内側なので半径は 0.5 小さい */
+internal val HERO_RINGS = listOf(
+    HeroRing(65.dp, 41.dp, 73.5.dp, 1f),
+    HeroRing(65.dp, 41.dp, 51.5.dp, 0.6f),
+)
+
+/** 二重の輪を線 1dp で描く。欄の外にはみ出すので、clip は呼ぶ側が先に付ける */
+fun Modifier.nightHeroRings(color: Color): Modifier = drawBehind {
+    HERO_RINGS.forEach { ring ->
+        drawCircle(
+            color = color.copy(alpha = color.alpha * ring.alpha),
+            radius = ring.radius.toPx(),
+            center = Offset(size.width - ring.centerFromRight.toPx(), ring.centerFromTop.toPx()),
+            style = Stroke(width = 1.dp.toPx()),
         )
     }
 }
