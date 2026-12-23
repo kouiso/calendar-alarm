@@ -2,7 +2,7 @@
 # 360x740dp の emulator で画面を撮る。design_shot.yml から呼ばれる。
 #
 #   run.sh <apk> <out_dir> <phase>...
-#     272 333 340 342 350 352 354 407 408 416 337 : API 35 で撮る (337 は鳴らすので最後に置く)
+#     272 333 338 340 342 350 352 354 407 408 416 337 : API 35 で撮る (337 は鳴らすので最後に置く)
 #     350-api32               : 正確なアラームの許可が欠ける列 (API 32 だけで起きる)
 #     352-api32               : 3ボタンの後ろの帯をアプリが塗る版 (API 34 以下)
 #   環境変数 PHASES_ONLY (空白区切り) があれば、その中の phase だけを撮る。
@@ -22,7 +22,7 @@ shift 2
 read -r -d '' -a ONLY <<< "${PHASES_ONLY:-}"
 for phase in "$@" ${ONLY[@]+"${ONLY[@]}"}; do
   case "$phase" in
-    272 | 333 | 340 | 342 | 350 | 350-api32 | 352 | 352-api32 | 354 | 407 | 408 | 416 | 337) ;;
+    272 | 333 | 338 | 340 | 342 | 350 | 350-api32 | 352 | 352-api32 | 354 | 407 | 408 | 416 | 337) ;;
     *) echo "unknown phase: $phase" >&2; exit 2 ;;
   esac
 done
@@ -267,12 +267,12 @@ launch() {
   sleep 3
 }
 
-# new_calendar [名前]  CALENDAR_ID に入れる
+# new_calendar [名前] [色]  CALENDAR_ID に入れる
 new_calendar() {
-  local name=${1:-design}
+  local name=${1:-design} color=${2:--7686920}
   sh_ "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=design&account_type=LOCAL' \
     --bind account_name:s:design --bind account_type:s:LOCAL --bind name:s:$name --bind calendar_displayName:s:$name \
-    --bind calendar_color:i:-7686920 --bind calendar_access_level:i:700 --bind ownerAccount:s:design --bind visible:i:1 --bind sync_events:i:1"
+    --bind calendar_color:i:$color --bind calendar_access_level:i:700 --bind ownerAccount:s:design --bind visible:i:1 --bind sync_events:i:1"
   CALENDAR_ID=$(sh_ content query --uri content://com.android.calendar/calendars --projection _id:name |
     sed -n 's/.*_id=\([0-9]*\), name='"$name"'$/\1/p' | tail -1)
   [ -n "$CALENDAR_ID" ] || log "calendar was not created"
@@ -346,6 +346,88 @@ phase_333() {
     shot "design333-emu-reasons-$(theme_name "$mode")" 30 --expect 会議 --expect 定例 \
       --expect 招待の返事で対象外 --expect カレンダーが鳴らさない設定 --forbid design --forbid muted
   done
+}
+
+# ---------- #338 予定の画面 ----------
+
+# 板の見本の4件。何分前は、カレンダーごとの設定で決める
+agenda_board_events() {
+  new_calendar 仕事
+  harness CALENDAR_MINUTES --es id "$CALENDAR_ID" --ei minutes 10 >/dev/null
+  event 定例ミーティング "$D0_0900" "$D0_1000" 会議室A
+  allday 出張 "$D1_ALLDAY" "$D1_ALLDAY_END"
+  new_calendar プライベート -744523
+  harness CALENDAR_MINUTES --es id "$CALENDAR_ID" --ei minutes 30 >/dev/null
+  event 歯医者 "$((D0_0900 + 16200000))" "$((D0_0900 + 18000000))"
+  new_calendar 趣味 -7941433
+  event ジム "$((D0_0900 + 32400000))" "$((D0_0900 + 36000000))"
+}
+
+# agenda_shots <板の列> <shot の引数>...  開き直して、ダークとライトで撮る。AGENDA_TAPS を順に押してから撮る
+AGENDA_TAPS=()
+agenda_shots() {
+  local col=$1 mode theme label
+  shift
+  for mode in yes no; do
+    theme=$(theme_name "$mode")
+    night "$mode"
+    launch
+    for label in ${AGENDA_TAPS[@]+"${AGENDA_TAPS[@]}"}; do tap "$label"; done
+    shot "design338-emu-$col-$theme" 20 "$@"
+  done
+  AGENDA_TAPS=()
+}
+
+phase_338() {
+  local missed="直近24時間に鳴らせなかったアラームが1件あります"
+  reset_app
+  grant_all
+  agenda_shots home-3 --expect この先2週間の予定はありません --expect なし
+
+  agenda_board_events
+  # 予定の詳細で札を押すと、その場で保存して面が閉じる。次に開くと札が選ばれ「既定に戻す」が出る
+  launch
+  tap 10分前
+  tap +5分前
+  agenda_shots home-1 --expect "10分前 +1" --expect 30分前 --expect 歯医者 --expect ジム --expect 今日 --expect 次のアラーム \
+    --expect 8:50 --forbid 既定に戻す --forbid "$missed"
+  # NOTE: 題は上の「次のアラーム」にも出るので、行にしか無い札を押す
+  AGENDA_TAPS=("10分前 +1")
+  agenda_shots home-4 --expect 会議室A --expect 鳴らさない --expect 1時間前 --expect +5分前 --expect 既定に戻す
+  AGENDA_TAPS=(3日)
+  agenda_shots views-1 --expect 歯医者 --expect 出張 --expect 're:\d{1,2}\(.\)' --forbid 今日
+  AGENDA_TAPS=(月)
+  agenda_shots views-2 --expect 日 --expect 土 --expect "10分前 +1"
+  AGENDA_TAPS=(時間軸)
+  agenda_shots views-3 --expect 09:00 --expect 're:今 \d\d:\d\d' --expect 9:00〜10:00
+
+  tap 一覧
+  tap 歯医者
+  tap 通知のみ
+  AGENDA_TAPS=(歯医者)
+  agenda_shots p142-1 --expect 通知のみ --expect 30分前 --expect 既定に戻す
+
+  # WHY: 許可が足りないと起動した時に許可を頼む面が重なるので、「あとで」で閉じてから撮る
+  harness MISSED --es label 起床 >/dev/null
+  agenda_shots p153-3 --expect "$missed" --expect 原因を見る --expect 定例ミーティング --forbid 直す
+  appop USE_FULL_SCREEN_INTENT deny
+  AGENDA_TAPS=(あとで)
+  agenda_shots home-2 --expect "$missed" --expect 許可が1つ足りません。鳴らない・止められないことがあります \
+    --expect 直す --expect 原因を見る --expect 定例ミーティング
+  appop USE_FULL_SCREEN_INTENT allow
+
+  # 週番号は、週の違う2日が並ぶ予定で撮る
+  reset_app
+  grant_all
+  new_calendar 仕事
+  event 定例ミーティング "$D0_0900" "$D0_1000"
+  event 定例 "$((D0_0900 + 604800000))" "$((D0_1000 + 604800000))"
+  harness SHOW --ez weeks true --ez next true >/dev/null
+  agenda_shots p151-2 --expect 次のアラーム --expect 定例 --expect 're:第\d+週'
+  harness SHOW --ez weeks false --ez next false >/dev/null
+  agenda_shots p151-3 --expect 定例 --forbid 次のアラーム --forbid 're:第\d+週'
+  # 鳴る前に予約を消す
+  reset_app
 }
 
 # ---------- #340 アラームの一覧と編集 ----------

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.calendaralarm.AppContainer
 import com.calendaralarm.CalendarAlarmApp
+import com.calendaralarm.data.db.ScheduledInstanceEntity
 import com.calendaralarm.engine.AlarmReceiver
 import com.calendaralarm.engine.AlarmService
 import com.calendaralarm.shared.model.AlarmInstance
@@ -43,6 +44,23 @@ class DesignShotReceiver : BroadcastReceiver() {
         when (intent.action?.substringAfterLast('.')) {
             "MUTE" -> container.settings.setMuteAll(intent.getBooleanExtra("on", true))
             "CALENDAR_OFF" -> container.repository.setCalendarPref(string("id"), enabled = false, minutesBefore = null)
+            "CALENDAR_MINUTES" -> container.repository.setCalendarPref(
+                string("id"), enabled = true, minutesBefore = intent.getIntExtra("minutes", 0),
+            )
+            "SHOW" -> {
+                container.settings.setShowWeekNumbers(intent.getBooleanExtra("weeks", false))
+                container.settings.setShowNextEvent(intent.getBooleanExtra("next", true))
+            }
+            // 鳴らさずに「鳴らず」の記録だけを作る (予定の画面の見逃しの帯はこの記録を数える)
+            "MISSED" -> container.repository.audit(
+                "MISS", "design-shot",
+                ring = ScheduledInstanceEntity(
+                    id = "design-shot-missed", triggerAtMillis = System.currentTimeMillis() - 3_600_000L,
+                    title = string("label"), kind = AlarmKind.STANDALONE.name, eventId = null, standaloneAlarmId = null,
+                    snoozeMinutes = 5, soundUri = null, minutesBefore = 0, eventStartMillis = null, snoozeSeq = 0,
+                    state = "MISSED",
+                ),
+            )
             "THEME" -> container.settings.setThemeId(string("id"))
             "WEATHER" -> container.settings.setWeatherLocation(string("location"))
             "SOUND" -> container.settings.setDefaultSoundUri(string("uri"))
