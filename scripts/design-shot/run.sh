@@ -2,7 +2,7 @@
 # 360x740dp の emulator で画面を撮る。design_shot.yml から呼ばれる。
 #
 #   run.sh <apk> <out_dir> <phase>...
-#     272 350 352 407 408 337 : API 35 で撮る (337 は鳴らすので最後に置く)
+#     272 333 350 352 407 408 337 : API 35 で撮る (337 は鳴らすので最後に置く)
 #     350-api32               : 正確なアラームの許可が欠ける列 (API 32 だけで起きる)
 #     352-api32               : 3ボタンの後ろの帯をアプリが塗る版 (API 34 以下)
 #   環境変数 PHASES_ONLY (空白区切り) があれば、その中の phase だけを撮る。
@@ -22,7 +22,7 @@ shift 2
 read -r -d '' -a ONLY <<< "${PHASES_ONLY:-}"
 for phase in "$@" ${ONLY[@]+"${ONLY[@]}"}; do
   case "$phase" in
-    272 | 350 | 350-api32 | 352 | 352-api32 | 407 | 408 | 337) ;;
+    272 | 333 | 350 | 350-api32 | 352 | 352-api32 | 407 | 408 | 337) ;;
     *) echo "unknown phase: $phase" >&2; exit 2 ;;
   esac
 done
@@ -252,12 +252,14 @@ launch() {
   sleep 3
 }
 
+# new_calendar [名前]  CALENDAR_ID に入れる
 new_calendar() {
+  local name=${1:-design}
   sh_ "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=design&account_type=LOCAL' \
-    --bind account_name:s:design --bind account_type:s:LOCAL --bind name:s:design --bind calendar_displayName:s:design \
+    --bind account_name:s:design --bind account_type:s:LOCAL --bind name:s:$name --bind calendar_displayName:s:$name \
     --bind calendar_color:i:-7686920 --bind calendar_access_level:i:700 --bind ownerAccount:s:design --bind visible:i:1 --bind sync_events:i:1"
-  CALENDAR_ID=$(sh_ content query --uri content://com.android.calendar/calendars --projection _id:account_name |
-    sed -n 's/.*_id=\([0-9]*\), account_name=design.*/\1/p' | tail -1)
+  CALENDAR_ID=$(sh_ content query --uri content://com.android.calendar/calendars --projection _id:name |
+    sed -n 's/.*_id=\([0-9]*\), name='"$name"'$/\1/p' | tail -1)
   [ -n "$CALENDAR_ID" ] || log "calendar was not created"
 }
 
@@ -297,6 +299,38 @@ phase_272() {
   tap Alarms
   shot mute-alarms-en 20 --expect "All alarms are muted" --expect Unmute --expect Muted --expect 7:00
   set_locale ja-JP
+}
+
+# ---------- #333 鳴らない理由 ----------
+
+# invite_declined <題> <開始ms> <終了ms>  別の人が作り、自分が辞退した予定
+invite_declined() {
+  local id
+  sh_ "content insert --uri 'content://com.android.calendar/events?caller_is_syncadapter=true&account_name=design&account_type=LOCAL' \
+    --bind calendar_id:i:${CALENDAR_ID:-0} --bind title:s:$1 --bind dtstart:l:$2 --bind dtend:l:$3 \
+    --bind eventTimezone:s:Asia/Tokyo --bind organizer:s:host@example.com --bind hasAttendeeData:i:1"
+  id=$(sh_ content query --uri content://com.android.calendar/events --projection _id --where "\"calendar_id=${CALENDAR_ID:-0}\"" |
+    sed -n 's/.*_id=\([0-9]*\).*/\1/p' | tail -1)
+  # NOTE: 自分 (カレンダーの持ち主) の返事を入れると、provider が予定の selfAttendeeStatus を書き直す。2 は辞退
+  sh_ "content insert --uri content://com.android.calendar/attendees --bind event_id:i:${id:-0} --bind attendeeEmail:s:design \
+    --bind attendeeRelationship:i:1 --bind attendeeType:i:1 --bind attendeeStatus:i:2"
+}
+
+phase_333() {
+  local mode
+  reset_app
+  grant_all
+  new_calendar
+  invite_declined 会議 "$D0_0900" "$D0_1000"
+  new_calendar muted
+  event 定例 "$D1_0900" "$D1_1000"
+  harness CALENDAR_OFF --es id "$CALENDAR_ID" >/dev/null
+  for mode in yes no; do
+    night "$mode"
+    launch
+    shot "design333-emu-reasons-$(theme_name "$mode")" 30 --expect 会議 --expect 定例 \
+      --expect 招待の返事で対象外 --expect カレンダーが鳴らさない設定 --forbid design --forbid muted
+  done
 }
 
 # ---------- #350 許可を頼む画面 ----------

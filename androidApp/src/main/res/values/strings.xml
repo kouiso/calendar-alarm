@@ -306,16 +306,15 @@
     <string name="mute_all_banner">すべてのアラームをミュート中です</string>
     <string name="mute_all_banner_unmute">解除</string>
     <string name="alarms_row_muted">ミュート中</string>
-    <string name="silence_reason_calendar_off">カレンダーを鳴らさない設定です</string>
-    <string name="silence_reason_account_off">アカウントを鳴らさない設定です</string>
-    <string name="silence_reason_all_day_off">終日の予定を鳴らさない設定です</string>
-    <string name="silence_reason_event_off">この予定を鳴らさない設定です</string>
-    <string name="silence_reason_invite">招待の予定を鳴らさない設定です</string>
-    <string name="silence_reason_event_type">この種類の予定を鳴らさない設定です</string>
-    <string name="silence_reason_free_time">空き時間の予定を鳴らさない設定です</string>
-    <string name="silence_reason_title_code">題名の指定で鳴らさない予定です</string>
-    <string name="silence_reason_calendar_action_off">カレンダーの動作の指定で鳴りません</string>
-    <string name="silence_reason_mute_all">すべてミュート中です</string>
+    <string name="silence_reason_calendar_off">カレンダーが鳴らさない設定</string>
+    <string name="silence_reason_account_off">アカウントが鳴らさない設定</string>
+    <string name="silence_reason_all_day_off">終日の予定は鳴らさない設定</string>
+    <string name="silence_reason_event_off">この予定は鳴らさない</string>
+    <string name="silence_reason_invite">招待の返事で対象外</string>
+    <string name="silence_reason_event_type">予定の種類で対象外</string>
+    <string name="silence_reason_free_time">「予定なし」の予定は対象外</string>
+    <string name="silence_reason_title_code">タイトルコードで鳴らさない</string>
+    <string name="silence_reason_calendar_action_off">カレンダーの鳴らし方が「鳴らさない」</string>
     <!-- 止めた後の確認と鳴り直し (#483) -->
     <string name="stop_confirm_channel">止めた後の確認</string>
     <plurals name="stop_confirm_minutes_left">

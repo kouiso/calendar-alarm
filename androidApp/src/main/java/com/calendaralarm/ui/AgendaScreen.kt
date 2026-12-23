@@ -54,7 +54,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import com.calendaralarm.shared.logic.SilenceReason
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -528,22 +527,6 @@ private fun DayHeader(date: LocalDate, showWeekNumber: Boolean = false) {
 }
 
 @Composable
-private fun silenceReasonLabel(reason: SilenceReason): String = stringResource(
-    when (reason) {
-        SilenceReason.CALENDAR_OFF -> R.string.silence_reason_calendar_off
-        SilenceReason.ACCOUNT_OFF -> R.string.silence_reason_account_off
-        SilenceReason.ALL_DAY_OFF -> R.string.silence_reason_all_day_off
-        SilenceReason.EVENT_OFF -> R.string.silence_reason_event_off
-        SilenceReason.INVITE -> R.string.silence_reason_invite
-        SilenceReason.EVENT_TYPE -> R.string.silence_reason_event_type
-        SilenceReason.FREE_TIME -> R.string.silence_reason_free_time
-        SilenceReason.TITLE_CODE -> R.string.silence_reason_title_code
-        SilenceReason.CALENDAR_ACTION_OFF -> R.string.silence_reason_calendar_action_off
-        SilenceReason.MUTE_ALL -> R.string.silence_reason_mute_all
-    },
-)
-
-@Composable
 internal fun EventRow(
     item: AlarmRepository.AgendaItem,
     onClick: () -> Unit,
@@ -594,52 +577,53 @@ internal fun EventRow(
                 },
                 maxLines = 1,
             )
-            // 「○分前」の札は予定名の下の段 (カレンダー名の前) に置く (#227)。
-            // 右端に並べると予定名が途中で切れるため
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // 「カレンダーの通知どおり」でアプリの何分前を使わない予定には札を出さない (#482)
-                val appOffsetUsed = item.ringTimes.isEmpty() ||
-                    item.ringTimes.any { it.source == AlarmExpander.RingSource.APP_OFFSET }
-                if (!item.muted && item.minutesBefore > 0 && appOffsetUsed) {
-                    Box(
-                        Modifier.background(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                            androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
-                        ).padding(horizontal = 8.dp, vertical = 3.dp),
-                    ) {
-                        Text(
-                            "${item.minutesBefore}分前" +
-                                if (item.effectiveExtraOffsets.isNotEmpty()) " +${item.effectiveExtraOffsets.size}" else "",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                }
+            val reasonLine = item.silenceReason?.let { silenceReasonLine(it) }
+            if (reasonLine != null) {
                 Text(
-                    listOfNotNull(
-                        item.calendarName,
-                        ev.location.takeIf { it.isNotBlank() },
-                    ).joinToString(" · "),
+                    reasonLine,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    modifier = Modifier.weight(1f),
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("event_reason_${ev.instanceKey}"),
                 )
+            } else {
+                // 「○分前」の札は予定名の下の段 (カレンダー名の前) に置く (#227)。
+                // 右端に並べると予定名が途中で切れるため
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // 「カレンダーの通知どおり」でアプリの何分前を使わない予定には札を出さない (#482)
+                    val appOffsetUsed = item.ringTimes.isEmpty() ||
+                        item.ringTimes.any { it.source == AlarmExpander.RingSource.APP_OFFSET }
+                    if (!item.muted && item.minutesBefore > 0 && appOffsetUsed) {
+                        Box(
+                            Modifier.background(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                            ).padding(horizontal = 8.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                "${item.minutesBefore}分前" +
+                                    if (item.effectiveExtraOffsets.isNotEmpty()) " +${item.effectiveExtraOffsets.size}" else "",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        listOfNotNull(
+                            item.calendarName,
+                            ev.location.takeIf { it.isNotBlank() },
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
             // この予定が何時に鳴るかと、どこから来た時刻か (#482)
             if (!item.muted) RingTimesLine(item)
-            // 鳴らない理由を小さく出す (#425)。EVENT_OFF (利用者がこの予定を止めた) だけは
-            // スイッチそのものが理由なので出さない。カレンダー単位の OFF など外からの
-            // 理由は、これが無いと「自分の設定が消えた」ように見えて設定を信用できなくなる
-            item.silenceReason?.takeIf { it != SilenceReason.EVENT_OFF }?.let { reason ->
-                Text(
-                    silenceReasonLabel(reason),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
         }
         // 鳴動状態アイコン (アラーム/通知のみ/鳴らさないの3状態)
         val (icon, iconTint) = when {
