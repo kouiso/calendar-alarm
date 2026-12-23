@@ -16,7 +16,7 @@ internal fun rememberMinuteNow(): State<Long> {
     val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 now.longValue = System.currentTimeMillis()
                 delay(60_000L - System.currentTimeMillis() % 60_000L)

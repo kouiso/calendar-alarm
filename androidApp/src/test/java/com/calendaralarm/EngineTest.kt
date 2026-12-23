@@ -268,13 +268,23 @@ class EngineTest {
         assertNull(denied.nextStandaloneTriggerAt(id))
         assertTrue("一覧にも鳴ると出さない", denied.pendingFlow().first().isEmpty())
 
-        denied.upsertStandaloneAlarm(alarm.copy(id = id))
-        assertNull("断られたまま保存し直す", denied.nextStandaloneTriggerAt(id))
-
         allow = true
         denied.resync("test")
-        assertNotNull(denied.nextStandaloneTriggerAt(id))
+        assertNotNull("裏の再同期で予約できたら戻す", denied.nextStandaloneTriggerAt(id))
         assertEquals(1, denied.pendingFlow().first().size)
+
+        allow = false
+        denied.upsertStandaloneAlarm(alarm.copy(id = id))
+        assertNull("断られたまま保存し直す", denied.nextStandaloneTriggerAt(id))
+    }
+
+    @Test
+    fun `普通に予約した回が読む前に鳴り始めても次の時刻として返す`() = runBlocking {
+        val soon = java.time.LocalDateTime.now().plusHours(1)
+        val id = repository.upsertStandaloneAlarm(StandaloneAlarm(hour = soon.hour, minute = soon.minute))
+        val row = db.scheduledInstances().liveForAlarm(id).single()
+        db.scheduledInstances().setState(row.id, "FIRED")
+        assertEquals(row.triggerAtMillis, repository.nextStandaloneTriggerAt(id))
     }
 
     /** 0時の直後は「5分前」が今日の時刻にならないので、その間は試さない */
