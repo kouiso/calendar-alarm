@@ -153,6 +153,8 @@ struct AlarmEditView: View {
     let isNew: Bool
     @State private var newException = Date()
     @State private var anchorDate = Date()
+    // NOTE: 開いたまま端末のタイムゾーンが変わっても、出した日と保存する日を同じにするため、開いた時の値を控える
+    @State private var anchorZone: TimeZone = .current
 
     private static let weekdays = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]
 
@@ -206,6 +208,7 @@ struct AlarmEditView: View {
                                 .contains(alarm.effectiveRepeatMode) {
                                 DatePicker(alarm.effectiveRepeatMode == "MONTHLY" ? "毎月の日" : "起点日",
                                            selection: $anchorDate, displayedComponents: .date)
+                                    .environment(\.timeZone, anchorZone)
                                     .font(NightTheme.font(13))
                             }
                             if ["INTERVAL_DAYS", "INTERVAL_WEEKS", "INTERVAL_MONTHS"]
@@ -290,8 +293,9 @@ struct AlarmEditView: View {
 
     /// 編集画面を開いた時点で起点日を復元する (UTC 日付 → ローカル Date)。
     private func loadAnchor() {
+        anchorZone = .current
         if let m = alarm.repeatAnchorMillis {
-            anchorDate = Date(timeIntervalSince1970: TimeInterval(m) / 1000)
+            anchorDate = RepeatAnchor.pickerDate(fromAnchorMillis: m, zone: anchorZone)
         }
     }
 
@@ -303,11 +307,7 @@ struct AlarmEditView: View {
             alarm.repeatAnchorMillis = nil
             return
         }
-        let comps = Calendar.current.dateComponents([.year, .month, .day], from: anchorDate)
-        var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
-        if let d = utc.date(from: comps) {
-            alarm.repeatAnchorMillis = Int64(d.timeIntervalSince1970 * 1000)
-        }
+        alarm.repeatAnchorMillis = RepeatAnchor.anchorMillis(fromPickerDate: anchorDate, zone: anchorZone)
         // 曜日モード以外では曜日指定は意味を持たないので空にする
         if alarm.effectiveRepeatMode != "WEEKLY" { alarm.daysOfWeek = [] }
     }
@@ -370,5 +370,31 @@ struct Chip: View {
         .padding(.horizontal, 8).padding(.vertical, 4)
         .background(Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
         .foregroundStyle(.secondary)
+    }
+}
+
+/// 周期アラームの起点日の変換 (#240)。保存の形は「その日付の UTC 0時」のミリ秒
+enum RepeatAnchor {
+    /// 保存値 → DatePicker に渡す Date (同じ年月日の、zone の正午)
+    static func pickerDate(fromAnchorMillis millis: Int64, zone: TimeZone = .current) -> Date {
+        let saved = Date(timeIntervalSince1970: TimeInterval(millis) / 1000)
+        var comps = gregorian(.gmt).dateComponents([.year, .month, .day], from: saved)
+        // NOTE: 夏時間で 0:00 が無い日でも年月日がずれないよう、0時ではなく正午にする
+        comps.hour = 12
+        return gregorian(zone).date(from: comps) ?? saved
+    }
+
+    /// DatePicker の Date → 保存値 (zone で読んだ年月日の UTC 0時)
+    static func anchorMillis(fromPickerDate date: Date, zone: TimeZone = .current) -> Int64 {
+        let comps = gregorian(zone).dateComponents([.year, .month, .day], from: date)
+        let day = gregorian(.gmt).date(from: comps) ?? date
+        return Int64(day.timeIntervalSince1970 * 1000)
+    }
+
+    // NOTE: Calendar.current だと、端末の暦が和暦の時に年が元号の年になる
+    private static func gregorian(_ zone: TimeZone) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar
     }
 }
