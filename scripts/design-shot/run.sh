@@ -17,7 +17,9 @@ APK=${1:?$usage}
 OUT=${2:?$usage}
 shift 2
 [ $# -gt 0 ] || { echo "$usage" >&2; exit 2; }
-for phase in "$@"; do
+# 手動実行の入力の打ち間違いを、何も撮らずに成功にしない
+read -r -d '' -a ONLY <<< "${PHASES_ONLY:-}"
+for phase in "$@" ${ONLY[@]+"${ONLY[@]}"}; do
   case "$phase" in
     272 | 350 | 350-api32 | 352 | 407 | 408 | 337) ;;
     *) echo "unknown phase: $phase" >&2; exit 2 ;;
@@ -119,6 +121,12 @@ shot() {
   return 1
 }
 
+# 撮る前の段で失敗した画面を記録し、その時の画面を残す
+fail_shot() {
+  adb exec-out screencap -p > "$OUT/FAIL-$1.png" 2>/dev/null
+  record "$1" FAIL "$2"
+}
+
 # 一致する文字か content-desc を押す。複数あれば一番下の物 (下タブ・予定の行) を押す
 tap() {
   local query=$1 xy deadline=$((SECONDS + 15))
@@ -157,6 +165,7 @@ scroll_to_end() {
     prev=$now
   done
   log "scroll did not settle after $i swipes"
+  return 1
 }
 
 # ---------- 端末 ----------
@@ -343,18 +352,37 @@ phase_350_api32() {
 # tab_shot <name> <経路> <下タブの名前>
 tab_shot() {
   local name=$1 route=$2 label=$3
-  local args=(--expect 予定 --expect アラーム --expect タイマー --expect 設定)
+  local args=(--expect 予定 --expect アラーム --expect タイマー --expect 設定 --expect "$(tab_marker "$route")")
   case "$route" in
     agenda) args+=(--expect 定例) ;;
-    alarms) args+=(--expect アラーム追加) ;;
-    timer) args+=(--expect ストップウォッチ --timer-button) ;;
-    settings) args+=(--expect 鳴動の状態) ;;
+    timer) args+=(--timer-button) ;;
   esac
   tap "$label"
   shot "$name" 15 "${args[@]}"
 }
 
 TABS=(agenda:予定 alarms:アラーム timer:タイマー settings:設定)
+
+# そのタブにしか無い物
+tab_marker() {
+  case "$1" in
+    agenda) echo 予定を検索 ;;
+    alarms) echo アラーム追加 ;;
+    timer) echo ストップウォッチ ;;
+    settings) echo 鳴動の状態 ;;
+  esac
+}
+
+# 端末のナビゲーションの方式 (3ボタン=0、ジェスチャー=2)。切り替わらないまま撮らないよう確かめる
+check_nav() {
+  local mode
+  mode=$(sh_ settings get secure navigation_mode)
+  [ "$mode" = "$1" ] && return 0
+  reason="navigation_mode is $mode, expected $1"
+  return 1
+}
+want_gesture() { check_nav 2; }
+want_three_button() { check_nav 0; }
 
 phase_352() {
   local mode t route label day from to i theme
@@ -370,6 +398,7 @@ phase_352() {
   done
   sh_ cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural >/dev/null
   sleep 3
+  PRECHECK=want_gesture
   for mode in yes no; do
     theme=$(theme_name "$mode")
     night "$mode"
@@ -384,8 +413,12 @@ phase_352() {
   for t in "${TABS[@]}"; do
     route=${t%%:*} label=${t#*:}
     tap "$label"
-    scroll_to_end
-    if [ "$route" = timer ]; then
+    # 別のタブの下端を撮らないよう、送る前にそのタブに居る事を確かめる
+    if ! wait_for "$(tab_marker "$route")" 10; then
+      fail_shot "tab-$route-bottom-dark" "the $route tab did not open"
+    elif ! scroll_to_end; then
+      fail_shot "tab-$route-bottom-dark" "scroll did not settle"
+    elif [ "$route" = timer ]; then
       shot "tab-$route-bottom-dark" 15 --above-tab-bar --timer-button
     else
       shot "tab-$route-bottom-dark" 15 --above-tab-bar
@@ -394,12 +427,13 @@ phase_352() {
   sh_ cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton >/dev/null
   sleep 5
   launch
+  PRECHECK=want_three_button
   for t in "${TABS[@]}"; do
     route=${t%%:*} label=${t#*:}
     NOTE="three-button navigation"
     tab_shot "tab-$route-3button-dark" "$route" "$label"
   done
-  NOTE=""
+  NOTE="" PRECHECK=""
   sh_ cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural >/dev/null
   sleep 5
 }
@@ -419,7 +453,9 @@ phase_407() {
     night "$mode"
     launch
     tap 3日
-    shot "design407-emu-views-1-$theme" 20 --expect 定例 --expect 出張
+    # 曜日つきの日だけの見出しは3日表示にしか無い。「今日」と「~終了時刻」は一覧にしか無い
+    shot "design407-emu-views-1-$theme" 20 --expect 定例 --expect 出張 --expect 're:\d{1,2}\(.\)' \
+      --forbid 今日 --forbid 're:~\d{1,2}:\d\d'
     tap 月
     shot "design407-emu-views-2-$theme" 20 --expect 日 --expect 土
     tap 時間軸
@@ -541,7 +577,11 @@ ring_shot() {
   appop SYSTEM_ALERT_WINDOW allow
   NOTE=""
   if [ "$where" = app ]; then
-    open_other_app
+    if ! open_other_app; then
+      record "$name" FAIL "no other app could be brought to the front without hiding overlays"
+      sh_ input keyevent KEYCODE_HOME >/dev/null
+      return 1
+    fi
     NOTE="other app: $FG_PKG"
   else
     sh_ locksettings set-pin "$PIN" | grep -q "Pin set to" || lock="set-pin failed"
@@ -612,6 +652,12 @@ sh_ wm density 480 >/dev/null
 sh_ settings put system screen_off_timeout 1800000 >/dev/null
 sh_ cmd alarm set-timezone Asia/Tokyo >/dev/null
 set_locale ja-JP
+# 360x740dp でない端末の画像を残さない。指定が効いていれば最後の行がその値になる
+size=$(sh_ wm size | tail -1) density=$(sh_ wm density | tail -1)
+if [ "${size##* }" != 1080x2220 ] || [ "${density##* }" != 480 ]; then
+  echo "screen is not 360x740dp: $size / $density" >&2
+  exit 1
+fi
 
 # 予定の時刻より前の朝にそろえる (時間軸は今の時刻の近くを開き、次のアラームは今日の予定になる)
 sh_ settings put global auto_time 0 >/dev/null
@@ -623,7 +669,7 @@ eval "$("${SHOT[@]}" times "$(sh_ date +%s)")"
 adb install -r "$APK" || exit 1
 
 for phase in "$@"; do
-  if [ -n "${PHASES_ONLY:-}" ] && ! tr ' ' '\n' <<< "$PHASES_ONLY" | grep -qxF -- "$phase"; then
+  if [ ${#ONLY[@]} -gt 0 ] && [[ " ${ONLY[*]} " != *" $phase "* ]]; then
     continue
   fi
   log "=== phase $phase"
@@ -636,7 +682,7 @@ echo "=== manifest"
 cat "$OUT/manifest.tsv"
 if [ ! -s "$OUT/manifest.tsv" ]; then
   # PHASES_ONLY でこの環境の分が無い時は、撮らないのが正しい
-  [ -n "${PHASES_ONLY:-}" ] && exit 0
+  [ ${#ONLY[@]} -gt 0 ] && exit 0
   log "no shot was taken"
   exit 1
 fi
