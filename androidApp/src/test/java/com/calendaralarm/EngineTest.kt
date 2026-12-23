@@ -242,7 +242,6 @@ class EngineTest {
         val local = Instant.fromEpochMilliseconds(next).toLocalDateTime(TimeZone.currentSystemDefault())
         assertEquals(passed.hour to passed.minute, local.hour to local.minute)
 
-        // 保存し直しても同じ id を返し、切ると次は無い
         assertEquals(id, repository.upsertStandaloneAlarm(StandaloneAlarm(id = id, enabled = false, hour = 7, minute = 0)))
         assertNull(repository.nextStandaloneTriggerAt(id))
         assertTrue(other != id)

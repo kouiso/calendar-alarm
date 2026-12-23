@@ -224,6 +224,7 @@ set_locale() {
 }
 
 night() { sh_ cmd uimode night "$1" >/dev/null; sleep 2; }
+font_scale() { sh_ settings put system font_scale "$1" >/dev/null; sleep 2; }
 theme_name() { [ "$1" = yes ] && echo dark || echo light; }
 
 appop() {
@@ -347,7 +348,7 @@ save_notice() {
   else
     record "$name" FAIL "the toast was gone when the screen was captured: $text"
   fi
-  # 次の知らせと重ねない
+  # WHY: 前の知らせが残っている間に次を撮ると、どちらの知らせか分からない
   sleep 4
 }
 
@@ -375,6 +376,10 @@ phase_280() {
   save_notice "$name-saved-off" 6:20 保存 "保存しました。このアラームはオフです"
   harness MUTE --ez on true >/dev/null
   save_notice "$name-saved-muted" 6:00 保存 "保存しました。すべてのアラームをミュート中なので鳴りません"
+  # NOTE: 文は出ていれば PASS になる。Android は文字の Toast を2行で切るので、「鳴りません」まで見えるかは写真で見る
+  font_scale 2.0
+  save_notice "$name-saved-muted-large" 6:00 保存 "保存しました。すべてのアラームをミュート中なので鳴りません"
+  font_scale 1.0
   harness MUTE --ez on false >/dev/null
   set_locale en-US
   launch

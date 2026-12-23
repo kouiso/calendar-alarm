@@ -76,7 +76,7 @@ class DesignShotReceiver : BroadcastReceiver() {
                     // 月曜 1 から日曜 7 までの数字を続けて書く ("25" は火・金)
                     daysOfWeek = intent.getStringExtra("days").orEmpty().map { DayOfWeek(it.digitToInt()) }.toSet(),
                     exceptions = setOfNotNull(intent.getStringExtra("skip")?.let(LocalDate::parse)),
-                    // monthlyFrom を渡すと、その日を起点にした「毎月」になる
+                    // NOTE: monthlyFrom を渡すと、その日を起点にした「毎月」になる
                     repeatMode = if (intent.hasExtra("monthlyFrom")) RepeatMode.MONTHLY else null,
                     repeatAnchorMillis = intent.getStringExtra("monthlyFrom")
                         ?.let { LocalDate.parse(it).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds() },
