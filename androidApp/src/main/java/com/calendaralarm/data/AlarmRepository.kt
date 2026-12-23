@@ -1080,6 +1080,39 @@ class AlarmRepository(
     // ---- 展開・適用 ----
 
     /**
+     * DB の PENDING を近い順に AlarmManager へ張り直す (#356)。カレンダーは読まない。
+     * 期限切れと猶予内の過ぎた行の扱いは [resync] と同じ。行の状態と時刻は変えない。
+     * 復元の門は呼び出し側が待つ (ロック中の起動では待てないため)。
+     * @return 予約できた件数
+     */
+    suspend fun rearmPending(reason: String): Int = withContext(Dispatchers.IO) {
+        markMissed().let { if (it > 0) onMissed?.invoke(it) }
+        val muteAll = ScheduleSettings.of(settings.flow.first()).muteAll
+        val armed = ringTransitionLock.withLock {
+            val enabledAlarmIds = db.standaloneAlarms().all().filter { it.enabled }.map { it.id }.toSet()
+            db.scheduledInstances().pending()
+                .mapNotNull { it.toRowOrNull()?.instance }
+                // WHY: 設定を変えた直後に電源が切れると、再同期が取り消すはずの行が残る。猶予内だとここで鳴ってしまう
+                .filterNot { inst ->
+                    val parent = inst.standaloneAlarmId
+                    (parent != null && parent !in enabledAlarmIds) ||
+                        (muteAll && inst.delivery == EventAction.ALARM &&
+                            inst.kind != AlarmKind.TIMER && inst.kind != AlarmKind.NOTIFICATION)
+                }
+                .sortedBy { it.triggerAtMillis }
+                .count { inst ->
+                    val accepted = scheduler.schedule(inst.copy(triggerAtMillis = maxOf(inst.triggerAtMillis, nowMillis())))
+                    noteAccepted(inst, accepted)
+                    if (!accepted) audit("EXACT_DENIED", "$reason ${inst.id}")
+                    accepted
+                }
+        }
+        // WHY: RESYNC で書くと、診断の「最後の同期」がカレンダーを見ていない張り直しを指す
+        audit("BOOT_REARM", "reason=$reason armed=$armed")
+        armed
+    }
+
+    /**
      * 全ソースを再展開して予約を理想状態に合わせる。
      * カレンダー権限が無くても単発アラームは展開する（部分動作を優先）。
      */

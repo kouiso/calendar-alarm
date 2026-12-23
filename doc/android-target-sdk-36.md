@@ -3,7 +3,7 @@
 Android 16（API 36）の挙動変更が、アラームの動きに影響するかを確かめた結果である（#356）。
 
 - 確認した日: 2026-12-24
-- 確かめたコード: `main` の `bf34732`。行番号もこの版のもの
+- 確かめたコード: `main` の `bf34732`。行番号もこの版のもの。行 11 の直し（#NNN）はこの後に入れた
 - 読んだ公式の頁（どちらも最終更新は 2026-12-22 UTC）
   - 対象 API が 36 のアプリだけの変更（下の表で「16」）: https://developer.android.com/about/versions/16/behavior-changes-16
   - 対象 API に関係なく全部のアプリの変更（下の表で「all」）: https://developer.android.com/about/versions/16/behavior-changes-all
@@ -25,13 +25,13 @@ Android 16（API 36）の挙動変更が、アラームの動きに影響する�
 | 2 | 全画面の通知 | 該当の節なし | `engine/AlarmService.kt:755`（`setFullScreenIntent`）、`:708`（`canUseFullScreenIntent`）<br>`engine/StopConfirmNotifier.kt:94` | 影響なし（公式の一覧に該当の節なし。確認日 2026-12-24）。API 36 の `locked` も PASS |
 | 3 | 常駐サービスの型と、裏からの起動 | 該当の節なし（型の変更は health だけ。行 13） | `engine/AlarmReceiver.kt:53`（`startForegroundService`）<br>`engine/AlarmService.kt:639`（`FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED`）<br>`AndroidManifest.xml:83`（`systemExempted`） | 影響なし（公式の一覧に該当の節なし。確認日 2026-12-24）。API 36 の4つのシナリオで `NO_FIRE` は出ていない |
 | 4 | 通知の許可 | 該当の節なし | `ui/Permissions.kt:109-113`（`POST_NOTIFICATIONS` の確認） | 影響なし（公式の一覧に該当の節なし。確認日 2026-12-24） |
-| 5 | 再起動の後の受信と、そこからの起動 | 該当の節なし | `engine/BootReceiver.kt:25`（`SyncWorker.enqueueNow` を呼ぶだけ。常駐サービスは起動しない） | 未決。シナリオ `reboot` の API 36 の結果待ち。公式の一覧に該当の節なし（確認日 2026-12-24） |
+| 5 | 再起動の後の受信と、そこからの起動 | 該当の節なし | `engine/BootReceiver.kt` の `handle`（予約を張り直して `SyncWorker` を頼む。常駐サービスは起動しない） | 未決。シナリオ `reboot` の API 36 の結果待ち。公式の一覧に該当の節なし（確認日 2026-12-24） |
 | 6 | 戻る操作（予測型の戻るが既定で有効。3ボタンの長押しにも付く） | 16「Migration or opt-out required for predictive back」<br>all「Support for 3-button navigation」 | `onBackPressed`・`BackHandler`・`OnBackInvoked`・`KEYCODE_BACK`・`enableOnBackInvokedCallback` の検索は 0 件 | 影響なし。アプリのコードは戻るを横取りしない。画面の戻りは Navigation と Material3 と OS の既定に任せている |
 | 7 | 画面の端まで描く動きの免除が使えなくなる | 16「Edge to edge opt-out going away」 | `windowOptOutEdgeToEdgeEnforcement` の検索は 0 件。余白を取る所は下の「画面の端の余白」 | 影響なし。免除を使っていない |
 | 8 | 大きい画面で向きと大きさの固定が無視される | 16「Ignore orientation, resizability, and aspect ratio restrictions」<br>all「Virtual device owner overrides」 | `screenOrientation`・`resizeableActivity`・`minAspectRatio`・`maxAspectRatio`・`setRequestedOrientation` の検索は 0 件 | 影響なし。固定していないので、無視される指定が無い |
 | 9 | `scheduleAtFixedRate` の取りこぼし分の実行回数 | 16「Fixed rate work scheduling optimization」 | `scheduleAtFixedRate` の検索は `androidApp/src/main` と `shared/src/commonMain` で 0 件 | 影響なし |
 | 10 | 裏からの画面起動の許可の渡し方（`MODE_BACKGROUND_ACTIVITY_START_ALLOWED` の非推奨） | 該当の節なし（確認日 2026-12-24） | `engine/RingingActivity.kt` の `sourceOpenStartMode`。API 36 以上は `MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS` を渡す | 影響あり（直した。#506） |
-| 11 | ジョブの実行枠（対象 API に関係なく Android 16 の端末で変わる） | all「JobScheduler quota optimizations」 | `data/sync/SyncWorker.kt:84`（枠を超えたら通常の仕事に落ちる指定）<br>`engine/BootReceiver.kt:25`<br>`CalendarAlarmApp.kt:186`（12時間ごとの仕事） | 未決。理由と待ちは下の「ジョブの実行枠」 |
+| 11 | ジョブの実行枠（対象 API に関係なく Android 16 の端末で変わる） | all「JobScheduler quota optimizations」 | `engine/BootReceiver.kt` の `handle`<br>`data/AlarmRepository.kt` の `rearmPending`<br>`data/sync/SyncWorker.kt:84`（枠を超えたら通常の仕事に落ちる指定） | 影響あり（直した。#NNN）。下の「ジョブの実行枠」 |
 | 12 | 16 KB のページの端末 | all「16 KB page size compatibility mode」 | 配布物の中の `.so`。この文書では見ていない | 影響あり（別 issue。#220）。検査 `page-size-16k` は #220 の子 G3 が受け持つ。実際に並びがずれた `.so` があるかは未確認 |
 | 13 | 常駐サービスの型 health の権限 | 16「Health and fitness permissions」 | `BODY_SENSORS`・`FOREGROUND_SERVICE_TYPE_HEALTH` の検索は 0 件 | 影響なし。health の型を使っていない |
 | 14 | 受信の優先度がプロセスをまたいで効かなくなる | all「Ordered broadcast priority scope no longer global」 | `android:priority`・`sendOrderedBroadcast`・`android:process` の検索は 0 件。`setPriority` の4件は全部通知の優先度 | 影響なし。受信の順番に頼っていない |
@@ -60,11 +60,11 @@ Android 16（API 36）の挙動変更が、アラームの動きに影響する�
 ## ジョブの実行枠
 
 - 予約済みのアラームは `setAlarmClock` で鳴る。ジョブの枠には左右されない。
-- 再起動の直後は違う。AlarmManager の予約は再起動で消える。`BootReceiver` は予約を自分で戻さず、`SyncWorker` に任せる。
-- そのため枠を使い切った状態で再起動すると、仕事が走るまで予約が戻らない。その間に来た時刻のアラームは遅れるか見逃しになる。
+- 再起動の直後は違う。AlarmManager の予約は再起動で消える。前は予約を戻すのが `SyncWorker` だけで、枠を使い切っていると戻るのが遅れ、その間のアラームを逃しうる作りだった。
+- 今は `BootReceiver` が、WorkManager を待たずに DB の鳴動待ちの行を `setAlarmClock` へ張り直す（#NNN）。カレンダーとの突き合わせは、その後に頼む `SyncWorker` が行う。
+- 張り直しは 8 秒で打ち切る。打ち切った時と失敗した時も `SyncWorker` は頼む。その時に張り残した行は、前と同じく仕事が走るまで戻らない。
 - 公式の説明では、Android 16 から active の区分にも枠が付く。急ぎの仕事は 24 時間で 30 分、通常の仕事は 60 分で 20 分が目安である（https://developer.android.com/topic/performance/power/power-details 。2026-12-24 に確認）。
-- 再同期1回の長さは測っていない。枠の使用量が再起動の後も残るかも確かめていない（未確認）。
-- 待ち: シナリオ `reboot` の API 36 の結果と、予約を `BootReceiver` から直接戻すかの判断。`reboot` は枠を使い切った状態を作らないので、PASS だけではこの行を決められない。
+- 枠を使い切った端末での再起動は試していない（未確認）。
 
 ## 表に入れなかった公式の節
 
