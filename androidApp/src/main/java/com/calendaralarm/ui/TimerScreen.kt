@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -111,6 +112,8 @@ internal object TimerLayoutSpec {
         (paneHeight - PANE_PADDING * 2 - belowRing).coerceIn(RING_MIN, RING_MAX)
 }
 
+internal const val RING_PANE_TAG = "timer-ring-pane"
+
 /**
  * 輪と操作を中央に置く面。低い画面では輪を縮め、それでも入らなければ縦に送る。
  * [belowRing] は輪より下の中身の高さ。
@@ -122,6 +125,7 @@ private fun RingPane(belowRing: Dp, content: @Composable ColumnScope.(ringDiamet
         Column(
             Modifier
                 .fillMaxWidth()
+                .testTag(RING_PANE_TAG)
                 .verticalScroll(rememberScrollState())
                 // 送りの内側でも面の高さは保つ (中央寄せのため)
                 .heightIn(min = maxHeight)
