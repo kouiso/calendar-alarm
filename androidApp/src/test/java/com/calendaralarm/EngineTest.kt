@@ -230,6 +230,25 @@ class EngineTest {
     }
 
     @Test
+    fun `保存した単発アラームの次の時刻を返す`() = runBlocking {
+        // WHY: 60分以内の過去は猶予で今すぐ鳴る回になるので、猶予より前の時刻を使う
+        val passed = java.time.LocalDateTime.now().minusHours(2)
+        val other = repository.upsertStandaloneAlarm(StandaloneAlarm(hour = passed.plusHours(3).hour, minute = 0))
+        val id = repository.upsertStandaloneAlarm(StandaloneAlarm(hour = passed.hour, minute = passed.minute))
+        val now = System.currentTimeMillis()
+        val next = repository.nextStandaloneTriggerAt(id)
+        assertNotNull(next)
+        assertTrue("今より後で24時間以内", next!! > now && next <= now + 24 * 3_600_000L)
+        val local = Instant.fromEpochMilliseconds(next).toLocalDateTime(TimeZone.currentSystemDefault())
+        assertEquals(passed.hour to passed.minute, local.hour to local.minute)
+
+        // 保存し直しても同じ id を返し、切ると次は無い
+        assertEquals(id, repository.upsertStandaloneAlarm(StandaloneAlarm(id = id, enabled = false, hour = 7, minute = 0)))
+        assertNull(repository.nextStandaloneTriggerAt(id))
+        assertTrue(other != id)
+    }
+
+    @Test
     fun `スヌーズは元を SNOOZED にして追従インスタンスを予約する`() = runBlocking {
         val inst = AlarmInstance(
             id = "tm:x", triggerAtMillis = System.currentTimeMillis() - 1000,

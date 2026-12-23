@@ -22,6 +22,10 @@ interface ScheduledInstanceDao {
     @Query("SELECT * FROM scheduled_instances WHERE state = 'PENDING' ORDER BY triggerAtMillis ASC")
     fun pendingFlow(): Flow<List<ScheduledInstanceEntity>>
 
+    /** 時刻のアラーム1件の、次に鳴る時刻 (#280)。予約が無ければ null */
+    @Query("SELECT MIN(triggerAtMillis) FROM scheduled_instances WHERE state = 'PENDING' AND standaloneAlarmId = :alarmId")
+    suspend fun nextPendingTriggerForAlarm(alarmId: Long): Long?
+
     @Query("SELECT * FROM scheduled_instances WHERE id = :id")
     suspend fun byId(id: String): ScheduledInstanceEntity?
 

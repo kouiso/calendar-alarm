@@ -1,6 +1,7 @@
 package com.calendaralarm.ui
 
 import android.content.Intent
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -329,27 +330,38 @@ fun AlarmEditScreen(
                 stringResource(R.string.common_save),
                 onClick = {
                     scope.launch {
-                        repository.upsertStandaloneAlarm(
-                            StandaloneAlarm(
-                                id = alarmId,
-                                enabled = enabled,
-                                hour = hour, minute = minute,
-                                daysOfWeek = if (repeatMode == RepeatMode.WEEKLY) days else emptySet(),
-                                label = label.trim(),
-                                soundUri = soundUri,
-                                snoozeMinutes = snooze,
-                                exceptions = exceptions,
-                                muteUntilUnlock = muteUntilUnlock,
-                                repeatMode = repeatMode,
-                                repeatInterval = repeatInterval,
-                                repeatAnchorMillis = when (repeatMode) {
-                                    RepeatMode.MONTHLY, RepeatMode.INTERVAL_DAYS,
-                                    RepeatMode.INTERVAL_WEEKS, RepeatMode.INTERVAL_MONTHS ->
-                                        anchorDate.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
-                                    else -> null
-                                },
-                            ),
+                        val alarm = StandaloneAlarm(
+                            id = alarmId,
+                            enabled = enabled,
+                            hour = hour, minute = minute,
+                            daysOfWeek = if (repeatMode == RepeatMode.WEEKLY) days else emptySet(),
+                            label = label.trim(),
+                            soundUri = soundUri,
+                            snoozeMinutes = snooze,
+                            exceptions = exceptions,
+                            muteUntilUnlock = muteUntilUnlock,
+                            repeatMode = repeatMode,
+                            repeatInterval = repeatInterval,
+                            repeatAnchorMillis = when (repeatMode) {
+                                RepeatMode.MONTHLY, RepeatMode.INTERVAL_DAYS,
+                                RepeatMode.INTERVAL_WEEKS, RepeatMode.INTERVAL_MONTHS ->
+                                    anchorDate.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
+                                else -> null
+                            },
                         )
+                        val id = repository.upsertStandaloneAlarm(alarm)
+                        val notice = AlarmSavedNotice.of(
+                            enabled = alarm.enabled,
+                            muteAll = settings.flow.first().muteAll,
+                            nextTriggerAtMillis = repository.nextStandaloneTriggerAt(id),
+                            nowMillis = System.currentTimeMillis(),
+                        )
+                        // WHY: この画面は直後に閉じるので、画面をまたいで残る Toast で知らせる
+                        Toast.makeText(
+                            context.applicationContext,
+                            alarmSavedNoticeText(context.resources, notice),
+                            Toast.LENGTH_LONG,
+                        ).show()
                         onDone()
                     }
                 },

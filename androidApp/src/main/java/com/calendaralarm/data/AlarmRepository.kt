@@ -1417,7 +1417,8 @@ class AlarmRepository(
 
     // ---- 設定更新 ----
 
-    suspend fun upsertStandaloneAlarm(alarm: StandaloneAlarm) {
+    /** 保存して予約し直すまで待ち、保存した id を返す */
+    suspend fun upsertStandaloneAlarm(alarm: StandaloneAlarm): Long {
         val entity = alarm.toEntity()
         val id = if (entity.id == 0L) db.standaloneAlarms().upsert(entity) else {
             db.standaloneAlarms().upsert(entity); entity.id
@@ -1429,7 +1430,12 @@ class AlarmRepository(
         }
         // 予約は再同期で整理する
         resync("alarm:$id updated")
+        return id
     }
+
+    /** [alarmId] が次に鳴る時刻。実際に予約した行から読む。予約が無ければ null (#280) */
+    suspend fun nextStandaloneTriggerAt(alarmId: Long): Long? =
+        db.scheduledInstances().nextPendingTriggerForAlarm(alarmId)
 
     suspend fun deleteStandaloneAlarm(id: Long) {
         db.standaloneAlarms().delete(id)
