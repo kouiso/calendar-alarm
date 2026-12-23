@@ -1,0 +1,8 @@
+design407-emu-views-1-dark	PASS	
+design407-emu-views-2-dark	PASS	
+design407-emu-views-3-dark	PASS	
+design407-emu-home-4-weather-dark	FAIL	missing 're:渋谷・\d\d:\d\d の予報' (weather card did not load after 3 retries (needs network))
+design407-emu-views-1-light	PASS	
+design407-emu-views-2-light	PASS	
+design407-emu-views-3-light	PASS	
+design407-emu-home-4-weather-light	FAIL	missing 're:渋谷・\d\d:\d\d の予報' (weather card did not load after 3 retries (needs network))
