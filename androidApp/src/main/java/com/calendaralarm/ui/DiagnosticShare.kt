@@ -4,14 +4,11 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,7 +30,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.calendaralarm.BuildConfig
 import com.calendaralarm.R
 import com.calendaralarm.data.AlarmRepository
@@ -41,6 +40,7 @@ import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.shared.logic.DiagnosticReport
 import com.calendaralarm.shared.logic.ResyncRoute
 import com.calendaralarm.shared.logic.RingStatus
+import com.calendaralarm.ui.theme.NightCard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.TimeZone
@@ -155,24 +155,22 @@ internal fun diagnosticShareIntent(context: Context, text: String): Intent {
 /** 診断の画面の最後に置く「記録を共有」の1行。 */
 @Composable
 internal fun ShareLogRow(onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .testTag("share_log_row"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Default.Share, contentDescription = null)
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.share_log_title), style = MaterialTheme.typography.bodyLarge)
+    NightCard(Modifier.testTag("share_log_row"), onClick = onClick) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(22.dp))
             Text(
-                stringResource(R.string.share_log_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                stringResource(R.string.share_log_title),
+                fontSize = 15.sp, lineHeight = 21.75.sp, fontWeight = FontWeight.Medium,
             )
         }
+        Text(
+            stringResource(R.string.share_log_desc),
+            fontSize = 12.sp, lineHeight = 18.6.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
