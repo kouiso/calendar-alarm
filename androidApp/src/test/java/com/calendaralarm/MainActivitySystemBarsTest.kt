@@ -20,7 +20,7 @@ import org.robolectric.annotation.Config
 
 /**
  * 上の時計・電池の印 (#501) と下の帯の3ボタン (#352) が、ダークでもライトでも読める。
- * API 34 以下は OS が帯を塗るので帯の色と印の明暗の組、35 以上は帯が透明な事を確かめる (後ろの面は design_shot の写真で見る)
+ * API 34 以下は上下の帯の色と印の明暗の組、35 以上は下の帯が透明な事を確かめる (後ろの面は design_shot の写真で見る)
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28, 34, 35])
@@ -48,8 +48,10 @@ class MainActivitySystemBarsTest {
             assertEquals("下の帯が透明でない", Color.TRANSPARENT, window.navigationBarColor)
         } else {
             assertEquals("下の帯の色が下タブの面と違う", surface, window.navigationBarColor)
-            val icons = if (bars.isAppearanceLightNavigationBars) Color.BLACK else Color.WHITE
-            assertTrue("印が帯の上で読めない", ColorUtils.calculateContrast(icons, window.navigationBarColor) >= 4.5)
+            val icons = if (darkIcons) Color.BLACK else Color.WHITE
+            assertTrue("下の印が帯の上で読めない", ColorUtils.calculateContrast(icons, window.navigationBarColor) >= 4.5)
+            assertEquals("上の帯が透けてテーマの白が見える", 0xFF, Color.alpha(window.statusBarColor))
+            assertTrue("上の印が帯の上で読めない", ColorUtils.calculateContrast(icons, window.statusBarColor) >= 4.5)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             assertFalse("下の帯に OS の幕がかかる", window.isNavigationBarContrastEnforced)
