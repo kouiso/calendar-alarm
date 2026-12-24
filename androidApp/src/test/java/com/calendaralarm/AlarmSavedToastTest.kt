@@ -25,6 +25,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.plus
+import kotlinx.datetime.toKotlinLocalDate
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -99,6 +102,18 @@ class AlarmSavedToastTest {
         assertEquals(
             listOf("保存しました。このアラームはオフです"),
             savedToasts(StandaloneAlarm(hour = passed.hour, minute = passed.minute, enabled = false)),
+        )
+    }
+
+    // WHY: 1回のみは、次の日が例外日だとその先の回を作らない。日をまたいでも当たるよう今日と明日を外す
+    @Test
+    fun 鳴る日が例外日だけの時は鳴る日がないと知らせる() {
+        val today = LocalDateTime.now().toLocalDate().toKotlinLocalDate()
+        assertEquals(
+            listOf("保存しました。この先に鳴る日がありません"),
+            savedToasts(
+                StandaloneAlarm(hour = passed.hour, minute = passed.minute, exceptions = setOf(today, today.plus(1, DateTimeUnit.DAY))),
+            ),
         )
     }
 

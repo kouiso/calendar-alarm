@@ -40,7 +40,7 @@
     <string name="agenda_view_list">List</string>
     <string name="agenda_view_month">Month</string>
     <string name="agenda_view_three_days">3 days</string>
-    <string name="agenda_view_timeline">Day</string>
+    <string name="agenda_view_timeline">Timeline</string>
     <string name="agenda_week_number">Week %1$d</string>
     <string name="alarm_channel_novib_dnd">Alarm (no vibration, respects Do Not Disturb)</string>
     <string name="alarm_channel_vib_dnd">Alarm (respects Do Not Disturb)</string>

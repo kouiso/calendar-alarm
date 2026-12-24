@@ -79,6 +79,6 @@ class AgendaStringsTest {
     @Test
     @Config(qualifiers = "en")
     fun viewModeLabelsFollowTheLanguage_en() {
-        assertEquals(listOf("List", "Month", "3 days", "Day"), viewModes())
+        assertEquals(listOf("List", "Month", "3 days", "Timeline"), viewModes())
     }
 }

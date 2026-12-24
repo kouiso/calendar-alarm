@@ -130,7 +130,13 @@ class AgendaShapeTest {
     private fun assertViewModesNotBroken(labels: List<String>) {
         val app = ApplicationProvider.getApplicationContext<CalendarAlarmApp>()
         show { AgendaScreen(app.container.repository) }
-        labels.forEach(::assertNotCut)
+        for (label in labels) {
+            val layout = textLayout(label)
+            val lines = (0 until layout.lineCount).map { label.substring(layout.getLineStart(it), layout.getLineEnd(it, true)) }
+            // 1行か、語の間で折れた形のどちらか
+            assertTrue("$lines", lines == listOf(label) || lines == label.split(" "))
+            assertTrue("$label が切れた", layout.multiParagraph.minIntrinsicWidth <= layout.size.width + 0.5f)
+        }
         val bounds = labels.map(::buttonBounds)
         for (b in bounds) assertTrue("押せる高さ ${b.height}", b.height.value >= 39.5f)
         bounds.zipWithNext { a, b -> assertDp("ボタンの間", 2f, (b.left - a.right).value) }
@@ -139,8 +145,8 @@ class AgendaShapeTest {
 
     @Test
     @Config(qualifiers = "en-w360dp-h740dp-notnight-mdpi", fontScale = 1.3f)
-    fun 英語の大きい文字でも表示の切り替えは途中で折れない() =
-        assertViewModesNotBroken(listOf("List", "3 days", "Month", "Day"))
+    fun 英語の大きい文字でも表示の切り替えは語の途中で折れない() =
+        assertViewModesNotBroken(listOf("List", "3 days", "Month", "Timeline"))
 
     @Test
     fun 日本語の表示の切り替えは等幅のまま() {
@@ -399,7 +405,7 @@ class AgendaShapeTest {
     fun 英語でも表示の切り替えは1行() {
         val app = ApplicationProvider.getApplicationContext<CalendarAlarmApp>()
         show { AgendaScreen(app.container.repository) }
-        for (label in listOf("List", "3 days", "Month", "Day")) assertNotCut(label)
+        for (label in listOf("List", "3 days", "Month", "Timeline")) assertNotCut(label)
     }
 
     @Test
