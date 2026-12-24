@@ -43,13 +43,16 @@ final class RingStatusEngineTests: XCTestCase {
         engine = Engine(scheduler: fake, store: Store(fileURL: url), notifications: FakeNotificationCenter())
     }
 
-    private func mondayAlarm() -> StandaloneAlarmDTO {
-        StandaloneAlarmDTO(hour: 7, minute: 0, daysOfWeek: ["MONDAY"], repeatMode: "WEEKLY")
+    /// NOTE: 流した時刻が鳴る時刻の直後だと今すぐの予約に変わるので、必ず2日後の曜日にする
+    private func weeklyAlarm() -> StandaloneAlarmDTO {
+        let names = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]
+        let today = Calendar.current.component(.weekday, from: Date()) - 1
+        return StandaloneAlarmDTO(hour: 7, minute: 0, daysOfWeek: [names[(today + 2) % 7]], repeatMode: "WEEKLY")
     }
 
     /// 全ミュートの1行が「スヌーズ中のアラームは届く」と言う根拠。ここが変わったら文も直す
     func testSnoozedAlarmStaysBookedWhileAllMuted() async throws {
-        let id = store.upsertAlarm(mondayAlarm())
+        let id = store.upsertAlarm(weeklyAlarm())
         await engine.resync(reason: "test")
         let row = try XCTUnwrap(store.state.scheduled.values.first { $0.instance.standaloneAlarmId == id })
         await engine.snooze(row.instance, minutes: 7)?.value
@@ -63,7 +66,7 @@ final class RingStatusEngineTests: XCTestCase {
 
     /// 予約を断られて待機中のまま残った行だけの時に「鳴る準備ができています」と言わない
     func testRefusedRowIsNotTheNextAlarm() async throws {
-        _ = store.upsertAlarm(mondayAlarm())
+        _ = store.upsertAlarm(weeklyAlarm())
         await engine.resync(reason: "test")
         XCTAssertEqual(store.state.nextBooked(after: Engine.nowMillis)?.triggerAtMillis,
                        fake.booked.values.map { $0.inst.triggerAtMillis }.min())
@@ -74,6 +77,42 @@ final class RingStatusEngineTests: XCTestCase {
 
         XCTAssertTrue(store.state.scheduled.values.contains { $0.state == .pending })
         XCTAssertNil(store.state.nextBooked(after: Engine.nowMillis))
+    }
+
+    /// 時刻が変わった行の入れ直しを断られると、AlarmKit は前の予約も取り消している。前の時刻を「次に鳴る」と数えない
+    func testRefusedTimeChangeForgetsTheOldBooking() async throws {
+        let id = try await bookThenShiftTheTime()
+        fake.failures = 100
+
+        await engine.resync(reason: "time zone")
+
+        XCTAssertNil(fake.booked[id])
+        XCTAssertEqual(store.state.scheduled[id]?.state, .pending)
+        XCTAssertNil(store.state.nextBooked(after: Engine.nowMillis))
+    }
+
+    /// 取り消す前に断られた時は前の予約が残って鳴るので、予約済みのまま数える
+    func testRefusedBeforeCancelKeepsTheOldBooking() async throws {
+        let id = try await bookThenShiftTheTime()
+        fake.failures = 100
+        fake.cancelBeforeFailing = false
+
+        await engine.resync(reason: "time zone")
+
+        XCTAssertNotNil(fake.booked[id])
+        XCTAssertEqual(store.state.nextBooked(after: Engine.nowMillis)?.id, id)
+    }
+
+    /// 予約した後に、いちばん近い回の記録の時刻だけを1時間ずらす (時間帯の変更で id が同じまま時刻が変わるのと同じ形)
+    private func bookThenShiftTheTime() async throws -> String {
+        _ = store.upsertAlarm(weeklyAlarm())
+        await engine.resync(reason: "test")
+        let id = try XCTUnwrap(store.state.nextBooked(after: Engine.nowMillis)?.id)
+        store.mutate {
+            for key in $0.scheduled.keys where key != id { $0.scheduled[key] = nil }
+            $0.scheduled[id]?.instance.triggerAtMillis += 3_600_000
+        }
+        return id
     }
 }
 

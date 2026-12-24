@@ -85,7 +85,7 @@ struct AlarmsView: View {
     /// 最も近い pending のスタンドアロンアラームインスタンス (次発バナー用)
     private var nextAlarmInstance: AlarmInstanceDTO? {
         store.state.scheduled.values
-            .filter { $0.instance.standaloneAlarmId != nil && $0.state == .pending && $0.alarmKitId != nil }
+            .filter { $0.instance.standaloneAlarmId != nil && $0.isBooked(after: minuteNow) }
             .map { $0.instance }
             .min { $0.triggerAtMillis < $1.triggerAtMillis }
     }

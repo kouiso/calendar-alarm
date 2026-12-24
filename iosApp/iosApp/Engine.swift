@@ -498,6 +498,7 @@ final class Engine: ObservableObject {
             } catch {
                 refusedNow.append(inst)
                 store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
+                await clearLostReservation(inst.id)
             }
         }
 
@@ -517,17 +518,20 @@ final class Engine: ObservableObject {
                 store.audit("NOTIFY_SCHED", "\(inst.title) @\(Self.hm(inst.triggerAtMillis))")
                 continue
             }
-            if scheduledCount >= capacity {
+            // NOTE: 時刻だけ変わった予約は OS の中で置き換わり、枠は増えない。待たせると前の時刻で鳴る
+            let replaces = scheduler.reservedCountIfKnown != nil && store.state.scheduled[inst.id]?.alarmKitId != nil
+            if !replaces && scheduledCount >= capacity {
                 waiting.append(inst)
                 continue
             }
             do {
                 let r = try await reserve(inst)
                 store.putScheduled(ScheduledRecord(instance: inst, state: .pending, alarmKitId: r.id, soundFile: r.sound), reserved: true)
-                scheduledCount += 1
+                if !replaces { scheduledCount += 1 }
             } catch {
                 refused.append(inst)
                 store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
+                await clearLostReservation(inst.id)
             }
         }
 
@@ -560,6 +564,14 @@ final class Engine: ObservableObject {
             inst.standaloneAlarmId.map { ($0, inst.triggerAtMillis) }
         }
         return ResyncResult(startedAtMillis: now, firstUnbookedMillis: Dictionary(unbooked, uniquingKeysWith: min))
+    }
+
+    /// AlarmKit は予約の前に同じ id の予約を取り消すので、断られると前の予約も消えている。
+    /// 予約 id を空にして「次に鳴る」と数えず、次の resync で拾い直させる
+    private func clearLostReservation(_ id: String) async {
+        guard store.state.scheduled[id]?.alarmKitId != nil, await !scheduler.hasReservation(instanceId: id),
+              let rec = store.state.scheduled[id], rec.state == .pending else { return }
+        store.putScheduled(ScheduledRecord(instance: rec.instance, state: .pending, alarmKitId: nil, soundFile: rec.soundFile))
     }
 
     private var capacity: Int {

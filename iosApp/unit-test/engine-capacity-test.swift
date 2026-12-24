@@ -210,6 +210,26 @@ final class EngineCapacityTests: XCTestCase {
         XCTAssertEqual(engine.store.state.capacityWait?.nearerIsWaiting, false)
     }
 
+    /// 枠が埋まっていても、時刻だけ変わった予約は入れ直す。待たせると前の時刻で鳴る
+    func testTimeChangeIsRebookedEvenWhenTheSlotsAreFull() async throws {
+        _ = addSixDailyAlarms()
+        await engine.resync(reason: "test")
+        let wait = try XCTUnwrap(engine.store.state.capacityWait)
+        let booked = engine.store.state.scheduled.filter { $0.value.isBooked(after: Engine.nowMillis) }
+        XCTAssertFalse(booked.isEmpty)
+        engine.store.mutate {
+            for id in booked.keys { $0.scheduled[id]?.instance.triggerAtMillis += 3_600_000 }
+        }
+
+        await engine.resync(reason: "time zone")
+
+        for (id, before) in booked {
+            XCTAssertEqual(engine.store.state.scheduled[id]?.instance.triggerAtMillis, before.instance.triggerAtMillis)
+        }
+        XCTAssertEqual(fake.booked.count, NotificationScheduler.maxCapacity)
+        XCTAssertEqual(engine.store.state.capacityWait, wait)
+    }
+
     func testWaitClearsWhenEverythingFits() async {
         let ids = addSixDailyAlarms()
         await engine.resync(reason: "test")
