@@ -283,7 +283,7 @@ class EngineTest {
         val soon = java.time.LocalDateTime.now().plusHours(1)
         val id = repository.upsertStandaloneAlarm(StandaloneAlarm(hour = soon.hour, minute = soon.minute))
         val row = db.scheduledInstances().liveForAlarm(id).single()
-        db.scheduledInstances().setState(row.id, "FIRED")
+        repository.onFired(row.id)
         assertEquals(row.triggerAtMillis, repository.nextStandaloneTriggerAt(id))
     }
 
@@ -302,7 +302,7 @@ class EngineTest {
         )
         val id = repository.upsertStandaloneAlarm(alarm)
         val row = db.scheduledInstances().liveForAlarm(id).first()
-        db.scheduledInstances().setState(row.id, "FIRED")
+        repository.onFired(row.id)
         assertEquals(row.triggerAtMillis, repository.nextStandaloneTriggerAt(id))
 
         repository.upsertStandaloneAlarm(alarm.copy(id = id, label = "鳴っている間に直した"))
@@ -316,7 +316,7 @@ class EngineTest {
         val justNow = fiveMinutesAgo()
         val id = repository.upsertStandaloneAlarm(StandaloneAlarm(hour = justNow.hour, minute = justNow.minute))
         val row = db.scheduledInstances().liveForAlarm(id).single()
-        db.scheduledInstances().setState(row.id, "FIRED")
+        repository.onFired(row.id)
         assertEquals(row.triggerAtMillis, repository.nextStandaloneTriggerAt(id))
     }
 
