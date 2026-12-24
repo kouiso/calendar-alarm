@@ -20,6 +20,10 @@ object DeviceStorage {
 
     private const val TAG = "DeviceStorage"
 
+    /** 移した後に、#266 を含まない版が通常の領域へ作った DB の退避先 (通常の領域の noBackupFilesDir の下) */
+    private const val KEPT_DIR = "old-database"
+    private const val KEPT_MAX = 3
+
     // WHY: 本体を先頭に置く。消すのが途中で終わっても、本体だけが古い中身で残る形を作らない
     private val DB_FILE_SUFFIXES = listOf("", "-wal", "-shm", "-journal")
 
@@ -48,42 +52,53 @@ object DeviceStorage {
         val app = context.applicationContext ?: context
         val device = deviceContext(app)
         val oldDir = databaseDir(app)
+        val unlocked = isUserUnlocked(app)
+        // WHY: この版が読むのは端末保護領域の id だけ。DB を移せない起動や、前の起動が移し残した時も拾えるよう毎回見る。
+        // 通知だけの予定が鳴動に回った行は、id を失うと FIRED から見分けられず鳴らし直せない
+        if (unlocked) {
+            runCatching { WaitingRingStore.mergeInto(device, from = app) }
+                .onFailure { Log.w(TAG, "could not move the waiting rings", it) }
+        }
         if (isReady(app)) {
-            // WHY: 残った元は移した時点の古い中身。写し直すと、移した後の変更が消える
-            if (isUserUnlocked(app)) deleteOldDatabase(oldDir)
+            if (unlocked) clearOldDatabase(app, oldDir)
             return device
         }
-        check(isUserUnlocked(app)) { "database is not migrated and the user is locked" }
+        check(unlocked) { "database is not migrated and the user is locked" }
         if (stayedOnOldStorage?.get() === app) return app
 
         val deviceDir = databaseDir(device)
         val hadOldDatabase = File(oldDir, DB_NAME).exists()
         if (!copyDatabase(oldDir, deviceDir, DB_NAME)) return stayOnOldStorage(app)
-        if (!placeMarker(app)) {
+        if (!placeMarker(marker(app))) {
             // WHY: 元が無い時に行き先を消すと、バックアップから戻った DB を失う
             if (!hadOldDatabase) return device
             deleteDatabaseFiles(deviceDir, DB_NAME)
             return stayOnOldStorage(app)
         }
         deleteOldDatabase(oldDir)
-        // NOTE: 失っても FIRED の行から拾い直せるので、失敗しても起動を続ける
-        runCatching { device.moveSharedPreferencesFrom(app, WaitingRingStore.PREFS) }
-            .onFailure { Log.w(TAG, "could not move ${WaitingRingStore.PREFS}", it) }
         return device
     }
 
     /**
      * [srcDir] の [name]・-wal・-shm・-journal のうち在る物を [dstDir] へ写し、長さが元と同じ事を確かめる。元は消さない。
-     * 元の本体が無ければ何もせず true。失敗したら、この呼び出しで写したファイルを消して false
+     * 元の本体が無ければ何もせず true。失敗したら、この呼び出しで写したファイルを消して false。[copy] は試験用の差込口
      */
-    internal fun copyDatabase(srcDir: File, dstDir: File, name: String): Boolean {
+    internal fun copyDatabase(
+        srcDir: File,
+        dstDir: File,
+        name: String,
+        copy: (File, File) -> Unit = ::copyDurably,
+    ): Boolean {
         // WHY: 本体の無い WAL だけの残りを「元」と数えると、行き先の DB を消して空の DB で始めてしまう
         if (!File(srcDir, name).exists()) return true
         return try {
             if (!deleteDatabaseFiles(dstDir, name)) throw IOException("cannot clear $dstDir")
             if (!dstDir.isDirectory && !dstDir.mkdirs()) throw IOException("cannot create $dstDir")
             DB_FILE_SUFFIXES.map { name + it }.filter { File(srcDir, it).exists() }.forEach { file ->
-                copyDurably(File(srcDir, file), File(dstDir, file))
+                val src = File(srcDir, file)
+                val dst = File(dstDir, file)
+                copy(src, dst)
+                if (dst.length() != src.length()) throw IOException("size mismatch: $file")
             }
             true
         } catch (e: IOException) {
@@ -93,9 +108,9 @@ object DeviceStorage {
         }
     }
 
-    /** [dir] の [name]・-wal・-shm・-journal を消す。1 つも残らなければ true */
-    internal fun deleteDatabaseFiles(dir: File, name: String): Boolean =
-        DB_FILE_SUFFIXES.map { File(dir, name + it) }.onEach { it.delete() }.none { it.exists() }
+    /** [dir] の [name]・-wal・-shm・-journal を消す。1 つも残らなければ true。[delete] は試験用の差込口 */
+    internal fun deleteDatabaseFiles(dir: File, name: String, delete: (File) -> Unit = { it.delete() }): Boolean =
+        DB_FILE_SUFFIXES.map { File(dir, name + it) }.onEach(delete).none { it.exists() }
 
     /**
      * 復元の完了の時に呼ぶ。通常の領域に DB があれば (古い版のバックアップ)、移行済みの印を消す。
@@ -118,6 +133,39 @@ object DeviceStorage {
         return app
     }
 
+    /**
+     * 移行済みの端末で、通常の領域に残った DB を片付ける。移行の残り (印より古い) は消す。
+     * 印より新しい物は、移した後に #266 を含まない版が書いた物なので、消さずに退避する。
+     * WHY: 写し戻さないのは、その版が作った空に近い DB で、移した本物を上書きしうるため
+     */
+    private fun clearOldDatabase(app: Context, oldDir: File) {
+        val movedAt = marker(app).lastModified()
+        val writtenAfterMove = File(oldDir, DB_NAME).exists() &&
+            listOf(DB_NAME, "$DB_NAME-wal").any { File(oldDir, it).lastModified() > movedAt }
+        if (writtenAfterMove && !keepAside(oldDir, File(app.noBackupFilesDir, KEPT_DIR))) {
+            Log.w(TAG, "could not keep the newer old database aside, leaving it in place")
+            return
+        }
+        deleteOldDatabase(oldDir)
+    }
+
+    /** [oldDir] の DB を [keptDir] の下の新しい番号へ写す。古い番号から消し、[KEPT_MAX] 個まで残す */
+    private fun keepAside(oldDir: File, keptDir: File): Boolean {
+        // WHY: 写し終えてから番号を付ける。途中で落ちた写しかけを、退避した物として数えない
+        val copying = File(keptDir, "copying")
+        copying.deleteRecursively()
+        if (!copyDatabase(oldDir, copying, DB_NAME)) return false
+        val kept = keptDir.list().orEmpty().mapNotNull { it.toIntOrNull() }.sorted()
+        val number = (kept.lastOrNull() ?: 0) + 1
+        if (!copying.renameTo(File(keptDir, "$number"))) return false
+        Log.w(TAG, "kept a database written after the move as $KEPT_DIR/$number")
+        (kept + number).dropLast(KEPT_MAX).forEach {
+            Log.w(TAG, "dropping the oldest kept database $KEPT_DIR/$it")
+            File(keptDir, "$it").deleteRecursively()
+        }
+        return true
+    }
+
     private fun deleteOldDatabase(dir: File) {
         if (!deleteDatabaseFiles(dir, DB_NAME)) Log.w(TAG, "could not delete the old database files")
     }
@@ -130,14 +178,16 @@ object DeviceStorage {
                 output.fd.sync()
             }
         }
-        if (dst.length() != src.length()) throw IOException("size mismatch: ${dst.name}")
     }
 
-    private fun placeMarker(context: Context): Boolean {
-        val marker = marker(context)
-        return try {
+    /** 印を置く。置けたか、置き損ねた印を消せずに残った時 true。[write] は試験用の差込口 */
+    internal fun placeMarker(
+        marker: File,
+        write: (File) -> Unit = { file -> FileOutputStream(file).use { it.fd.sync() } },
+    ): Boolean =
+        try {
             marker.parentFile?.mkdirs()
-            FileOutputStream(marker).use { it.fd.sync() }
+            write(marker)
             true
         } catch (e: IOException) {
             Log.w(TAG, "could not place the migration marker", e)
@@ -145,5 +195,4 @@ object DeviceStorage {
             // WHY: 印だけ残ったまま通常の領域を使うと、次の起動がその DB を移行の残りとして捨てる
             marker.isFile
         }
-    }
 }

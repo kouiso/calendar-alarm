@@ -24,7 +24,16 @@ class WaitingRingStore(context: Context) {
     fun all(): Set<String> = synchronized(lock) { prefs.getStringSet(KEY, emptySet()).orEmpty().toSet() }
 
     internal companion object {
-        const val PREFS = "waiting_rings"
+        private const val PREFS = "waiting_rings"
         private const val KEY = "ids"
+
+        /** 通常の領域に残った id を、端末保護領域の id に足して移す (#266)。書けなかった時は元を残す */
+        fun mergeInto(device: Context, from: Context) {
+            val old = from.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY, emptySet()).orEmpty()
+            if (old.isEmpty()) return
+            val prefs = device.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val merged = prefs.getStringSet(KEY, emptySet()).orEmpty() + old
+            if (prefs.edit().putStringSet(KEY, merged).commit()) from.deleteSharedPreferences(PREFS)
+        }
     }
 }

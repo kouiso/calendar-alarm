@@ -27,6 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
@@ -45,20 +46,26 @@ class DeviceStorageTest {
      * 1 回の起動の代わり。置き場は [root] の下なので、アプリ本体が開いている DB に触らない。
      * 同じ [root] で作り直すと「次の起動」になる
      */
-    private class Launch(private val base: Context, private val root: File, private val area: String = "ce") :
-        ContextWrapper(base) {
+    private class Launch(
+        private val base: Context,
+        private val root: File,
+        private val area: String = "ce",
+        private val brokenPrefs: Boolean = false,
+    ) : ContextWrapper(base) {
         private val dir = File(root, area)
         override fun getApplicationContext(): Context = this
         override fun createDeviceProtectedStorageContext(): Context =
-            if (area == "de") this else object : ContextWrapper(Launch(base, root, "de")) {
+            if (area == "de") this else object : ContextWrapper(Launch(base, root, "de", brokenPrefs)) {
                 // NOTE: 本物も、端末保護領域の Context の applicationContext は通常の領域を指す
                 override fun getApplicationContext(): Context = this@Launch
             }
         override fun getDatabasePath(name: String) = File(dir, "databases/$name")
         override fun getNoBackupFilesDir() = File(dir, "no_backup").apply { mkdirs() }
-        override fun moveSharedPreferencesFrom(sourceContext: Context, name: String) = true
-        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
-            throw AssertionError("DB の移動は設定を開かない")
+        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+            if (brokenPrefs) throw IllegalStateException("cannot open $name")
+            return base.getSharedPreferences("$area-$name", mode)
+        }
+        override fun deleteSharedPreferences(name: String) = base.deleteSharedPreferences("$area-$name")
     }
 
     private fun launch() = Launch(app, tmp.root)
@@ -177,6 +184,49 @@ class DeviceStorageTest {
         assertEquals(listOf("x"), read(deDb))
     }
 
+    @Test
+    fun `写した長さが元と違えば失敗にし、写しかけを残さない`() {
+        val a = tmp.newFolder()
+        val b = File(tmp.root, "b")
+        write(File(a, "copy-test.db"), "x")
+        assertFalse(
+            DeviceStorage.copyDatabase(a, b, "copy-test.db") { src, dst ->
+                dst.writeBytes(src.readBytes().dropLast(1).toByteArray())
+            },
+        )
+        assertEquals(emptyList<String>(), b.list()!!.toList())
+        assertEquals(listOf("x"), read(File(a, "copy-test.db")))
+    }
+
+    // WHY: WAL を先に消して途中で落ちると、最後の書き込みを欠いた本体が「元」として残る
+    @Test
+    fun `DB のファイルは本体から消す`() {
+        val a = tmp.newFolder()
+        val deleted = mutableListOf<String>()
+        assertFalse("消えていなければ false", File(a, "copy-test.db").run {
+            writeText("x")
+            DeviceStorage.deleteDatabaseFiles(a, name) { deleted += it.name }
+        })
+        assertEquals("copy-test.db", deleted.first())
+        assertEquals(4, deleted.size)
+    }
+
+    @Test
+    fun `置き損ねた印が消せずに残ったら、置けた扱いにする`() {
+        fun failingWrite(file: File) {
+            file.writeText("")
+            throw IOException("sync failed")
+        }
+        val removable = File(tmp.newFolder(), "marker")
+        assertFalse(DeviceStorage.placeMarker(removable, ::failingWrite))
+        assertFalse(removable.exists())
+
+        val stuck = object : File(tmp.newFolder(), "marker") {
+            override fun delete() = false
+        }
+        assertTrue(DeviceStorage.placeMarker(stuck, ::failingWrite))
+    }
+
     // ---------- 更新の後の最初の起動 ----------
 
     @Test
@@ -254,6 +304,7 @@ class DeviceStorageTest {
         write(deDb, "newer")
         write(ceDb, "old")
         side(ceDb, "-wal").writeText("old")
+        beforeMarker(ceDb, side(ceDb, "-wal"))
         assertOpensDevice(DeviceStorage.databaseContext(launch()))
         assertEquals(listOf("x", "newer"), read(deDb))
         assertNoOldFiles()
@@ -277,6 +328,88 @@ class DeviceStorageTest {
         side(ceDb, "-wal").writeText("orphan")
         assertOpensDevice(DeviceStorage.databaseContext(launch()))
         assertEquals(listOf("x"), read(deDb))
+        assertNoOldFiles()
+    }
+
+    // ---------- 移した後に、この変更を含まない版が動いた ----------
+
+    private val kept get() = File(tmp.root, "ce/no_backup/old-database")
+    private fun keptRows() =
+        kept.listFiles().orEmpty().sortedBy { it.name.toInt() }.map { read(File(it, NAME)) }
+
+    /** 移行の残りは、印を置く前に書かれている */
+    private fun beforeMarker(vararg files: File) =
+        files.forEach { assertTrue(it.setLastModified(marker.lastModified() - 60_000)) }
+
+    private fun afterMarker(vararg files: File) =
+        files.forEach { assertTrue(it.setLastModified(marker.lastModified() + 60_000)) }
+
+    private fun migrateWithRow(value: String) {
+        write(ceDb, value)
+        DeviceStorage.databaseContext(launch())
+    }
+
+    @Test
+    fun `移した後に古い版が作った DB は消さずに退避し、移した DB を使う`() {
+        migrateWithRow("x")
+        write(ceDb, "by old version")
+        afterMarker(ceDb)
+        assertOpensDevice(DeviceStorage.databaseContext(launch()))
+        assertEquals(listOf("x"), read(deDb))
+        assertEquals(listOf(listOf("by old version")), keptRows())
+        assertNoOldFiles()
+    }
+
+    @Test
+    fun `古い版の書き込みが WAL にしか無くても、本体とまとめて退避する`() {
+        migrateWithRow("x")
+        writeWithPendingWal(ceDb, "by old version")
+        beforeMarker(ceDb)
+        afterMarker(side(ceDb, "-wal"))
+        assertOpensDevice(DeviceStorage.databaseContext(launch()))
+        assertEquals(listOf(listOf("by old version")), keptRows())
+        assertNoOldFiles()
+    }
+
+    @Test
+    fun `退避した DB は次の退避で上書きせず、新しい 3 つまで残す`() {
+        migrateWithRow("x")
+        for (i in 1..12) {
+            write(ceDb, "v$i")
+            afterMarker(ceDb)
+            DeviceStorage.databaseContext(launch())
+            // 退避の無い起動では何も変わらない
+            DeviceStorage.databaseContext(launch())
+            assertEquals((maxOf(1, i - 2)..i).map { listOf("v$it") }, keptRows())
+        }
+        assertEquals(listOf("x"), read(deDb))
+    }
+
+    @Test
+    fun `退避できない時は消さず、次の起動でやり直す`() {
+        migrateWithRow("x")
+        write(ceDb, "by old version")
+        afterMarker(ceDb)
+        kept.parentFile!!.mkdirs()
+        kept.writeText("not a directory")
+        assertOpensDevice(DeviceStorage.databaseContext(launch()))
+        assertEquals(listOf("by old version"), read(ceDb))
+
+        kept.delete()
+        assertOpensDevice(DeviceStorage.databaseContext(launch()))
+        assertEquals(listOf(listOf("by old version")), keptRows())
+        assertNoOldFiles()
+    }
+
+    @Test
+    fun `退避の途中で落ちた残りがあっても、退避をやり直す`() {
+        migrateWithRow("x")
+        write(ceDb, "by old version")
+        afterMarker(ceDb)
+        File(kept, "copying").mkdirs()
+        File(kept, "copying/$NAME").writeText("partial")
+        assertOpensDevice(DeviceStorage.databaseContext(launch()))
+        assertEquals(listOf(listOf("by old version")), keptRows())
         assertNoOldFiles()
     }
 
@@ -394,6 +527,65 @@ class DeviceStorageTest {
         assertEquals(setOf("a"), WaitingRingStore(app).all())
         assertEquals(setOf("a"), device.getSharedPreferences("waiting_rings", Context.MODE_PRIVATE).getStringSet("ids", null))
         assertFalse(File(app.dataDir, "shared_prefs/waiting_rings.xml").exists())
+    }
+
+    private fun ids(context: Context) =
+        context.getSharedPreferences("waiting_rings", Context.MODE_PRIVATE).getStringSet("ids", emptySet())!!.toSet()
+
+    private fun putIds(context: Context, vararg values: String) =
+        assertTrue(
+            context.getSharedPreferences("waiting_rings", Context.MODE_PRIVATE).edit()
+                .putStringSet("ids", values.toSet()).commit(),
+        )
+
+    @Test
+    fun `写しに失敗した起動の間に増えた id と、前からの id の両方が残る`() {
+        write(ceDb, "x")
+        putIds(launch(), "before")
+        val blocker = deDb.parentFile!!.apply { parentFile!!.mkdirs() }
+        blocker.writeText("not a directory")
+        val failed = launch()
+        assertOpensOld(DeviceStorage.databaseContext(failed))
+        val store = WaitingRingStore(failed)
+        assertEquals("失敗した起動でも、前からの id を鳴らし直せる", setOf("before"), store.all())
+        store.add("during")
+
+        blocker.delete()
+        assertOpensDevice(DeviceStorage.databaseContext(launch()))
+        assertEquals(setOf("before", "during"), WaitingRingStore(launch()).all())
+        assertEquals(emptySet<String>(), ids(launch()))
+    }
+
+    @Test
+    fun `移せずに残った id は、今ある id を消さずに足す`() {
+        write(ceDb, "x")
+        putIds(launch(), "old")
+        putIds(DeviceStorage.deviceContext(launch()), "new")
+        DeviceStorage.databaseContext(launch())
+        assertEquals(setOf("old", "new"), WaitingRingStore(launch()).all())
+    }
+
+    @Test
+    fun `印を置いた直後に落ちて残った id は、次のロック解除済みの起動で拾う`() {
+        DeviceStorage.databaseContext(launch())
+        putIds(launch(), "left")
+        setUnlocked(false)
+        DeviceStorage.databaseContext(launch())
+        assertEquals("ロック中は通常の領域を見ない", setOf("left"), ids(launch()))
+        setUnlocked(true)
+        DeviceStorage.databaseContext(launch())
+        assertEquals(setOf("left"), WaitingRingStore(launch()).all())
+        assertEquals(emptySet<String>(), ids(launch()))
+    }
+
+    @Test
+    fun `待ち行列を移せなくても、DB は移って起動が続く`() {
+        write(ceDb, "x")
+        assertOpensDevice(DeviceStorage.databaseContext(Launch(app, tmp.root, brokenPrefs = true)))
+        assertEquals(listOf("x"), read(deDb))
+        assertNoOldFiles()
+        // 移行済みの起動でも同じ
+        assertOpensDevice(DeviceStorage.databaseContext(Launch(app, tmp.root, brokenPrefs = true)))
     }
 
     private companion object {
