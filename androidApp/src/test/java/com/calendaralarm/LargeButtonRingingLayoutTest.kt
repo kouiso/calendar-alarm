@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
 /**
  * 大きいボタンモード (#154) の鳴動画面を盤 p154 の 2 列目に合わせる。
  * スヌーズも停止と同じ大きさ (.bb 124)、「スヌーズ時間を選ぶ」は出さない、
- * 文字盤は dial.sm (176)、予定名は 22。OFF の時は今のまま (スヌーズ80・選ぶ有り・予定名32)。
+ * 文字盤は dial.sm (176)、予定名は 22。OFF の時は板の通常の形 (スヌーズ64・選ぶ有り・文字盤240) で、予定名は32。
  * 縦を高くして、文字盤が窓の高さで縮められない状態で測る。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -108,10 +108,10 @@ class LargeButtonRingingLayoutTest {
     }
 
     @Test
-    fun `通常はスヌーズ80で、スヌーズ時間を選ぶが出て、文字盤と予定名は今の大きさ`() {
+    fun `通常はスヌーズ64で、スヌーズ時間を選ぶが出て、文字盤は240、予定名は32`() {
         launch(large = false, waitTag = SNOOZE_CHOOSE_TAG)
-        compose.onNodeWithTag(SNOOZE_BUTTON_TAG).assertHeightIsEqualTo(80.dp)
-        compose.onNodeWithTag(RING_DIAL_TAG).assertWidthIsEqualTo(290.dp)
+        compose.onNodeWithTag(SNOOZE_BUTTON_TAG).assertHeightIsEqualTo(64.dp)
+        compose.onNodeWithTag(RING_DIAL_TAG).assertWidthIsEqualTo(240.dp)
         assertEquals(32f, titleFontSizeSp(), 0.01f)
     }
 }

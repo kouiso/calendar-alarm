@@ -118,8 +118,8 @@ class SnoozeChipFitTest(private val lang: String, private val fontScale: Float) 
         )
 
         if (lang == "ja" && fontScale == 1f) {
-            // WHY: 312dp から間の 8dp x 5 を引いて 6 等分した幅。英語のために日本語の並びを変えない
-            assertEquals(listOf(46f, 46f, 45f, 45f, 45f, 45f), labels.map { boundsOf(chip(it)).width })
+            // WHY: 312dp から間の 6dp x 5 を引いて 6 等分した幅。英語のために日本語の並びを変えない
+            assertEquals(List(6) { 47f }, labels.map { boundsOf(chip(it)).width })
             assertEquals("日本語の既定の大きさでは横に送らない", 0, compose.onAllNodes(chipScroll, useUnmergedTree = true).fetchSemanticsNodes().size)
         }
         labels.forEach { label ->
@@ -130,7 +130,7 @@ class SnoozeChipFitTest(private val lang: String, private val fontScale: Float) 
             node.config.getOrNull(SemanticsActions.GetTextLayoutResult)!!.action!!(layouts)
             val text = layouts.single()
             assertEquals("$label の行数", 1, text.lineCount)
-            assertEquals("$label の文字の大きさ", 14f, text.layoutInput.style.fontSize.value, 0f)
+            assertEquals("$label の文字の大きさ", 13f, text.layoutInput.style.fontSize.value, 0f)
             assertEquals("$label が途中で切れる", label.length, text.getLineEnd(0, visibleEnd = true))
             assertTrue(
                 "$label の幅が足りない: ${text.multiParagraph.intrinsics.maxIntrinsicWidth} > ${box.width}",
@@ -139,8 +139,8 @@ class SnoozeChipFitTest(private val lang: String, private val fontScale: Float) 
             assertEquals("$label の札の高さ", 40f, box.height, 0f)
             // WHY: 行の高さは文字の上下の空きを含む。切れるかどうかは、下線より下も含む文字の枠で見る
             val base = node.positionInRoot.y + text.firstBaseline
-            assertTrue("$label の上が切れる: $base $box", base - 14 * fontScale >= box.top)
-            assertTrue("$label の下が切れる: $base $box", base + 14 * fontScale * 0.25f <= box.bottom)
+            assertTrue("$label の上が切れる: $base $box", base - 13 * fontScale >= box.top)
+            assertTrue("$label の下が切れる: $base $box", base + 13 * fontScale * 0.25f <= box.bottom)
             assertTrue("$label に届かない: $box", box.left >= 0f && box.right <= WIDTH)
         }
     }
@@ -166,7 +166,7 @@ class SnoozeChipFitTest(private val lang: String, private val fontScale: Float) 
         val row = scroll.getChildAt(0) as ViewGroup
         val chips = (0 until row.childCount).map { row.getChildAt(it) as TextView }
         assertEquals(labels, chips.map { it.text.toString() })
-        if (lang == "ja" && fontScale == 1f) assertEquals(List(6) { 64 }, chips.map { it.width })
+        if (lang == "ja" && fontScale == 1f) assertEquals(List(6) { 47 }, chips.map { it.width })
         chips.forEach { chip ->
             assertEquals("${chip.text} の行数", 1, chip.lineCount)
             assertEquals("${chip.text} の札の高さ", 40, chip.height)

@@ -19,6 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.db.ScheduledInstanceEntity
 import com.calendaralarm.engine.AlarmService
 import com.calendaralarm.engine.RingingActivity
+import com.calendaralarm.engine.RingingSlideSpec
 import com.calendaralarm.engine.SLIDE_THUMB_TAG
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmKind
@@ -102,8 +103,8 @@ class RingingSlideStopTest {
     /** 丸を [progress] (0..1、トラックの移動量に対する割合) まで引いて離す。 */
     private fun slideTo(progress: Float, fromX: Float = 40f) {
         compose.onNodeWithContentDescription(SLIDER).performTouchInput {
-            // 丸の移動量は トラック幅 - 丸64dp - 余白8dp*2。タッチスロップ (8) 分は動き出しに消費される
-            val travel = width - 80f
+            // 丸の移動量は トラック幅 - 丸 - 余白*2。タッチスロップ (8) 分は動き出しに消費される
+            val travel = width - (RingingSlideSpec.THUMB_DP + RingingSlideSpec.PAD_DP * 2)
             swipe(
                 Offset(fromX, centerY),
                 Offset(fromX + 8f + progress * travel, centerY),
@@ -155,7 +156,7 @@ class RingingSlideStopTest {
 
     @Test
     fun `丸の右端から素早く引いても停止を送る`() {
-        // 最初の move でタッチスロップと掴み判定の幅 (丸64 + 余白8*3 = 88) を一気に越える速いスワイプ
+        // 最初の move でタッチスロップと掴み判定の幅 (丸60 + 余白6*3 = 78) を一気に越える速いスワイプ
         compose.onNodeWithContentDescription(SLIDER).performTouchInput {
             down(Offset(70f, centerY))
             moveTo(Offset(100f, centerY))
@@ -201,7 +202,7 @@ class RingingSlideStopTest {
         }
         // 丸を90% (閾値80%の先) まで引いたまま指を離さない
         compose.onNodeWithContentDescription(SLIDER).performTouchInput {
-            val travel = width - 80f
+            val travel = width - (RingingSlideSpec.THUMB_DP + RingingSlideSpec.PAD_DP * 2)
             down(Offset(40f, centerY))
             moveTo(Offset(40f + 8f + 0.9f * travel, centerY))
         }

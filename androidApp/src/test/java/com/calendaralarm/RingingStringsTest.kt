@@ -26,13 +26,11 @@ class RingingStringsTest {
         res.getQuantityString(R.plurals.ring_starts_in_minutes, 5, 5),
         res.getString(R.string.ring_starts_soon),
         res.getString(R.string.ring_snooze_minutes, 10),
-        res.getString(R.string.ring_snooze_choose_closed),
-        res.getString(R.string.ring_snooze_choose_open),
+        res.getString(R.string.ring_snooze_choose),
         res.getString(R.string.ring_snooze_chip, 5),
         res.getString(R.string.ring_footer_separator),
         res.getString(R.string.ring_open_source),
         res.getString(R.string.ring_slide_to_stop),
-        res.getString(R.string.ring_slide_to_stop_hint),
         res.getString(R.string.common_stop),
     )
 
@@ -43,8 +41,8 @@ class RingingStringsTest {
             "アラーム", "タイマー", "「停止」でそのまま止められます",
             "アラーム", "アラーム（バイブなし）", "アラーム鳴動時のフルスクリーン通知",
             "1分後に開始", "5分後に開始", "まもなく開始",
-            "スヌーズ 10分", "スヌーズ時間を選ぶ ▾", "スヌーズ時間を選ぶ ▴", "+5分",
-            "・", "通知元を開く", "スライドして停止", "スライドして停止 ›", "停止",
+            "スヌーズ 10分", "スヌーズ時間を選ぶ", "+5分",
+            "・", "通知元を開く", "スライドして停止", "停止",
         ),
         texts(),
     )
@@ -56,8 +54,8 @@ class RingingStringsTest {
             "Alarm", "Timer", "Tap “Stop” to stop it right here",
             "Alarms", "Alarms (no vibration)", "Full-screen notification while an alarm rings",
             "Starts in 1 minute", "Starts in 5 minutes", "Starting soon",
-            "Snooze 10 min", "Choose snooze time ▾", "Choose snooze time ▴", "+5 min",
-            "·", "Open source app", "Slide to stop", "Slide to stop ›", "Stop",
+            "Snooze 10 min", "Choose snooze time", "+5 min",
+            "·", "Open source app", "Slide to stop", "Stop",
         ),
         texts(),
     )

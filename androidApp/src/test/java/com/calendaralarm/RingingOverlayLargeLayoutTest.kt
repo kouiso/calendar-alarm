@@ -64,7 +64,7 @@ class RingingOverlayLargeLayoutTest {
     }
 
     @Test
-    fun `通常のスヌーズは80のまま、スヌーズ時間を選ぶが出る`() {
+    fun `通常のスヌーズは大きくせず、スヌーズ時間を選ぶが出る`() {
         val root = build(large = false)
         assertEquals(RingingSlideSpec.SNOOZE_HEIGHT_DP, root.findViewWithTag<View>(SNOOZE_BUTTON_TAG).layoutParams.height)
         assertNotNull(root.findViewWithTag<View>(SNOOZE_CHOOSE_TAG))

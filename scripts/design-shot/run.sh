@@ -1324,7 +1324,7 @@ weather_shots() {
     log "$name-$lang-ringing: weather did not load (try $try)"
   done
   if [ -n "$started" ]; then
-    [ "$lang" = en ] && ring=(--expect "Slide to stop" --expect 're:Snooze \d+ min' --expect "Choose snooze time ▾"
+    [ "$lang" = en ] && ring=(--expect "Slide to stop" --expect 're:Snooze \d+ min' --expect "Choose snooze time"
       --expect 're:(Sun|Mon|Tue|Wed|Thu|Fri|Sat), [A-Z][a-z]+ \d+' --expect 're:\d{1,2}:\d\d [AP]M'
       --forbid 're:(?s).*[ぁ-んァ-ヶ一-龠].*')
     shot "$name-$lang-ringing" 40 --expect weather --expect "re:$word -?\d+°" "${ring[@]}" || failed=yes

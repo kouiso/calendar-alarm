@@ -1,0 +1,282 @@
+package com.calendaralarm
+
+import android.graphics.drawable.GradientDrawable
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.test.core.app.ApplicationProvider
+import com.calendaralarm.engine.RINGING_WEATHER_TAG
+import com.calendaralarm.engine.RING_DATE_TAG
+import com.calendaralarm.engine.RING_DIAL_TAG
+import com.calendaralarm.engine.RingingOverlay
+import com.calendaralarm.engine.RingingScreen
+import com.calendaralarm.engine.RingingSlideSpec
+import com.calendaralarm.engine.SLIDE_THUMB_TAG
+import com.calendaralarm.engine.SLIDE_TRACK_TAG
+import com.calendaralarm.engine.SNOOZE_BUTTON_TAG
+import com.calendaralarm.engine.SNOOZE_CHOOSE_CLOSED_ICON_TAG
+import com.calendaralarm.engine.SNOOZE_CHOOSE_OPEN_ICON_TAG
+import com.calendaralarm.engine.SNOOZE_CHOOSE_TAG
+import com.calendaralarm.shared.model.CurrentWeather
+import com.calendaralarm.ui.theme.CalendarAlarmTheme
+import com.calendaralarm.ui.theme.OutfitFontFamily
+import kotlinx.coroutines.test.StandardTestDispatcher
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * 鳴動画面と重ねて出す停止画面の部品が、板 (d68/ring.dc.html・p152.dc.html の列1) の大きさで描かれること (#346)。
+ * 定数だけでなく、画面に出た部品を測る。mdpi なので 1px = 1dp。
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "ja-w360dp-h740dp-mdpi")
+class RingingBoardShapeTest {
+
+    @OptIn(ExperimentalTestApi::class)
+    @get:Rule
+    val compose = createEmptyComposeRule(effectContext = StandardTestDispatcher())
+
+    private val app: CalendarAlarmApp = ApplicationProvider.getApplicationContext()
+
+    private companion object {
+        const val CHOOSE = "スヌーズ時間を選ぶ"
+        const val SLIDE = "スライドして停止"
+        val PRESETS = listOf(5, 10, 15, 30, 45, 60)
+    }
+
+    private fun showScreen(weather: CurrentWeather? = null) {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent {
+            CalendarAlarmTheme(themeId = "default", darkTheme = true) {
+                RingingScreen(
+                    title = "定例ミーティング",
+                    triggerAtMillis = System.currentTimeMillis(),
+                    eventStartMillis = null,
+                    snoozeMinutes = 5,
+                    snoozePresets = PRESETS,
+                    weather = weather,
+                    onDismiss = {},
+                    onSnooze = {},
+                    onSnoozeAt = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun bounds(matcher: SemanticsMatcher): Rect =
+        compose.onNode(matcher, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+    private fun textLayout(text: String): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(text, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        return layouts.single()
+    }
+
+    private fun chip(label: String) = hasClickAction() and hasAnyDescendant(hasText(label))
+
+    private fun overlay(): View = RingingOverlay.buildView(app, "tm:board", "定例ミーティング", 5, PRESETS).also(::layout)
+
+    private fun layout(root: View) {
+        // 窓に載せない View は端末の左右の向きを受け取れず、「選ぶ」の印の置き場が決まらないので、ここで渡す
+        root.layoutDirection = app.resources.configuration.layoutDirection
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(740, View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, 360, 740)
+    }
+
+    private fun texts(v: View): List<String> =
+        listOfNotNull((v as? TextView)?.text?.toString()) +
+            if (v is ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
+
+    @Test
+    fun `鳴動画面の輪とスヌーズと停止とつまみが板の大きさ`() {
+        showScreen()
+        compose.onNodeWithTag(RING_DATE_TAG, useUnmergedTree = true).assertHeightIsEqualTo(36.dp)
+        compose.onNodeWithTag(RING_DIAL_TAG, useUnmergedTree = true).assertWidthIsEqualTo(240.dp)
+        compose.onNodeWithTag(SNOOZE_BUTTON_TAG).assertHeightIsEqualTo(64.dp)
+        compose.onNodeWithTag(SNOOZE_CHOOSE_TAG).assertHeightIsEqualTo(40.dp)
+        compose.onNodeWithTag(SLIDE_TRACK_TAG).assertHeightIsEqualTo(72.dp)
+        compose.onNodeWithTag(SLIDE_THUMB_TAG, useUnmergedTree = true).assertWidthIsEqualTo(60.dp).assertHeightIsEqualTo(60.dp)
+
+        val snooze = bounds(hasTestTag(SNOOZE_BUTTON_TAG))
+        val choose = bounds(hasTestTag(SNOOZE_CHOOSE_TAG))
+        val track = bounds(hasTestTag(SLIDE_TRACK_TAG))
+        assertEquals("スヌーズと「選ぶ」の間", 10f, choose.top - snooze.bottom, 0f)
+        assertEquals("「選ぶ」と停止の間", 10f, track.top - choose.bottom, 0f)
+    }
+
+    @Test
+    fun `スヌーズ時間を開くと分数のボタンは高さ40で間は6`() {
+        showScreen()
+        compose.onNodeWithTag(SNOOZE_CHOOSE_TAG).performClick()
+        compose.waitForIdle()
+        val first = bounds(chip("+5分"))
+        val second = bounds(chip("+10分"))
+        assertEquals(40f, first.height, 0f)
+        assertEquals("左右の間", 6f, second.left - first.right, 1f)
+        assertEquals("「選ぶ」との間", 10f, first.top - bounds(hasTestTag(SNOOZE_CHOOSE_TAG)).bottom, 0f)
+        assertEquals("停止との間", 10f, bounds(hasTestTag(SLIDE_TRACK_TAG)).top - first.bottom, 0f)
+    }
+
+    @Test
+    fun `選ぶの右に板の印が出て記号の文字が無い`() {
+        showScreen()
+        fun icon(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true)
+        icon(SNOOZE_CHOOSE_CLOSED_ICON_TAG).assertWidthIsEqualTo(16.dp).assertHeightIsEqualTo(16.dp)
+        icon(SNOOZE_CHOOSE_OPEN_ICON_TAG).assertDoesNotExist()
+        assertEquals(
+            "文字と印の間", 6f,
+            bounds(hasTestTag(SNOOZE_CHOOSE_CLOSED_ICON_TAG)).left - bounds(hasText(CHOOSE)).right, 0f,
+        )
+        assertEquals(FontWeight.Medium, textLayout(CHOOSE).layoutInput.style.fontWeight)
+
+        compose.onNodeWithTag(SNOOZE_CHOOSE_TAG).performClick()
+        compose.waitForIdle()
+        icon(SNOOZE_CHOOSE_OPEN_ICON_TAG).assertWidthIsEqualTo(16.dp)
+        icon(SNOOZE_CHOOSE_CLOSED_ICON_TAG).assertDoesNotExist()
+
+        assertEquals(1, compose.onAllNodesWithText(SLIDE, useUnmergedTree = true).fetchSemanticsNodes().size)
+        for (mark in listOf("▾", "▴", "›")) {
+            assertEquals(mark, 0, compose.onAllNodesWithText(mark, substring = true, useUnmergedTree = true).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
+    fun `鳴動画面のスライドの文字はつまみに重ならず右の残りの中央`() {
+        showScreen()
+        val track = bounds(hasTestTag(SLIDE_TRACK_TAG))
+        val label = bounds(hasText(SLIDE))
+        val thumb = bounds(hasTestTag(SLIDE_THUMB_TAG))
+        assertTrue("つまみに重なる: $label $thumb", label.left >= thumb.right)
+        assertEquals("中央", (track.left + 66f + track.right) / 2f, label.center.x, 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "+ar-ldrtl")
+    fun `RTL でもスライドの文字はつまみに重ならない`() {
+        showScreen()
+        val thumb = bounds(hasTestTag(SLIDE_THUMB_TAG))
+        val label = bounds(hasText(SLIDE))
+        assertTrue("鳴動画面: $label $thumb", label.left >= thumb.right)
+
+        val track = overlay().findViewWithTag<ViewGroup>(SLIDE_TRACK_TAG)
+        assertTrue("重ねて出す停止画面", track.getChildAt(0).left >= track.findViewWithTag<View>(SLIDE_THUMB_TAG).right)
+    }
+
+    @Test
+    fun `天気の札は日付の札と同じ形で数字だけ大きい`() {
+        showScreen(CurrentWeather(weatherCode = 1, temperature = 18.0, isDay = true))
+        val pill = bounds(hasTestTag(RINGING_WEATHER_TAG))
+        assertEquals("高さ", 36f, pill.height, 0f)
+        assertEquals("左右の余白", 16f, bounds(hasText("晴れ 18°")).left - pill.left, 0f)
+
+        val text = textLayout("晴れ 18°").layoutInput
+        assertEquals("言葉", 13.sp, text.style.fontSize)
+        val number = text.text.spanStyles.single()
+        assertEquals("18°", text.text.text.substring(number.start, number.end))
+        assertEquals("数字", 15.sp, number.item.fontSize)
+        assertEquals(OutfitFontFamily, number.item.fontFamily)
+    }
+
+    @Test
+    fun `重ねて出す停止画面も同じ大きさ`() {
+        val root = overlay()
+        fun part(tag: String) = root.findViewWithTag<View>(tag)
+        assertEquals(36, part(RING_DATE_TAG).height)
+        assertEquals(240, part(RING_DIAL_TAG).width)
+        assertEquals(64, part(SNOOZE_BUTTON_TAG).height)
+        assertEquals(32f, (part(SNOOZE_BUTTON_TAG).background as GradientDrawable).cornerRadius, 0f)
+        assertEquals(72, part(SLIDE_TRACK_TAG).height)
+        assertEquals(36f, (part(SLIDE_TRACK_TAG).background as GradientDrawable).cornerRadius, 0f)
+        assertEquals(60, part(SLIDE_THUMB_TAG).width)
+        assertEquals("スヌーズと「選ぶ」の間", 10, part(SNOOZE_CHOOSE_TAG).top - part(SNOOZE_BUTTON_TAG).bottom)
+        assertEquals("「選ぶ」と停止の間", 10, part(SLIDE_TRACK_TAG).top - part(SNOOZE_CHOOSE_TAG).bottom)
+
+        val label = (part(SLIDE_TRACK_TAG) as ViewGroup).getChildAt(0)
+        assertEquals("スライドの文字の左端", RingingSlideSpec.TRACK_LABEL_START_DP, label.left)
+        assertEquals("スライドの文字の右端", part(SLIDE_TRACK_TAG).width, label.right)
+    }
+
+    @Test
+    fun `重ねて出す停止画面の選ぶにも印が出て記号の文字が無い`() {
+        val root = overlay()
+        val choose = root.findViewWithTag<TextView>(SNOOZE_CHOOSE_TAG)
+        assertEquals(CHOOSE, choose.text.toString())
+        val closed = choose.compoundDrawablesRelative[2]
+        assertNotNull("印が無い", closed)
+        assertEquals(16, closed.intrinsicWidth)
+        assertEquals(6, choose.compoundDrawablePadding)
+        assertFalse(choose.isActivated)
+
+        choose.performClick()
+        layout(root)
+        assertTrue(choose.isActivated)
+        assertNotNull(choose.compoundDrawablesRelative[2])
+        assertTrue("印が変わらない", choose.compoundDrawablesRelative[2] !== closed)
+
+        val all = texts(root)
+        assertEquals(1, all.count { it == SLIDE })
+        assertTrue("記号が残る: $all", all.none { t -> listOf("▾", "▴", "›").any { it in t } })
+    }
+
+    /** 画面の幅いっぱいの View だと、印が文字の隣ではなく右端に出る */
+    @Test
+    fun `重ねて出す停止画面の選ぶは文字と印の幅で中央に出る`() {
+        val view = overlay().findViewWithTag<TextView>(SNOOZE_CHOOSE_TAG)
+        assertEquals("左右の余白12と間6と印16", view.layout.getLineWidth(0) + 12 * 2 + 6 + 16, view.width.toFloat(), 1f)
+        assertEquals("中央", 180f, (view.left + view.right) / 2f, 1f)
+    }
+
+    /** 英語は6つが並びきらない。文字の幅が両画面で違うと、片方だけ札の端まで詰まる */
+    @Test
+    @Config(qualifiers = "+en")
+    fun `英語の分数のボタンの幅が両方の画面で合う`() {
+        showScreen()
+        compose.onNodeWithTag(SNOOZE_CHOOSE_TAG).performClick()
+        compose.waitForIdle()
+        val root = overlay()
+        root.findViewWithTag<View>(SNOOZE_CHOOSE_TAG).performClick()
+        layout(root)
+        for (label in listOf("+5 min", "+10 min", "+15 min")) {
+            val found = ArrayList<View>()
+            root.findViewsWithText(found, label, View.FIND_VIEWS_WITH_TEXT)
+            assertEquals(label, bounds(chip(label)).width, found.single().width.toFloat(), 2f)
+        }
+    }
+}
