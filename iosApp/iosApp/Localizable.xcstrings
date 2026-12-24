@@ -52,6 +52,16 @@
         }
       }
     },
+    "%lld/%lld(%@) %@ に鳴ります": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings %3$@ %1$lld/%2$lld at %4$@"
+          }
+        }
+      }
+    },
     "%lld:00": {
       "localizations": {
         "en": {
@@ -460,6 +470,26 @@
         }
       }
     },
+    "すべてのアラームをミュート中です": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All alarms are muted"
+          }
+        }
+      }
+    },
+    "すべてのアラームをミュート中です。通知・タイマー・スヌーズ中のアラームは届きます": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All alarms are muted. Notifications, timers and snoozed alarms still arrive"
+          }
+        }
+      }
+    },
     "どの返事の招待を鳴らすか": {
       "localizations": {
         "en": {
@@ -830,6 +860,16 @@
         }
       }
     },
+    "ミュート中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muted"
+          }
+        }
+      }
+    },
     "ラップ": {
       "localizations": {
         "en": {
@@ -960,12 +1000,32 @@
         }
       }
     },
+    "予約中のアラームはありません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No alarms scheduled"
+          }
+        }
+      }
+    },
     "今すぐ再同期": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Sync now"
+          }
+        }
+      }
+    },
+    "今日 %@ に鳴ります": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings today at %@"
           }
         }
       }
@@ -1030,12 +1090,62 @@
         }
       }
     },
+    "保存しました。このアラームはオフです": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. This alarm is off"
+          }
+        }
+      }
+    },
+    "保存しました。この先に鳴る日がありません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. There is no upcoming ring"
+          }
+        }
+      }
+    },
+    "保存しました。すべてのアラームをミュート中なので鳴りません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. All alarms are muted, so it will not ring"
+          }
+        }
+      }
+    },
+    "保存しました。まだ予約できていません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. It is not scheduled yet"
+          }
+        }
+      }
+    },
     "停止": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Stop"
+          }
+        }
+      }
+    },
+    "先の日のアラームで予約の枠が埋まっています。使わないアラームをオフにすると、空いた分だけ近いものから予約します。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarms on later days are using all the available slots. Turn off alarms you do not need, and the freed slots go to the nearest alarms first."
           }
         }
       }
@@ -1220,6 +1330,16 @@
         }
       }
     },
+    "明日 %@ に鳴ります": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings tomorrow at %@"
+          }
+        }
+      }
+    },
     "時刻": {
       "localizations": {
         "en": {
@@ -1280,12 +1400,32 @@
         }
       }
     },
-    "次 %@": {
+    "次 %lld/%lld(%@) %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Next %@"
+            "value": "Next %3$@ %1$lld/%2$lld %4$@"
+          }
+        }
+      }
+    },
+    "次 今日 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next today %@"
+          }
+        }
+      }
+    },
+    "次 明日 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next tomorrow %@"
           }
         }
       }
@@ -1336,6 +1476,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Last %lld"
+          }
+        }
+      }
+    },
+    "直近24時間に鳴らせなかったアラームが%lld件あります": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld alarm could not ring in the last 24 hours"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld alarms could not ring in the last 24 hours"
+                }
+              }
+            }
           }
         }
       }
@@ -1410,6 +1572,16 @@
         }
       }
     },
+    "解除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unmute"
+          }
+        }
+      }
+    },
     "設定でオンにする": {
       "localizations": {
         "en": {
@@ -1426,6 +1598,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Turn on “%@” in Settings to %@."
+          }
+        }
+      }
+    },
+    "許可が%lldつ足りません。このままだと鳴らないことがあります": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld permission is missing. Alarms may not ring"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld permissions are missing. Alarms may not ring"
+                }
+              }
+            }
           }
         }
       }
@@ -1456,6 +1650,58 @@
           "stringUnit": {
             "state": "translated",
             "value": "Declined"
+          }
+        }
+      }
+    },
+    "%@ の分まで予約済みです。アプリを開くと予約を更新します。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled through %@. Open the app to update the schedule."
+          }
+        }
+      }
+    },
+    "近いものから先に予約しています。アプリを開くと予約を更新します。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The nearest alarms are scheduled first. Open the app to update the schedule."
+          }
+        }
+      }
+    },
+    "予約待ちのアラームが%lld件あります": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld alarm is waiting to be scheduled"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld alarms are waiting to be scheduled"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "近いアラームが予約できていません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some upcoming alarms are not scheduled"
           }
         }
       }
@@ -1676,6 +1922,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rings: %@"
+          }
+        }
+      }
+    },
+    "鳴る準備ができています": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready to ring"
           }
         }
       }

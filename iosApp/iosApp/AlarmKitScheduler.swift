@@ -35,6 +35,12 @@ protocol AlarmScheduler {
     /// OS の予約一覧と突き合わせて、予約が消えている PENDING 行の id を返す (一覧を1回だけ取る経路)。
     /// nil = 一覧では聞けない経路。呼び出し側が行ごとに hasReservation で聞く
     func unreservedPendingIds(_ scheduled: [String: ScheduledRecord]) async -> Set<String>?
+    /// NOTE: OS の予約の数を一覧で数えられない経路 (通知) は nil。0件と取り違えないため分ける (#263)
+    var reservedCountIfKnown: Int? { get }
+}
+
+extension AlarmScheduler {
+    var reservedCountIfKnown: Int? { nil }
 }
 
 /// 「PENDING なのに OS に予約が無い行」の判定。AlarmKit は iOS 26 以降でしか呼べず XCTest から届かないので、
@@ -96,6 +102,8 @@ final class AlarmKitScheduler: AlarmScheduler {
 
     /// 全アラーム (id, state) のスナップショット。
     var allAlarms: [Alarm] { (try? manager.alarms) ?? [] }
+
+    var reservedCountIfKnown: Int? { allAlarmsIfReadable?.count }
 
     /// 読めた時だけ全アラームを返す。読めない時に空として扱うと、全部「止められた」と誤判定するため分ける
     var allAlarmsIfReadable: [Alarm]? { try? manager.alarms }

@@ -33,7 +33,7 @@ final class Store: ObservableObject {
         var confirmAfterStop: Bool = true
         /// 確認を待っている鳴動の鎖 (元の id → 鳴り直しの状態, #483)
         var stopConfirms: [String: StopConfirmDTO] = [:]
-        /// テーマ id ("default"=インディゴ)
+        /// テーマ id ("default" は琥珀。AppPalette.byId で解決)
         var themeId: String = "default"
         /// カスタム背景画像を設定済みか (実体は Application Support/background.jpg 固定)
         var hasCustomBackground: Bool = false
@@ -72,6 +72,8 @@ final class Store: ObservableObject {
         /// 「起動し続けた + 予約だけ消えた」で拾った (via=boot) 累計 (#136)。
         /// 監査ログ50件を超えると切れて数えられなくなるので永続カウンタで持つ
         var offAppBootDismissedCount: Int = 0
+        /// NOTE: 記録は50件で切れるので、診断に出す件数は別に持つ。nil は予約待ちなし (#263)
+        var capacityWait: CapacityWait? = nil
         /// 停止・スヌーズ・鳴らずの記録 (7日分)。監査ログ (50件) や予約の行
         /// (単発を使い直すと消える) とは別に持ち、設定先頭の「最近の鳴動」と見逃しの数に使う
         var ringHistory: [AuditEntry] = []
@@ -161,13 +163,28 @@ final class Store: ObservableObject {
         save()
     }
 
+    /// NOTE: Engine が Store を持つので、Store からは参照せずここで知らせる。引数は再同期の理由 (#256)
+    /// mutate では知らせない。再同期自身が mutate で書くため、止まらなくなる
+    var onScheduleSettingsChanged: ((String) -> Void)?
+
+    private func scheduleSettingsChanged(_ reason: String) { onScheduleSettingsChanged?(reason) }
+
     // MARK: - settings
 
     /// 「何分前」を選んだら「カレンダーの通知どおり」は外す (Android の setDefaultMinutesBefore と同じ, #482)
-    func setDefaultMinutes(_ v: Int) { mutate { $0.defaultMinutesBefore = v; $0.followCalendarReminders = false } }
+    func setDefaultMinutes(_ v: Int) {
+        mutate { $0.defaultMinutesBefore = v; $0.followCalendarReminders = false }
+        scheduleSettingsChanged("default")
+    }
     /// 「カレンダーの通知どおり」を選ぶ・外す (#482)。保存済みの「何分前」は残す (外した時に戻る)
-    func setFollowCalendarReminders(_ v: Bool) { mutate { $0.followCalendarReminders = v } }
-    func setDefaultSnooze(_ v: Int) { mutate { $0.defaultSnoozeMinutes = v } }
+    func setFollowCalendarReminders(_ v: Bool) {
+        mutate { $0.followCalendarReminders = v }
+        scheduleSettingsChanged("follow calendar")
+    }
+    func setDefaultSnooze(_ v: Int) {
+        mutate { $0.defaultSnoozeMinutes = v }
+        scheduleSettingsChanged("default")
+    }
     func toggleSnoozePreset(_ m: Int) { mutate { $0.snoozePresets = SnoozePresets.toggled($0.snoozePresets, m) } }
     func setWeatherEnabled(_ v: Bool) { mutate { $0.weatherEnabled = v } }
     /// 既定のアラーム音を変える。前の音のファイルは、どの予約の記録も指さなくなってから Engine が消す
@@ -179,11 +196,26 @@ final class Store: ObservableObject {
     func setShowWeekNumbers(_ v: Bool) { mutate { $0.showWeekNumbers = v } }
     func setFirstWeekday(_ v: Int) { mutate { $0.firstWeekday = WeekDisplay.normalize(v) } }
     func setShowNextEvent(_ v: Bool) { mutate { $0.showNextEvent = v } }
-    func setDefaultStartAction(_ a: EventAction) { mutate { $0.defaultStartAction = a.rawValue } }
-    func setDefaultReminderAction(_ a: EventAction) { mutate { $0.defaultReminderAction = a.rawValue } }
-    func setTitleCodes(_ v: TitleCodeSettings) { mutate { $0.titleCodes = v } }
-    func setEventTypeFilter(_ v: EventTypeFilter) { mutate { $0.eventTypeFilter = v } }
-    func setRingFree(_ v: Bool) { mutate { $0.eventTypeFilter.free = v } }
+    func setDefaultStartAction(_ a: EventAction) {
+        mutate { $0.defaultStartAction = a.rawValue }
+        scheduleSettingsChanged("default action")
+    }
+    func setDefaultReminderAction(_ a: EventAction) {
+        mutate { $0.defaultReminderAction = a.rawValue }
+        scheduleSettingsChanged("default action")
+    }
+    func setTitleCodes(_ v: TitleCodeSettings) {
+        mutate { $0.titleCodes = v }
+        scheduleSettingsChanged("title codes")
+    }
+    func setEventTypeFilter(_ v: EventTypeFilter) {
+        mutate { $0.eventTypeFilter = v }
+        scheduleSettingsChanged("event type filter")
+    }
+    func setRingFree(_ v: Bool) {
+        mutate { $0.eventTypeFilter.free = v }
+        scheduleSettingsChanged("free events")
+    }
     func toggleEventType(_ t: EventType) {
         var g = state.eventTypeFilter
         switch t {
@@ -195,6 +227,7 @@ final class Store: ObservableObject {
         case .event: g.event.toggle()
         }
         mutate { $0.eventTypeFilter = g }
+        scheduleSettingsChanged("event type filter")
     }
     func toggleInviteStatus(_ s: InviteStatus) {
         mutate { f in
@@ -205,11 +238,21 @@ final class Store: ObservableObject {
             case .declined: f.inviteFilter.declined.toggle()
             }
         }
+        scheduleSettingsChanged("invite filter")
     }
-    func setImportEventReminders(_ v: Bool) { mutate { $0.importEventReminders = v } }
+    func setImportEventReminders(_ v: Bool) {
+        mutate { $0.importEventReminders = v }
+        scheduleSettingsChanged("import reminders")
+    }
     /// 全イベント共通の追加リマインダー (分リスト, #143)。重複は展開側で弾く
-    func setExtraReminderOffsets(_ v: [Int]) { mutate { $0.extraReminderOffsets = Array(Set(v)).sorted() } }
-    func setMuteAll(_ v: Bool) { mutate { $0.muteAll = v } }
+    func setExtraReminderOffsets(_ v: [Int]) {
+        mutate { $0.extraReminderOffsets = Array(Set(v)).sorted() }
+        scheduleSettingsChanged("common reminders")
+    }
+    func setMuteAll(_ v: Bool) {
+        mutate { $0.muteAll = v }
+        scheduleSettingsChanged("mute all")
+    }
     func setConfirmAfterStop(_ v: Bool) { mutate { $0.confirmAfterStop = v } }
     func putStopConfirm(_ root: String, _ v: StopConfirmDTO) { mutate { $0.stopConfirms[root] = v } }
     func removeStopConfirm(_ root: String) { mutate { $0.stopConfirms.removeValue(forKey: root) } }
@@ -264,6 +307,7 @@ final class Store: ObservableObject {
             }
             $0.calendarRules[calendarId] = r
         }
+        scheduleSettingsChanged("cal pref")
     }
 
     // MARK: - account settings (#74)
@@ -275,6 +319,7 @@ final class Store: ObservableObject {
 
     func setAccountSetting(_ accountKey: String, _ setting: AccountSettingDTO) {
         mutate { $0.accountSettings[accountKey] = setting }
+        scheduleSettingsChanged("account setting")
     }
 
     /// アカウントの「使う」「鳴らす」が両方 ON か
@@ -321,6 +366,7 @@ final class Store: ObservableObject {
 
     func setCalendarRule(_ calendarId: String, _ rule: AlarmRuleDTO) {
         mutate { $0.calendarRules[calendarId] = rule }
+        scheduleSettingsChanged("cal pref")
     }
 
     // MARK: - event overrides
@@ -383,6 +429,11 @@ final class Store: ObservableObject {
 
     /// via=boot で停止とみなした累計を1つ進める (#136)
     func incrementOffAppBootDismissed() { mutate { $0.offAppBootDismissedCount += 1 } }
+
+    func setCapacityWait(_ v: CapacityWait?) {
+        guard state.capacityWait != v else { return }
+        mutate { $0.capacityWait = v }
+    }
 
     func markState(_ id: String, _ st: InstanceState) {
         mutate { s in
@@ -457,15 +508,27 @@ final class Store: ObservableObject {
     /// ウィジェットが読む「次のアラーム」スナップショットを共有コンテナに書く。
     func writeWidgetSnapshot() {
         guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.calendaralarm.ios") else { return }
-        let next = state.scheduled.values
-            .filter { $0.state == .pending && $0.instance.triggerAtMillis > Int64(Date().timeIntervalSince1970 * 1000) }
-            .sorted { $0.instance.triggerAtMillis < $1.instance.triggerAtMillis }
-            .first
+        let next = state.nextBooked(after: Int64(Date().timeIntervalSince1970 * 1000))
         let payload: [String: Any] = next.map {
-            ["title": $0.instance.title, "triggerAtMillis": $0.instance.triggerAtMillis]
+            ["title": $0.title, "triggerAtMillis": $0.triggerAtMillis]
         } ?? [:]
         let url = container.appendingPathComponent("next_alarm.json")
         try? JSONSerialization.data(withJSONObject: payload).write(to: url, options: .atomic)
+    }
+}
+
+extension ScheduledRecord {
+    /// NOTE: OS に断られた行も待機中のまま残るが、予約 id が無いので鳴らない
+    func isBooked(after nowMillis: Int64) -> Bool {
+        state == .pending && alarmKitId != nil && instance.triggerAtMillis > nowMillis
+    }
+}
+
+extension Store.Persisted {
+    /// 次に鳴る予約。設定・予定の画面とウィジェットで同じ判定を使う
+    func nextBooked(after nowMillis: Int64) -> AlarmInstanceDTO? {
+        scheduled.values.filter { $0.isBooked(after: nowMillis) }.map { $0.instance }
+            .min { $0.triggerAtMillis < $1.triggerAtMillis }
     }
 }
 
@@ -516,6 +579,7 @@ extension Store.Persisted {
         scheduled = try c.decodeIfPresent([String: ScheduledRecord].self, forKey: .scheduled) ?? [:]
         audit = try c.decodeIfPresent([AuditEntry].self, forKey: .audit) ?? []
         offAppBootDismissedCount = try c.decodeIfPresent(Int.self, forKey: .offAppBootDismissedCount) ?? 0
+        capacityWait = try c.decodeIfPresent(CapacityWait.self, forKey: .capacityWait)
         if let saved = try c.decodeIfPresent([AuditEntry].self, forKey: .ringHistory) {
             ringHistory = saved
         } else {
@@ -555,5 +619,31 @@ enum SnoozePresets {
 
     static func toggled(_ current: [Int], _ m: Int) -> [Int] {
         current.contains(m) ? current.filter { $0 != m } : (current + [m]).sorted()
+    }
+}
+
+struct CapacityWait: Codable, Hashable {
+    var count: Int
+    var reservedThroughMillis: Int64? = nil
+    /// NOTE: 遠い予約が枠を占め、それより近い回が予約待ちになっている。前の版の保存には無いので Optional
+    var nearerIsWaiting: Bool? = nil
+
+    /// NOTE: 件数が同じ間も書くと、裏の再同期のたびに同じ行が増えて50件の記録が埋まる (#263)
+    static func auditDetail(previous: CapacityWait?, waiting: Int) -> String? {
+        guard waiting > 0, previous?.count != waiting else { return nil }
+        return "予約待ち \(waiting)件"
+    }
+
+    /// NOTE: 近い予定が予約待ちに回り遠い予約が残ることがある。一番遠い予約の時刻を出すと、その間も予約済みに見える (#264)
+    /// 同じ時刻の一部だけが待つ事もあるので、最初の待ちと同じ時刻は含めない
+    static func reservedThrough(reserved: [Int64], waiting: [Int64]) -> Int64? {
+        guard let first = waiting.min() else { return nil }
+        return reserved.filter { $0 < first }.max()
+    }
+
+    /// NOTE: 断られた回は入れない。案内が「使わないアラームをオフにする」で、枠を空けても直らないため。断られた回は失敗の行に出る
+    static func isNearerWaiting(reserved: [Int64], waiting: [Int64]) -> Bool {
+        guard let firstWaiting = waiting.min(), let lastReserved = reserved.max() else { return false }
+        return firstWaiting < lastReserved
     }
 }

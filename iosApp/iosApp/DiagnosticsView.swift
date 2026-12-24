@@ -43,6 +43,9 @@ struct DiagnosisInput {
     var nextAlarm: AlarmInstanceDTO?
     /// 時刻は先だが OS に予約できておらず、次の resync で入れ直しを待っている行の件数
     var unreservedCount: Int = 0
+    var capacityWaitCount: Int = 0
+    var reservedThroughMillis: Int64? = nil
+    var nearerIsWaiting: Bool = false
     var lastFired: AuditEntry?
     /// 直近24時間で、届いたか確かめられなかった通知の件数 (通知で鳴らす iOS だけ)
     var unconfirmedCount: Int = 0
@@ -67,7 +70,7 @@ enum DiagnosisPlan {
     static let unconfirmedType = "FIRED_UNCONFIRMED"
 
     /// 失敗とみなす監査ログの種類
-    static let failureTypes: Set<String> = ["SCHEDULE_ERR", "RESYNC_FAIL", "MISSED", "CAPACITY_SKIP"]
+    static let failureTypes: Set<String> = ["SCHEDULE_ERR", "RESYNC_FAIL", "MISSED"]
 
     /// 見逃しは設定・予定画面と同じ数え方 (鳴動の記録 ringHistory を鳴動時刻で数える) で数える。
     /// 予約の行は単発アラームをオンに戻すと消えるので、行から数えると画面ごとに件数がずれる。
@@ -97,7 +100,7 @@ enum DiagnosisPlan {
     static func nextAlarm(_ scheduled: [ScheduledRecord], audit: [AuditEntry] = [],
                           countdownIds: Set<String> = [], nowMillis: Int64) -> AlarmInstanceDTO? {
         var candidates = scheduled
-            .filter { $0.state == .pending && $0.alarmKitId != nil && $0.instance.triggerAtMillis > nowMillis }
+            .filter { $0.isBooked(after: nowMillis) }
             .map { $0.instance }
         for rec in scheduled where rec.state == .snoozed && countdownIds.contains(rec.instance.id) {
             let snoozedAt = audit
@@ -114,6 +117,20 @@ enum DiagnosisPlan {
 
     static func unreservedCount(_ scheduled: [ScheduledRecord], nowMillis: Int64) -> Int {
         scheduled.filter { $0.state == .pending && $0.alarmKitId == nil && $0.instance.triggerAtMillis > nowMillis }.count
+    }
+
+    static func capacityDetail(reservedThroughMillis: Int64?, zone: TimeZone = .current,
+                               language: String = Bundle.main.preferredLocalizations.first ?? "ja") -> String {
+        // NOTE: 枠が空いても、次の再同期までは予約されない。必ず走るのはアプリを開いた時なので、それだけを伝える
+        guard let through = reservedThroughMillis else {
+            return String(localized: "近いものから先に予約しています。アプリを開くと予約を更新します。")
+        }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: language)
+        f.timeZone = zone
+        f.setLocalizedDateFormatFromTemplate("MMMdHmm")
+        let at = f.string(from: Date(timeIntervalSince1970: TimeInterval(through) / 1000))
+        return String(localized: "\(at) の分まで予約済みです。アプリを開くと予約を更新します。")
     }
 
     static func items(_ i: DiagnosisInput) -> [DiagnosisItem] {
@@ -172,6 +189,20 @@ enum DiagnosisPlan {
                 title: "予約できていないアラームが\(i.unreservedCount)件あります",
                 detail: "このままでは鳴りません。上の許可を直してアプリを開き直すと、入れ直します。",
                 fix: nil))
+        }
+        // NOTE: 許可が無い間は予約済みの分も鳴らないので、許可の項目だけを出す
+        if i.capacityWaitCount > 0 && i.alarm == .granted {
+            out.append(i.nearerIsWaiting
+                ? DiagnosisItem(
+                    id: "capacity", state: .ng,
+                    title: String(localized: "近いアラームが予約できていません"),
+                    detail: String(localized: "先の日のアラームで予約の枠が埋まっています。使わないアラームをオフにすると、空いた分だけ近いものから予約します。"),
+                    fix: nil)
+                : DiagnosisItem(
+                    id: "capacity", state: .info,
+                    title: String(localized: "予約待ちのアラームが\(i.capacityWaitCount)件あります"),
+                    detail: capacityDetail(reservedThroughMillis: i.reservedThroughMillis),
+                    fix: nil))
         }
         if let next = i.nextAlarm {
             out.append(DiagnosisItem(
@@ -355,6 +386,9 @@ struct DiagnosticsView: View {
             nextAlarm: DiagnosisPlan.nextAlarm(rows, audit: store.state.audit,
                                                countdownIds: engine.nativeCountdownIds(), nowMillis: now),
             unreservedCount: DiagnosisPlan.unreservedCount(rows, nowMillis: now),
+            capacityWaitCount: store.state.capacityWait?.count ?? 0,
+            reservedThroughMillis: store.state.capacityWait?.reservedThroughMillis,
+            nearerIsWaiting: store.state.capacityWait?.nearerIsWaiting ?? false,
             lastFired: DiagnosisPlan.lastFired(store.state.audit),
             unconfirmedCount: DiagnosisPlan.unconfirmedCount(store.state.audit, nowMillis: now),
             auditCount: store.state.audit.count,
