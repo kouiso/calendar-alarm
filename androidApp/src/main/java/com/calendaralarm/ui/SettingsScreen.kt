@@ -117,7 +117,9 @@ import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.db.CalendarPrefEntity
 import com.calendaralarm.data.db.AuditLogEntity
+import com.calendaralarm.engine.alarmTitle
 import com.calendaralarm.shared.logic.AlarmExpander
+import com.calendaralarm.shared.logic.DefaultTitle
 import com.calendaralarm.shared.logic.NoticeCheck
 import com.calendaralarm.shared.logic.RingRecord
 import com.calendaralarm.shared.logic.SettingsPreview
@@ -867,7 +869,7 @@ private fun RingLogRow(log: AuditLogEntity, end: RingRecord.Parsed? = null) {
 }
 
 @Composable
-private fun RingLogHead(log: AuditLogEntity) {
+internal fun RingLogHead(log: AuditLogEntity) {
     val (label, fg, bg) = when (log.action) {
         "DISMISS" -> Triple(stringResource(R.string.settings_ring_log_dismissed), StatusColors.ok, StatusColors.ok.copy(alpha = 0.14f))
         "MISS" -> Triple(stringResource(R.string.settings_ring_log_missed), StatusColors.warn, StatusColors.warnBackground)
@@ -894,7 +896,8 @@ private fun RingLogHead(log: AuditLogEntity) {
         )
         Spacer(Modifier.width(8.dp))
         Text(
-            log.title.orEmpty(),
+            // WHY: null は題が分からない行。題の無い鳴動 (空) と違い、既定の題を出すと嘘になる
+            log.title?.let { alarmTitle(it, DefaultTitle.kindOfInstanceId(log.instanceId)) }.orEmpty(),
             style = MaterialTheme.typography.bodySmall,
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,

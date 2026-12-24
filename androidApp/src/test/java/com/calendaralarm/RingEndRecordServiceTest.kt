@@ -33,7 +33,7 @@ import org.robolectric.shadows.ShadowMediaPlayer
  * サービスは実コード (IO コルーチン + Robolectric の MediaPlayer/通知) で動かす。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "ja")
 class RingEndRecordServiceTest {
 
     private lateinit var app: CalendarAlarmApp

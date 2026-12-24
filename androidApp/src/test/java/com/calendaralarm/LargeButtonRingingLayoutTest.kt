@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
  * 縦を高くして、文字盤が窓の高さで縮められない状態で測る。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w360dp-h900dp-mdpi")
+@Config(sdk = [34], qualifiers = "ja-w360dp-h900dp-mdpi")
 class LargeButtonRingingLayoutTest {
 
     @OptIn(ExperimentalTestApi::class)

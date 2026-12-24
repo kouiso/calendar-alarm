@@ -42,7 +42,7 @@ import org.robolectric.annotation.Config
  * 誤タップ防止がこの画面の目的なので、レイアウトとは別に固定する。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w360dp-h740dp-mdpi")
+@Config(sdk = [34], qualifiers = "ja-w360dp-h740dp-mdpi")
 class RingingSlideStopTest {
 
     @OptIn(ExperimentalTestApi::class)

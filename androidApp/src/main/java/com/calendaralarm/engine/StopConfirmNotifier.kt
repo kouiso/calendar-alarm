@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.calendaralarm.R
+import com.calendaralarm.shared.logic.DefaultTitle
 
 /**
  * 止めた後の確認の通知 (#483)。予定名と開始までの残りを出し、「確認した」で鳴り直しを取り消す。
@@ -75,7 +76,7 @@ object StopConfirmNotifier {
             StopConfirmActivity.intent(context, notice.rootId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val title = notice.title.ifBlank { context.getString(R.string.stop_confirm_lead) }
+        val title = alarmTitle(context.resources, notice.title, DefaultTitle.kindOfInstanceId(notice.rootId))
         val text = remainingText(context, notice, nowMillis) + "\n" + reringHint(context)
         mgr.notify(
             TAG,

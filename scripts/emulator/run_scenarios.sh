@@ -24,9 +24,10 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 CHECK=(python3 "$HERE/emu_check.py")
 PKG=com.calendaralarm
 HARNESS="$PKG/.emu.EmuHarnessReceiver"
-STOP_TEXT="停止"                  # 通知の停止アクション (ヘッズアップ)
+# WHY: 端末の言語で文言が変わる。陰性対照の古いアプリは英語の端末でも日本語のまま出すので、両方を探す (#292)
+STOP_TEXT="停止|Stop"             # 通知の停止アクション (ヘッズアップ)
 screen_dpi() { adb shell wm density 2>/dev/null | grep -oE '[0-9]+' | tail -1; }
-SLIDE_DESC="スライドして停止"      # 鳴動画面/オーバーレイの停止スライダー (タップでは止まらずドラッグで止める)
+SLIDE_DESC="スライドして停止|Slide to stop"  # 鳴動画面/オーバーレイの停止スライダー (タップでは止まらずドラッグで止める)
 NOTIF_ID=1
 PIN=1111
 # WHY: 予定から鳴動の検出までには、予約の放送が届くまでの数秒と、起動直後の重い端末での採取 1 回分が乗る。

@@ -32,7 +32,7 @@ import org.robolectric.annotation.Config
  * 止めてよいのは「丸を掴んで閾値まで引いた時」と「TalkBack のダブルタップ」だけ。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w360dp-h740dp-mdpi")
+@Config(sdk = [34], qualifiers = "ja-w360dp-h740dp-mdpi")
 class RingingOverlaySlideStopTest {
 
     private lateinit var app: CalendarAlarmApp

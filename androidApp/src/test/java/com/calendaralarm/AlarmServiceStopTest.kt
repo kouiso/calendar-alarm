@@ -40,7 +40,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * サービスは実コード (IO コルーチン + Robolectric の MediaPlayer/通知/WindowManager) で動かす。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "ja")
 class AlarmServiceStopTest {
 
     private lateinit var app: CalendarAlarmApp

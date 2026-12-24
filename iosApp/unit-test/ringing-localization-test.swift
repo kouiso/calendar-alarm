@@ -26,6 +26,19 @@ final class RingingLocalizationTests: XCTestCase {
         XCTAssertEqual(String(format: try english("スヌーズ %lld分"), 10), "Snooze 10 min")
         XCTAssertEqual(String(format: try english("+%lld分"), 5), "+5 min")
     }
+
+    func testDefaultTitlesHaveEnglish() throws {
+        XCTAssertEqual(try english("default-title-ALARM"), "Alarm")
+        XCTAssertEqual(try english("default-title-TIMER"), "Timer")
+        XCTAssertEqual(try english("default-title-UNTITLED_EVENT"), "(No title)")
+    }
+
+    func testDisplayTitleFillsEmptyTitle() {
+        XCTAssertTrue(["(タイトルなし)", "(No title)"].contains(SharedDomain.displayTitle("", kind: "EVENT")))
+        XCTAssertTrue(["アラーム", "Alarm"].contains(SharedDomain.displayTitle(" ", kind: "STANDALONE")))
+        XCTAssertTrue(["タイマー", "Timer"].contains(SharedDomain.displayTitle("", kind: "TIMER")))
+        XCTAssertEqual(SharedDomain.displayTitle("会議", kind: "EVENT"), "会議")
+    }
 }
 
 /// 設定画面のアラーム音の行 (#101) とアラーム音の画面 (#147) の文言が英語でも出ること。

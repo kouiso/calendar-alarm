@@ -937,7 +937,7 @@ final class Engine: ObservableObject {
         let inst = AlarmInstanceDTO(
             id: "tm:\(Self.nowMillis)",
             triggerAtMillis: Self.nowMillis + durationMillis,
-            title: label.isEmpty ? "タイマー" : label,
+            title: SharedDomain.displayTitle(label, kind: "TIMER"),
             kind: "TIMER"
         )
         do {

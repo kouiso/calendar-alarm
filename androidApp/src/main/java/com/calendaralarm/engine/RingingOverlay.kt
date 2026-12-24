@@ -314,7 +314,7 @@ object RingingOverlay {
             context.resources.displayMetrics,
         ).roundToInt()
         area.addView(TitleTextView(context, titleLineHeightPx).apply {
-            text = title.ifBlank { "アラーム" }
+            text = title
             tag = TITLE_TAG
             textSize = (if (largeButtons) RingingSlideSpec.LARGE_TITLE_SP else RingingSlideSpec.TITLE_SP).toFloat()
             setTextColor(fg)
@@ -343,7 +343,7 @@ object RingingOverlay {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f,
         ))
 
-        val snooze = pill("スヌーズ ${snoozeMinutes}分", RingingSlideSpec.BUTTON_FILL_ARGB, buttonFg)
+        val snooze = pill(context.getString(R.string.ring_snooze_minutes, snoozeMinutes), RingingSlideSpec.BUTTON_FILL_ARGB, buttonFg)
         snooze.tag = SNOOZE_BUTTON_TAG
         snooze.setOnClickListener {
             // 停止ボタンと同じく押下の事実を先に残す。スヌーズが効かなかった時に
@@ -394,8 +394,11 @@ object RingingOverlay {
             // 鳴動画面と同じく最大6個: それ以上は1行に詰まり分数が読めない。
             for (m in snoozePresets.take(6)) {
                 val chip = TextView(context).apply {
-                    text = "+${m}分"
-                    textSize = 14f
+                    text = context.getString(R.string.ring_snooze_chip, m)
+                    textSize = RingingSlideSpec.CHIP_TEXT_SP.toFloat()
+                    maxLines = 1
+                    minWidth = dp(RingingSlideSpec.CHIP_MIN_WIDTH_OVERLAY_DP)
+                    setPadding(dp(RingingSlideSpec.CHIP_PAD_H_DP), 0, dp(RingingSlideSpec.CHIP_PAD_H_DP), 0)
                     setTextColor(buttonFg)
                     gravity = Gravity.CENTER
                     background = GradientDrawable().apply {
@@ -405,19 +408,21 @@ object RingingOverlay {
                     setOnClickListener { sendSnooze(m) }
                 }
                 chipRow.addView(chip, LinearLayout.LayoutParams(
-                    dp(64), dp(40),
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(RingingSlideSpec.CHIP_HEIGHT_DP),
                 ).apply { marginStart = dp(4); marginEnd = dp(4) })
             }
             val toggle = TextView(context).apply {
                 tag = SNOOZE_CHOOSE_TAG
-                text = "スヌーズ時間を選ぶ ▾"
+                text = context.getString(R.string.ring_snooze_choose_closed)
                 textSize = RingingSlideSpec.SNOOZE_CHOOSE_TEXT_SP.toFloat()
                 setTextColor(sub)
                 gravity = Gravity.CENTER
                 setOnClickListener {
                     val open = chipScroll.visibility != View.VISIBLE
                     chipScroll.visibility = if (open) View.VISIBLE else View.GONE
-                    text = if (open) "スヌーズ時間を選ぶ ▴" else "スヌーズ時間を選ぶ ▾"
+                    text = context.getString(
+                        if (open) R.string.ring_snooze_choose_open else R.string.ring_snooze_choose_closed,
+                    )
                 }
             }
             // 高さは鳴動画面と同じ固定値 (文字の行の高さに任せると位置がズレる)
@@ -458,7 +463,7 @@ object RingingOverlay {
 
         // 最後の子のままにする (RingingOverlayLargeLayoutTest が最後の子の上の余白を見る)
         root.addView(TextView(context).apply {
-            text = "Calendar Alarm"
+            text = context.getString(R.string.app_name)
             textSize = RingingSlideSpec.FOOT_TEXT_SP.toFloat()
             setTextColor(RingingSlideSpec.FOOT_TEXT_ARGB)
             gravity = Gravity.CENTER
@@ -518,7 +523,7 @@ object RingingOverlay {
         val pad = dp(RingingSlideSpec.PAD_DP)
 
         val slider = FrameLayout(context).apply {
-            contentDescription = "スライドして停止"
+            contentDescription = context.getString(R.string.ring_slide_to_stop)
             tag = SLIDE_TRACK_TAG
             background = GradientDrawable().apply {
                 cornerRadius = dp(RingingSlideSpec.TRACK_CORNER_DP).toFloat()
@@ -535,7 +540,7 @@ object RingingOverlay {
         }
 
         val label = TextView(context).apply {
-            text = "スライドして停止 ›"
+            text = context.getString(R.string.ring_slide_to_stop_hint)
             textSize = RingingSlideSpec.SLIDE_LABEL_SP.toFloat()
             setTextColor(fg)
             setTypeface(planSemiBold(context) ?: semiBold(typeface))

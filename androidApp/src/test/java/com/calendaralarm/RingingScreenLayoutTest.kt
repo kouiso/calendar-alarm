@@ -33,7 +33,7 @@ import org.robolectric.annotation.Config
  * 画面外に押し出されて押せなくなる (エミュレータ E2E の locked_screen_on で実測)。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w320dp-h640dp-mdpi")
+@Config(sdk = [34], qualifiers = "ja-w320dp-h640dp-mdpi")
 class RingingScreenLayoutTest {
 
     // 既定の UnconfinedTestDispatcher だと、Room/DataStore のスレッドから emit された

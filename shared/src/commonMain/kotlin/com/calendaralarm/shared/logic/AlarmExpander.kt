@@ -89,7 +89,7 @@ object AlarmExpander {
                 event, rule, override, titleCodes, commonExtraOffsets,
                 importEventReminders, defaultReminderMinutes, zone,
             ) ?: continue
-            val title = event.title.ifBlank { "(タイトルなし)" }
+            val title = event.title.ifBlank { "" }
             // triggerAt 重複を避けるため時刻単位で集約 (並びの先、開始オフセットを優先)
             val seenTriggers = mutableSetOf<Long>()
             for (ring in plan.rings) {
@@ -367,7 +367,7 @@ object AlarmExpander {
     private fun StandaloneAlarm.toInstance(date: LocalDate, triggerAt: Instant) = AlarmInstance(
         id = "sa:$id:$date:${hour.toString().padStart(2, '0')}${minute.toString().padStart(2, '0')}",
         triggerAtMillis = triggerAt.toEpochMilliseconds(),
-        title = label.ifBlank { "アラーム" },
+        title = label.ifBlank { "" },
         kind = AlarmKind.STANDALONE,
         standaloneAlarmId = id,
         snoozeMinutes = snoozeMinutes,
@@ -550,7 +550,7 @@ object AlarmExpander {
     }
 
     /** タイマー用の単発インスタンスを作る。 */
-    fun timerInstance(durationMillis: Long, now: Instant, label: String = "タイマー"): AlarmInstance =
+    fun timerInstance(durationMillis: Long, now: Instant, label: String = ""): AlarmInstance =
         AlarmInstance(
             id = "tm:${now.toEpochMilliseconds()}",
             triggerAtMillis = now.toEpochMilliseconds() + durationMillis,
