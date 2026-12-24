@@ -26,6 +26,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -47,6 +48,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 
 /** 時刻のアラームの保存と、過ぎた回の整理・再同期・画面を閉じる操作との重なり (#356) */
 @RunWith(RobolectricTestRunner::class)
@@ -76,18 +78,19 @@ class StandaloneSaveTest {
         runBlocking { context.settingsDataStore.edit { it.clear() } }
     }
 
-    /** [onExpand] は、再同期がアラームを読み終えてから予約を書くまでの間に呼ばれる */
+    /** [onExpand] は、カレンダーも含めた再同期がアラームを読み終えてから予約を書くまでの間に呼ばれる */
     private fun repository(
         onMissed: suspend (Int) -> Unit = { synchronized(missed) { missed += it } },
         onScheduleChanged: suspend () -> Unit = { changed.incrementAndGet() },
         restoreGate: CompletableDeferred<Unit>? = null,
+        calendarPermission: Boolean = false,
         onExpand: suspend () -> Unit = {},
     ) = AlarmRepository(
         db = db,
         scheduler = AlarmScheduler(context),
         calendarReader = CalendarContractReader(context),
         settings = SettingsRepository(context),
-        hasCalendarPermission = { runBlocking { onExpand() }; false },
+        hasCalendarPermission = { runBlocking { onExpand() }; calendarPermission },
         appScope = scope,
         onScheduleChanged = onScheduleChanged,
         onMissed = onMissed,
@@ -102,12 +105,17 @@ class StandaloneSaveTest {
         )
     }
 
+    /** 保存の後に裏で続く再同期・知らせ・ウィジェットの更新が終わるまで待つ */
+    private suspend fun settle() = withTimeout(10_000) {
+        while (true) scope.coroutineContext.job.children.toList().ifEmpty { break }.joinAll()
+    }
+
     /** 保存済みのアラームに、[ageMillis] 前に鳴るはずだった鳴動待ちの行だけを残す */
     private suspend fun savedWithOldRow(alarm: StandaloneAlarm, ageMillis: Long = 2 * HOUR): Long {
         val id = repository().upsertStandaloneAlarm(alarm)
+        settle()
         db.scheduledInstances().deleteAll()
         db.scheduledInstances().upsert(listOf(oldRow("old-$id", id, ageMillis)))
-        withTimeout(10_000) { while (changed.get() == 0) delay(10) }
         changed.set(0)
         return id
     }
@@ -123,6 +131,8 @@ class StandaloneSaveTest {
     private suspend fun enabled(id: Long) = db.standaloneAlarms().byId(id)?.enabled
 
     private suspend fun state(id: String) = db.scheduledInstances().byId(id)?.state
+
+    private suspend fun errors() = db.auditLog().recentList(50).filter { it.action == "ERROR" }.map { it.detail }
 
     private fun missedCalls(): List<Int> = synchronized(missed) { missed.toList() }
 
@@ -163,19 +173,194 @@ class StandaloneSaveTest {
     }
 
     @Test
-    fun `過ぎたかどうかは保存した時の時計だけで決め、後の再同期の時計で見逃しにしない`() = runBlocking {
+    fun `過ぎたかどうかは保存した時の時計で決め、ちょうど 60 分前の回は見逃しにせず取り消す`() = runBlocking {
         val id = savedWithOldRow(once(3), ageMillis = HOUR + 5 * MINUTE)
         val repository = repository()
         repository.nowMillis = { now - 5 * MINUTE }
         repository.upsertStandaloneAlarm(once(5, id))
+        settle()
         assertEquals(true, enabled(id))
-        assertEquals("ちょうど 60 分前の回はまだ見逃しではない", AlarmState.CANCELLED.name, state("old-$id"))
         assertEquals(emptyList<Int>(), missedCalls())
+        assertEquals(null, db.auditLog().latestByAction("MISS"))
+    }
+
+    /** 予約の順番を握ったまま止まっている再同期を作る。返した物を完了すると先へ進む */
+    private suspend fun holdRebook(repository: AlarmRepository): CompletableDeferred<Unit> {
+        val reached = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        repository.afterResyncReadForTest = {
+            repository.afterResyncReadForTest = null
+            reached.complete(Unit)
+            resume.await()
+        }
+        scope.launch { repository.resync("holding") }
+        withTimeout(10_000) { reached.await() }
+        return resume
+    }
+
+    private suspend fun awaitSaved(alarm: StandaloneAlarm) = withTimeout(10_000) {
+        while (db.standaloneAlarms().byId(alarm.id)?.let { it.hour == alarm.hour && it.enabled == alarm.enabled } != true) delay(10)
+        // 保存の直後の取り消しは DB の書き込みの後に行う
+        withTimeoutOrNull(2_000) { while (armedTimes().isNotEmpty()) delay(10) }
+    }
+
+    @Test
+    fun `予約の順番を待つ間に、後の時計の整理が走っても、保存したアラームは OFF にならない`() = runBlocking {
+        val id = repository().upsertStandaloneAlarm(once(3, enabled = false))
+        settle()
+        val repository = repository()
+        val resume = holdRebook(repository)
+        db.scheduledInstances().upsert(listOf(oldRow("old-$id", id, ageMillis = HOUR + 4 * MINUTE)))
+        repository.nowMillis = { now - 5 * MINUTE }
+        val alarm = once(5, id)
+        val save = scope.launch { repository.upsertStandaloneAlarm(alarm) }
+        awaitSaved(alarm)
+        assertEquals(0, repository.markMissed())
+        resume.complete(Unit)
+        withTimeout(10_000) { save.join() }
+        settle()
+        assertEquals(true, enabled(id))
+        assertEquals(setOf(hhmm(alarm)), armedTimes())
+        assertEquals(emptyList<Int>(), missedCalls())
+    }
+
+    @Test
+    fun `保存を書いた後は、予約の順番を待つ間も、変える前の時刻では鳴らない`() = runBlocking {
+        val daily = once(3).copy(repeatMode = RepeatMode.INTERVAL_DAYS, repeatInterval = 1)
+        val edits = listOf<Pair<StandaloneAlarm, (Long) -> StandaloneAlarm>>(
+            once(3) to { id -> once(5, id) },
+            daily to { id -> once(5, id).copy(repeatMode = RepeatMode.INTERVAL_DAYS, repeatInterval = 1) },
+            once(3) to { id -> once(5, id, enabled = false) },
+        )
+        for ((before, edit) in edits) {
+            val repository = repository()
+            val id = repository.upsertStandaloneAlarm(before)
+            settle()
+            assertEquals(setOf(hhmm(before)), armedTimes())
+            val resume = holdRebook(repository)
+            val alarm = edit(id)
+            val save = scope.launch { repository.upsertStandaloneAlarm(alarm) }
+            awaitSaved(alarm)
+            assertEquals("前の時刻の予約が残る", emptySet<String?>(), armedTimes())
+            assertEquals(emptyList<ScheduledInstanceEntity>(), db.scheduledInstances().pending())
+            resume.complete(Unit)
+            withTimeout(10_000) { save.join() }
+            settle()
+            assertEquals(if (alarm.enabled) setOf(hhmm(alarm)) else emptySet<String?>(), armedTimes())
+            repository.deleteStandaloneAlarm(id)
+        }
+    }
+
+    @Test
+    fun `鳴っている回とスヌーズの子は、保存で取り消さない`() = runBlocking {
+        val daily = once(3).copy(repeatMode = RepeatMode.INTERVAL_DAYS, repeatInterval = 1)
+        val repository = repository()
+        val id = repository.upsertStandaloneAlarm(daily)
+        settle()
+        val child = AlarmInstance(
+            id = "sa:$id:2020-01-01:0700:snz1", triggerAtMillis = now + 5 * MINUTE, title = "t",
+            kind = AlarmKind.STANDALONE, standaloneAlarmId = id, snoozeSeq = 1,
+        )
+        db.scheduledInstances().upsert(
+            listOf(
+                oldRow("ringing", id, ageMillis = MINUTE).copy(state = AlarmState.FIRED.name),
+                ScheduledInstanceEntity.of(child),
+            ),
+        )
+        val resume = holdRebook(repository)
+        val alarm = daily.copy(id = id, hour = once(5).hour)
+        val save = scope.launch { repository.upsertStandaloneAlarm(alarm) }
+        withTimeout(10_000) { while (db.standaloneAlarms().byId(id)?.hour != alarm.hour) delay(10) }
+        assertEquals(AlarmState.PENDING.name, state(child.id))
+        resume.complete(Unit)
+        withTimeout(10_000) { save.join() }
+        settle()
+        assertEquals(AlarmState.FIRED.name, state("ringing"))
+        assertEquals(AlarmState.PENDING.name, state(child.id))
+    }
+
+    @Test
+    fun `予約する時に猶予を過ぎた時刻は予約せず、次の回を予約する`() = runBlocking {
+        val at = Clock.System.now() - 63.minutes
+        val local = at.toLocalDateTime(TimeZone.currentSystemDefault())
+        val repository = repository()
+        // 保存した時は 53 分前、予約する時は 63 分前
+        repository.nowMillis = { now - 10 * MINUTE }
+        val id = repository.upsertStandaloneAlarm(
+            StandaloneAlarm(hour = local.hour, minute = local.minute, repeatMode = RepeatMode.ONCE),
+        )
+        settle()
+        assertTrue(db.scheduledInstances().pending().single().triggerAtMillis > now)
+        assertEquals(true, enabled(id))
+    }
+
+    @Test
+    fun `保存の書き込みが失敗したら、前のアラームと予約をそのまま残す`() = runBlocking {
+        val before = once(3)
+        val repository = repository()
+        val id = repository.upsertStandaloneAlarm(before)
+        settle()
+        changed.set(0)
+        db.scheduledInstances().upsert(listOf(oldRow("old", id)))
+        val rows = db.scheduledInstances().all().toSet()
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_save BEFORE INSERT ON standalone_alarms BEGIN SELECT RAISE(ABORT, 'full'); END",
+        )
+        assertTrue(runCatching { repository.upsertStandaloneAlarm(once(5, id)) }.isFailure)
+        settle()
+        assertEquals(before.hour, db.standaloneAlarms().byId(id)?.hour)
+        assertEquals(rows, db.scheduledInstances().all().toSet())
+        assertEquals(setOf(hhmm(before)), armedTimes())
+        assertEquals(emptyList<Int>(), missedCalls())
+        assertEquals(0, changed.get())
+        assertNotNull(db.auditLog().latestByAction("ERROR"))
+    }
+
+    @Test
+    fun `ほかの再同期が Google の読み取りで止まっていても、保存と予約は終わる`() = runBlocking {
+        val before = once(3)
+        val id = repository().upsertStandaloneAlarm(before)
+        settle()
+        SettingsRepository(context).addGoogleAccount("work@example.com")
+        val fetching = CompletableDeferred<Unit>()
+        val repository = repository(calendarPermission = true)
+        repository.fetchEventTypes = { _, _, _ -> fetching.complete(Unit); awaitCancellation() }
+        scope.launch { repository.resync("stuck in fetch") }
+        withTimeout(10_000) { fetching.await() }
+        val alarm = once(5, id)
+        withTimeout(10_000) { repository.upsertStandaloneAlarm(alarm) }
+        assertEquals(setOf(hhmm(alarm)), armedTimes())
+        assertNotNull(repository.nextStandaloneTriggerAt(id))
+    }
+
+    @Test
+    fun `保存の直後の予約が失敗しても、続く再同期が予約する`() = runBlocking {
+        val repository = repository()
+        repository.afterResyncReadForTest = {
+            repository.afterResyncReadForTest = null
+            error("読めない")
+        }
+        val alarm = once(5)
+        assertTrue(runCatching { repository.upsertStandaloneAlarm(alarm) }.isFailure)
+        settle()
+        assertEquals(setOf(hhmm(alarm)), armedTimes())
+        assertNotNull(db.auditLog().latestByAction("ERROR"))
+    }
+
+    @Test
+    fun `保存の後のカレンダーの再同期が失敗しても、保存は成功し、失敗を記録する`() = runBlocking {
+        val repository = repository(onExpand = { error("読めない") })
+        val alarm = once(5)
+        repository.upsertStandaloneAlarm(alarm)
+        settle()
+        assertEquals(setOf(hhmm(alarm)), armedTimes())
+        assertEquals("保存の後の再同期に失敗: IllegalStateException", db.auditLog().latestByAction("ERROR")?.detail)
     }
 
     private suspend fun assertNewerSaveWins(first: suspend AlarmRepository.(StandaloneAlarm) -> Unit) {
         val old = once(3)
         val id = repository().upsertStandaloneAlarm(old)
+        settle()
         AlarmScheduler(context).let { s -> db.scheduledInstances().all().forEach { s.cancel(it.id) } }
         db.scheduledInstances().deleteAll()
         val reached = CompletableDeferred<Unit>()
@@ -196,6 +381,7 @@ class StandaloneSaveTest {
         withTimeoutOrNull(1_000) { save.join() }
         resume.complete(Unit)
         withTimeout(10_000) { joinAll(older, save) }
+        settle()
         assertEquals(setOf(hhmm(newer)), armedTimes())
         assertEquals(1, db.scheduledInstances().pending().size)
     }
@@ -211,15 +397,16 @@ class StandaloneSaveTest {
     }
 
     @Test
-    fun `保存の後の再同期が失敗しても、見逃しの知らせとウィジェットの更新を1回ずつ頼み、失敗を記録する`() = runBlocking {
+    fun `保存の後の予約が失敗しても、見逃しの知らせとウィジェットの更新を1回ずつ頼み、失敗を記録する`() = runBlocking {
         val id = savedWithOldRow(once(3))
-        val repository = repository(onExpand = { error("読めない") })
+        val repository = repository()
+        repository.afterResyncReadForTest = { error("読めない") }
         assertTrue(runCatching { repository.upsertStandaloneAlarm(once(5, id)) }.exceptionOrNull() is IllegalStateException)
-        withTimeout(10_000) { while (changed.get() == 0) delay(10) }
+        settle()
         assertEquals(listOf(1), missedCalls())
         assertEquals(1, changed.get())
         assertEquals(true, enabled(id))
-        assertTrue(db.auditLog().latestByAction("ERROR")!!.detail.contains("IllegalStateException"))
+        assertTrue(SAVE_FAILED in errors())
     }
 
     @Test
@@ -256,7 +443,9 @@ class StandaloneSaveTest {
     private suspend fun cancelMidSave(alarm: StandaloneAlarm, afterResume: () -> Unit = {}): CompletableDeferred<Unit> {
         val reached = CompletableDeferred<Unit>()
         val resume = CompletableDeferred<Unit>()
-        val repository = repository(onExpand = { reached.complete(Unit); resume.await(); afterResume() })
+        // 続く再同期は失敗させる。保存そのものが予約まで進んだかを見分けるため
+        val repository = repository(onExpand = { error("続く再同期") })
+        repository.afterResyncReadForTest = { reached.complete(Unit); resume.await(); afterResume() }
         val screen = scope.launch { repository.upsertStandaloneAlarm(alarm) }
         withTimeout(10_000) {
             reached.await()
@@ -271,6 +460,7 @@ class StandaloneSaveTest {
 
     private suspend fun savedWithoutBooking(): Long {
         val id = repository().upsertStandaloneAlarm(once(3, enabled = false))
+        settle()
         assertEquals(emptySet<String?>(), armedTimes())
         return id
     }
@@ -287,8 +477,8 @@ class StandaloneSaveTest {
     fun `画面を閉じた後に予約が失敗したら、鳴動ログに残す`() = runBlocking {
         val alarm = once(5, savedWithoutBooking())
         cancelMidSave(alarm) { error("読めない") }.complete(Unit)
-        withTimeoutOrNull(5_000) { while (db.auditLog().latestByAction("ERROR") == null) delay(10) }
-        assertTrue(db.auditLog().latestByAction("ERROR")?.detail.orEmpty().contains("IllegalStateException"))
+        withTimeoutOrNull(5_000) { while (SAVE_FAILED !in errors()) delay(10) }
+        assertTrue(SAVE_FAILED in errors())
     }
 
     @Test
@@ -301,6 +491,7 @@ class StandaloneSaveTest {
         assertEquals(AlarmState.MISSED.name, state("old-$weekly"))
         assertNotNull(repository.nextStandaloneTriggerAt(weekly))
 
+        settle()
         missed.clear()
         val off = savedWithOldRow(once(3))
         repository.upsertStandaloneAlarm(once(5, off, enabled = false))
@@ -308,6 +499,7 @@ class StandaloneSaveTest {
         assertEquals(false, enabled(off))
         assertEquals(AlarmState.MISSED.name, state("old-$off"))
 
+        settle()
         missed.clear()
         val consumed = savedWithOldRow(once(3))
         db.scheduledInstances().upsert(listOf(oldRow("ev:old", null)))
@@ -320,6 +512,7 @@ class StandaloneSaveTest {
     }
 
     private companion object {
+        const val SAVE_FAILED = "アラームの保存か予約に失敗: IllegalStateException"
         const val MINUTE = 60_000L
         const val HOUR = 60 * MINUTE
     }

@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -107,7 +108,7 @@ class AlarmRepository(
     // 自動スヌーズ・手動スヌーズ・停止の状態遷移を一つずつ通す (#145)
     private val ringTransitionLock = Mutex()
     // WHY: 再同期が重なると、古い時刻を読んだ方が後から書いて、新しい保存の予約に古い予約を足す。
-    // ringTransitionLock はこの中で取る。逆の順では取らない
+    // ringTransitionLock はこの中で取る。逆の順では取らない。通信はこの外で済ませる (保存が待たされるため)
     private val rebookLock = Mutex()
     // 自動スヌーズで作った子 (親 id → 子 id と作った時刻)。直後に届いた停止で子ごと取り消す
     private val autoSnoozedChildren = ConcurrentHashMap<String, Pair<String, Long>>()
@@ -128,16 +129,26 @@ class AlarmRepository(
         beginMillis: Long,
         endMillis: Long,
     ): List<com.calendaralarm.shared.model.CalendarEvent> {
-        if (appSettings.googleAccountEmails.isEmpty()) return events
-        // 連携したアカウントごとに引いて合わせる (#74)。1アカウントの失敗で他を捨てない
-        val types = appSettings.googleAccountEmails.mapNotNull { email ->
-            com.calendaralarm.data.calendar.GoogleCalendarTypes
-                .fetchEventTypes(calendarReader.appContext(), email, beginMillis, endMillis)
-        }.fold(emptyMap<String, String>()) { acc, m -> acc + m }
-        if (types.isEmpty()) return events
-        return events.map { ev ->
-            types[ev.iCalUID]?.let { ev.copy(googleEventType = it) } ?: ev
-        }
+        val types = fetchGoogleTypes(appSettings, beginMillis, endMillis)
+        return events.withGoogleTypes(types)
+    }
+
+    /** iCalUID → eventType。連携したアカウントごとに引いて合わせる (#74)。1アカウントの失敗で他を捨てない */
+    private suspend fun fetchGoogleTypes(
+        appSettings: ScheduleSettings,
+        beginMillis: Long,
+        endMillis: Long,
+    ): Map<String, String> = appSettings.googleAccountEmails
+        .mapNotNull { fetchEventTypes(it, beginMillis, endMillis) }
+        .fold(emptyMap()) { acc, m -> acc + m }
+
+    private fun List<CalendarEvent>.withGoogleTypes(types: Map<String, String>): List<CalendarEvent> =
+        if (types.isEmpty()) this else map { ev -> types[ev.iCalUID]?.let { ev.copy(googleEventType = it) } ?: ev }
+
+    /** Calendar API の読み取り (アカウント・開始・終わり)。試験で通信を置き換えるための差込口 */
+    internal var fetchEventTypes: suspend (String, Long, Long) -> Map<String, String>? = { email, begin, end ->
+        com.calendaralarm.data.calendar.GoogleCalendarTypes
+            .fetchEventTypes(calendarReader.appContext(), email, begin, end)
     }
 
     // ---- 参照 ----
@@ -1129,22 +1140,37 @@ class AlarmRepository(
      * カレンダー権限が無くても単発アラームは展開する（部分動作を優先）。
      */
     suspend fun resync(reason: String) = withContext(Dispatchers.IO) {
-        rebook(reason)?.join()
+        // 復元後の削除が済むまで待つ (#269)。門は削除と印の消費だけで開く
+        restoreGate?.await()
+        // WHY: 下の通信が長引いても、見逃しは先に知らせる
+        val early = missOverdue(Clock.System.now().toEpochMilliseconds()).second
+        val googleTypes = runCatching { googleTypesForResync() }
+        val announcing = rebook(reason, googleTypes)
+        listOfNotNull(early, announcing).joinAll()
         onScheduleChanged?.invoke()
     }
 
-    /**
-     * 予約を理想状態に合わせる。見逃しの知らせとウィジェットの更新は待たない。
-     * @param at 期限と展開を決める時刻。null なら順番が来た時に時計を読む
-     * @return 見逃しの知らせの仕事。見逃しが無ければ null
-     */
-    private suspend fun rebook(reason: String, at: Instant? = null): Job? {
-        // 復元後の削除が済むまで待つ (#269)。門は削除と印の消費だけで開く
-        restoreGate?.await()
-        return rebookLock.withLock { expandAndApply(reason, at ?: Clock.System.now()) }
+    /** 再同期が読む予定の範囲を必ず覆う幅で引く。14日先の鳴動に、画面で選べる前倒しの上限 (31日未満) と、[rebookLock] を待つ間の1日を足す */
+    private suspend fun googleTypesForResync(): Map<String, String> {
+        val appSettings = ScheduleSettings.of(settings.flow.first())
+        if (appSettings.googleAccountEmails.isEmpty() || !hasCalendarPermission()) return emptyMap()
+        val now = Clock.System.now()
+        return fetchGoogleTypes(
+            appSettings,
+            (now - 14.days).toEpochMilliseconds(),
+            (now + (14 + 31 + 1).days).toEpochMilliseconds(),
+        )
     }
 
-    private suspend fun expandAndApply(reason: String, now: Instant): Job? {
+    /**
+     * 予約を理想状態に合わせる。時計は順番が来てから読む。
+     * @param googleTypes 先に引いた Google の予定の種類。null ならカレンダーを読まず、予定の予約はそのまま残す
+     * @return 見逃しの知らせの仕事。見逃しが無ければ null
+     */
+    private suspend fun rebook(reason: String, googleTypes: Result<Map<String, String>>?): Job? =
+        rebookLock.withLock { expandAndApply(reason, Clock.System.now(), googleTypes) }
+
+    private suspend fun expandAndApply(reason: String, now: Instant, googleTypes: Result<Map<String, String>>?): Job? {
         // 差分計算は desired に無い PENDING を CANCELLED に倒すため、期限切れを
         // 先に MISSED 化しないと「鳴らせなかった」事実が通知も状態も残さず消える。
         // boot/時刻変更/手動/アプリ起動のどの入口からでも必ずここを通る。
@@ -1170,11 +1196,11 @@ class AlarmRepository(
         // 「権限が無い」と「読み取り自体が失敗」を区別する。後者 (同期中の
         // 権限剥奪・プロバイダ障害) では既存の EVENT 予約を維持し、一時的な
         // 障害で予定アラームが全部キャンセルされるのを防ぐ。
-        var keepPendingEvents = false
+        var keepPendingEvents = googleTypes == null
         // スヌーズ中インスタンスの親がまだ「鳴らすべき」かの判定に使う。
         // 読み取り失敗時は空のまま (keepPendingEvents 経路で保護される)。
         var liveEventKeys = emptySet<String>()
-        if (hasCalendarPermission()) {
+        if (googleTypes != null && hasCalendarPermission()) {
             val (prefBinding, identities) = readBoundCalendarPrefs()
             afterPrefBindForTest?.invoke()
             val prefRows = prefBinding.byCalendarId.values.toList()
@@ -1243,18 +1269,13 @@ class AlarmRepository(
                 // 過去側はグレース幅ではなく14日に広げる。スヌーズ連鎖が親予定の
                 // 開始から長く伸びても liveEventKeys が親を見失わず、スヌーズ子が
                 // 無言キャンセルされない。in-window 外の予定は展開側で弾かれる。
-                val events = enrichWithGoogleTypes(
-                    // MINUTES_DEFAULT (-1) はここでは解決しない。終日の明示通知 (>0) は
-                    // 現地0時基点、0分と既定値は鳴動時刻基点と基点が違うため、生値を見ないと
-                    // 展開側が区別できない (#382)。一覧表示側は upcomingEvents で別途解決する
-                    calendarReader.events(
-                        (now - 14.days).toEpochMilliseconds(),
-                        fetchUntil.toEpochMilliseconds(),
-                    ),
-                    appSettings,
+                // MINUTES_DEFAULT (-1) はここでは解決しない。終日の明示通知 (>0) は
+                // 現地0時基点、0分と既定値は鳴動時刻基点と基点が違うため、生値を見ないと
+                // 展開側が区別できない (#382)。一覧表示側は upcomingEvents で別途解決する
+                val events = calendarReader.events(
                     (now - 14.days).toEpochMilliseconds(),
                     fetchUntil.toEpochMilliseconds(),
-                )
+                ).withGoogleTypes(googleTypes.getOrThrow())
                 // 予定があるのにカレンダーが1件も読めないのは一覧の読み取り失敗。
                 // アカウント設定があるとアカウントへ当てはめられないので、前回の予約を維持する
                 check(calendarList.isNotEmpty() || events.isEmpty() || appSettings.accountSettings.isEmpty()) {
@@ -1306,14 +1327,14 @@ class AlarmRepository(
         }
 
         // 待っている鳴動のうち、もう展開されない予定を取り消す。終了済みの同 id を除く前の展開で判断する
-        cancelStaleWaitingEvents(desired.associate { it.id to it.delivery }, canJudge = hasCalendarPermission() && !keepPendingEvents)
+        cancelStaleWaitingEvents(desired.associate { it.id to it.delivery }, canJudge = !keepPendingEvents && hasCalendarPermission())
 
         // 書き戻しは鳴動・停止・スヌーズと同じロックの中で行う (#232)。
-        // 上の読み取りから後に通信などを挟むので、その間に状態が変わった行がある。
+        // 上の読み取りから後にカレンダーの読み取りなどを挟むので、その間に状態が変わった行がある。
         // ロックの中で読み直し、蘇生させない状態 (鳴動中・停止・スヌーズ・見逃し・飛ばし) になった行は書き戻さない。
         // 読んだ時にもう取り消し (CANCELLED) だった行は今までどおり、理想状態にあれば予約し直す (スイッチを ON に戻した時など)。
         // 読み取りの後にできた PENDING の行 (スヌーズの子など) は、この再同期では触らない (次の再同期で扱う)。
-        // 再同期の全体はロックに入れない: 通信の間に停止ボタンが待たされるため
+        // 再同期の全体はロックに入れない: カレンダーを読む間に停止ボタンが待たされるため
         ringTransitionLock.withLock {
             val decision = ScheduleReconciler.reconcile(
                 ScheduleReconciler.Input(
@@ -1332,7 +1353,8 @@ class AlarmRepository(
                     muteAll = appSettings.muteAll,
                 ),
             )
-            applyDecision(decision, reason)
+            // WHY: RESYNC で書くと、診断の「最後の同期」がカレンダーを見ていない予約を指す
+            applyDecision(decision, reason, action = if (googleTypes == null) "SAVE_REARM" else "RESYNC")
         }
         return announcing
     }
@@ -1347,7 +1369,7 @@ class AlarmRepository(
      * [ScheduleReconciler] の決定を DB と AlarmManager へ適用する。
      * 順番は 取り消し → 予約 → SKIPPED → 今すぐ鳴らす。
      */
-    private suspend fun applyDecision(d: ScheduleReconciler.Decision, reason: String) {
+    private suspend fun applyDecision(d: ScheduleReconciler.Decision, reason: String, action: String) {
         for (id in d.cancel) {
             scheduler.cancel(id)
             setState(id, AlarmState.CANCELLED)
@@ -1388,7 +1410,7 @@ class AlarmRepository(
             noteAccepted(fire, accepted)
         }
         audit(
-            "RESYNC",
+            action,
             "via=${ResyncRoute.of(reason)} reason=$reason +${d.changedIds.size + d.fireNow.size + d.skip.size} -${d.cancel.size} fire=${d.fireNow.size + d.skip.size}",
         )
         appScope.launch { pruneOldLogs() }
@@ -1544,26 +1566,50 @@ class AlarmRepository(
         // WHY: 復元した別の端末の行を、下で見逃しと数えない (#269)
         restoreGate?.await()
         val entity = alarm.toEntity()
-        val now = nowMillis()
-        val (id, missed) = db.withTransaction {
-            // WHY: 過ぎた回が残っていると、後の整理が保存したばかりの1回のみのアラームを使い切ったと見て OFF にする
-            val missed = writeMissed(overduePending(now), now, savingId = entity.id)
-            val rowId = db.standaloneAlarms().upsert(entity)
-            val id = if (entity.id == 0L) rowId else entity.id
-            if (alarm.enabled && alarm.effectiveRepeatMode() == RepeatMode.ONCE) {
-                // 単発アラームの再有効化は消費のリセット。終端行を消して
-                // 消費判定 (終端行の有無) に引っかからないようにする
-                db.scheduledInstances().deleteTerminalByAlarmId(id)
+        val (id, missed) = ringTransitionLock.withLock {
+            val now = nowMillis()
+            var dropped = emptyList<String>()
+            val saved = db.withTransaction {
+                // WHY: 過ぎた回が残っていると、後の整理が保存したばかりの1回のみのアラームを使い切ったと見て OFF にする
+                val missed = writeMissed(overduePending(now), now, savingId = entity.id)
+                // WHY: 下の予約を待つ間に、変える前の時刻で鳴る・期限切れになるのを防ぐ。時刻が同じ回は下で予約し直す。
+                // スヌーズの子は、残すかどうかを再同期の判断に任せる
+                dropped = db.scheduledInstances().pending()
+                    .filter { it.standaloneAlarmId == entity.id && it.snoozeSeq == 0 }.map { it.id }
+                dropped.forEach { db.scheduledInstances().setCancelledIfLive(it) }
+                val rowId = db.standaloneAlarms().upsert(entity)
+                val id = if (entity.id == 0L) rowId else entity.id
+                if (alarm.enabled && alarm.effectiveRepeatMode() == RepeatMode.ONCE) {
+                    // 単発アラームの再有効化は消費のリセット。終端行を消して
+                    // 消費判定 (終端行の有無) に引っかからないようにする
+                    db.scheduledInstances().deleteTerminalByAlarmId(id)
+                }
+                id to missed
             }
-            id to missed
+            dropped.forEach { scheduler.cancel(it) }
+            saved
         }
         announceMissed(missed)
         // WHY: 前の保存で鳴り始めた回を、今回の保存で鳴る回と取り違えない (#280)
         standaloneAccepted.update { all -> all.filterKeys { !it.startsWith("sa:$id:") } }
-        // WHY: 時計を読み直すと、保存の時は猶予内だった回が期限切れに変わり、保存したアラームが OFF になる
-        rebook("alarm:$id updated", Instant.fromEpochMilliseconds(now))
+        val reason = "alarm:$id updated"
+        try {
+            rebook(reason, googleTypes = null)
+        } finally {
+            resyncLater(reason)
+        }
         onScheduleChanged?.let { appScope.launch(Dispatchers.IO) { it() } }
         return id
+    }
+
+    /** カレンダーも含めた再同期を、待たずに頼む。失敗は鳴動ログに残す */
+    private fun resyncLater(reason: String): Job = appScope.launch(Dispatchers.IO) {
+        try {
+            resync(reason)
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            audit("ERROR", "保存の後の再同期に失敗: ${e.javaClass.simpleName}")
+        }
     }
 
     /** 保存した直後の [alarmId] が次に鳴る時刻。実際に予約した行から読む。予約が無ければ null (#280) */
