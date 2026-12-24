@@ -1,6 +1,7 @@
 package com.calendaralarm.ui
 
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -113,6 +114,7 @@ fun AlarmEditScreen(
     var exceptions by remember { mutableStateOf(setOf<LocalDate>()) }
     var snooze by remember { mutableIntStateOf(10) }
     var soundUri by remember { mutableStateOf<String?>(null) }
+    var soundSelectionFailed by remember { mutableStateOf(false) }
     var muteUntilUnlock by remember { mutableStateOf(false) }
     var enabled by remember { mutableStateOf(true) }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -154,11 +156,12 @@ fun AlarmEditScreen(
     val soundPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        uri?.let {
-            context.contentResolver.takePersistableUriPermission(
-                it, Intent.FLAG_GRANT_READ_URI_PERMISSION,
-            )
-            soundUri = it.toString()
+        if (uri != null) {
+            val picked = persistPickedSound(uri) {
+                context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            if (picked != null) soundUri = picked
+            soundSelectionFailed = picked == null
         }
     }
 
@@ -309,7 +312,10 @@ fun AlarmEditScreen(
                         NightIconButton(
                             Icons.Default.Close,
                             stringResource(R.string.alarm_edit_sound_reset),
-                            onClick = { soundUri = null },
+                            onClick = {
+                                soundUri = null
+                                soundSelectionFailed = false
+                            },
                         )
                     }
                     NightIconButton(
@@ -319,6 +325,7 @@ fun AlarmEditScreen(
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 }
+                SoundSelectionFailedBanner(soundSelectionFailed, Modifier.padding(bottom = 8.dp))
                 NightDivider()
                 // 「ロック解除までミュート」: 寝ている間に鳴らしたくない用途
                 EditRow(Icons.Default.Lock, iconDescription = null) {
@@ -451,3 +458,8 @@ private fun RowScope.EditRowText(text: String) {
         color = MaterialTheme.colorScheme.onSurface,
     )
 }
+
+/** 続けて読む許可が取れた時だけ URI の文字列を返す。許可を出さない提供元のファイルは null (#146) */
+internal fun persistPickedSound(uri: Uri, grantReadPermission: (Uri) -> Unit): String? =
+    // WHY: 許可を出さない提供元は例外を投げる。受けないと画面ごと落ち、編集中の内容も消える
+    if (runCatching { grantReadPermission(uri) }.isSuccess) uri.toString() else null
