@@ -210,17 +210,18 @@ final class Engine: ObservableObject {
                 from: Date(timeIntervalSince1970: TimeInterval(fromMillis) / 1000),
                 to: Date(timeIntervalSince1970: TimeInterval(untilMillis) / 1000))
             store.setCalendars(calendar.calendars())
-            // WHY: 上書きの前に控える。繰り返しをやめた予定の指定を、残った回へ付け替えないため
-            let recurringKeys = Set(store.state.lastEvents.filter { $0.recurring == true }.map(\.instanceKey))
-            store.setLastEvents(events)
+            // WHY: 繰り返しをやめた予定の指定を、残った回へ付け替えないため。前の版の記録 (nil) は分からないので繰り返しと見る
+            let recurringSeries = Set(store.state.lastEvents.filter { $0.recurring != false }.map { "\($0.calendarId):\($0.id)" })
             // WHY: 読めない時に呼ぶと、どの指定も予定が消えたように見える。読めた時だけ引き継ぐ (#283)
             if let carry = SharedDomain.carryOverrides(CarryRequest(
                 overrides: store.state.overrides, events: events, nowMillis: now, keepPastMillis: 86_400_000,
-                fromMillis: fromMillis, untilMillis: untilMillis, recurringKeys: recurringKeys)) {
+                fromMillis: fromMillis, untilMillis: untilMillis, recurringSeries: recurringSeries)) {
                 store.applyOverrideCarry(carry)
             } else {
                 store.audit("OVERRIDE_CARRY_FAIL", "shared carry returned nil")
             }
+            // WHY: 指定より先に書くと、間でアプリが終わった時に、前は繰り返しだった事が分からなくなる
+            store.setLastEvents(events)
             calendarsOk = true
         } else {
             store.audit("CAL_SKIP", "permission not granted (reason=\(reason))")

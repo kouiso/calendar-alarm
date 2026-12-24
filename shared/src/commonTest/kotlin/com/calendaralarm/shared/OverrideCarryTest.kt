@@ -52,14 +52,29 @@ class OverrideCarryTest {
     fun 繰り返しをやめた予定は無くなった回の指定を残った回へ付け替えずに消す() {
         val gone = "1:9:${now + 7 * day}"
         val events = listOf(ev("9", now + hour))
-        val r = OverrideCarry.reconcile(
-            mapOf(gone to mute), events, now, day, now - 14 * day, now + 28 * day, recurringKeys = setOf(gone),
-        )
+        val r = ended(mapOf(gone to mute), events)
         assertEquals(emptyMap(), r.moved)
         assertEquals(setOf(gone), r.dropped)
         assertEquals(emptyMap(), r.overrides)
         // 次の再同期でも戻らない
         assertEquals(emptyMap(), reconcile(r.overrides, events).overrides)
+    }
+
+    private fun ended(overrides: Map<String, EventOverride>, events: List<CalendarEvent>) =
+        OverrideCarry.reconcile(overrides, events, now, day, now - 14 * day, now + 28 * day, recurringSeries = setOf("1:9"))
+
+    @Test
+    fun 繰り返しをやめた時は残った回の指定だけを残す() {
+        val kept = "1:9:${now + hour}"
+        val overrides = mapOf(kept to thirty, "1:9:${now + 7 * day}" to mute, "1:9:${now + 14 * day}" to mute)
+        assertEquals(mapOf(kept to thirty), ended(overrides, listOf(ev("9", now + hour))).overrides)
+    }
+
+    @Test
+    fun 繰り返しが続いている間や予定が読めない時は指定を消さない() {
+        val overrides = mapOf("1:9:${now + 7 * day}" to mute)
+        assertEquals(overrides, ended(overrides, listOf(ev("9", now + hour, recurring = true))).overrides)
+        assertEquals(overrides, ended(overrides, emptyList()).overrides)
     }
 
     @Test
@@ -186,7 +201,7 @@ class OverrideCarryTest {
     fun SharedBridgeのcarryOverridesは繰り返しだったキーを渡す() {
         val gone = "1:9:${now + 7 * day}"
         val request = SharedBridge.CarryRequest(
-            mapOf(gone to mute), listOf(ev("9", now + hour)), now, day, now - 14 * day, now + 28 * day, setOf(gone),
+            mapOf(gone to mute), listOf(ev("9", now + hour)), now, day, now - 14 * day, now + 28 * day, setOf("1:9"),
         )
         val out = SharedBridge.carryOverrides(Json.encodeToString(SharedBridge.CarryRequest.serializer(), request))
         assertEquals(setOf(gone), Json.decodeFromString(SharedBridge.CarryResult.serializer(), out).dropped)

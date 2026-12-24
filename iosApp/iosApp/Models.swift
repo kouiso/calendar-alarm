@@ -501,7 +501,7 @@ struct CarryRequest: Codable {
     var keepPastMillis: Int64
     var fromMillis: Int64
     var untilMillis: Int64
-    var recurringKeys: Set<String> = []
+    var recurringSeries: Set<String> = []
 }
 
 struct CarryResult: Codable {
