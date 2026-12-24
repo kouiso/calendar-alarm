@@ -623,11 +623,13 @@ struct CapacityWait: Codable, Hashable {
     }
 
     /// NOTE: 近い予定が予約待ちに回り遠い予約が残ることがある。一番遠い予約の時刻を出すと、その間も予約済みに見える (#264)
+    /// 同じ時刻の一部だけが待つ事もあるので、最初の待ちと同じ時刻は含めない
     static func reservedThrough(reserved: [Int64], waiting: [Int64]) -> Int64? {
         guard let first = waiting.min() else { return nil }
-        return reserved.filter { $0 <= first }.max()
+        return reserved.filter { $0 < first }.max()
     }
 
+    /// NOTE: 断られた回は入れない。案内が「使わないアラームをオフにする」で、枠を空けても直らないため。断られた回は失敗の行に出る
     static func isNearerWaiting(reserved: [Int64], waiting: [Int64]) -> Bool {
         guard let firstWaiting = waiting.min(), let lastReserved = reserved.max() else { return false }
         return firstWaiting < lastReserved

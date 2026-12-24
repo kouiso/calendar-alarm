@@ -62,6 +62,12 @@ final class CapacityWaitTests: XCTestCase {
         XCTAssertNil(CapacityWait.reservedThrough(reserved: [50], waiting: [40]))
     }
 
+    /// 枠の境で同じ時刻の予定が分かれたら、その時刻まで予約済みとは言えない
+    func testReservedThroughLeavesOutTheTimeThatIsAlsoWaiting() {
+        XCTAssertEqual(CapacityWait.reservedThrough(reserved: [10, 20, 30], waiting: [30, 40]), 20)
+        XCTAssertNil(CapacityWait.reservedThrough(reserved: [30], waiting: [30]))
+    }
+
     func testWaitWithoutTheTimeStillLoads() throws {
         let state = try JSONDecoder().decode(Store.Persisted.self, from: Data(#"{"capacityWait":{"count":3}}"#.utf8))
         XCTAssertEqual(state.capacityWait?.count, 3)

@@ -1654,6 +1654,48 @@
         }
       }
     },
+    "%@ の分まで予約済みです。アプリを開くと予約を更新します。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled through %@. Open the app to update the schedule."
+          }
+        }
+      }
+    },
+    "近いものから先に予約しています。アプリを開くと予約を更新します。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The nearest alarms are scheduled first. Open the app to update the schedule."
+          }
+        }
+      }
+    },
+    "予約待ちのアラームが%lld件あります": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld alarm is waiting to be scheduled"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld alarms are waiting to be scheduled"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "近いアラームが予約できていません": {
       "localizations": {
         "en": {

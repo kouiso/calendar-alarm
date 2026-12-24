@@ -241,7 +241,7 @@ final class DiagnosisPlanTests: XCTestCase {
         let items = DiagnosisPlan.items(input)
         let item = items.first { $0.id == "capacity" }
         XCTAssertEqual(item?.state, .info)
-        XCTAssertEqual(item?.title, "予約待ちのアラームが12件あります")
+        XCTAssertEqual(item?.title, String(localized: "予約待ちのアラームが\(12)件あります"))
         XCTAssertEqual(items.first { $0.id == "failures" }?.state, .ok)
     }
 
@@ -269,10 +269,27 @@ final class DiagnosisPlanTests: XCTestCase {
     func testCapacityDetailShowsTheLastReservedTime() throws {
         let tokyo = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
         // NOTE: 値は 2026-11-30T00:00:00Z
-        XCTAssertEqual(DiagnosisPlan.capacityDetail(reservedThroughMillis: 1_795_996_800_000, zone: tokyo),
-                       "11月30日 9:00 の分まで予約済みです。その先は近づいたら予約します。")
+        XCTAssertEqual(DiagnosisPlan.capacityDetail(reservedThroughMillis: 1_795_996_800_000, zone: tokyo, language: "ja"),
+                       String(localized: "\("11月30日 9:00") の分まで予約済みです。アプリを開くと予約を更新します。"))
+        let english = DiagnosisPlan.capacityDetail(reservedThroughMillis: 1_795_996_800_000, zone: tokyo, language: "en")
+        XCTAssertTrue(english.contains("Nov 30"), english)
+        XCTAssertFalse(english.contains("月"), english)
         XCTAssertEqual(DiagnosisPlan.capacityDetail(reservedThroughMillis: nil, zone: tokyo),
-                       "近いものから先に予約しています。その先は近づいたら予約します。")
+                       String(localized: "近いものから先に予約しています。アプリを開くと予約を更新します。"))
+    }
+
+    func testCapacityLinesHaveEnglish() throws {
+        let path = try XCTUnwrap(Bundle(for: Engine.self).path(forResource: "en", ofType: "lproj"), "英語の翻訳がアプリに入っていない")
+        let en = try XCTUnwrap(Bundle(path: path))
+        func english(_ key: String) -> String { en.localizedString(forKey: key, value: "__missing__", table: nil) }
+        let locale = Locale(identifier: "en_US")
+        let count = english("予約待ちのアラームが%lld件あります")
+        XCTAssertEqual(String(format: count, locale: locale, 1), "1 alarm is waiting to be scheduled")
+        XCTAssertEqual(String(format: count, locale: locale, 3), "3 alarms are waiting to be scheduled")
+        XCTAssertEqual(String(format: english("%@ の分まで予約済みです。アプリを開くと予約を更新します。"), "Nov 30, 9:00"),
+                       "Scheduled through Nov 30, 9:00. Open the app to update the schedule.")
+        XCTAssertEqual(english("近いものから先に予約しています。アプリを開くと予約を更新します。"),
+                       "The nearest alarms are scheduled first. Open the app to update the schedule.")
     }
 
     /// #136: 「アプリの外で止めた扱いにした回数」の行は 1 回以上ある時だけ出す。0 では出さない

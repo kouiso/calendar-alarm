@@ -119,16 +119,18 @@ enum DiagnosisPlan {
         scheduled.filter { $0.state == .pending && $0.alarmKitId == nil && $0.instance.triggerAtMillis > nowMillis }.count
     }
 
-    static func capacityDetail(reservedThroughMillis: Int64?, zone: TimeZone = .current) -> String {
+    static func capacityDetail(reservedThroughMillis: Int64?, zone: TimeZone = .current,
+                               language: String = Bundle.main.preferredLocalizations.first ?? "ja") -> String {
+        // NOTE: 枠が空いても、次の再同期までは予約されない。必ず走るのはアプリを開いた時なので、それだけを伝える
         guard let through = reservedThroughMillis else {
-            return "近いものから先に予約しています。その先は近づいたら予約します。"
+            return String(localized: "近いものから先に予約しています。アプリを開くと予約を更新します。")
         }
         let f = DateFormatter()
-        f.locale = Locale(identifier: "ja_JP")
+        f.locale = Locale(identifier: language)
         f.timeZone = zone
-        f.dateFormat = "M月d日 H:mm"
+        f.setLocalizedDateFormatFromTemplate("MMMdHmm")
         let at = f.string(from: Date(timeIntervalSince1970: TimeInterval(through) / 1000))
-        return "\(at) の分まで予約済みです。その先は近づいたら予約します。"
+        return String(localized: "\(at) の分まで予約済みです。アプリを開くと予約を更新します。")
     }
 
     static func items(_ i: DiagnosisInput) -> [DiagnosisItem] {
@@ -198,7 +200,7 @@ enum DiagnosisPlan {
                     fix: nil)
                 : DiagnosisItem(
                     id: "capacity", state: .info,
-                    title: "予約待ちのアラームが\(i.capacityWaitCount)件あります",
+                    title: String(localized: "予約待ちのアラームが\(i.capacityWaitCount)件あります"),
                     detail: capacityDetail(reservedThroughMillis: i.reservedThroughMillis),
                     fix: nil))
         }
