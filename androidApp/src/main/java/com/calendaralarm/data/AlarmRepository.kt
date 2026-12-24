@@ -1447,6 +1447,8 @@ class AlarmRepository(
     suspend fun markMissed(
         // 時計は1回だけ読む。期限の選び方と条件付きの書き込みで同じ cutoff を使う
         now: Long = Clock.System.now().toEpochMilliseconds(),
+        // false なら知らせとウィジェットの更新が終わるのを待たずに返る
+        awaitCallbacks: Boolean = true,
     ): Int {
         val cutoff = now - AlarmExpander.FIRE_GRACE.inWholeMilliseconds
         val rows = db.scheduledInstances().pending()
@@ -1464,10 +1466,13 @@ class AlarmRepository(
                 disableConsumedOneShots(ids.mapNotNull { byId[it]?.standaloneAlarmId }.toSet())
                 ids
             }
-            afterMissedWriteForTest?.invoke()
             if (missed.isNotEmpty()) {
-                onMissed?.invoke(missed.size)
-                onScheduleChanged?.invoke()
+                val callbacks: suspend () -> Unit = {
+                    afterMissedWriteForTest?.invoke()
+                    onMissed?.invoke(missed.size)
+                    onScheduleChanged?.invoke()
+                }
+                if (awaitCallbacks) callbacks() else appScope.launch(Dispatchers.IO) { callbacks() }
             }
             missed.size
         }.await()
@@ -1493,7 +1498,8 @@ class AlarmRepository(
     suspend fun upsertStandaloneAlarm(alarm: StandaloneAlarm): Long {
         val entity = alarm.toEntity()
         // WHY: 過ぎた回の整理は、1回のみのアラームを OFF にする。保存の後に走ると、入れ直したアラームまで OFF になる
-        if (entity.id != 0L) markMissed()
+        // 知らせとウィジェットの更新は待たない。待つ間に画面を閉じると、変更が保存されずに消える
+        if (entity.id != 0L) markMissed(awaitCallbacks = false)
         val id = if (entity.id == 0L) db.standaloneAlarms().upsert(entity) else {
             db.standaloneAlarms().upsert(entity); entity.id
         }

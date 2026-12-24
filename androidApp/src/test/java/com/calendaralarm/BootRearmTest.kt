@@ -280,9 +280,24 @@ class BootRearmTest {
         val once = db.standaloneAlarms().upsert(alarm(enabled = true).copy(daysMask = 0))
         db.scheduledInstances().upsert(listOf(row("old", now - 2 * HOUR, kind = AlarmKind.STANDALONE, alarmId = once)))
         repository.upsertStandaloneAlarm(StandaloneAlarm(id = once, hour = 8, minute = 30))
+        withTimeout(10_000) { while (missed == 0) delay(20) }
         assertEquals(1, missed)
         assertEquals(true, db.standaloneAlarms().all().single { it.id == once }.enabled)
         assertEquals(true, repository.nextStandaloneTriggerAt(once) != null)
+    }
+
+    @Test
+    fun `見逃しの知らせとウィジェットの更新が止まっていても、アラームの変更を保存する`() = runBlocking {
+        val edited = db.standaloneAlarms().upsert(alarm(enabled = true))
+        db.scheduledInstances().upsert(listOf(row("old", now - 2 * HOUR)))
+        val save = launch(Dispatchers.IO) {
+            stuckWidgetRepository().upsertStandaloneAlarm(StandaloneAlarm(id = edited, hour = 8, minute = 30))
+        }
+        withTimeout(10_000) {
+            while (db.standaloneAlarms().all().single { it.id == edited }.minute != 30) delay(20)
+        }
+        save.cancelAndJoin()
+        assertEquals("MISSED", state("old"))
     }
 
     @Test
