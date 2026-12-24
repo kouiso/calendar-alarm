@@ -81,6 +81,7 @@ import com.calendaralarm.shared.model.CurrentWeather
 import com.calendaralarm.ui.WeatherBackdrop
 import com.calendaralarm.ui.theme.OutfitFontFamily
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
+import com.calendaralarm.ui.weatherWord
 import com.calendaralarm.shared.logic.RingRecord
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -503,8 +504,7 @@ private fun RingingScreen(
                             border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
                         ) {
                             Text(
-                                "${com.calendaralarm.shared.weather.WeatherApi.describe(weather.weatherCode)}" +
-                                    " ${weather.temperature.toInt()}°",
+                                "${weatherWord(weather.weatherCode)} ${weather.temperature.toInt()}°",
                                 fontSize = 14.sp,
                                 color = Color(0xFFB7BECB),
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),

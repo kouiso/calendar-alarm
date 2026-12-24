@@ -356,6 +356,7 @@ fun AlarmEditScreen(
                             enabled = alarm.enabled,
                             muteAll = settings.flow.first().muteAll,
                             nextTriggerAtMillis = repository.nextStandaloneTriggerAt(id),
+                            hasOccurrence = repository.hasStandaloneOccurrence(id),
                             nowMillis = System.currentTimeMillis(),
                         )
                         // WHY: この画面は直後に閉じるので、画面をまたいで残る Toast で知らせる

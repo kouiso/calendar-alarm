@@ -1100,7 +1100,7 @@ enum PreviewClock {
         return "\(m / 60):" + String(format: "%02d", m % 60)
     }
 
-    /// 例の予定で鳴る時刻の並び。shared の SettingsPreview.ringTimesLabel と同じ規則
+    /// 例の予定で鳴る時刻の並び。shared の SettingsPreview.ringTimes と同じ規則
     /// (アプリと Google の両方、同じ時刻は1つにまとめ、早い順)。googleMinutesBefore が nil なら Google では鳴らさない
     static func ringTimesLabel(eventMinute: Int, appMinutesBefore: Int, googleMinutesBefore: Int?) -> String {
         var sources: [Int: [String]] = [:]

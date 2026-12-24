@@ -255,14 +255,14 @@ private fun TimerPane(repository: AlarmRepository, settings: SettingsRepository)
             ) {
                 prefs?.timerPresets?.forEach { p ->
                     PresetChip(
-                        label = "${p.label} ${p.durationLabel()}",
+                        label = "${p.label} ${timerDurationLabel(p.seconds)}",
                         selected = presetSeconds == p.seconds,
                         onClick = { presetSeconds = p.seconds },
                         onLongClick = { deletePreset = p },
                     )
                 }
                 PresetChip(
-                    label = "＋",
+                    label = stringResource(R.string.timer_preset_add_symbol),
                     selected = false,
                     onClick = { showAddPreset = true },
                     dashed = true,

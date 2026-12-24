@@ -2,7 +2,7 @@
 # 360x740dp の emulator で画面を撮る。design_shot.yml から呼ばれる。
 #
 #   run.sh <apk> <out_dir> <phase>...
-#     272 280 288 333 338 340 342 350 352 354 407 408 416 337 : API 35 で撮る (337 は鳴らすので最後に置く)
+#     272 280 288 290 333 338 340 342 350 352 354 407 408 416 367 337 : API 35 で撮る (367 と 337 は鳴らすので最後に置く)
 #     350-api32               : 正確なアラームの許可が欠ける列 (API 32 だけで起きる)
 #     352-api32               : 3ボタンの後ろの帯をアプリが塗る版 (API 34 以下)
 #   環境変数 PHASES_ONLY (空白区切り) があれば、その中の phase だけを撮る。
@@ -22,7 +22,7 @@ shift 2
 read -r -d '' -a ONLY <<< "${PHASES_ONLY:-}"
 for phase in "$@" ${ONLY[@]+"${ONLY[@]}"}; do
   case "$phase" in
-    272 | 280 | 288 | 333 | 338 | 340 | 342 | 350 | 350-api32 | 352 | 352-api32 | 354 | 407 | 408 | 416 | 337) ;;
+    272 | 280 | 288 | 290 | 333 | 338 | 340 | 342 | 350 | 350-api32 | 352 | 352-api32 | 354 | 367 | 407 | 408 | 416 | 337) ;;
     *) echo "unknown phase: $phase" >&2; exit 2 ;;
   esac
 done
@@ -424,9 +424,21 @@ settings_pages() {
   fail_shot "settings288-emu-$lang-end" "the end of the settings screen was not reached in $page pages"
 }
 
+# ring_times_shot <name> <設定のタブ> <見出し> <押す札> <shot の引数>...  札を押し、先頭の「鳴る時刻」のカードの例を撮る (#313)
+ring_times_shot() {
+  local name=$1 tab=$2 heading=$3 chip=$4
+  shift 4
+  launch
+  tap "$tab"
+  scroll_to "$heading"
+  tap "$chip" --below "$heading"
+  launch
+  tap "$tab"
+  shot "$name" 15 "$@"
+}
+
 phase_288() {
-  # NOTE: 鳴る時刻の例の「（アプリ）」は #313、曜日の1文字は #290 で英語にするので、ここでは落とさない
-  local japanese='re:(?!.*（アプリ).*([ぁ-んァ-ヶ]|[一-龠]{2}).*'
+  local japanese='re:(?s).*[ぁ-んァ-ヶ一-龠].*'
   night no
   reset_app
   grant_all
@@ -434,11 +446,14 @@ phase_288() {
   launch
   tap 設定
   settings_pages ja 鳴る時刻 --expect 設定
+  ring_times_shot settings313-emu-ja-at-start 設定 予定の何分前に鳴らすか 開始時 --expect "8:55（Google）・9:00（アプリ）"
 
   set_locale en-US || return
   launch
   tap Settings
   settings_pages en "Ring times" --expect Settings --forbid "$japanese"
+  ring_times_shot settings313-emu-en-at-start Settings "How early to ring before an event" "At start" \
+    --expect "8:55 (Google) · 9:00 (App)" --forbid "$japanese"
   launch
   tap Settings
   scroll_to "See all"
@@ -460,12 +475,88 @@ phase_288() {
   tap "How importing works"
   shot settings288-emu-en-dialog-help 15 --expect 're:Calendars from the accounts(.|\n)*' --forbid "$japanese"
   tap Close
+  ring_times_shot settings313-emu-en-same-time Settings "How early to ring before an event" "5 min before" \
+    --expect "8:55 (App, Google)" --forbid "$japanese"
   font_scale 2.0
   launch
   tap Settings
   scroll_to "Again at 6:40"
   shot settings288-emu-en-large 15 --expect "Rings at 6:30, then snooze" --expect "Again at 6:40" --forbid "$japanese"
   font_scale 1.0
+  set_locale ja-JP || exit 1
+  reset_app
+}
+
+# ---------- #290 予定の画面の日本語と英語 ----------
+
+# search_shot <name> <検索の印> <shot の引数>...  どの予定にも当たらない文字で絞り込んで撮る
+search_shot() {
+  local name=$1 icon=$2 xy
+  shift 2
+  if ! wait_for "$icon" 20 || ! xy=$("${SHOT[@]}" center "$OUT/.wait.xml" "$icon"); then
+    fail_shot "$name" "the search button was not found"
+    return
+  fi
+  # shellcheck disable=SC2086
+  sh_ input tap $xy >/dev/null
+  sleep 2
+  # NOTE: 絞り込みの欄は文字で探せないので、検索の印から測る (印の下半分 22 + 間 12 + 欄の上半分 28 = 62dp)
+  sh_ input tap 400 "$((${xy#* } + 186))" >/dev/null
+  sleep 1
+  sh_ input text zzz >/dev/null
+  sleep 1
+  # WHY: キーボードが出ていない時に戻るを押すと、アプリが閉じる
+  if sh_ dumpsys input_method | grep -q "mInputShown=true"; then sh_ input keyevent KEYCODE_BACK >/dev/null; fi
+  shot "$name" 15 "$@"
+}
+
+# 日本語は 338・407・408 でも撮るので、ここではそこに無い検索だけを撮る
+phase_290() {
+  # NOTE: 見出しの日付「M月d日 (E)」は #293 で英語の並びにするので、ここでは落とさない
+  local name=strings290-emu week='(Sun|Mon|Tue|Wed|Thu|Fri|Sat)' japanese='re:(?s)(?!\d+月\d+日 \(.\)$).*[ぁ-んァ-ヶ一-龠].*'
+  night no
+  reset_app
+  grant_all
+  launch
+  search_shot "$name-ja-search" 予定を検索 --expect 該当する予定はありません --expect クリア
+
+  set_locale en-US || return
+  launch
+  shot "$name-en-empty" 30 --expect "No events in the next 2 weeks" --expect "Next alarm" --expect None \
+    --expect 're:Add events to your calendar .*' --forbid "$japanese"
+  search_shot "$name-en-search" "Search events" --expect "No matching events" --expect Clear --forbid "$japanese"
+
+  new_calendar work
+  harness CALENDAR_MINUTES --es id "$CALENDAR_ID" --ei minutes 10 >/dev/null
+  allday offsite "$D0_ALLDAY" "$D0_ALLDAY_END"
+  event gym "$((D0_0900 + 32400000))" "$((D0_0900 + 36000000))"
+  event standup "$D1_0900" "$D1_1000" Tokyo
+  harness SHOW --ez weeks true --ez next true >/dev/null
+  launch
+  shot "$name-en-list" 30 --expect Today --expect Tomorrow --expect "All day" --expect "10 min before" --expect "re:Week \d+" \
+    --expect "re:\d+/\d+\($week\)" --expect "Ring for standup" --expect 're:Ringing status: .*' --forbid "$japanese"
+  tap standup
+  shot "$name-en-detail" 15 --expect Location --expect "Notify only" --expect "Don't ring" --expect "At start" \
+    --expect "30 min before" --expect "+5 min before" --expect "re:.*  9:00–10:00  work" --forbid "Reset to default" --forbid "$japanese"
+  tap "Notify only"
+  tap standup
+  shot "$name-en-detail-override" 15 --expect "Reset to default" --forbid "$japanese"
+  launch
+  tap "3 days"
+  shot "$name-en-three-days" 20 --expect "re:\d+\($week\)" --expect standup --forbid Today --forbid "$japanese"
+  tap Month
+  shot "$name-en-month" 20 --expect Sun --expect Sat --forbid "$japanese"
+  tap Timeline
+  shot "$name-en-day" 20 --expect 're:Now \d\d:\d\d' --forbid "$japanese"
+
+  # WHY: 許可が足りないと起動した時に許可を頼む面が重なるので、「Later」で閉じてから撮る
+  harness MISSED --es label wakeup >/dev/null
+  appop USE_FULL_SCREEN_INTENT deny
+  launch
+  tap Later
+  shot "$name-en-banners" 20 --expect "1 permission is missing. Alarms may not ring or stop" --expect Fix \
+    --expect "1 alarm could not ring in the last 24 hours" --expect "See why" --forbid "$japanese"
+  appop USE_FULL_SCREEN_INTENT allow
   set_locale ja-JP || exit 1
   reset_app
 }
@@ -921,25 +1012,29 @@ phase_407() {
     tap 時間軸
     # 今日の時間軸は今の時刻の近くまで送られて開くので、終日の「出張」は上に隠れる
     shot "design407-emu-views-3-$theme" 20 --expect 定例 --expect 09:00
-    tap 一覧
-    tap 定例
-    # 天気は面を開いた時に1回だけ取りに行くので、出なければアプリを開き直して取り直す (4回まで、合わせて2分以内)
-    local try=0 left deadline=$((SECONDS + 120))
-    until wait_for "$forecast" 15; do
-      left=$((deadline - SECONDS))
-      if [ "$try" -ge 4 ] || [ "$left" -le 25 ]; then
-        NOTE="weather card did not load after $try retries (needs network)"
-        break
-      fi
-      try=$((try + 1))
-      launch
-      tap 一覧
-      tap 定例
-    done
+    open_weather_event "$forecast"
     shot "design407-emu-home-4-weather-$theme" 10 --expect 定例 --expect 東京 --expect "$forecast" || failed=yes
     NOTE=""
   done
   [ -z "$failed" ] || diagnose_weather
+}
+
+# open_weather_event <天気のカードに出る文字>  予定「定例」の詳細を開き、天気が出るまで待つ
+open_weather_event() {
+  local try=0 left deadline=$((SECONDS + 120))
+  launch
+  tap 定例
+  # 天気は面を開いた時に1回だけ取りに行くので、出なければアプリを開き直して取り直す (4回まで、合わせて2分以内)
+  until wait_for "$1" 15; do
+    left=$((deadline - SECONDS))
+    if [ "$try" -ge 4 ] || [ "$left" -le 25 ]; then
+      NOTE="weather card did not load after $try retries (needs network)"
+      return
+    fi
+    try=$((try + 1))
+    launch
+    tap 定例
+  done
 }
 
 # 天気が出ない原因の切り分け。ログに書くだけで結果は変えない (天気は本物を取りに行く)
@@ -1171,6 +1266,58 @@ phase_337() {
   for ui in activity overlay; do ring_shot "ring337-test-locked-$ui" "$ui" locked test; done
   for ui in activity overlay; do ring_shot "ring337-test-app-$ui" "$ui" app test; done
   for ui in activity overlay; do ring_shot "ring337-event-locked-$ui" "$ui" locked event; done
+}
+
+# ---------- #367 天気の言葉とタイマーの長さの日本語と英語 ----------
+
+# weather_shots <言語> <天気の言葉> <降水> <タイマーのタブ> <ゆで卵の札> <紅茶の札>
+weather_shots() {
+  local lang=$1 word=$2 rain=$3 tab=$4 egg=$5 tea=$6 name=strings367-emu id summary failed=""
+  summary="re:$word -?\d+°/-?\d+°( $rain\d+%)?"
+  launch
+  # NOTE: 英語の端末でも、時間ごとの予報の「H時」は #293 まで日本語のまま出る
+  shot "$name-$lang-header" 40 --expect 定例 --expect "re:$word" || failed=yes
+  open_weather_event "$summary"
+  shot "$name-$lang-detail" 10 --expect 東京 --expect "$summary" || failed=yes
+  NOTE=""
+  launch
+  tap "$tab"
+  shot "$name-$lang-timer" 20 --expect "$egg" --expect "$tea"
+
+  sh_ am force-stop "$PKG" >/dev/null
+  sh_ input keyevent KEYCODE_HOME >/dev/null
+  if ! id=$(harness SCHEDULE --ei seconds 20 --es label weather); then
+    fail_shot "$name-$lang-ringing" "could not schedule the ring"
+  elif ! wait_fire 100; then
+    fail_shot "$name-$lang-ringing" "alarm service did not start"
+  else
+    sleep 5
+    sh_ am start -n "$PKG/.engine.RingingActivity" --es instance_id "$id" >/dev/null
+    PRECHECK=want_activity
+    shot "$name-$lang-ringing" 40 --expect weather --expect "re:$word -?\d+°" || failed=yes
+    PRECHECK=""
+  fi
+  harness DISMISS --es id "$id" >/dev/null
+  sleep 3
+  [ -z "$failed" ] || diagnose_weather
+}
+
+phase_367() {
+  night no
+  reset_app
+  grant_all
+  new_calendar
+  event 定例 "$D0_0900" "$D0_1000" 東京
+  harness WEATHER --es location 東京 >/dev/null
+  launch
+  wait_media_scan
+  weather_shots ja '(快晴|晴れ|一部曇り|曇り|霧|霧雨|雨|にわか雨|着氷霧雨|着氷雨|雪|雪粒|にわか雪|雷雨|雹伴う雷雨)' 降水 タイマー "ゆで卵 5分" "紅茶 4分"
+  set_locale en-US || return
+  weather_shots en \
+    '(Clear|Mostly clear|Partly cloudy|Overcast|Fog|Drizzle|Rain( showers)?|Freezing (drizzle|rain)|Snow( grains| showers)?|Thunderstorm( with hail)?)' \
+    'Precip\. ' Timer "Boiled egg 5 min" "Tea 4 min"
+  set_locale ja-JP || exit 1
+  reset_app
 }
 
 # ---------- 本体 ----------

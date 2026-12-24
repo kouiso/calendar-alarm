@@ -6,10 +6,42 @@
     <string name="action_mute">Don\'t ring</string>
     <string name="action_notify">Notify only</string>
     <string name="agenda_all_day">All day</string>
+    <string name="agenda_banner_fix">Fix</string>
+    <plurals name="agenda_banner_missing_permissions">
+        <item quantity="one">%1$d permission is missing. Alarms may not ring or stop</item>
+        <item quantity="other">%1$d permissions are missing. Alarms may not ring or stop</item>
+    </plurals>
+    <string name="agenda_banner_see_cause">See why</string>
+    <string name="agenda_empty_hint">Add events to your calendar and they appear here and ring ahead of time</string>
+    <string name="agenda_empty_two_weeks">No events in the next 2 weeks</string>
+    <string name="agenda_forecast_at">%1$s · forecast at %2$s</string>
+    <string name="agenda_location">Location</string>
+    <string name="agenda_next_alarm">Next alarm</string>
+    <string name="agenda_next_alarm_none">None</string>
     <string name="agenda_no_events">No events</string>
     <string name="agenda_now_label">Now %1$s</string>
+    <string name="agenda_reset_override">Reset to default</string>
+    <string name="agenda_search">Search events</string>
+    <string name="agenda_search_clear">Clear</string>
+    <string name="agenda_search_hint">Filter by title</string>
+    <string name="agenda_search_no_match">No matching events</string>
+    <string name="agenda_status_description">Ringing status: %1$s</string>
+    <string name="agenda_switch_account_off">This account is set not to ring. Change it under its account in Settings &gt; Calendars</string>
+    <string name="agenda_switch_all_day_off">This calendar doesn\'t ring for all-day events. Change it under Calendars in Settings</string>
+    <string name="agenda_switch_all_muted">All alarms are muted. You can turn this off in Settings</string>
+    <string name="agenda_switch_calendar_off">This calendar is set not to ring. Change it under Calendars in Settings</string>
+    <string name="agenda_switch_event_fallback">event</string>
+    <string name="agenda_switch_ring_for">Ring for %1$s</string>
+    <string name="agenda_sync">Sync</string>
     <string name="agenda_time_range">%1$s–%2$s</string>
+    <string name="agenda_today">Today</string>
+    <string name="agenda_tomorrow">Tomorrow</string>
     <string name="agenda_untitled">(No title)</string>
+    <string name="agenda_view_list">List</string>
+    <string name="agenda_view_month">Month</string>
+    <string name="agenda_view_three_days">3 days</string>
+    <string name="agenda_view_timeline">Timeline</string>
+    <string name="agenda_week_number">Week %1$d</string>
     <string name="alarm_channel_novib_dnd">Alarm (no vibration, respects Do Not Disturb)</string>
     <string name="alarm_channel_vib_dnd">Alarm (respects Do Not Disturb)</string>
     <string name="alarm_edit_add_skip_date">Add skip date</string>
@@ -31,6 +63,7 @@
     <string name="alarm_saved_all_muted">Saved. All alarms are muted, so it will not ring</string>
     <string name="alarm_saved_date">Rings %3$s %1$d/%2$d at %4$s</string>
     <string name="alarm_saved_no_upcoming">Saved. There is no upcoming ring</string>
+    <string name="alarm_saved_not_booked">Saved. It is not scheduled yet</string>
     <string name="alarm_saved_off">Saved. This alarm is off</string>
     <string name="alarm_saved_today">Rings today at %1$s</string>
     <string name="alarm_saved_tomorrow">Rings tomorrow at %1$s</string>
@@ -92,6 +125,7 @@
     <string name="mail_no_event">%1$s: no event found</string>
     <string name="mail_no_text">%1$s: could not read the text</string>
     <string name="mail_print_job">Print job</string>
+    <string name="minutes_before">%1$d min before</string>
     <string name="minutes_before_at_start">At start</string>
     <string name="missed_channel">Alarms that could not ring</string>
     <plurals name="missed_count">
@@ -279,6 +313,11 @@
     <string name="settings_preview_plus_calendar">+ calendar reminders (once if they overlap)</string>
     <string name="settings_preview_rings_at">Rings at %1$s</string>
     <string name="settings_preview_sample_snooze">Rings at %1$s, then snooze</string>
+    <string name="settings_preview_source_app">App</string>
+    <string name="settings_preview_source_google">Google</string>
+    <string name="settings_preview_source_separator">", "</string>
+    <string name="settings_preview_time_separator">" · "</string>
+    <string name="settings_preview_time_with_sources">%1$s (%2$s)</string>
     <string name="settings_ring_crescendo">Gradually increase volume</string>
     <string name="settings_ring_duration">Ring duration</string>
     <string name="settings_ring_duration_seconds">%1$d s</string>
@@ -335,6 +374,15 @@
     <string name="timer_default_pizza">Pizza</string>
     <string name="timer_default_tea">Tea</string>
     <string name="timer_default_workout_break">Workout break</string>
+    <string name="timer_duration_min_sec">%1$d min %2$d s</string>
+    <plurals name="timer_duration_minutes">
+        <item quantity="one">%1$d min</item>
+        <item quantity="other">%1$d min</item>
+    </plurals>
+    <plurals name="timer_duration_seconds">
+        <item quantity="one">%1$d s</item>
+        <item quantity="other">%1$d s</item>
+    </plurals>
     <string name="timer_lap">Lap</string>
     <string name="timer_lap_row">Lap %1$d: %2$s</string>
     <string name="timer_preset_add">Add preset</string>
@@ -395,6 +443,7 @@
     <string name="unit_minutes_value">%1$d min</string>
     <string name="weather_attribution">Weather data by Open-Meteo.com</string>
     <string name="weather_clear">Clear</string>
+    <string name="weather_daily_summary">%1$s %2$d°/%3$d°</string>
     <string name="weather_drizzle">Drizzle</string>
     <string name="weather_fog">Fog</string>
     <string name="weather_freezing_drizzle">Freezing drizzle</string>
@@ -402,6 +451,7 @@
     <string name="weather_mainly_clear">Mostly clear</string>
     <string name="weather_overcast">Overcast</string>
     <string name="weather_partly_cloudy">Partly cloudy</string>
+    <string name="weather_precip_chance">Precip. %1$d%%</string>
     <string name="weather_rain">Rain</string>
     <string name="weather_rain_showers">Rain showers</string>
     <string name="weather_snow">Snow</string>

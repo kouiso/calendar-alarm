@@ -43,6 +43,7 @@ class NextRingTextTest {
             "保存しました。すべてのアラームをミュート中なので鳴りません",
             alarmSavedNoticeText(res, AlarmSavedNotice.AllMuted),
         )
+        assertEquals("保存しました。まだ予約できていません", alarmSavedNoticeText(res, AlarmSavedNotice.NotBooked))
         assertEquals("保存しました。この先に鳴る日がありません", alarmSavedNoticeText(res, AlarmSavedNotice.NoUpcoming))
     }
 
@@ -57,6 +58,7 @@ class NextRingTextTest {
         assertEquals("Rings Sun 11/15 at 7:00", notice(later))
         assertEquals("Saved. This alarm is off", alarmSavedNoticeText(res, AlarmSavedNotice.Off))
         assertEquals("Saved. All alarms are muted, so it will not ring", alarmSavedNoticeText(res, AlarmSavedNotice.AllMuted))
+        assertEquals("Saved. It is not scheduled yet", alarmSavedNoticeText(res, AlarmSavedNotice.NotBooked))
         assertEquals("Saved. There is no upcoming ring", alarmSavedNoticeText(res, AlarmSavedNotice.NoUpcoming))
     }
 
@@ -65,11 +67,12 @@ class NextRingTextTest {
         val tokyo = TimeZone.of("Asia/Tokyo")
         val now = LocalDateTime(2026, 11, 13, 8, 0).toInstant(tokyo).toEpochMilliseconds()
         val next = LocalDateTime(2026, 11, 14, 7, 0).toInstant(tokyo).toEpochMilliseconds()
-        fun of(enabled: Boolean, muteAll: Boolean, nextTriggerAtMillis: Long?) =
-            AlarmSavedNotice.of(enabled, muteAll, nextTriggerAtMillis, now, tokyo)
-        assertEquals(AlarmSavedNotice.Off, of(false, true, null))
-        assertEquals(AlarmSavedNotice.AllMuted, of(true, true, next))
-        assertEquals(AlarmSavedNotice.NoUpcoming, of(true, false, null))
-        assertEquals(AlarmSavedNotice.Rings(tomorrow), of(true, false, next))
+        fun of(enabled: Boolean, muteAll: Boolean, nextTriggerAtMillis: Long?, hasOccurrence: Boolean) =
+            AlarmSavedNotice.of(enabled, muteAll, nextTriggerAtMillis, hasOccurrence, now, tokyo)
+        assertEquals(AlarmSavedNotice.Off, of(false, true, null, true))
+        assertEquals(AlarmSavedNotice.AllMuted, of(true, true, next, true))
+        assertEquals(AlarmSavedNotice.NoUpcoming, of(true, false, null, false))
+        assertEquals(AlarmSavedNotice.NotBooked, of(true, false, null, true))
+        assertEquals(AlarmSavedNotice.Rings(tomorrow), of(true, false, next, true))
     }
 }

@@ -3,10 +3,14 @@ package com.calendaralarm
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.SettingsRepository
+import com.calendaralarm.shared.model.DailyForecast
 import com.calendaralarm.shared.weather.WeatherApi
 import com.calendaralarm.shared.weather.WeatherKind
 import com.calendaralarm.ui.labelRes
 import com.calendaralarm.ui.theme.AppPalette
+import com.calendaralarm.ui.weatherDailySummary
+import com.calendaralarm.ui.weatherWord
+import kotlinx.datetime.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -100,5 +104,35 @@ class RemainingScreenStringsTest {
         assertEquals("Thunderstorm with hail", s(WeatherApi.kindOf(99).labelRes()))
         assertEquals("Unknown", s(WeatherApi.kindOf(1234).labelRes()))
         words.forEach { assertEquals("日本語が残っている: $it", false, it.any { c -> c.code > 0x2FFF }) }
+    }
+
+    private fun weatherSummaries() = listOf(40, null).map {
+        weatherDailySummary(context.resources, DailyForecast(LocalDate(2026, 11, 16), 61, 20.4, 12.0, it))
+    }
+
+    @Test
+    @Config(qualifiers = "ja")
+    fun japaneseWeatherSummaryKeepsTheOldText() {
+        assertEquals(listOf("雨 20°/12° 降水40%", "雨 20°/12°"), weatherSummaries())
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun englishWeatherSummaryHasNoJapanese() {
+        assertEquals(listOf("Rain 20°/12° Precip. 40%", "Rain 20°/12°"), weatherSummaries())
+    }
+
+    private fun weatherWords() = listOf(0, 99, 1234).map { weatherWord(context.resources, it) }
+
+    @Test
+    @Config(qualifiers = "ja")
+    fun weatherWordFollowsTheLanguage_ja() {
+        assertEquals(listOf("快晴", "雹伴う雷雨", "不明"), weatherWords())
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun weatherWordFollowsTheLanguage_en() {
+        assertEquals(listOf("Clear", "Thunderstorm with hail", "Unknown"), weatherWords())
     }
 }

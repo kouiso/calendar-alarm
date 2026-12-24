@@ -295,10 +295,6 @@ private fun SkipBadge(count: Int) {
     }
 }
 
-/** 曜日の短い名前。日本語は「月」。月表示の「月」と同じ字なので、曜日は専用の文言を引く */
-@Composable
-internal fun weekdayShort(day: DayOfWeek): String = stringResource(weekdayShortRes(day))
-
 @Composable
 private fun repeatLabel(alarm: StandaloneAlarm): String =
     when (alarm.effectiveRepeatMode()) {

@@ -8,13 +8,26 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.calendaralarm.data.AlarmRepository
+import com.calendaralarm.data.calendar.CalendarContractReader
+import com.calendaralarm.data.db.AppDatabase
+import com.calendaralarm.engine.AlarmScheduler
+import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.StandaloneAlarm
 import com.calendaralarm.ui.AlarmEditScreen
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import java.time.LocalDateTime
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.plus
+import kotlinx.datetime.toKotlinLocalDate
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -43,15 +56,18 @@ class AlarmSavedToastTest {
     fun unmute() = runBlocking { app.container.settings.setMuteAll(false) }
 
     /** [alarm] を開いて保存し、画面が閉じる時までに出た知らせを返す */
-    private fun savedToasts(alarm: StandaloneAlarm): List<String> {
+    private fun savedToasts(
+        alarm: StandaloneAlarm,
+        repository: AlarmRepository = app.container.repository,
+    ): List<String> {
         ShadowToast.reset()
-        val id = runBlocking { app.container.repository.upsertStandaloneAlarm(alarm.copy(label = "試験")) }
+        val id = runBlocking { repository.upsertStandaloneAlarm(alarm.copy(label = "試験")) }
         val toastsAtDone = mutableListOf<String>()
         var done = 0
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent {
             CalendarAlarmTheme(darkTheme = false) {
-                AlarmEditScreen(app.container.repository, app.container.settings, id, onDone = {
+                AlarmEditScreen(repository, app.container.settings, id, onDone = {
                     if (ShadowToast.shownToastCount() > 0) toastsAtDone += ShadowToast.getTextOfLatestToast()
                     done++
                 })
@@ -87,6 +103,44 @@ class AlarmSavedToastTest {
             listOf("保存しました。このアラームはオフです"),
             savedToasts(StandaloneAlarm(hour = passed.hour, minute = passed.minute, enabled = false)),
         )
+    }
+
+    // WHY: 1回のみは、次の日が例外日だとその先の回を作らない。日をまたいでも当たるよう今日と明日を外す
+    @Test
+    fun 鳴る日が例外日だけの時は鳴る日がないと知らせる() {
+        val today = LocalDateTime.now().toLocalDate().toKotlinLocalDate()
+        assertEquals(
+            listOf("保存しました。この先に鳴る日がありません"),
+            savedToasts(
+                StandaloneAlarm(hour = passed.hour, minute = passed.minute, exceptions = setOf(today, today.plus(1, DateTimeUnit.DAY))),
+            ),
+        )
+    }
+
+    /** 保存は済んでいて鳴る回もあるので、「鳴る日がない」とは言わない */
+    @Test
+    fun 予約を断られた時はまだ予約できていないと知らせる() {
+        val db = Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).build()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val denied = AlarmRepository(
+            db = db,
+            scheduler = object : AlarmScheduler(app) {
+                override fun schedule(instance: AlarmInstance) = false
+            },
+            calendarReader = CalendarContractReader(app),
+            settings = app.container.settings,
+            hasCalendarPermission = { false },
+            appScope = scope,
+        )
+        try {
+            assertEquals(
+                listOf("保存しました。まだ予約できていません"),
+                savedToasts(StandaloneAlarm(hour = passed.hour, minute = passed.minute), denied),
+            )
+        } finally {
+            scope.cancel()
+            db.close()
+        }
     }
 
     @Test

@@ -8,10 +8,41 @@
     <string name="action_mute">鳴らさない</string>
     <string name="action_notify">通知のみ</string>
     <string name="agenda_all_day">終日</string>
+    <string name="agenda_banner_fix">直す</string>
+    <plurals name="agenda_banner_missing_permissions">
+        <item quantity="other">許可が%1$dつ足りません。鳴らない・止められないことがあります</item>
+    </plurals>
+    <string name="agenda_banner_see_cause">原因を見る</string>
+    <string name="agenda_empty_hint">カレンダーに予定を入れると、ここに並んで前もって鳴ります</string>
+    <string name="agenda_empty_two_weeks">この先2週間の予定はありません</string>
+    <string name="agenda_forecast_at">%1$s・%2$s の予報</string>
+    <string name="agenda_location">場所</string>
+    <string name="agenda_next_alarm">次のアラーム</string>
+    <string name="agenda_next_alarm_none">なし</string>
     <string name="agenda_no_events">予定なし</string>
     <string name="agenda_now_label">今 %1$s</string>
+    <string name="agenda_reset_override">既定に戻す</string>
+    <string name="agenda_search">予定を検索</string>
+    <string name="agenda_search_clear">クリア</string>
+    <string name="agenda_search_hint">タイトルで絞り込み</string>
+    <string name="agenda_search_no_match">該当する予定はありません</string>
+    <string name="agenda_status_description">鳴動の状態: %1$s</string>
+    <string name="agenda_switch_account_off">このアカウントは鳴らさない設定です。設定のカレンダー欄のアカウントで変えられます</string>
+    <string name="agenda_switch_all_day_off">このカレンダーは終日の予定を鳴らさない設定です。設定のカレンダー欄で変えられます</string>
+    <string name="agenda_switch_all_muted">アラームをすべてミュート中です。設定で解除できます</string>
+    <string name="agenda_switch_calendar_off">カレンダーが鳴らさない設定です。設定のカレンダー欄で変えられます</string>
+    <string name="agenda_switch_event_fallback">予定</string>
+    <string name="agenda_switch_ring_for">%1$sで鳴らす</string>
+    <string name="agenda_sync">同期</string>
     <string name="agenda_time_range">%1$s〜%2$s</string>
+    <string name="agenda_today">今日</string>
+    <string name="agenda_tomorrow">明日</string>
     <string name="agenda_untitled">(タイトルなし)</string>
+    <string name="agenda_view_list">一覧</string>
+    <string name="agenda_view_month">月</string>
+    <string name="agenda_view_three_days">3日</string>
+    <string name="agenda_view_timeline">時間軸</string>
+    <string name="agenda_week_number">第%1$d週</string>
     <string name="alarm_channel_novib_dnd">アラーム（バイブなし・おやすみモード尊重）</string>
     <string name="alarm_channel_vib_dnd">アラーム（おやすみモード尊重）</string>
     <string name="alarm_edit_add_skip_date">休止日を追加</string>
@@ -33,6 +64,7 @@
     <string name="alarm_saved_all_muted">保存しました。すべてのアラームをミュート中なので鳴りません</string>
     <string name="alarm_saved_date">%1$d/%2$d(%3$s) %4$s に鳴ります</string>
     <string name="alarm_saved_no_upcoming">保存しました。この先に鳴る日がありません</string>
+    <string name="alarm_saved_not_booked">保存しました。まだ予約できていません</string>
     <string name="alarm_saved_off">保存しました。このアラームはオフです</string>
     <string name="alarm_saved_today">今日 %1$s に鳴ります</string>
     <string name="alarm_saved_tomorrow">明日 %1$s に鳴ります</string>
@@ -94,6 +126,7 @@
     <string name="mail_no_event">%1$s: 予定が見つかりませんでした</string>
     <string name="mail_no_text">%1$s: テキストを読み取れませんでした</string>
     <string name="mail_print_job">印刷ジョブ</string>
+    <string name="minutes_before">%1$d分前</string>
     <string name="minutes_before_at_start">開始時</string>
     <string name="missed_channel">鳴らせなかったアラーム</string>
     <plurals name="missed_count">
@@ -274,6 +307,11 @@
     <string name="settings_preview_plus_calendar">＋ カレンダーの通知（重なれば1回）</string>
     <string name="settings_preview_rings_at">%1$s に鳴る</string>
     <string name="settings_preview_sample_snooze">%1$s に鳴ってスヌーズ</string>
+    <string name="settings_preview_source_app">アプリ</string>
+    <string name="settings_preview_source_google">Google</string>
+    <string name="settings_preview_source_separator">・</string>
+    <string name="settings_preview_time_separator">・</string>
+    <string name="settings_preview_time_with_sources">%1$s（%2$s）</string>
     <string name="settings_ring_crescendo">音量を徐々に上げる</string>
     <string name="settings_ring_duration">鳴動持続時間</string>
     <string name="settings_ring_duration_seconds">%1$d秒</string>
@@ -323,6 +361,7 @@
     <string name="tab_alarms">アラーム</string>
     <string name="tab_settings">設定</string>
     <string name="tab_timer">タイマー</string>
+    <string name="time_pattern_hour" translatable="false">H時</string>
     <string name="timer_default_boiled_egg">ゆで卵</string>
     <string name="timer_default_focus">集中</string>
     <string name="timer_default_nap">仮眠</string>
@@ -330,9 +369,17 @@
     <string name="timer_default_pizza">ピザ</string>
     <string name="timer_default_tea">紅茶</string>
     <string name="timer_default_workout_break">筋トレ休憩</string>
+    <string name="timer_duration_min_sec">%1$d分%2$d秒</string>
+    <plurals name="timer_duration_minutes">
+        <item quantity="other">%1$d分</item>
+    </plurals>
+    <plurals name="timer_duration_seconds">
+        <item quantity="other">%1$d秒</item>
+    </plurals>
     <string name="timer_lap">ラップ</string>
     <string name="timer_lap_row">ラップ %1$d: %2$s</string>
     <string name="timer_preset_add">プリセットを追加</string>
+    <string name="timer_preset_add_symbol" translatable="false">＋</string>
     <string name="timer_preset_delete_confirm">「%1$s」を削除しますか？</string>
     <string name="timer_preset_minutes">分数</string>
     <string name="timer_preset_name">名前</string>
@@ -390,6 +437,7 @@
     <string name="unit_minutes_value">%1$d分</string>
     <string name="weather_attribution">天気のデータ: Open-Meteo.com</string>
     <string name="weather_clear">快晴</string>
+    <string name="weather_daily_summary">%1$s %2$d°/%3$d°</string>
     <string name="weather_drizzle">霧雨</string>
     <string name="weather_fog">霧</string>
     <string name="weather_freezing_drizzle">着氷霧雨</string>
@@ -397,6 +445,7 @@
     <string name="weather_mainly_clear">晴れ</string>
     <string name="weather_overcast">曇り</string>
     <string name="weather_partly_cloudy">一部曇り</string>
+    <string name="weather_precip_chance">降水%1$d%%</string>
     <string name="weather_rain">雨</string>
     <string name="weather_rain_showers">にわか雨</string>
     <string name="weather_snow">雪</string>

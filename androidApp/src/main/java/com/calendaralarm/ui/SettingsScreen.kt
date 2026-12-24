@@ -1868,7 +1868,7 @@ private fun WeekDisplaySettings(
             FilterChip(
                 selected = WeekCalendar.normalize(firstWeekday) == day.isoDayNumber,
                 onClick = { onFirstWeekday(day.isoDayNumber) },
-                label = { Text(day.jaShort(), maxLines = 1) },
+                label = { Text(weekdayShort(day), maxLines = 1) },
                 modifier = Modifier.padding(end = 4.dp),
             )
         }
@@ -1877,7 +1877,7 @@ private fun WeekDisplaySettings(
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         WeekCalendar.weekdayOrder(firstWeekday).forEach { day ->
             Text(
-                day.jaShort(),
+                weekdayShort(day),
                 Modifier.weight(1f),
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.labelSmall,
@@ -1935,10 +1935,12 @@ private fun RingTimesCard(appMinutesBefore: Int, useCalendarReminders: Boolean, 
                             SettingsPreview.SAMPLE_EVENT_MINUTE, SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES,
                         )
                     } else {
-                        SettingsPreview.ringTimesLabel(
-                            SettingsPreview.SAMPLE_EVENT_MINUTE,
-                            appMinutesBefore,
-                            SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES.takeIf { useCalendarReminders },
+                        ringTimesText(
+                            SettingsPreview.ringTimes(
+                                SettingsPreview.SAMPLE_EVENT_MINUTE,
+                                appMinutesBefore,
+                                SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES.takeIf { useCalendarReminders },
+                            ),
                         )
                     },
                     style = MaterialTheme.typography.bodyMedium,
