@@ -381,6 +381,11 @@ final class Store: ObservableObject {
             if let ov { s.overrides[instanceKey] = ov } else { s.overrides.removeValue(forKey: instanceKey) }
         }
     }
+    func applyOverrideCarry(_ result: CarryResult) {
+        guard !result.moved.isEmpty || !result.dropped.isEmpty || !result.originAdded.isEmpty else { return }
+        mutate { $0.overrides = result.overrides }
+        audit("OVERRIDE_CARRY", "moved=\(result.moved.count) dropped=\(result.dropped.count) origin=\(result.originAdded.count)")
+    }
 
     // MARK: - standalone alarms
 

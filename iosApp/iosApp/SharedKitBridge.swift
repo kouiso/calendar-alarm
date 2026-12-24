@@ -23,6 +23,13 @@ enum SharedDomain {
         return Bridge.decode(PlanResult.self, out)
     }
 
+    /// NOTE: 予定の時刻が動いた時の指定の引き継ぎ (#283)。shared は失敗の時に空文字を返すので nil になる
+    static func carryOverrides(_ req: CarryRequest) -> CarryResult? {
+        guard let json = Bridge.encode(req) else { return nil }
+        let out = SharedBridge.shared.carryOverrides(requestJson: json)
+        return Bridge.decode(CarryResult.self, out)
+    }
+
     /// 天気コードの表示名 (shared WeatherApi.Companion.describe と同一ロジック)。
     static func weatherDescription(_ code: Int) -> String {
         // WeatherApi.describe は companion メソッドだがインスタンス不要で呼ぶため Kotlin 側の

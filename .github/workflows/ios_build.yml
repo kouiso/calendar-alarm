@@ -10,7 +10,10 @@ on:
     paths:
       - "iosApp/**"
       - "shared/**"
+      - "testdata/**"
       - "scripts/ci.sh"
+      - "scripts/ios-logic-test.sh"
+      - "scripts/ios-notify-ahead-test.sh"
       - ".github/workflows/ios_build.yml"
       - "build.gradle.kts"
       - "settings.gradle.kts"
@@ -23,7 +26,10 @@ on:
     paths:
       - "iosApp/**"
       - "shared/**"
+      - "testdata/**"
       - "scripts/ci.sh"
+      - "scripts/ios-logic-test.sh"
+      - "scripts/ios-notify-ahead-test.sh"
       - ".github/workflows/ios_build.yml"
       - "build.gradle.kts"
       - "settings.gradle.kts"
@@ -72,6 +78,10 @@ jobs:
           echo "Using: $XCODE"
           sudo xcode-select -s "$XCODE/Contents/Developer"
           xcodebuild -version
+
+      # WHY: swiftc だけで動く判定の試験 3 本 (#311)。simulator も Gradle も要らず数秒で終わるので、ビルドの前に置く
+      - name: Run iOS logic tests (swiftc, no simulator)
+        run: bash scripts/ci.sh ios-logic
 
       - name: Install xcodegen
         run: |

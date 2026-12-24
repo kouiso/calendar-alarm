@@ -2,6 +2,15 @@ import Foundation
 import EventKit
 import UIKit
 
+/// NOTE: Engine の再同期が読む口。試験が偽の予定を入れるための差し替え口
+protocol CalendarReading: AnyObject {
+    var authorizationGranted: Bool { get }
+    func calendars() -> [CalendarSource]
+    func events(from start: Date, to end: Date) -> [CalendarEventDTO]
+}
+
+extension EventKitReader: CalendarReading {}
+
 /// EventKit からカレンダー・イベントを読み取る。
 /// iOS 17+ の full-access モデル (requestFullAccessToEvents) を使う。
 final class EventKitReader {
@@ -45,27 +54,35 @@ final class EventKitReader {
         let pred = store.predicateForEvents(withStart: start, end: end, calendars: nil)
         return store.events(matching: pred).compactMap { ev in
             guard let cal = ev.calendar else { return nil }
-            let tzId = ev.isAllDay ? "UTC" : (ev.timeZone?.identifier ?? TimeZone.current.identifier)
-            return CalendarEventDTO(
-                id: ev.eventIdentifier ?? "\(cal.calendarIdentifier)-\(Int64(ev.startDate.timeIntervalSince1970))",
-                calendarId: cal.calendarIdentifier,
-                title: ev.title ?? "(無題)",
-                description: ev.notes ?? "",
-                location: ev.location ?? "",
-                startMillis: Int64(ev.startDate.timeIntervalSince1970 * 1000),
-                endMillis: Int64((ev.endDate ?? ev.startDate).timeIntervalSince1970 * 1000),
-                allDay: ev.isAllDay,
-                timezone: tzId,
-                inviteStatus: Self.inviteStatus(of: ev),
-                calendarReminderMinutes: Self.reminderMinutes(of: ev),
-                // Google Calendar API の iCalUID と照合するための外部UID
-                iCalUID: ev.calendarItemExternalIdentifier,
-                // 連絡先の誕生日カレンダーは EventKit が種類を確実に教えてくれる (#79)
-                googleEventType: cal.type == .birthday ? "birthday" : nil,
-                availability: Self.availability(of: ev)
-            )
+            return Self.dto(from: ev, calendar: cal)
         }
     }
+
+    static func dto(from ev: EKEvent, calendar cal: EKCalendar) -> CalendarEventDTO {
+        let tzId = ev.isAllDay ? "UTC" : (ev.timeZone?.identifier ?? TimeZone.current.identifier)
+        return CalendarEventDTO(
+            id: ev.eventIdentifier ?? "\(cal.calendarIdentifier)-\(Int64(ev.startDate.timeIntervalSince1970))",
+            calendarId: cal.calendarIdentifier,
+            title: ev.title ?? "(無題)",
+            description: ev.notes ?? "",
+            location: ev.location ?? "",
+            startMillis: Int64(ev.startDate.timeIntervalSince1970 * 1000),
+            endMillis: Int64((ev.endDate ?? ev.startDate).timeIntervalSince1970 * 1000),
+            allDay: ev.isAllDay,
+            timezone: tzId,
+            inviteStatus: Self.inviteStatus(of: ev),
+            calendarReminderMinutes: Self.reminderMinutes(of: ev),
+            // Google Calendar API の iCalUID と照合するための外部UID
+            iCalUID: ev.calendarItemExternalIdentifier,
+            // 連絡先の誕生日カレンダーは EventKit が種類を確実に教えてくれる (#79)
+            googleEventType: cal.type == .birthday ? "birthday" : nil,
+            availability: Self.availability(of: ev),
+            recurring: Self.isRecurring(hasRules: ev.hasRecurrenceRules, isDetached: ev.isDetached)
+        )
+    }
+
+    /// NOTE: 1回だけ変えて繰り返しから外れた回 (isDetached) も繰り返しと数える (Android と同じ)
+    static func isRecurring(hasRules: Bool, isDetached: Bool) -> Bool { hasRules || isDetached }
 
     /// メール→予定: 抽出された予定をデフォルトの書き込み可カレンダーへ挿入。
     /// allDay は日付のみのローカル時刻で入れる (EventKit が allDay として保存)。

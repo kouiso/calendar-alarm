@@ -22,6 +22,9 @@ import com.calendaralarm.shared.model.EventOverride
  *   (設定で読み取り範囲が縮んだ時など)。範囲の外の先の回の指定は、触らずに残す
  * - 開始が [keepPastMillis] より前のはぐれた指定 (終わった回) は付け替えず、消す
  *
+ * WHY: 繰り返しをやめて 1 回だけになった予定では、無くなった回の指定を残った回へ付け替えずに消す。
+ * 付け替えると、鳴らさないと決めていない回が鳴らなくなる ([recurringSeries] で前の姿を渡した時だけ分かる)
+ *
  * カレンダーの読み取りに成功した時だけ呼ぶこと (失敗時に呼ぶと全部がはぐれて見える)。
  */
 object OverrideCarry {
@@ -30,7 +33,7 @@ object OverrideCarry {
         val overrides: Map<String, EventOverride>,
         /** 古いキー → 新しいキー */
         val moved: Map<String, String>,
-        /** 消すキー (終わった回の指定) */
+        /** 消すキー (終わった回と、繰り返しをやめて無くなった回の指定) */
         val dropped: Set<String>,
     )
 
@@ -41,6 +44,8 @@ object OverrideCarry {
         keepPastMillis: Long,
         fromMillis: Long,
         untilMillis: Long,
+        /** 前に読んだ時に繰り返しだった (かもしれない) 予定の「カレンダー:予定」 */
+        recurringSeries: Set<String> = emptySet(),
     ): Result {
         val currentKeys = events.map { it.instanceKey }.toSet()
         // はぐれた指定。開始が数で読めないキーは触らない
@@ -52,11 +57,16 @@ object OverrideCarry {
             .groupBy { "${it.calendarId}:${it.id}" }
 
         val moved = mutableMapOf<String, String>()
+        val endedRecurrence = mutableSetOf<String>()
         val cutoff = nowMillis - keepPastMillis
         val seriesInstances = events.groupBy { "${it.calendarId}:${it.id}" }
         orphans.filter { it.second >= cutoff && it.second >= fromMillis && it.second < untilMillis }
             .groupBy { it.first }.forEach { (series, list) ->
             val all = seriesInstances[series].orEmpty()
+            if (series in recurringSeries && all.isNotEmpty() && all.none { it.recurring }) {
+                endedRecurrence += list.map { it.third }
+                return@forEach
+            }
             val targets = unmatchedBySeries[series].orEmpty().sortedBy { it.startMillis }
             val sorted = list.sortedBy { it.second }
             val single = all.size == 1 && !all.single().recurring && sorted.size == 1 && targets.size == 1
@@ -66,7 +76,7 @@ object OverrideCarry {
             sorted.zip(targets).forEach { (orphan, ev) -> moved[orphan.third] = ev.instanceKey }
         }
         val dropped = orphans
-            .filter { it.third !in moved && it.second < cutoff }
+            .filter { it.third !in moved && (it.second < cutoff || it.third in endedRecurrence) }
             .map { it.third }
             .toSet()
         val result = overrides.toMutableMap()

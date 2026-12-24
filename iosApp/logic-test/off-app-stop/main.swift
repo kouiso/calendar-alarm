@@ -1,5 +1,5 @@
-// iOS の画面や OS に依存しない判定だけを、Mac 上の swiftc で走らせる試験 (scripts/ios-logic-test.sh)。
-// このリポジトリには iOS シミュレータで回す試験ターゲットが無いため、純粋な判定はここで確かめる。
+// NOTE: iOS の画面や OS に依存しない判定だけを、Mac 上の swiftc で走らせる試験 (bash scripts/ci.sh ios-logic。単体では scripts/ios-logic-test.sh)。
+// WHY: XCTest (iosApp/unit-test) は simulator が要る。純粋な判定は simulator 無しで回せるここでも確かめる。
 import Foundation
 
 var failures = 0
