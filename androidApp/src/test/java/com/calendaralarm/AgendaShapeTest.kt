@@ -405,7 +405,11 @@ class AgendaShapeTest {
     fun 英語でも表示の切り替えは1行() {
         val app = ApplicationProvider.getApplicationContext<CalendarAlarmApp>()
         show { AgendaScreen(app.container.repository) }
-        for (label in listOf("List", "3 days", "Month", "Timeline")) assertNotCut(label)
+        for (label in listOf("List", "3 days", "Month", "Timeline")) {
+            assertNotCut(label)
+            val pad = buttonBounds(label).width.value - textLayout(label).multiParagraph.maxIntrinsicWidth
+            assertTrue("$label の左右の余白 $pad", pad >= 8f)
+        }
     }
 
     @Test

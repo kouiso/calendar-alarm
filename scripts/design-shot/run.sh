@@ -546,7 +546,7 @@ phase_290() {
   shot "$name-en-three-days" 20 --expect "re:\d+\($week\)" --expect standup --forbid Today --forbid "$japanese"
   tap Month
   shot "$name-en-month" 20 --expect Sun --expect Sat --forbid "$japanese"
-  tap Day
+  tap Timeline
   shot "$name-en-day" 20 --expect 're:Now \d\d:\d\d' --forbid "$japanese"
 
   # WHY: 許可が足りないと起動した時に許可を頼む面が重なるので、「Later」で閉じてから撮る

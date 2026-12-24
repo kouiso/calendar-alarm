@@ -63,8 +63,15 @@ fun NightSegment(
         val gaps = gap * (buttons.size - 1).coerceAtLeast(0)
         val oneLine = buttons.map { it.maxIntrinsicWidth(Constraints.Infinity) }
         val total = if (constraints.hasBoundedWidth) (constraints.maxWidth - gaps).coerceAtLeast(0) else oneLine.sum()
+        val spare = total - oneLine.sum()
         // 1行に収まらない時は、語の途中で折れないよう、いちばん長い語の幅を確保する
-        val needed = if (oneLine.sum() <= total) oneLine else buttons.map { it.minIntrinsicWidth(Constraints.Infinity) }
+        val needed = if (spare >= 0) {
+            // WHY: 文字と同じ幅にすると、選んだ時の地の端に文字がくっつく。余っている分だけ左右に 6 まで空ける
+            val pad = minOf(12.dp.roundToPx(), spare / buttons.size.coerceAtLeast(1))
+            oneLine.map { it + pad }
+        } else {
+            buttons.map { it.minIntrinsicWidth(Constraints.Infinity) }
+        }
         val widths = segmentWidths(needed, total)
         val height = buttons.zip(widths).maxOfOrNull { (b, w) -> b.minIntrinsicHeight(w) } ?: 0
         val placed = buttons.zip(widths).map { (b, w) -> b.measure(Constraints.fixed(w, height)) }
