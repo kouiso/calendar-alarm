@@ -21,6 +21,7 @@ import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmKind
 import com.calendaralarm.shared.model.AlarmState
 import com.calendaralarm.shared.model.EventAction
+import com.calendaralarm.shared.model.RepeatMode
 import com.calendaralarm.shared.model.StandaloneAlarm
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -217,6 +218,7 @@ class BootRearmTest {
     private fun stuckWidgetRepository(
         scheduler: AlarmScheduler = AlarmScheduler(app),
         onScheduleChanged: suspend () -> Unit = { awaitCancellation() },
+        onMissed: suspend (Int) -> Unit = { missed += it },
     ) = AlarmRepository(
         db = db,
         scheduler = scheduler,
@@ -225,7 +227,7 @@ class BootRearmTest {
         hasCalendarPermission = { false },
         appScope = scope,
         onScheduleChanged = onScheduleChanged,
-        onMissed = { missed += it },
+        onMissed = onMissed,
     )
 
     @Test
@@ -286,18 +288,44 @@ class BootRearmTest {
         assertEquals(true, repository.nextStandaloneTriggerAt(once) != null)
     }
 
+    private suspend fun awaitMinute(alarmId: Long, minute: Int) = withTimeout(10_000) {
+        while (db.standaloneAlarms().all().single { it.id == alarmId }.minute != minute) delay(20)
+    }
+
     @Test
     fun `見逃しの知らせとウィジェットの更新が止まっていても、アラームの変更を保存する`() = runBlocking {
         val edited = db.standaloneAlarms().upsert(alarm(enabled = true))
-        db.scheduledInstances().upsert(listOf(row("old", now - 2 * HOUR)))
+        db.scheduledInstances().upsert(listOf(row("old", now - 2 * HOUR, kind = AlarmKind.STANDALONE, alarmId = edited)))
+        val stuck = stuckWidgetRepository(onMissed = { awaitCancellation() })
         val save = launch(Dispatchers.IO) {
-            stuckWidgetRepository().upsertStandaloneAlarm(StandaloneAlarm(id = edited, hour = 8, minute = 30))
+            stuck.upsertStandaloneAlarm(StandaloneAlarm(id = edited, hour = 8, minute = 30, repeatMode = RepeatMode.WEEKLY))
         }
-        withTimeout(10_000) {
-            while (db.standaloneAlarms().all().single { it.id == edited }.minute != 30) delay(20)
-        }
-        save.cancelAndJoin()
+        awaitMinute(edited, 30)
         assertEquals("MISSED", state("old"))
+        save.cancelAndJoin()
+    }
+
+    @Test
+    fun `過ぎた回の全体の整理が止まっていても、アラームの変更を保存する`() = runBlocking {
+        val edited = db.standaloneAlarms().upsert(alarm(enabled = true))
+        db.scheduledInstances().upsert(listOf(row("other", now - 2 * HOUR)))
+        repository.beforeMissedWriteForTest = { awaitCancellation() }
+        val save = launch(Dispatchers.IO) {
+            repository.upsertStandaloneAlarm(StandaloneAlarm(id = edited, hour = 8, minute = 30))
+        }
+        awaitMinute(edited, 30)
+        save.cancelAndJoin()
+    }
+
+    @Test
+    fun `保存の途中で画面を閉じても、新しい時刻を予約する`() = runBlocking {
+        val edited = db.standaloneAlarms().upsert(alarm(enabled = true))
+        val save = launch(Dispatchers.IO) {
+            repository.upsertStandaloneAlarm(StandaloneAlarm(id = edited, hour = 8, minute = 30))
+        }
+        awaitMinute(edited, 30)
+        save.cancelAndJoin()
+        withTimeout(10_000) { while (repository.nextStandaloneTriggerAt(edited) == null) delay(20) }
     }
 
     @Test
