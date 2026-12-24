@@ -61,8 +61,9 @@ final class NextRingDayTests: XCTestCase {
             }
             return out
         }
-        func next(_ scheduled: [String: ScheduledRecord]) -> Int64? {
-            AlarmSavedNotice.nextTriggerAt(alarmId: 1, in: scheduled, savedAtMillis: 1_000)
+        func next(_ scheduled: [String: ScheduledRecord], unbooked: [Int64: Int64] = [:]) -> Int64? {
+            AlarmSavedNotice.nextTriggerAt(alarmId: 1, in: scheduled,
+                                           after: Engine.ResyncResult(startedAtMillis: 1_000, firstUnbookedMillis: unbooked))
         }
         XCTAssertEqual(next(rows([("a", 1, 9_000, .pending, true, 1_100), ("b", 1, 8_000, .pending, true, 500),
                                   ("c", 2, 7_000, .pending, true, 1_100)])), 8_000)
@@ -72,6 +73,11 @@ final class NextRingDayTests: XCTestCase {
         XCTAssertEqual(next(rows([("a", 1, 900, .fired, true, 500), ("b", 1, 9_000, .pending, true, 1_100)])), 9_000,
                        "前から鳴っている回を数えた")
         XCTAssertNil(next(rows([("a", 1, 900, .dismissed, true, 1_100)])))
+
+        let booked = rows([("a", 1, 9_000, .pending, true, 500)])
+        XCTAssertNil(AlarmSavedNotice.nextTriggerAt(alarmId: 1, in: booked, after: nil), "予約を直せなかったのに、前の予約を数えた")
+        XCTAssertNil(next(booked, unbooked: [1: 8_000]), "もっと早い回が予約できていないのに、後の回を次と知らせた")
+        XCTAssertEqual(next(booked, unbooked: [1: 9_500, 2: 8_000]), 9_000)
     }
 }
 
@@ -84,7 +90,8 @@ final class AlarmSavedNoticeEngineTests: XCTestCase {
     override func setUp() async throws {
         fake = FakeScheduler()
         // 端末の保存データを上書きしないよう、一時ファイルの Store を渡す
-        engine = Engine(scheduler: fake, store: Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("store-\(UUID().uuidString).json")))
+        engine = Engine(scheduler: fake, store: Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("store-\(UUID().uuidString).json")),
+                        notifications: FakeNotificationCenter())
         engine.store.mutate {
             $0.scheduled = [:]
             $0.standaloneAlarms = []
@@ -95,9 +102,15 @@ final class AlarmSavedNoticeEngineTests: XCTestCase {
     /// 編集画面の保存と同じ順で、保存して予約し直し、次に鳴る時刻を読む
     private func save(_ alarm: StandaloneAlarmDTO) async -> (id: Int64, next: Int64?) {
         let id = engine.store.upsertAlarm(alarm)
-        let savedAt = Engine.nowMillis
-        await engine.resync(reason: "alarm save")
-        return (id, AlarmSavedNotice.nextTriggerAt(alarmId: id, in: engine.store.state.scheduled, savedAtMillis: savedAt))
+        let resync = await engine.resync(reason: "alarm save")
+        return (id, AlarmSavedNotice.nextTriggerAt(alarmId: id, in: engine.store.state.scheduled, after: resync))
+    }
+
+    private func daily(id: Int64 = 0, at date: Date) throws -> StandaloneAlarmDTO {
+        var daily = try alarm(id: id, at: date)
+        daily.repeatMode = "WEEKLY"
+        daily.daysOfWeek = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]
+        return daily
     }
 
     private func alarm(id: Int64 = 0, at date: Date, enabled: Bool = true) throws -> StandaloneAlarmDTO {
@@ -135,6 +148,39 @@ final class AlarmSavedNoticeEngineTests: XCTestCase {
         let lost = await save(try alarm(id: refused.id, at: at))
         XCTAssertTrue(engine.store.state.scheduled.values.contains { $0.instance.standaloneAlarmId == lost.id && $0.state == .pending })
         XCTAssertNil(lost.next, "予約を断られた行を、鳴ると知らせた")
+    }
+
+    /// 保存の前に始まった resync は、保存の後にも前の版の回を予約する。それが鳴り始めていても、保存した時刻を知らせる
+    func testRingBookedByAnOlderResyncIsNotReported() async throws {
+        let id = engine.store.upsertAlarm(try daily(at: Date()))
+        let edited = try daily(id: id, at: Date().addingTimeInterval(2 * 3600))
+        var savedAt: Int64 = 0
+        fake.duringSchedule = {
+            savedAt = Engine.nowMillis
+            _ = self.engine.store.upsertAlarm(edited)
+        }
+        await engine.resync(reason: "older")
+        let old = try XCTUnwrap(engine.store.state.scheduled.values.min { $0.instance.triggerAtMillis < $1.instance.triggerAtMillis })
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(old.reservedAtMillis), savedAt)
+        engine.store.markState(old.instance.id, .fired)
+        // NOTE: 続けて流すと、前の resync の予約と次の resync の開始が同じミリ秒になる事がある
+        try await Task.sleep(nanoseconds: 5_000_000)
+
+        let resync = await engine.resync(reason: "alarm save")
+
+        let next = try XCTUnwrap(AlarmSavedNotice.nextTriggerAt(alarmId: id, in: engine.store.state.scheduled, after: resync))
+        XCTAssertNotEqual(next, old.instance.triggerAtMillis)
+        XCTAssertEqual(next, engine.store.state.scheduled.values.filter { $0.state == .pending }.map { $0.instance.triggerAtMillis }.min())
+    }
+
+    /// 予約の計算に失敗した時は、前の版の予約が残っていても「○時に鳴ります」とも「鳴る日がない」とも言わない
+    func testFailedResyncIsReportedAsNotBooked() async throws {
+        let at = Date().addingTimeInterval(2 * 3600)
+        let saved = await save(try alarm(at: at))
+        XCTAssertNotNil(saved.next)
+
+        XCTAssertEqual(AlarmSavedNotice.of(alarmId: saved.id, enabled: true, engine: engine, after: nil), .notBooked)
+        XCTAssertEqual(AlarmSavedNotice.of(alarmId: 999, enabled: true, engine: engine, after: nil), .notBooked)
     }
 
     /// 60分以内の過去は猶予で今すぐ鳴る。Android と同じく、その時刻を返す

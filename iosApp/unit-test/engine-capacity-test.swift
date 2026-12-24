@@ -156,18 +156,37 @@ final class EngineCapacityTests: XCTestCase {
         let added = engine.store.upsertAlarm(StandaloneAlarmDTO(
             hour: hour, minute: 30,
             daysOfWeek: ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]))
-        await engine.resync(reason: "test")
+        let full = await engine.resync(reason: "test")
 
         XCTAssertEqual(engine.store.state.capacityWait?.nearerIsWaiting, true)
-        XCTAssertNil(AlarmSavedNotice.nextTriggerAt(alarmId: added, in: engine.store.state.scheduled, savedAtMillis: 0))
+        XCTAssertNil(AlarmSavedNotice.nextTriggerAt(alarmId: added, in: engine.store.state.scheduled, after: full))
         XCTAssertTrue(engine.alarmIdsWithOccurrence.contains(added))
 
         engine.store.setAlarmEnabled(id: try XCTUnwrap(ids.first), false)
-        await engine.resync(reason: "test")
+        let freed = await engine.resync(reason: "test")
 
         let next = try XCTUnwrap(AlarmSavedNotice.nextTriggerAt(
-            alarmId: added, in: engine.store.state.scheduled, savedAtMillis: 0))
+            alarmId: added, in: engine.store.state.scheduled, after: freed))
         XCTAssertLessThan(next, Engine.nowMillis + 25 * 3_600_000)
+    }
+
+    /// 枠が埋まった後に近い曜日を足すと、前から予約済みの遠い回だけが残る。遠い回を「次に鳴る」と知らせない
+    func testNoticeDoesNotSkipANearerDayThatIsWaiting() async throws {
+        let names = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]
+        let today = Calendar.current.component(.weekday, from: Date()) - 1
+        var alarm = StandaloneAlarmDTO(hour: 12, minute: 30, daysOfWeek: [names[(today + 3) % 7]], repeatMode: "WEEKLY")
+        alarm.id = engine.store.upsertAlarm(alarm)
+        _ = addSixDailyAlarms()
+        let before = await engine.resync(reason: "test")
+        guard case .rings = AlarmSavedNotice.of(alarmId: alarm.id, enabled: true, engine: engine, after: before) else {
+            return XCTFail("足す前の回が予約できていない")
+        }
+
+        alarm.daysOfWeek.insert(names[(today + 1) % 7])
+        _ = engine.store.upsertAlarm(alarm)
+        let after = await engine.resync(reason: "alarm save")
+
+        XCTAssertEqual(AlarmSavedNotice.of(alarmId: alarm.id, enabled: true, engine: engine, after: after), .notBooked)
     }
 
     func testReservedThroughStopsBeforeARefusedBooking() async throws {

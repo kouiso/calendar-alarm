@@ -161,8 +161,19 @@ final class Engine: ObservableObject {
     /// - カレンダー読み取り失敗時は既存予約を維持 (「鳴らない」に倒さない)
     /// - PENDING のスヌーズ子インスタンスは desired に併合して残す
     /// - グレース幅を過ぎた PENDING は MISSED + 通知
-    func resync(reason: String) async {
-        await runExclusively { await self.resyncNow(reason: reason) }
+    /// 展開に失敗して予約を直せなかった時は nil を返す
+    @discardableResult
+    func resync(reason: String) async -> ResyncResult? {
+        var result: ResyncResult?
+        await runExclusively { result = await self.resyncNow(reason: reason) }
+        return result
+    }
+
+    struct ResyncResult: Sendable {
+        /// NOTE: 呼んだ時刻ではなく、前の resync が終わって自分の番が来た時刻。これより前の予約は古い設定で入れた物かもしれない
+        let startedAtMillis: Int64
+        /// アラームの id → 枠が足りないか予約を断られて、入らなかった回のうち一番早い時刻
+        let firstUnbookedMillis: [Int64: Int64]
     }
 
     private func runExclusively(_ body: @escaping @MainActor () async -> Void) async {
@@ -175,7 +186,7 @@ final class Engine: ObservableObject {
         await task.value
     }
 
-    private func resyncNow(reason: String) async {
+    private func resyncNow(reason: String) async -> ResyncResult? {
         let now = Self.nowMillis
         let horizon = now + Int64(horizonDays) * 86_400_000
         let zone = TimeZone.current.identifier
@@ -332,7 +343,7 @@ final class Engine: ObservableObject {
         )
         guard var desired = SharedDomain.expand(expandReq)?.instances else {
             store.audit("RESYNC_FAIL", "shared expand returned nil")
-            return
+            return nil
         }
         // 終了済み状態 (鳴動/停止/スヌーズ/見逃し) の同 id は蘇生させない。
         // 展開が同 id を再発行しても、ユーザーが「止めた」「スヌーズした」意味を守る。
@@ -459,6 +470,7 @@ final class Engine: ObservableObject {
         // 予約カウントは既存の AlarmKit 予約 (toCancel 消化後) から始める。
         // 新規分だけ数えると温存分と合算で上限を超えて SCHEDULE_ERR になる。
         var scheduledCount = scheduler.reservedCountIfKnown ?? 0
+        var refusedNow: [AlarmInstanceDTO] = []
         for inst in plan.toFireNow {
             // NOTIFY 配信はアラーム予約ではなく即時通知に倒す
             if inst.delivery == EventAction.notify.rawValue {
@@ -484,6 +496,7 @@ final class Engine: ObservableObject {
                 store.putScheduled(ScheduledRecord(instance: inst, state: .pending, alarmKitId: r.id, soundFile: r.sound), reserved: true)
                 scheduledCount += 1
             } catch {
+                refusedNow.append(inst)
                 store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
             }
         }
@@ -493,7 +506,7 @@ final class Engine: ObservableObject {
             .filter { !fireNowIds.contains($0.id) && $0.triggerAtMillis > now }
             .sorted { ($0.snoozeSeq > 0 ? Int64.min : $0.triggerAtMillis) < ($1.snoozeSeq > 0 ? Int64.min : $1.triggerAtMillis) }
         var waiting: [AlarmInstanceDTO] = []
-        var failedMillis: [Int64] = []
+        var refused: [AlarmInstanceDTO] = []
         for inst in future {
             if inst.delivery == EventAction.notify.rawValue {
                 // NOTIFY は AlarmKit 枠を消費せず UN 通知として時刻指定で予約する。
@@ -513,7 +526,7 @@ final class Engine: ObservableObject {
                 store.putScheduled(ScheduledRecord(instance: inst, state: .pending, alarmKitId: r.id, soundFile: r.sound), reserved: true)
                 scheduledCount += 1
             } catch {
-                failedMillis.append(inst.triggerAtMillis)
+                refused.append(inst)
                 store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
             }
         }
@@ -533,7 +546,7 @@ final class Engine: ObservableObject {
             let waitingMillis = waiting.map { $0.triggerAtMillis }
             store.setCapacityWait(CapacityWait(
                 count: waiting.count,
-                reservedThroughMillis: CapacityWait.reservedThrough(reserved: reserved, waiting: waitingMillis + failedMillis),
+                reservedThroughMillis: CapacityWait.reservedThrough(reserved: reserved, waiting: waitingMillis + refused.map { $0.triggerAtMillis }),
                 nearerIsWaiting: CapacityWait.isNearerWaiting(reserved: reserved, waiting: waitingMillis)))
         }
 
@@ -543,6 +556,10 @@ final class Engine: ObservableObject {
         store.writeWidgetSnapshot()
         WidgetCenter.shared.reloadAllTimelines()
         store.audit("RESYNC", "\(reason): desired=\(desired.count) sched=\(plan.toSchedule.count) cancel=\(plan.toCancel.count)")
+        let unbooked = (refusedNow + waiting + refused).compactMap { inst in
+            inst.standaloneAlarmId.map { ($0, inst.triggerAtMillis) }
+        }
+        return ResyncResult(startedAtMillis: now, firstUnbookedMillis: Dictionary(unbooked, uniquingKeysWith: min))
     }
 
     private var capacity: Int {

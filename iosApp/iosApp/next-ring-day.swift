@@ -56,14 +56,31 @@ enum AlarmSavedNotice: Equatable {
         return .rings(NextRingDay.of(triggerAtMillis: next, nowMillis: nowMillis))
     }
 
-    /// 保存した直後の [alarmId] が次に鳴る時刻。OS に予約できた行だけから読む
-    static func nextTriggerAt(alarmId: Int64, in scheduled: [String: ScheduledRecord], savedAtMillis: Int64) -> Int64? {
-        scheduled.values.filter { rec in
+    /// 保存の [resync] が終わった後の [alarmId] の知らせ
+    @MainActor
+    static func of(alarmId: Int64, enabled: Bool, engine: Engine, after resync: Engine.ResyncResult?) -> AlarmSavedNotice {
+        let state = engine.store.state
+        // NOTE: アラームの許可が無い間は、前に予約できた行が残っていても鳴らない
+        let next = engine.schedulerAuthorized ? nextTriggerAt(alarmId: alarmId, in: state.scheduled, after: resync) : nil
+        // NOTE: 失敗した resync は鳴る回を数え直していないので、「鳴る日がない」とは言えない
+        return of(enabled: enabled, muteAll: state.muteAll, nextTriggerAtMillis: next,
+                  hasOccurrence: resync == nil || engine.alarmIdsWithOccurrence.contains(alarmId),
+                  nowMillis: Engine.nowMillis)
+    }
+
+    /// 保存した直後の [alarmId] が次に鳴る時刻。OS に予約できた行だけから読む。
+    /// 予約を直せなかった時と、もっと早い回を予約できなかった時は nil
+    static func nextTriggerAt(alarmId: Int64, in scheduled: [String: ScheduledRecord], after resync: Engine.ResyncResult?) -> Int64? {
+        // NOTE: 失敗した時に残っている行は、保存する前の設定で予約した物
+        guard let resync else { return nil }
+        let next = scheduled.values.filter { rec in
             // NOTE: 予約を断られた行は、予約 id が空のまま待機中で残る事がある
             guard rec.instance.standaloneAlarmId == alarmId, rec.alarmKitId != nil else { return false }
             // NOTE: 今回の保存で予約した回は、ここで読む前に鳴り始める事がある。前から鳴っている回は数えない
-            return rec.state == .pending || (rec.state == .fired && (rec.reservedAtMillis ?? 0) >= savedAtMillis)
+            return rec.state == .pending || (rec.state == .fired && (rec.reservedAtMillis ?? 0) >= resync.startedAtMillis)
         }.map { $0.instance.triggerAtMillis }.min()
+        if let next, let unbooked = resync.firstUnbookedMillis[alarmId], unbooked < next { return nil }
+        return next
     }
 
     var text: String {

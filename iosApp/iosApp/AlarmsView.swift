@@ -175,20 +175,13 @@ struct AlarmsView: View {
 
     /// 保存したアラームを予約し直し、次に鳴る日時を下に3秒出す
     private func announceSaved(_ alarmId: Int64) {
-        let savedAt = Engine.nowMillis
         // NOTE: 「1回のみ」は予約の間に鳴り終わるとオフになるので、保存した時の値を先に読む
         let enabled = store.state.standaloneAlarms.first { $0.id == alarmId }?.enabled ?? false
         noticeTask?.cancel()
         noticeTask = Task {
-            await engine.resync(reason: "alarm save")
+            let resync = await engine.resync(reason: "alarm save")
             if Task.isCancelled { return }
-            // NOTE: アラームの許可が無い間は、前に予約できた行が残っていても鳴らない
-            let next = engine.schedulerAuthorized
-                ? AlarmSavedNotice.nextTriggerAt(alarmId: alarmId, in: store.state.scheduled, savedAtMillis: savedAt) : nil
-            savedNotice = AlarmSavedNotice.of(enabled: enabled, muteAll: store.state.muteAll,
-                                              nextTriggerAtMillis: next,
-                                              hasOccurrence: engine.alarmIdsWithOccurrence.contains(alarmId),
-                                              nowMillis: Engine.nowMillis).text
+            savedNotice = AlarmSavedNotice.of(alarmId: alarmId, enabled: enabled, engine: engine, after: resync).text
             try? await Task.sleep(for: .seconds(3))
             if !Task.isCancelled { savedNotice = nil }
         }

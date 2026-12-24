@@ -22,7 +22,9 @@ final class ScreenShotTests: XCTestCase {
     private func makeEngine(_ scheduler: AlarmScheduler) -> Engine {
         Engine(
             scheduler: scheduler,
-            store: Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("store-\(UUID().uuidString).json"))
+            store: Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("store-\(UUID().uuidString).json")),
+            // NOTE: 渡さないと、流した端末に入っている本物の通知の予約を resync が消す
+            notifications: FakeNotificationCenter()
         )
     }
 
