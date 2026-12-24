@@ -621,7 +621,10 @@ class AlarmService : Service() {
         // PENDING→FIRED のみ遷移 (DISMISSED を FIRED に戻さない atomic 制限)。
         // 座席を取る前に FIRED にしておくと、この後に押し出されても行は FIRED のまま残り、
         // 鳴動が片付いた後の鳴らし直しが確実に拾える
-        repo.onFired(instanceId)
+        // WHY: 上で状態を確かめてからここまでの間に、確認・停止などで行が終わる事がある (#483)。
+        // 行が消えた・状態を読めない (null) 時は終わったと言い切れないので鳴らす
+        val fired = repo.onFired(instanceId)
+        if (fired != null && fired != AlarmState.PENDING && fired != AlarmState.FIRED) return null
         return instance to ringSettings
     }
 

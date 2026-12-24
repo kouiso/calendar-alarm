@@ -536,12 +536,20 @@ class AlarmRepository(
 
     // ---- 鳴動イベント ----
 
-    suspend fun onFired(id: String) {
+    /**
+     * 鳴動中 (FIRED) にする。戻り値は書いた後の行の状態で、先に終わっていた行はその終わった状態を返す。
+     * 行が無い・状態を読めない時は null (終わったとは言い切れない)
+     */
+    suspend fun onFired(id: String): AlarmState? {
         // 停止が先に届いたレースで DISMISSED 等の終端を FIRED で上書き
         // しないよう、遷移元を UPDATE の WHERE で atomic に制限する。
         // 終端行が FIRED に戻ると kill 復活や再鳴動の対象に残ってしまう
         // 再同期の書き戻し (#232) と同じロックで、PENDING の確認と書き戻しの間に FIRED が挟まらないようにする
-        val rows = ringTransitionLock.withLock { db.scheduledInstances().setFiredIfPending(id) }
+        beforeFiredWriteForTest?.invoke(id)
+        val (rows, state) = ringTransitionLock.withLock {
+            val rows = db.scheduledInstances().setFiredIfPending(id)
+            rows to if (rows > 0) AlarmState.FIRED else stateOrNull(id)
+        }
         audit(
             if (rows > 0) "FIRE" else "STALE_FIRE",
             if (rows > 0) id else "$id: 終端状態のため FIRED 化を抑止",
@@ -553,7 +561,21 @@ class AlarmRepository(
             if (stopConfirms.get(root)?.childId == id) onStopConfirmCleared?.invoke(root)
         }
         onScheduleChanged?.invoke()
+        return state
     }
+
+    /** WHY: 状態を読むだけの失敗を外へ投げると、鳴動の準備の失敗として扱われ、鳴るはずのアラームが鳴らない */
+    private suspend fun stateOrNull(id: String): AlarmState? = try {
+        instanceState(id)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "行の状態を読めない: $id", e)
+        null
+    }
+
+    /** 試験用の差込口: [onFired] が FIRED を書く直前に呼ぶ (#483) */
+    @Volatile internal var beforeFiredWriteForTest: (suspend (String) -> Unit)? = null
 
     /** インスタンスの現在状態。行が無ければ null。 */
     suspend fun instanceState(id: String): AlarmState? =
