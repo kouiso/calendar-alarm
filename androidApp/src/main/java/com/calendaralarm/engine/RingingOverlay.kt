@@ -395,7 +395,10 @@ object RingingOverlay {
             for (m in snoozePresets.take(6)) {
                 val chip = TextView(context).apply {
                     text = context.getString(R.string.ring_snooze_chip, m)
-                    textSize = 14f
+                    textSize = RingingSlideSpec.CHIP_TEXT_SP.toFloat()
+                    maxLines = 1
+                    minWidth = dp(RingingSlideSpec.CHIP_MIN_WIDTH_OVERLAY_DP)
+                    setPadding(dp(RingingSlideSpec.CHIP_PAD_H_DP), 0, dp(RingingSlideSpec.CHIP_PAD_H_DP), 0)
                     setTextColor(buttonFg)
                     gravity = Gravity.CENTER
                     background = GradientDrawable().apply {
@@ -405,7 +408,7 @@ object RingingOverlay {
                     setOnClickListener { sendSnooze(m) }
                 }
                 chipRow.addView(chip, LinearLayout.LayoutParams(
-                    dp(64), dp(40),
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(RingingSlideSpec.CHIP_HEIGHT_DP),
                 ).apply { marginStart = dp(4); marginEnd = dp(4) })
             }
             val toggle = TextView(context).apply {

@@ -2,12 +2,11 @@ package com.calendaralarm.shared.logic
 
 import com.calendaralarm.shared.model.AlarmKind
 
-/** 題の無い鳴動に出す既定の題の種類 (#292)。言葉は端末の言語で変わるので、各プラットフォームの画面側で引く */
+/** WHY: 題の言葉は端末の言語で変わる。shared は種類だけを返し、言葉は各プラットフォームの画面側で引く (#292) */
 enum class DefaultTitle {
     UNTITLED_EVENT, ALARM, TIMER;
 
     companion object {
-        /** 題が空白でなければ null */
         fun of(title: String?, kind: AlarmKind): DefaultTitle? = when {
             !title.isNullOrBlank() -> null
             kind == AlarmKind.EVENT -> UNTITLED_EVENT

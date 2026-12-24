@@ -9,7 +9,6 @@ import com.calendaralarm.shared.logic.DefaultTitle
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmKind
 
-/** 画面と通知に出す題。題が空なら、種類の既定の題を端末の言語で返す (#292) */
 internal fun alarmTitle(res: Resources, title: String?, kind: AlarmKind): String =
     when (DefaultTitle.of(title, kind)) {
         null -> title.orEmpty()

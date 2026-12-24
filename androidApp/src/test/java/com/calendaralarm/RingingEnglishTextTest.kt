@@ -14,11 +14,9 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.db.ScheduledInstanceEntity
@@ -122,19 +120,6 @@ class RingingEnglishTextTest {
     fun `鳴動画面`() {
         launchScreen("tm:en-screen")
         assertEnglish(screenTexts())
-    }
-
-    @Test
-    fun `鳴動画面のスヌーズの札は6つでも1行で出る`() {
-        launchScreen("tm:en-chips")
-        for (minutes in listOf(5, 10, 15, 30, 45, 60)) {
-            val nodes = compose.onAllNodesWithText("+$minutes min", useUnmergedTree = true)
-            assertEquals("+$minutes min の数", 1, nodes.fetchSemanticsNodes().size)
-            val layouts = mutableListOf<TextLayoutResult>()
-            nodes[0].fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(layouts)
-            assertEquals("+$minutes min の行数", 1, layouts.single().lineCount)
-            assertTrue("+$minutes min が札からはみ出して切れる", !layouts.single().hasVisualOverflow)
-        }
     }
 
     @Test

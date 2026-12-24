@@ -1,5 +1,9 @@
 package com.calendaralarm.engine
 
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sign
+
 /**
  * 鳴動画面 (Compose の RingingActivity) と代わりの画面 (View の RingingOverlay) が
  * 同じ寸法で組むための値 (dp)。iOS の RingingView.swift (丸64・余白8・高さ80) とも同じにする。
@@ -14,6 +18,12 @@ internal object RingingSlideSpec {
     // 停止の■の角丸。盤の .knob::after の 4px
     const val STOP_ICON_CORNER_DP = 4
     const val TRACK_CORNER_DP = TRACK_HEIGHT_DP / 2
+
+    const val CHIP_HEIGHT_DP = 40
+    const val CHIP_TEXT_SP = 14
+    const val CHIP_GAP_DP = 8
+    const val CHIP_PAD_H_DP = 8
+    const val CHIP_MIN_WIDTH_OVERLAY_DP = 64
 
     // 大きいボタンモード (#154)。盤 p154 の 2 列目 (.bb / .dial.sm / .rt) の値で、盤の 1px = 1dp。
     // スヌーズと停止は同じ大きさ (.bb: 高さ124・角丸32・24px・太さ600)、ボタンの間は 12
@@ -107,4 +117,14 @@ internal object RingingSlideSpec {
     /** 時刻の文字の大きさの割合。通常 112/290、大きいボタン 66/176 */
     fun dialTimeRatio(largeButtons: Boolean): Float =
         if (largeButtons) LARGE_DIAL_TIME_SP / LARGE_DIAL_DP.toFloat() else DIAL_TIME_PER_DIAL
+
+    /** WHY: 日本語の札の並びを Row の weight で組んでいた時から変えないよう、文字が入る時は端数の配り方まで weight と同じ等分にする */
+    fun chipWidths(rowPx: Int, gapPx: Int, padPx: Int, textPx: List<Int>): List<Int> {
+        val free = rowPx - gapPx * (textPx.size - 1)
+        val each = (free / textPx.size.toFloat()).roundToInt()
+        val rest = free - each * textPx.size
+        val equal = textPx.indices.map { each + if (it < abs(rest)) rest.sign else 0 }
+        if (textPx.indices.all { textPx[it] <= equal[it] }) return equal
+        return textPx.indices.map { maxOf(equal[it], textPx[it] + padPx * 2) }
+    }
 }

@@ -14,7 +14,7 @@ enum SharedDomain {
         return result
     }
 
-    /// 題が空白なら、種類の既定の題を端末の言語で返す (#292)。shared は題の無い鳴動の題を空で返す
+    /// WHY: shared は題の無い鳴動の題を空で返す。埋めないと画面と通知の題が空になる (#292)
     static func displayTitle(_ title: String, kind: String) -> String {
         guard title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return title }
         switch kind {
