@@ -9,11 +9,15 @@ final class CapacityFakeScheduler: AlarmScheduler {
 
     var booked: Set<String> = []
     var refusedMillis: Int64?
+    var refusedAlarmId: Int64?
 
     struct Refused: Error {}
 
     func schedule(_ inst: AlarmInstanceDTO, sound: String?) async throws -> String? {
+        // NOTE: AlarmKit と同じで、同じ id の予約を取り消してから入れる。断られると前の予約も残らない
+        booked.remove(inst.id)
         if inst.triggerAtMillis == refusedMillis { throw Refused() }
+        if let refusedAlarmId, inst.standaloneAlarmId == refusedAlarmId { throw Refused() }
         booked.insert(inst.id)
         return ReservationUUID.from(inst.id).uuidString
     }
@@ -228,6 +232,39 @@ final class EngineCapacityTests: XCTestCase {
         }
         XCTAssertEqual(fake.booked.count, NotificationScheduler.maxCapacity)
         XCTAssertEqual(engine.store.state.capacityWait, wait)
+    }
+
+    /// 入れ直しを断られると前の予約も消える。空いた枠は、同じ回の resync で待っている回に回す
+    func testRefusedRebookingGivesItsSlotToAWaitingAlarm() async throws {
+        _ = addSixDailyAlarms()
+        await engine.resync(reason: "test")
+        let wait = try XCTUnwrap(engine.store.state.capacityWait)
+        let first = try XCTUnwrap(engine.store.state.scheduled.values
+            .filter { $0.isBooked(after: Engine.nowMillis) }
+            .min { $0.instance.triggerAtMillis < $1.instance.triggerAtMillis })
+        engine.store.mutate { $0.scheduled[first.instance.id]?.instance.triggerAtMillis += 3_600_000 }
+        fake.refusedMillis = first.instance.triggerAtMillis
+
+        await engine.resync(reason: "time zone")
+
+        XCTAssertNil(engine.store.state.scheduled[first.instance.id]?.alarmKitId, "OS から消えた予約を、予約済みと数えた")
+        XCTAssertFalse(fake.booked.contains(first.instance.id))
+        XCTAssertEqual(fake.booked.count, NotificationScheduler.maxCapacity, "空いた枠を使っていない")
+        XCTAssertEqual(engine.store.state.capacityWait?.count, wait.count - 1)
+    }
+
+    /// すぐ鳴らす回の予約を断られたら、それより後まで予約済みとは言えない
+    func testReservedThroughStopsBeforeARefusedImmediateRing() async throws {
+        _ = addSixDailyAlarms()
+        let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        fake.refusedAlarmId = engine.store.upsertAlarm(StandaloneAlarmDTO(
+            hour: try XCTUnwrap(c.hour), minute: try XCTUnwrap(c.minute), repeatMode: "ONCE"))
+
+        await engine.resync(reason: "test")
+
+        let wait = try XCTUnwrap(engine.store.state.capacityWait)
+        XCTAssertNil(wait.reservedThroughMillis)
+        XCTAssertEqual(wait.nearerIsWaiting, false)
     }
 
     func testWaitClearsWhenEverythingFits() async {

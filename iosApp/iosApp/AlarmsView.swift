@@ -178,6 +178,7 @@ struct AlarmsView: View {
         // NOTE: 「1回のみ」は予約の間に鳴り終わるとオフになるので、保存した時の値を先に読む
         let enabled = store.state.standaloneAlarms.first { $0.id == alarmId }?.enabled ?? false
         noticeTask?.cancel()
+        savedNotice = nil
         noticeTask = Task {
             let resync = await engine.resync(reason: "alarm save")
             if Task.isCancelled { return }

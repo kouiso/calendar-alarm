@@ -501,6 +501,8 @@ final class Engine: ObservableObject {
                 refusedNow.append(inst)
                 store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
                 await clearLostReservation(inst.id)
+                // NOTE: 入れ直しを断られると前の予約も消え、枠が1つ空く
+                scheduledCount = scheduler.reservedCountIfKnown ?? scheduledCount
             }
         }
 
@@ -535,6 +537,7 @@ final class Engine: ObservableObject {
                 refused.append(inst)
                 store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
                 await clearLostReservation(inst.id)
+                scheduledCount = scheduler.reservedCountIfKnown ?? scheduledCount
             }
         }
 
@@ -553,7 +556,7 @@ final class Engine: ObservableObject {
             let waitingMillis = waiting.map { $0.triggerAtMillis }
             store.setCapacityWait(CapacityWait(
                 count: waiting.count,
-                reservedThroughMillis: CapacityWait.reservedThrough(reserved: reserved, waiting: waitingMillis + refused.map { $0.triggerAtMillis }),
+                reservedThroughMillis: CapacityWait.reservedThrough(reserved: reserved, waiting: waitingMillis + (refusedNow + refused).map { $0.triggerAtMillis }),
                 nearerIsWaiting: CapacityWait.isNearerWaiting(reserved: reserved, waiting: waitingMillis)))
         }
 
