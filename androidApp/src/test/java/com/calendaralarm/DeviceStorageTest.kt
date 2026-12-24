@@ -218,13 +218,13 @@ class DeviceStorageTest {
             throw IOException("sync failed")
         }
         val removable = File(tmp.newFolder(), "marker")
-        assertFalse(DeviceStorage.placeMarker(removable, ::failingWrite))
+        assertFalse(DeviceStorage.placeMarker(removable, write = ::failingWrite))
         assertFalse(removable.exists())
 
         val stuck = object : File(tmp.newFolder(), "marker") {
             override fun delete() = false
         }
-        assertTrue(DeviceStorage.placeMarker(stuck, ::failingWrite))
+        assertTrue(DeviceStorage.placeMarker(stuck, write = ::failingWrite))
     }
 
     // ---------- 更新の後の最初の起動 ----------
@@ -299,15 +299,19 @@ class DeviceStorageTest {
 
     @Test
     fun `印があり元が残っていれば、写し直さずに元を消す`() {
-        write(ceDb, "x")
+        writeWithPendingWal(ceDb, "x")
+        val leftovers = listOf(ceDb, side(ceDb, "-wal")).map { Triple(it, it.readBytes(), it.lastModified()) }
         DeviceStorage.databaseContext(launch())
         write(deDb, "newer")
-        write(ceDb, "old")
-        side(ceDb, "-wal").writeText("old")
-        beforeMarker(ceDb, side(ceDb, "-wal"))
+        // 消し損ねた元は、写した時の中身と更新時刻のまま残る
+        leftovers.forEach { (file, bytes, modifiedAt) ->
+            file.writeBytes(bytes)
+            assertTrue(file.setLastModified(modifiedAt))
+        }
         assertOpensDevice(DeviceStorage.databaseContext(launch()))
         assertEquals(listOf("x", "newer"), read(deDb))
         assertNoOldFiles()
+        assertFalse("移行の残りは退避しない", kept.exists())
     }
 
     @Test
@@ -337,7 +341,6 @@ class DeviceStorageTest {
     private fun keptRows() =
         kept.listFiles().orEmpty().sortedBy { it.name.toInt() }.map { read(File(it, NAME)) }
 
-    /** 移行の残りは、印を置く前に書かれている */
     private fun beforeMarker(vararg files: File) =
         files.forEach { assertTrue(it.setLastModified(marker.lastModified() - 60_000)) }
 
@@ -354,6 +357,17 @@ class DeviceStorageTest {
         migrateWithRow("x")
         write(ceDb, "by old version")
         afterMarker(ceDb)
+        assertOpensDevice(DeviceStorage.databaseContext(launch()))
+        assertEquals(listOf("x"), read(deDb))
+        assertEquals(listOf(listOf("by old version")), keptRows())
+        assertNoOldFiles()
+    }
+
+    @Test
+    fun `端末の時計が戻っている間に古い版が作った DB も消さずに退避する`() {
+        migrateWithRow("x")
+        write(ceDb, "by old version")
+        beforeMarker(ceDb)
         assertOpensDevice(DeviceStorage.databaseContext(launch()))
         assertEquals(listOf("x"), read(deDb))
         assertEquals(listOf(listOf("by old version")), keptRows())

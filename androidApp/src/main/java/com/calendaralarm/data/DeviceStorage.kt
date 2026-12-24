@@ -15,7 +15,10 @@ import java.lang.ref.WeakReference
 object DeviceStorage {
     const val DB_NAME = "calendar-alarm.db"
 
-    /** 移行済みの印。バックアップに入らない場所に置くので、復元された端末は必ず未移行から始まる */
+    /**
+     * 移行済みの印。中身は写した元のファイルの [fingerprints]。
+     * バックアップに入らない場所に置くので、復元された端末は必ず未移行から始まる
+     */
     internal const val READY_MARKER = "storage-de-v1"
 
     private const val TAG = "DeviceStorage"
@@ -68,8 +71,9 @@ object DeviceStorage {
 
         val deviceDir = databaseDir(device)
         val hadOldDatabase = File(oldDir, DB_NAME).exists()
+        val copied = fingerprints(oldDir)
         if (!copyDatabase(oldDir, deviceDir, DB_NAME)) return stayOnOldStorage(app)
-        if (!placeMarker(marker(app))) {
+        if (!placeMarker(marker(app), copied)) {
             // WHY: 元が無い時に行き先を消すと、バックアップから戻った DB を失う
             if (!hadOldDatabase) return device
             deleteDatabaseFiles(deviceDir, DB_NAME)
@@ -133,15 +137,20 @@ object DeviceStorage {
         return app
     }
 
+    /** [dir] の DB のファイルごとの「名前 長さ 更新時刻」 */
+    private fun fingerprints(dir: File): List<String> =
+        DB_FILE_SUFFIXES.map { File(dir, DB_NAME + it) }.filter { it.exists() }
+            .map { "${it.name} ${it.length()} ${it.lastModified()}" }
+
     /**
-     * 移行済みの端末で、通常の領域に残った DB を片付ける。移行の残り (印より古い) は消す。
-     * 印より新しい物は、移した後に #266 を含まない版が書いた物なので、消さずに退避する。
+     * 移行済みの端末で、通常の領域に残った DB を片付ける。写した時から変わっていない物は移行の残りなので消す。
+     * それ以外は、移した後に #266 を含まない版が書いた物なので、消さずに退避する。
+     * WHY: 印との新旧で比べると、端末の時計が戻っている間に書かれた DB を移行の残りと取り違えて消す
      * WHY: 写し戻さないのは、その版が作った空に近い DB で、移した本物を上書きしうるため
      */
     private fun clearOldDatabase(app: Context, oldDir: File) {
-        val movedAt = marker(app).lastModified()
-        val writtenAfterMove = File(oldDir, DB_NAME).exists() &&
-            listOf(DB_NAME, "$DB_NAME-wal").any { File(oldDir, it).lastModified() > movedAt }
+        val copied = runCatching { marker(app).readLines() }.getOrDefault(emptyList())
+        val writtenAfterMove = File(oldDir, DB_NAME).exists() && !copied.containsAll(fingerprints(oldDir))
         if (writtenAfterMove && !keepAside(oldDir, File(app.noBackupFilesDir, KEPT_DIR))) {
             Log.w(TAG, "could not keep the newer old database aside, leaving it in place")
             return
@@ -180,10 +189,16 @@ object DeviceStorage {
         }
     }
 
-    /** 印を置く。置けたか、置き損ねた印を消せずに残った時 true。[write] は試験用の差込口 */
+    /** [copied] を書いた印を置く。置けたか、置き損ねた印を消せずに残った時 true。[write] は試験用の差込口 */
     internal fun placeMarker(
         marker: File,
-        write: (File) -> Unit = { file -> FileOutputStream(file).use { it.fd.sync() } },
+        copied: List<String> = emptyList(),
+        write: (File) -> Unit = { file ->
+            FileOutputStream(file).use {
+                it.write(copied.joinToString("\n").toByteArray())
+                it.fd.sync()
+            }
+        },
     ): Boolean =
         try {
             marker.parentFile?.mkdirs()
