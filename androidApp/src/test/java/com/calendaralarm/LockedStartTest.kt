@@ -1,5 +1,6 @@
 package com.calendaralarm
 
+import android.Manifest
 import android.app.Application
 import android.app.Instrumentation
 import android.content.BroadcastReceiver
@@ -10,11 +11,20 @@ import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import android.os.UserManager
+import android.provider.CalendarContract
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
+import androidx.work.Data
+import androidx.work.ListenableWorker
+import androidx.work.WorkerParameters
+import androidx.work.impl.WorkManagerImpl
 import com.calendaralarm.data.DeviceStorage
 import com.calendaralarm.data.RingSettingsSnapshot
+import com.calendaralarm.data.sync.SyncWorker
 import com.calendaralarm.engine.BootReceiver
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -22,11 +32,16 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /**
  * ロック中・解除の途中に起きたプロセスは、DB と設定に触る起動の処理を解除まで始めない (#266)。
@@ -39,6 +54,16 @@ class LockedStartTest {
     private val base: Context = ApplicationProvider.getApplicationContext()
     private val deviceDb get() = DeviceStorage.deviceContext(base).getDatabasePath(DeviceStorage.DB_NAME)
     private lateinit var app: CalendarAlarmApp
+    private lateinit var workManager: WorkManagerImpl
+
+    // WHY: WorkManager は JVM の中で使い回され、前の試験の予約が残る。試験ごとに空の物へ差し替える。仕事は走らせない
+    @Before
+    fun setUp() {
+        workManager = WorkManagerImpl(
+            base, Configuration.Builder().build(), schedulersCreator = { _, _, _, _, _, _ -> emptyList() },
+        )
+        WorkManagerImpl.setDelegate(workManager)
+    }
 
     private fun setUnlocked(unlocked: Boolean) =
         shadowOf(base.getSystemService(UserManager::class.java)).setUserUnlocked(unlocked)
@@ -53,6 +78,8 @@ class LockedStartTest {
     fun tearDown() {
         setUnlocked(true)
         app.container.appScope.coroutineContext.job.cancel()
+        WorkManagerImpl.setDelegate(null)
+        workManager.workDatabase.close()
     }
 
     private fun assertNotStarted() {
@@ -89,9 +116,72 @@ class LockedStartTest {
         assertFalse(DeviceStorage.isReady(base))
 
         setUnlocked(true)
+        assertEquals("前提: 解除の知らせを待っている", 1, unlockReceivers())
         base.sendBroadcast(Intent(Intent.ACTION_USER_UNLOCKED))
         assertStarted()
+        assertEquals("始めた後は解除の知らせを待たない", 0, unlockReceivers())
     }
+
+    private fun unlockReceivers() = shadowOf(base as Application).registeredReceivers
+        .count { it.intentFilter.hasAction(Intent.ACTION_USER_UNLOCKED) }
+
+    private fun calendarObservers() =
+        shadowOf(base.contentResolver).getContentObservers(CalendarContract.Events.CONTENT_URI).size
+
+    @Test
+    fun `起動の処理は、12 時間ごとの確認を予約し、カレンダーの変更を見張る`() {
+        shadowOf(base as Application).grantPermissions(Manifest.permission.READ_CALENDAR)
+        setUnlocked(false)
+        start()
+        assertEquals("ロック中は見張らない", 0, calendarObservers())
+        assertEquals("ロック中は予約しない", 0, healthChecks())
+
+        setUnlocked(true)
+        app.startUnlockedWork()
+        assertEquals(1, calendarObservers())
+        assertEquals(1, healthChecks())
+    }
+
+    private fun healthChecks() =
+        workManager.getWorkInfosForUniqueWork(SyncWorker.PERIODIC_NAME).get(10, TimeUnit.SECONDS).size
+
+    @Test
+    fun `カレンダーの見張りは、2 つのスレッドから同時に始めても 1 つだけ登録する`() {
+        shadowOf(base as Application).grantPermissions(Manifest.permission.READ_CALENDAR)
+        val both = CountDownLatch(2)
+        app = Instrumentation.newApplication(
+            CalendarAlarmApp::class.java,
+            object : ContextWrapper(base) {
+                override fun checkPermission(permission: String, pid: Int, uid: Int): Int {
+                    // もう 1 つのスレッドが同じ所まで来るのを待つ。来られない作りなら時間切れで先へ進む
+                    both.countDown()
+                    both.await(1, TimeUnit.SECONDS)
+                    return super.checkPermission(permission, pid, uid)
+                }
+            },
+        ) as CalendarAlarmApp
+        List(2) { thread { app.ensureCalendarObserver() } }.forEach { it.join() }
+        assertEquals(1, calendarObservers())
+    }
+
+    @Test
+    fun `解除の知らせより先に定期の同期が走っても、門を開けて最後まで進む`() = runBlocking {
+        setUnlocked(false)
+        start()
+        setUnlocked(true)
+        val result = withTimeout(10_000) { syncWorker().doWork() }
+        assertEquals(ListenableWorker.Result.success(), result)
+        assertStarted()
+    }
+
+    private fun syncWorker() = SyncWorker(
+        app,
+        WorkerParameters(
+            UUID.randomUUID(), Data.EMPTY, emptyList(), WorkerParameters.RuntimeExtras(), 0, 0,
+            Dispatchers.IO.asExecutor(), Dispatchers.IO, workManager.workTaskExecutor,
+            workManager.configuration.workerFactory, { _, _, _ -> error("unused") }, { _, _, _ -> error("unused") },
+        ),
+    )
 
     @Test
     fun `移行済みでもロック中は始めない`() {

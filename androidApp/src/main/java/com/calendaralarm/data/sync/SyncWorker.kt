@@ -30,6 +30,8 @@ class SyncWorker(
         val app = applicationContext as CalendarAlarmApp
         val reason = inputData.getString(KEY_REASON) ?: "workManager"
         return try {
+            // WHY: 解除の知らせより先に走ると、復元の門が閉じたままで再同期が終わらない (#266)
+            app.startUnlockedWork()
             // 期限切れの MISSED 化+通知は resync 内部で行われる
             // (boot/時刻変更/手動/アプリ起動のどの入口からも同じ経路を通る)。
             app.container.repository.resync(reason)

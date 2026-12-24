@@ -3,6 +3,8 @@ package com.calendaralarm
 import android.app.AlarmManager
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import android.os.UserManager
 import androidx.datastore.preferences.core.edit
 import androidx.room.Room
@@ -29,6 +31,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -41,6 +44,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 最初のロック解除の前に鳴る時は、設定の写しを読む (#266)。
@@ -149,9 +155,43 @@ class RingSettingsSnapshotTest {
         assertEquals(listOf(custom), withTimeout(10_000) { settings.ringFlow.toList() })
         setUnlocked(true)
         assertFalse(settings.ringFlow.first().largeButtons)
+        // 鳴動画面は 1 回の購読を続ける。購読し直さずに変更が届くかを見る
+        val seen = CopyOnWriteArrayList<Boolean>()
+        scope.launch { settings.ringFlow.collect { seen += it.largeButtons } }
+        withTimeout(10_000) { while (seen.isEmpty()) delay(20) }
         settings.setLargeButtons(true)
-        withTimeout(10_000) { settings.ringFlow.first { it.largeButtons } }
-        Unit
+        withTimeout(10_000) { while (seen.last() != true) delay(20) }
+        assertFalse(seen.first())
+    }
+
+    /** 写しの最初の [failures] 回の書き込みを、端末に書けなかった事にする Context */
+    private fun contextFailingWrites(failures: Int): Context {
+        val left = AtomicInteger(failures)
+        fun failing(real: SharedPreferences.Editor): SharedPreferences.Editor = Proxy.newProxyInstance(
+            javaClass.classLoader, arrayOf(SharedPreferences.Editor::class.java),
+        ) { proxy, method, args ->
+            if (method.name == "commit" && left.getAndDecrement() > 0) return@newProxyInstance false
+            val result = method.invoke(real, *args.orEmpty())
+            if (result is SharedPreferences.Editor) proxy else result
+        } as SharedPreferences.Editor
+        return object : ContextWrapper(context) {
+            override fun createDeviceProtectedStorageContext(): Context =
+                object : ContextWrapper(super.createDeviceProtectedStorageContext()) {
+                    override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences {
+                        val real = super.getSharedPreferences(name, mode)
+                        return object : SharedPreferences by real {
+                            override fun edit(): SharedPreferences.Editor = failing(real.edit())
+                        }
+                    }
+                }
+        }
+    }
+
+    @Test
+    fun `写しを書けなかったら、設定が変わらなくても書き直す`() = runBlocking {
+        settings.setAlarmVolumePercent(40)
+        SettingsRepository(contextFailingWrites(1)).watchRingSnapshot(scope)
+        withTimeout(10_000) { while (snapshot.read().alarmVolumePercent != 40) delay(20) }
     }
 
     // ---------- 鳴動の経路がロック中に写しを読む ----------

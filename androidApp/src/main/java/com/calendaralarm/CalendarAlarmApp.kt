@@ -191,7 +191,10 @@ class CalendarAlarmApp : Application() {
      * Application.onCreate ごと落ちる (権限なし初回起動で実害が出た)。
      * そのため権限がある時だけ登録し、オンボーディングや設定アプリで
      * 後から権限が付いたケースは MainActivity.onResume からの呼び出しで拾う。
+     *
+     * WHY: SyncWorker の裏スレッドと画面から同時に呼ばれうる。排他にしないと二重に登録する (#266)
      */
+    @Synchronized
     fun ensureCalendarObserver() {
         if (calendarObserverRegistered) return
         if (ContextCompat.checkSelfPermission(

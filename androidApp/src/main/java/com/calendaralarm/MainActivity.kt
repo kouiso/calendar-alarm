@@ -128,6 +128,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // WHY: 解除の知らせより先に画面が開くと、復元の門が閉じたままで再同期が進まない (#266)
+        app.startUnlockedWork()
         savedInstanceState?.let { s ->
             sharedText.value = s.getString(STATE_SHARED_TEXT)
             extractedJson.value = s.getString(STATE_EXTRACTED_JSON)

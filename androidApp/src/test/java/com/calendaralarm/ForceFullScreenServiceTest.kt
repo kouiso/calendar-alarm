@@ -125,10 +125,13 @@ class ForceFullScreenServiceTest {
     @Test
     fun `最初のロック解除の前に鳴る時は、設定の写しどおりに鳴らす`() {
         // アプリの見張りが最初の値を写し終えてから書く。先に書くと上書きされる
-        waitUntil(5_000) {
-            DeviceStorage.deviceContext(app).getSharedPreferences(RingSettingsSnapshot.PREFS, Context.MODE_PRIVATE)
-                .all.isNotEmpty()
-        }
+        assertTrue(
+            "前提: アプリの見張りが最初の値を写し終える",
+            waitUntil(5_000) {
+                DeviceStorage.deviceContext(app).getSharedPreferences(RingSettingsSnapshot.PREFS, Context.MODE_PRIVATE)
+                    .all.isNotEmpty()
+            },
+        )
         val snapshot = Settings(forceFullScreen = false, vibrateWhileRinging = false, ignoreDnd = false)
         assertTrue(RingSettingsSnapshot(app).write(RingSettingsSnapshot.Fields.of(snapshot)))
         seed("fsi-locked")

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
@@ -23,6 +24,7 @@ import com.calendaralarm.engine.AlarmService
 import com.calendaralarm.engine.LARGE_STOP_TAG
 import com.calendaralarm.engine.RingingActivity
 import com.calendaralarm.engine.SLIDE_THUMB_TAG
+import com.calendaralarm.engine.SNOOZE_CHOOSE_TAG
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmKind
 import com.calendaralarm.ui.theme.AppPalette
@@ -76,6 +78,23 @@ class RingingActivityDarkThemeTest {
 
     private fun Color.rgb() = rgb(toArgb())
 
+    /** 停止の丸の色。中央は停止の■で上書きされるので、丸の左寄り (円の内側) の 1 画素を見る */
+    private fun thumbColor(launched: ActivityScenario<RingingActivity>): Triple<Int, Int, Int> {
+        val bounds = compose.onNodeWithTag(SLIDE_THUMB_TAG, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInWindow
+        var actual = 0
+        launched.onActivity { activity ->
+            val decor = activity.window.decorView
+            val bitmap = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
+            decor.draw(Canvas(bitmap))
+            actual = bitmap.getPixel(
+                (bounds.left + bounds.width * 0.12f).toInt(),
+                bounds.center.y.toInt(),
+            )
+        }
+        return rgb(actual)
+    }
+
     @Test
     fun `端末がライト設定でも鳴動画面のアクセントはダーク側のパレットで描かれる`() {
         val night = app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
@@ -102,54 +121,66 @@ class RingingActivityDarkThemeTest {
         val light = palette.light.primary
         assertNotEquals("前提: ライトとダークで primary が違うこと", dark, light)
 
-        // 丸の中央は停止の■で上書きされるので、丸の左寄り (円の内側) の 1 画素を見る
-        val bounds = compose.onNodeWithTag(SLIDE_THUMB_TAG, useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInWindow
-        var actual = 0
-        launched.onActivity { activity ->
-            val decor = activity.window.decorView
-            val bitmap = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
-            decor.draw(Canvas(bitmap))
-            actual = bitmap.getPixel(
-                (bounds.left + bounds.width * 0.12f).toInt(),
-                bounds.center.y.toInt(),
-            )
-        }
+        val actual = thumbColor(launched)
         assertEquals(
-            "停止の丸の色がダーク側の primary であること (actual=${rgb(actual)} dark=${dark.rgb()} light=${light.rgb()})",
+            "停止の丸の色がダーク側の primary であること (actual=$actual dark=${dark.rgb()} light=${light.rgb()})",
             dark.rgb(),
-            rgb(actual),
+            actual,
         )
     }
 
-    @Test
-    fun `最初のロック解除の前の鳴動画面は、設定の写しどおりに大ボタンで描く`() {
+    /** 写しを [snapshot] にして、最初のロック解除の前の鳴動画面を開く。設定そのものは既定のまま */
+    private fun launchLocked(id: String, title: String, snapshot: Settings, check: (ActivityScenario<RingingActivity>) -> Unit) {
         val prefs = DeviceStorage.deviceContext(app).getSharedPreferences(RingSettingsSnapshot.PREFS, Context.MODE_PRIVATE)
         // アプリの見張りが最初の値を写し終えてから書く。先に書くと上書きされる
         val end = System.currentTimeMillis() + 5_000
         while (prefs.all.isEmpty() && System.currentTimeMillis() < end) Thread.sleep(20)
-        assertTrue(RingSettingsSnapshot(app).write(RingSettingsSnapshot.Fields.of(Settings(largeButtons = true))))
-        val id = "tm:locked-large"
+        assertTrue("前提: アプリの見張りが最初の値を写し終える", prefs.all.isNotEmpty())
+        assertTrue(RingSettingsSnapshot(app).write(RingSettingsSnapshot.Fields.of(snapshot)))
         runBlocking {
             app.container.db.scheduledInstances().upsert(
-                listOf(
-                    ScheduledInstanceEntity.of(
-                        AlarmInstance(id, System.currentTimeMillis(), "LockedCheck", AlarmKind.TIMER),
-                    ),
-                ),
+                listOf(ScheduledInstanceEntity.of(AlarmInstance(id, System.currentTimeMillis(), title, AlarmKind.TIMER))),
             )
         }
         val userManager = shadowOf(app.getSystemService(UserManager::class.java))
         try {
             userManager.setUserUnlocked(false)
-            scenario = ActivityScenario.launch(RingingActivity.intent(app, id))
+            val launched = ActivityScenario.launch<RingingActivity>(RingingActivity.intent(app, id))
+            scenario = launched
             compose.waitUntil(timeoutMillis = 5_000) {
-                compose.onAllNodesWithTag(LARGE_STOP_TAG).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()
             }
+            check(launched)
         } finally {
             userManager.setUserUnlocked(true)
         }
     }
+
+    @Test
+    fun `最初のロック解除の前の鳴動画面は、設定の写しどおりに大ボタンで描く`() =
+        launchLocked("tm:locked-large", "LockedLarge", Settings(largeButtons = true)) {
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithTag(LARGE_STOP_TAG).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+
+    @Test
+    fun `最初のロック解除の前の鳴動画面は、設定の写しどおりのテーマで描く`() {
+        val ocean = AppPalette.byId("ocean").dark.primary
+        assertNotEquals("前提: 既定のテーマと色が違うこと", AppPalette.byId(null).dark.primary, ocean)
+        launchLocked("tm:locked-theme", "LockedTheme", Settings(themeId = "ocean")) { launched ->
+            compose.waitUntil(timeoutMillis = 5_000) { thumbColor(launched) == ocean.rgb() }
+        }
+    }
+
+    @Test
+    fun `最初のロック解除の前の鳴動画面は、設定の写しどおりのスヌーズの選択肢を出す`() =
+        launchLocked("tm:locked-presets", "LockedPresets", Settings(snoozePresets = listOf(3, 47))) {
+            compose.onNodeWithTag(SNOOZE_CHOOSE_TAG).performClick()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText("47", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
 
     /**
      * アプリのテーマは windowLightStatusBar=true (ライト端末向けの暗いアイコン)。
