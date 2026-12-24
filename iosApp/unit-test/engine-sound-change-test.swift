@@ -201,6 +201,13 @@ final class EngineSoundChangeTests: XCTestCase {
         XCTAssertEqual(rec.instance.triggerAtMillis, mine.first?.inst.triggerAtMillis)
     }
 
+    func testUnnamedTimerTitleFollowsTheDeviceLanguage() async throws {
+        await engine.scheduleTimer(durationMillis: 3_600_000, label: "")
+        let title = try XCTUnwrap(engine.store.state.scheduled.values.first { $0.instance.kind == "TIMER" }?.instance.title)
+        XCTAssertEqual(title, String(localized: "default-title-TIMER"))
+        XCTAssertNotEqual(title, "default-title-TIMER")
+    }
+
     /// 入れ直しの途中でタイマーを取り消しても、入れ直しが書き戻して鳴らすことはない
     func testCancelDuringRebookStaysCancelled() async throws {
         await engine.scheduleTimer(durationMillis: 3_600_000, label: "test")
