@@ -38,6 +38,7 @@ class RingingOverlayLargeLayoutTest {
         assertEquals(124, RingingSlideSpec.LARGE_BUTTON_HEIGHT_DP)
         assertEquals(124, snooze.layoutParams.height)
         assertEquals("スヌーズと停止は同じ高さ", snooze.layoutParams.height, stop.layoutParams.height)
+        assertEquals("スヌーズと停止の間", 12, (stop.layoutParams as android.view.ViewGroup.MarginLayoutParams).topMargin)
         assertNull("スヌーズ時間を選ぶは出さない", root.findViewWithTag<View>(SNOOZE_CHOOSE_TAG))
         val chips = ArrayList<View>()
         root.findViewsWithText(chips, "+5分", View.FIND_VIEWS_WITH_TEXT)

@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -25,8 +26,11 @@ import android.widget.TextView
 import androidx.annotation.VisibleForTesting
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.widget.TextViewCompat
 import com.calendaralarm.R
 import com.calendaralarm.shared.logic.SlideToStopRule
@@ -424,6 +428,18 @@ object RingingOverlay {
                     showIcon(open)
                     isActivated = open
                 }
+                ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
+                    private fun toggleAction() =
+                        if (isActivated) AccessibilityActionCompat.ACTION_COLLAPSE else AccessibilityActionCompat.ACTION_EXPAND
+
+                    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.addAction(toggleAction())
+                    }
+
+                    override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean =
+                        if (action == toggleAction().id) host.performClick() else super.performAccessibilityAction(host, action, args)
+                })
             }
             // 高さは鳴動画面と同じ固定値 (文字の行の高さに任せると位置がズレる)
             // 幅は中身なり: 画面の幅いっぱいにすると、印が文字の隣ではなく右端に離れる

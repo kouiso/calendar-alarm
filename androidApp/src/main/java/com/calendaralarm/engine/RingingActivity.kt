@@ -70,7 +70,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -372,6 +374,8 @@ internal fun RingingScreen(
     val date = DateTimeText.format(context, DatePattern.MONTH_DAY_WEEKDAY, triggerAtMillis)
     val accent = MaterialTheme.colorScheme.primary
     val onAccent = MaterialTheme.colorScheme.onPrimary
+    // WHY: 板の札の文字色は暗い単色の地に合わせた色。天気の明るい下地では明るさの差が 4.5 を割るので、その時だけ明るくする
+    val pillColor = Color(if (weather == null) RingingSlideSpec.SUB_TEXT_ARGB else RingingSlideSpec.BUTTON_TEXT_ARGB)
     // 鳴動画面はテーマに依らず常時ダーク (Night UI spec: bg #0A0C11 フラット)
     Box(Modifier.fillMaxSize()) {
         if (weather != null) {
@@ -407,7 +411,7 @@ internal fun RingingScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
             // 日付チップ
-            RingingPill(AnnotatedString(date), Modifier.testTag(RING_DATE_TAG))
+            RingingPill(AnnotatedString(date), pillColor, Modifier.testTag(RING_DATE_TAG))
             // 時計〜タイトルは残りの高さに収める。下の停止/スヌーズは固定高で先に確保され、
             // 小さい画面や大きい文字サイズでも画面外に押し出されない
             BoxWithConstraints(
@@ -508,6 +512,7 @@ internal fun RingingScreen(
                                     ),
                                 ) { append("${weather.temperature.toInt()}°") }
                             },
+                            pillColor,
                             Modifier.testTag(RINGING_WEATHER_TAG),
                         )
                     }
@@ -549,7 +554,13 @@ internal fun RingingScreen(
                 Spacer(Modifier.height(RingingSlideSpec.ACTS_GAP_DP.dp))
                 Surface(
                     onClick = { presetsOpen = !presetsOpen },
-                    modifier = Modifier.height(RingingSlideSpec.SNOOZE_CHOOSE_HEIGHT_DP.dp).testTag(SNOOZE_CHOOSE_TAG),
+                    modifier = Modifier.height(RingingSlideSpec.SNOOZE_CHOOSE_HEIGHT_DP.dp).testTag(SNOOZE_CHOOSE_TAG).semantics {
+                        if (presetsOpen) {
+                            collapse { presetsOpen = false; true }
+                        } else {
+                            expand { presetsOpen = true; true }
+                        }
+                    },
                     color = Color.Transparent,
                     shape = RoundedCornerShape(14.dp),
                 ) {
@@ -564,6 +575,8 @@ internal fun RingingScreen(
                             fontSize = RingingSlideSpec.SNOOZE_CHOOSE_TEXT_SP.sp,
                             fontWeight = FontWeight.Medium,
                             color = Color(RingingSlideSpec.SUB_TEXT_ARGB),
+                            // WHY: 狭い幅で文字が大きいと、文字が幅を使い切って印の幅が 0 になる。印の幅を先に取る
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         Icon(
                             painterResource(if (presetsOpen) R.drawable.ic_ring_chevron_up else R.drawable.ic_ring_chevron_down),
@@ -645,7 +658,7 @@ internal const val SLIDE_TRACK_TAG = "slide-stop-track"
 
 /** 日付と天気の札。高さは固定: 重ねて出す停止画面 (View) と位置を合わせるため、文字の行の高さに任せない */
 @Composable
-private fun RingingPill(text: AnnotatedString, modifier: Modifier = Modifier) {
+private fun RingingPill(text: AnnotatedString, color: Color, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.height(RingingSlideSpec.DATE_HEIGHT_DP.dp),
         color = Color(RingingSlideSpec.DATE_FILL_ARGB),
@@ -657,7 +670,7 @@ private fun RingingPill(text: AnnotatedString, modifier: Modifier = Modifier) {
             Text(
                 text,
                 fontSize = RingingSlideSpec.DATE_TEXT_SP.sp,
-                color = Color(RingingSlideSpec.SUB_TEXT_ARGB),
+                color = color,
                 modifier = Modifier
                     .padding(horizontal = RingingSlideSpec.DATE_PAD_H_DP.dp)
                     .wrapContentHeight(unbounded = true),

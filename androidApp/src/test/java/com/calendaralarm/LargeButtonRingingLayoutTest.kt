@@ -91,6 +91,9 @@ class LargeButtonRingingLayoutTest {
         launch(large = true, waitTag = LARGE_STOP_TAG)
         compose.onNodeWithTag(SNOOZE_BUTTON_TAG).assertHeightIsEqualTo(124.dp)
         compose.onNodeWithTag(LARGE_STOP_TAG).assertHeightIsEqualTo(124.dp)
+        val snooze = compose.onNodeWithTag(SNOOZE_BUTTON_TAG).fetchSemanticsNode().boundsInRoot
+        val stop = compose.onNodeWithTag(LARGE_STOP_TAG).fetchSemanticsNode().boundsInRoot
+        assertEquals("スヌーズと停止の間", 12f, stop.top - snooze.bottom, 0f)
     }
 
     @Test

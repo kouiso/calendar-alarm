@@ -1,17 +1,27 @@
 package com.calendaralarm
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.drawable.GradientDrawable
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -26,6 +36,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.engine.RINGING_WEATHER_TAG
 import com.calendaralarm.engine.RING_DATE_TAG
@@ -42,9 +53,12 @@ import com.calendaralarm.engine.SNOOZE_CHOOSE_TAG
 import com.calendaralarm.shared.model.CurrentWeather
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import com.calendaralarm.ui.theme.OutfitFontFamily
+import com.calendaralarm.ui.weatherGradientColors
 import kotlinx.coroutines.test.StandardTestDispatcher
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -52,8 +66,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 
 /**
  * 鳴動画面と重ねて出す停止画面の部品が、板 (d68/ring.dc.html・p152.dc.html の列1) の大きさで描かれること (#346)。
@@ -76,8 +93,14 @@ class RingingBoardShapeTest {
         val PRESETS = listOf(5, 10, 15, 30, 45, 60)
     }
 
+    private val activity: ComponentActivity by lazy { Robolectric.buildActivity(ComponentActivity::class.java).setup().get() }
+
+    @After
+    fun tearDown() {
+        RuntimeEnvironment.setFontScale(1f)
+    }
+
     private fun showScreen(weather: CurrentWeather? = null) {
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent {
             CalendarAlarmTheme(themeId = "default", darkTheme = true) {
                 RingingScreen(
@@ -93,6 +116,13 @@ class RingingBoardShapeTest {
                 )
             }
         }
+        settle()
+    }
+
+    /** 押す操作を通さない書き換えは、変わった知らせを流して時計を進めないと描き直されない */
+    private fun settle() {
+        Snapshot.sendApplyNotifications()
+        compose.mainClock.advanceTimeBy(100)
         compose.waitForIdle()
     }
 
@@ -104,6 +134,36 @@ class RingingBoardShapeTest {
         compose.onNodeWithText(text, useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         return layouts.single()
+    }
+
+    private fun screenPixels(): Bitmap = pixels(activity.window.decorView)
+
+    private fun pixels(view: View): Bitmap =
+        Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+
+    /** 16x16 の印の線を読む。下向きは中央の線が両端より下、上向きは上にある */
+    private fun pointsDown(bitmap: Bitmap, left: Int = 0, top: Int = 0): Boolean {
+        fun lineY(columns: IntRange): Double {
+            val lit = columns.flatMap { x ->
+                (0 until 16).map { y -> y to Color(bitmap.getPixel(left + x, top + y)).compositeOver(Color.Black).luminance().toDouble() }
+            }
+            return lit.sumOf { it.first * it.second } / lit.sumOf { it.second }
+        }
+        val gap = lineY(7..8) - lineY(4..5)
+        assertTrue("印の線が読めない: $gap", abs(gap) > 1)
+        return gap > 0
+    }
+
+    /** 角 32 の丸みは、左上から斜めに 8 の点が面の外、12 の点が面の中になる */
+    private fun assertCorner32(bitmap: Bitmap, left: Int, top: Int) {
+        val background = RingingSlideSpec.BACKGROUND_ARGB
+        assertEquals("角の外", background, bitmap.getPixel(left + 8, top + 8))
+        assertNotEquals("角の中", background, bitmap.getPixel(left + 12, top + 12))
+    }
+
+    private fun contrast(a: Color, b: Color): Float {
+        val (dark, light) = listOf(a.luminance(), b.luminance()).sorted()
+        return (light + 0.05f) / (dark + 0.05f)
     }
 
     private fun chip(label: String) = hasClickAction() and hasAnyDescendant(hasText(label))
@@ -145,7 +205,7 @@ class RingingBoardShapeTest {
     fun `スヌーズ時間を開くと分数のボタンは高さ40で間は6`() {
         showScreen()
         compose.onNodeWithTag(SNOOZE_CHOOSE_TAG).performClick()
-        compose.waitForIdle()
+        settle()
         val first = bounds(chip("+5分"))
         val second = bounds(chip("+10分"))
         assertEquals(40f, first.height, 0f)
@@ -167,7 +227,7 @@ class RingingBoardShapeTest {
         assertEquals(FontWeight.Medium, textLayout(CHOOSE).layoutInput.style.fontWeight)
 
         compose.onNodeWithTag(SNOOZE_CHOOSE_TAG).performClick()
-        compose.waitForIdle()
+        settle()
         icon(SNOOZE_CHOOSE_OPEN_ICON_TAG).assertWidthIsEqualTo(16.dp)
         icon(SNOOZE_CHOOSE_CLOSED_ICON_TAG).assertDoesNotExist()
 
@@ -175,6 +235,132 @@ class RingingBoardShapeTest {
         for (mark in listOf("▾", "▴", "›")) {
             assertEquals(mark, 0, compose.onAllNodesWithText(mark, substring = true, useUnmergedTree = true).fetchSemanticsNodes().size)
         }
+    }
+
+    @Test
+    fun `選ぶの印は閉じると下向き、開くと上向きに描かれる`() {
+        showScreen()
+        fun down(tag: String): Boolean {
+            val icon = bounds(hasTestTag(tag))
+            return pointsDown(screenPixels(), icon.left.toInt(), icon.top.toInt())
+        }
+        assertTrue("閉じた時", down(SNOOZE_CHOOSE_CLOSED_ICON_TAG))
+        compose.onNodeWithTag(SNOOZE_CHOOSE_TAG).performClick()
+        settle()
+        assertFalse("開いた時", down(SNOOZE_CHOOSE_OPEN_ICON_TAG))
+
+        val root = overlay()
+        val choose = root.findViewWithTag<TextView>(SNOOZE_CHOOSE_TAG)
+        fun overlayDown() = pointsDown(choose.compoundDrawablesRelative[2].toBitmap())
+        assertTrue("重ねて出す停止画面の閉じた時", overlayDown())
+        choose.performClick()
+        assertFalse("重ねて出す停止画面の開いた時", overlayDown())
+    }
+
+    @Test
+    fun `スヌーズの角は両方の画面で32に描かれる`() {
+        showScreen()
+        val snooze = bounds(hasTestTag(SNOOZE_BUTTON_TAG))
+        assertCorner32(screenPixels(), snooze.left.toInt(), snooze.top.toInt())
+
+        val root = overlay()
+        val view = root.findViewWithTag<View>(SNOOZE_BUTTON_TAG)
+        assertCorner32(pixels(root), view.left, view.top)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun `幅320で文字を2倍にしても選ぶの印が残る`() {
+        RuntimeEnvironment.setFontScale(2f)
+        showScreen()
+        val choose = bounds(hasTestTag(SNOOZE_CHOOSE_TAG))
+        for (tag in listOf(SNOOZE_CHOOSE_CLOSED_ICON_TAG, SNOOZE_CHOOSE_OPEN_ICON_TAG)) {
+            val icon = bounds(hasTestTag(tag))
+            assertEquals("印の幅", 16f, icon.width, 0f)
+            assertEquals("印の高さ", 16f, icon.height, 0f)
+            assertTrue("印がはみ出す: $icon $choose", icon.right <= choose.right)
+            compose.onNodeWithTag(SNOOZE_CHOOSE_TAG).performClick()
+            settle()
+        }
+    }
+
+    @Test
+    fun `文字を2倍にしても札の文字の高さが切られない`() {
+        RuntimeEnvironment.setFontScale(2f)
+        showScreen(CurrentWeather(weatherCode = 1, temperature = 18.0, isDay = true))
+        for (tag in listOf(RING_DATE_TAG, RINGING_WEATHER_TAG)) {
+            val layout = pillLayout(tag)
+            assertFalse("$tag の文字が札の高さで切れる", layout.didOverflowHeight)
+        }
+    }
+
+    private fun pillLayout(tag: String): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNode(hasAnyAncestor(hasTestTag(tag)) and hasText("", substring = true), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        return layouts.single()
+    }
+
+    /** 下地は上端がいちばん明るいので、札がどこにあっても上端の色との差より小さくならない */
+    @Test
+    fun `日付と天気の札の文字は、どの天気の下地でも読める明るさの差がある`() {
+        showScreen()
+        assertEquals("天気なしは板の色", Color(RingingSlideSpec.SUB_TEXT_ARGB), pillLayout(RING_DATE_TAG).layoutInput.style.color)
+
+        val low = mutableListOf<String>()
+        // 晴れ・曇り・霧・雨・にわか雨・雪・雷雨・知らない番号
+        for (code in listOf(0, 1, 2, 3, 45, 61, 80, 71, 95, 999)) for (isDay in listOf(true, false)) {
+            showScreen(CurrentWeather(weatherCode = code, temperature = 18.0, isDay = isDay))
+            val face = weatherGradientColors(code, isDay).maxBy { it.luminance() }
+                .let { Color(RingingSlideSpec.DATE_FILL_ARGB).compositeOver(it) }
+            for (tag in listOf(RING_DATE_TAG, RINGING_WEATHER_TAG)) {
+                val ratio = contrast(pillLayout(tag).layoutInput.style.color, face)
+                if (ratio < 4.5f) low += "$tag code=$code day=$isDay: $ratio"
+            }
+        }
+        assertEquals(emptyList<String>(), low)
+    }
+
+    @Test
+    fun `選ぶの開閉が読み上げに伝わり、読み上げの操作でも開閉する`() {
+        showScreen()
+        fun has(key: SemanticsPropertyKey<*>) = compose.onNodeWithTag(SNOOZE_CHOOSE_TAG).fetchSemanticsNode().config.contains(key)
+        assertTrue("閉じた時は開ける", has(SemanticsActions.Expand))
+        assertFalse(has(SemanticsActions.Collapse))
+
+        compose.onNodeWithTag(SNOOZE_CHOOSE_TAG).performSemanticsAction(SemanticsActions.Expand)
+        settle()
+        compose.onNode(chip("+5分"), useUnmergedTree = true).assertExists()
+        assertTrue("開いた時は閉じられる", has(SemanticsActions.Collapse))
+        assertFalse(has(SemanticsActions.Expand))
+
+        compose.onNodeWithTag(SNOOZE_CHOOSE_TAG).performSemanticsAction(SemanticsActions.Collapse)
+        settle()
+        compose.onNode(chip("+5分"), useUnmergedTree = true).assertDoesNotExist()
+        assertTrue(has(SemanticsActions.Expand))
+    }
+
+    @Test
+    fun `重ねて出す停止画面でも選ぶの開閉が読み上げに伝わり、読み上げの操作でも開閉する`() {
+        val root = overlay()
+        // 窓に載っていない View は読み上げの操作を受け付けない
+        activity.setContentView(root)
+        shadowOf(Looper.getMainLooper()).idle()
+        val choose = root.findViewWithTag<TextView>(SNOOZE_CHOOSE_TAG)
+        fun actions() = choose.createAccessibilityNodeInfo().actionList.map { it.id }
+            .filter { it == AccessibilityNodeInfo.ACTION_EXPAND || it == AccessibilityNodeInfo.ACTION_COLLAPSE }
+        assertEquals(listOf(AccessibilityNodeInfo.ACTION_EXPAND), actions())
+
+        assertTrue(choose.performAccessibilityAction(AccessibilityNodeInfo.ACTION_EXPAND, null))
+        assertTrue(choose.isActivated)
+        assertEquals(listOf(AccessibilityNodeInfo.ACTION_COLLAPSE), actions())
+
+        assertTrue(choose.performAccessibilityAction(AccessibilityNodeInfo.ACTION_COLLAPSE, null))
+        assertFalse(choose.isActivated)
+        assertEquals(listOf(AccessibilityNodeInfo.ACTION_EXPAND), actions())
+
+        choose.performClick()
+        assertEquals("押して開いた時も同じ", listOf(AccessibilityNodeInfo.ACTION_COLLAPSE), actions())
     }
 
     @Test
@@ -269,7 +455,7 @@ class RingingBoardShapeTest {
     fun `英語の分数のボタンの幅が両方の画面で合う`() {
         showScreen()
         compose.onNodeWithTag(SNOOZE_CHOOSE_TAG).performClick()
-        compose.waitForIdle()
+        settle()
         val root = overlay()
         root.findViewWithTag<View>(SNOOZE_CHOOSE_TAG).performClick()
         layout(root)
