@@ -1,8 +1,8 @@
-name: locked boot probe (#265)
+name: storage move probe (#266)
 on:
   push:
     branches: ["claude/bold-wozniak-ktymyv"]
-    paths: [".github/workflows/locked_boot_probe.yml"]
+    paths: [".github/workflows/storage_move_probe.yml"]
 permissions:
   contents: read
 jobs:
@@ -16,6 +16,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: b7da8017c0fa248c06f9aa506ad4fe9363ac533b
+          path: old
+      - uses: actions/checkout@v7
+        with:
           path: app
       - uses: actions/setup-java@v6
         with:
@@ -24,6 +27,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
+      - run: bash verifier/scripts/ci.sh emulator-build old
       - run: bash verifier/scripts/ci.sh emulator-build app
       - name: Enable KVM
         run: |
@@ -37,12 +41,12 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -camera-front none
-          script: bash verifier/scripts/emulator/locked_boot_probe.sh "$GITHUB_WORKSPACE/app/androidApp/build/outputs/apk/debug/androidApp-debug.apk" "$GITHUB_WORKSPACE/out"
+          script: bash verifier/scripts/emulator/storage_move_probe.sh "$GITHUB_WORKSPACE/old/androidApp/build/outputs/apk/debug/androidApp-debug.apk" "$GITHUB_WORKSPACE/app/androidApp/build/outputs/apk/debug/androidApp-debug.apk" "$GITHUB_WORKSPACE/out"
       - if: always()
         run: cat out/result.txt
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: locked-boot-probe
+          name: storage-move-probe
           path: out/
           retention-days: 30
