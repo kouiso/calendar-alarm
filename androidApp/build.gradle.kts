@@ -130,6 +130,8 @@ android {
         baseline = file("lint-baseline.xml")
         // 日付と通信で結果が変わる「新しい版がある」系は切る。CI と手元で結果を揃えるため (#386)
         disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable")
+        // WHY: 英語の端末に日本語が残る種類は、警告のままだと CI を通る (#386)
+        error += setOf("SetTextI18n", "HardcodedText")
     }
 
     kotlin {

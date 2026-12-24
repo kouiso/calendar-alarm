@@ -57,6 +57,14 @@ Gradle も Android SDK も要らず、Node 22 だけで数秒で終わる。Andr
 - `StopUiPlan.kt` はファイル全体。停止手段の警告文は設定の「鳴動ログ」にそのまま出るが、診断ログの文面であり、このフェーズの対象外とするのがプロダクト判断（#289）。
 - どのファイルでも、`audit(` `markMissed(` `markMissedIfFired(` `markDndSuppressed(` `markSkipped(` と `Log.v/d/i/w/e(` の直接引数。診断ログの文面（detail）で、鳴動ログには出るが、このフェーズの対象外とするのがプロダクト判断。
 
+## Android lint
+
+`bash scripts/ci.sh lint` は `:androidApp:lintDebug` を回す。Android CI（`all_check.yml`）の `build` job が同じコマンドを回す。
+今ある指摘は `androidApp/lint-baseline.xml` に固定してあり、新しい error だけが失敗になる。新しい warning は失敗にならない。
+`SetTextI18n` と `HardcodedText` は error に上げてある（#386）。`View` の `text` や XML に文言を直接書くと失敗する。文言は `strings.xml`（values と values-en）へ置く。
+「新しい版がある」系（`GradleDependency`・`AndroidGradlePluginVersion`・`NewerVersionAvailable`）は、日付と通信で結果が変わるので切ってある。
+CI は lint の報告（HTML と XML）を artifact `calendar-alarm-lint-report` に残す。
+
 ## release の配布物
 
 Play へ出す AAB は手元で作る (#453)。
