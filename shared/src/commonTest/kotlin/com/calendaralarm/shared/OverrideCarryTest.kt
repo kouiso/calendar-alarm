@@ -49,6 +49,20 @@ class OverrideCarryTest {
     }
 
     @Test
+    fun 繰り返しをやめた予定は無くなった回の指定を残った回へ付け替えずに消す() {
+        val gone = "1:9:${now + 7 * day}"
+        val events = listOf(ev("9", now + hour))
+        val r = OverrideCarry.reconcile(
+            mapOf(gone to mute), events, now, day, now - 14 * day, now + 28 * day, recurringKeys = setOf(gone),
+        )
+        assertEquals(emptyMap(), r.moved)
+        assertEquals(setOf(gone), r.dropped)
+        assertEquals(emptyMap(), r.overrides)
+        // 次の再同期でも戻らない
+        assertEquals(emptyMap(), reconcile(r.overrides, events).overrides)
+    }
+
+    @Test
     fun 数が合わない時は付け替えず先の回の指定は残す() {
         // 繰り返しの 1 回だけに指定があり、その回が消えた。他の回のどれに付けるか決められない
         val overrides = mapOf("1:9:${now + day}" to mute)
@@ -166,5 +180,15 @@ class OverrideCarryTest {
     @Test
     fun SharedBridgeのcarryOverridesは読めないJSONで空文字を返す() {
         assertEquals("", SharedBridge.carryOverrides("{"))
+    }
+
+    @Test
+    fun SharedBridgeのcarryOverridesは繰り返しだったキーを渡す() {
+        val gone = "1:9:${now + 7 * day}"
+        val request = SharedBridge.CarryRequest(
+            mapOf(gone to mute), listOf(ev("9", now + hour)), now, day, now - 14 * day, now + 28 * day, setOf(gone),
+        )
+        val out = SharedBridge.carryOverrides(Json.encodeToString(SharedBridge.CarryRequest.serializer(), request))
+        assertEquals(setOf(gone), Json.decodeFromString(SharedBridge.CarryResult.serializer(), out).dropped)
     }
 }

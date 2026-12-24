@@ -220,6 +220,7 @@ object SharedBridge {
         val keepPastMillis: Long,
         val fromMillis: Long,
         val untilMillis: Long,
+        val recurringKeys: Set<String> = emptySet(),
     )
 
     @Serializable
@@ -240,6 +241,7 @@ object SharedBridge {
         val r = OverrideCarry.reconcile(
             req.overrides, req.events, req.nowMillis, req.keepPastMillis,
             fromMillis = req.fromMillis, untilMillis = req.untilMillis,
+            recurringKeys = req.recurringKeys,
         )
         json.encodeToString(CarryResult.serializer(), CarryResult(r.overrides, r.moved, r.dropped))
     }.getOrDefault("")

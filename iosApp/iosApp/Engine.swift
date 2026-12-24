@@ -210,11 +210,13 @@ final class Engine: ObservableObject {
                 from: Date(timeIntervalSince1970: TimeInterval(fromMillis) / 1000),
                 to: Date(timeIntervalSince1970: TimeInterval(untilMillis) / 1000))
             store.setCalendars(calendar.calendars())
+            // WHY: 上書きの前に控える。繰り返しをやめた予定の指定を、残った回へ付け替えないため
+            let recurringKeys = Set(store.state.lastEvents.filter { $0.recurring == true }.map(\.instanceKey))
             store.setLastEvents(events)
             // WHY: 読めない時に呼ぶと、どの指定も予定が消えたように見える。読めた時だけ引き継ぐ (#283)
             if let carry = SharedDomain.carryOverrides(CarryRequest(
                 overrides: store.state.overrides, events: events, nowMillis: now, keepPastMillis: 86_400_000,
-                fromMillis: fromMillis, untilMillis: untilMillis)) {
+                fromMillis: fromMillis, untilMillis: untilMillis, recurringKeys: recurringKeys)) {
                 store.applyOverrideCarry(carry)
             } else {
                 store.audit("OVERRIDE_CARRY_FAIL", "shared carry returned nil")

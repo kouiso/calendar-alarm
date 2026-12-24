@@ -77,10 +77,12 @@ final class EventKitReader {
             // 連絡先の誕生日カレンダーは EventKit が種類を確実に教えてくれる (#79)
             googleEventType: cal.type == .birthday ? "birthday" : nil,
             availability: Self.availability(of: ev),
-            // NOTE: 1回だけ変えて繰り返しから外れた回 (isDetached) も繰り返しと数える (Android と同じ)
-            recurring: ev.hasRecurrenceRules || ev.isDetached
+            recurring: Self.isRecurring(hasRules: ev.hasRecurrenceRules, isDetached: ev.isDetached)
         )
     }
+
+    /// NOTE: 1回だけ変えて繰り返しから外れた回 (isDetached) も繰り返しと数える (Android と同じ)
+    static func isRecurring(hasRules: Bool, isDetached: Bool) -> Bool { hasRules || isDetached }
 
     /// メール→予定: 抽出された予定をデフォルトの書き込み可カレンダーへ挿入。
     /// allDay は日付のみのローカル時刻で入れる (EventKit が allDay として保存)。

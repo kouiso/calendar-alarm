@@ -116,6 +116,20 @@ final class EngineOverrideCarryTests: XCTestCase {
         XCTAssertEqual(carryAudit, [])
     }
 
+    func testMuteOfAnotherInstanceIsDroppedWhenRecurrenceEnds() async {
+        let first = now + 2 * hour, next = first + 7 * 24 * hour
+        calendar.eventsToReturn = [event(first, recurring: true), event(next, recurring: true)]
+        await engine.resync(reason: "test")
+        setOverride(next, EventOverrideDTO(action: EventAction.mute.rawValue))
+
+        calendar.eventsToReturn = [event(first)]
+        await engine.resync(reason: "test")
+        await engine.resync(reason: "test")
+
+        XCTAssertEqual(engine.store.state.overrides, [:])
+        XCTAssertEqual(fake.booked.count, 1)
+    }
+
     func testNoCalendarAccessKeepsOverrides() async {
         let thirty = EventOverrideDTO(minutesBefore: 30)
         // NOTE: カレンダーを読めた時なら消える、終わった回の指定で確かめる

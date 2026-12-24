@@ -18,6 +18,11 @@ final class EventKitReaderTests: XCTestCase {
         XCTAssertEqual(dto(EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: nil)).recurring, true)
     }
 
+    func testDetachedInstanceIsRecurring() {
+        XCTAssertTrue(EventKitReader.isRecurring(hasRules: false, isDetached: true))
+        XCTAssertFalse(EventKitReader.isRecurring(hasRules: false, isDetached: false))
+    }
+
     func testEventWithoutRecurrenceRuleIsNotRecurring() {
         let single = dto(nil)
         XCTAssertEqual(single.recurring, false)

@@ -30,7 +30,7 @@ struct AgendaView: View {
                         // 次のアラーム欄は小さくし、その下に鳴動の状態を1行出す (#51 PR2)
                         AgendaNextAlarmCard(instance: nextAlarm, accent: accent, statusLine: ringStatus.line,
                                             showEvent: store.state.showNextEvent)
-                        if ringStatus.missingPermissions > 0 {
+                        if ringStatus.showPermissionBanner {
                             NavigationLink { PermissionsView() } label: {
                                 StatusBanner(message: "許可が\(ringStatus.missingPermissions)つ足りません。鳴らない・止められないことがあります", action: "直す")
                             }
@@ -41,7 +41,7 @@ struct AgendaView: View {
                                 store.setMuteAll(false)
                             }
                         }
-                        if ringStatus.recentMissed > 0 {
+                        if ringStatus.showMissedBanner {
                             // 行き先は件数と同じ鳴動の記録 (24時間分が必ず残る)。件数で消える監査ログには送らない
                             NavigationLink { MissedAlarmsView(records: recentMissedRecords) } label: {
                                 StatusBanner(message: "直近24時間に鳴らせなかったアラームが\(ringStatus.recentMissed)件あります", action: "見る")
