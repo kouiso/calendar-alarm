@@ -77,7 +77,7 @@ enum AlarmSavedNotice: Equatable {
             // NOTE: 予約を断られた行は、予約 id が空のまま待機中で残る事がある
             guard rec.instance.standaloneAlarmId == alarmId, rec.alarmKitId != nil else { return false }
             // NOTE: 今回の保存で予約した回は、ここで読む前に鳴り始める事がある。前から鳴っている回は数えない
-            return rec.state == .pending || (rec.state == .fired && (rec.reservedAtMillis ?? 0) >= resync.startedAtMillis)
+            return rec.state == .pending || (rec.state == .fired && resync.bookedIds.contains(rec.instance.id))
         }.map { $0.instance.triggerAtMillis }.min()
         if let next, let unbooked = resync.firstUnbookedMillis[alarmId], unbooked < next { return nil }
         return next

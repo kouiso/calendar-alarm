@@ -170,8 +170,8 @@ final class Engine: ObservableObject {
     }
 
     struct ResyncResult: Sendable {
-        /// NOTE: 呼んだ時刻ではなく、前の resync が終わって自分の番が来た時刻。これより前の予約は古い設定で入れた物かもしれない
-        let startedAtMillis: Int64
+        /// NOTE: 時刻で比べると、同じミリ秒に入った前の resync の予約と区別できない
+        let bookedIds: Set<String>
         /// アラームの id → 枠が足りないか予約を断られて、入らなかった回のうち一番早い時刻
         let firstUnbookedMillis: [Int64: Int64]
     }
@@ -471,6 +471,7 @@ final class Engine: ObservableObject {
         // 新規分だけ数えると温存分と合算で上限を超えて SCHEDULE_ERR になる。
         var scheduledCount = scheduler.reservedCountIfKnown ?? 0
         var refusedNow: [AlarmInstanceDTO] = []
+        var bookedIds: Set<String> = []
         for inst in plan.toFireNow {
             // NOTIFY 配信はアラーム予約ではなく即時通知に倒す
             if inst.delivery == EventAction.notify.rawValue {
@@ -495,6 +496,7 @@ final class Engine: ObservableObject {
                 let r = try await reserve(shifted)
                 store.putScheduled(ScheduledRecord(instance: inst, state: .pending, alarmKitId: r.id, soundFile: r.sound), reserved: true)
                 scheduledCount += 1
+                bookedIds.insert(inst.id)
             } catch {
                 refusedNow.append(inst)
                 store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
@@ -528,6 +530,7 @@ final class Engine: ObservableObject {
                 let r = try await reserve(inst)
                 store.putScheduled(ScheduledRecord(instance: inst, state: .pending, alarmKitId: r.id, soundFile: r.sound), reserved: true)
                 if !replaces { scheduledCount += 1 }
+                bookedIds.insert(inst.id)
             } catch {
                 refused.append(inst)
                 store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
@@ -563,7 +566,7 @@ final class Engine: ObservableObject {
         let unbooked = (refusedNow + waiting + refused).compactMap { inst in
             inst.standaloneAlarmId.map { ($0, inst.triggerAtMillis) }
         }
-        return ResyncResult(startedAtMillis: now, firstUnbookedMillis: Dictionary(unbooked, uniquingKeysWith: min))
+        return ResyncResult(bookedIds: bookedIds, firstUnbookedMillis: Dictionary(unbooked, uniquingKeysWith: min))
     }
 
     /// AlarmKit は予約の前に同じ id の予約を取り消すので、断られると前の予約も消えている。

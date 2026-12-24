@@ -53,28 +53,28 @@ final class NextRingDayTests: XCTestCase {
 
     /// 数えるのは、そのアラームの、予約できた行だけ。鳴っている行は今回の保存で予約した回だけ
     func testNextTriggerCountsOnlyBookedRowsOfThisSave() {
-        func rows(_ list: [(id: String, alarm: Int64, at: Int64, state: InstanceState, booked: Bool, reservedAt: Int64)]) -> [String: ScheduledRecord] {
+        func rows(_ list: [(id: String, alarm: Int64, at: Int64, state: InstanceState, booked: Bool)]) -> [String: ScheduledRecord] {
             var out: [String: ScheduledRecord] = [:]
             for r in list {
                 let inst = AlarmInstanceDTO(id: r.id, triggerAtMillis: r.at, title: "t", kind: "STANDALONE", standaloneAlarmId: r.alarm)
-                out[r.id] = ScheduledRecord(instance: inst, state: r.state, alarmKitId: r.booked ? r.id : nil, reservedAtMillis: r.reservedAt)
+                out[r.id] = ScheduledRecord(instance: inst, state: r.state, alarmKitId: r.booked ? r.id : nil)
             }
             return out
         }
-        func next(_ scheduled: [String: ScheduledRecord], unbooked: [Int64: Int64] = [:]) -> Int64? {
+        func next(_ scheduled: [String: ScheduledRecord], bookedNow: Set<String> = [], unbooked: [Int64: Int64] = [:]) -> Int64? {
             AlarmSavedNotice.nextTriggerAt(alarmId: 1, in: scheduled,
-                                           after: Engine.ResyncResult(startedAtMillis: 1_000, firstUnbookedMillis: unbooked))
+                                           after: Engine.ResyncResult(bookedIds: bookedNow, firstUnbookedMillis: unbooked))
         }
-        XCTAssertEqual(next(rows([("a", 1, 9_000, .pending, true, 1_100), ("b", 1, 8_000, .pending, true, 500),
-                                  ("c", 2, 7_000, .pending, true, 1_100)])), 8_000)
-        XCTAssertNil(next(rows([("a", 1, 9_000, .pending, false, 0)])), "予約を断られた行を数えた")
-        XCTAssertEqual(next(rows([("a", 1, 900, .fired, true, 1_100), ("b", 1, 9_000, .pending, true, 1_100)])), 900,
+        XCTAssertEqual(next(rows([("a", 1, 9_000, .pending, true), ("b", 1, 8_000, .pending, true),
+                                  ("c", 2, 7_000, .pending, true)]), bookedNow: ["a", "c"]), 8_000)
+        XCTAssertNil(next(rows([("a", 1, 9_000, .pending, false)])), "予約を断られた行を数えた")
+        XCTAssertEqual(next(rows([("a", 1, 900, .fired, true), ("b", 1, 9_000, .pending, true)]), bookedNow: ["a", "b"]), 900,
                        "今回の保存で鳴り始めた回を数えていない")
-        XCTAssertEqual(next(rows([("a", 1, 900, .fired, true, 500), ("b", 1, 9_000, .pending, true, 1_100)])), 9_000,
+        XCTAssertEqual(next(rows([("a", 1, 900, .fired, true), ("b", 1, 9_000, .pending, true)]), bookedNow: ["b"]), 9_000,
                        "前から鳴っている回を数えた")
-        XCTAssertNil(next(rows([("a", 1, 900, .dismissed, true, 1_100)])))
+        XCTAssertNil(next(rows([("a", 1, 900, .dismissed, true)]), bookedNow: ["a"]))
 
-        let booked = rows([("a", 1, 9_000, .pending, true, 500)])
+        let booked = rows([("a", 1, 9_000, .pending, true)])
         XCTAssertNil(AlarmSavedNotice.nextTriggerAt(alarmId: 1, in: booked, after: nil), "予約を直せなかったのに、前の予約を数えた")
         XCTAssertNil(next(booked, unbooked: [1: 8_000]), "もっと早い回が予約できていないのに、後の回を次と知らせた")
         XCTAssertEqual(next(booked, unbooked: [1: 9_500, 2: 8_000]), 9_000)
@@ -163,14 +163,24 @@ final class AlarmSavedNoticeEngineTests: XCTestCase {
         let old = try XCTUnwrap(engine.store.state.scheduled.values.min { $0.instance.triggerAtMillis < $1.instance.triggerAtMillis })
         XCTAssertGreaterThanOrEqual(try XCTUnwrap(old.reservedAtMillis), savedAt)
         engine.store.markState(old.instance.id, .fired)
-        // NOTE: 続けて流すと、前の resync の予約と次の resync の開始が同じミリ秒になる事がある
-        try await Task.sleep(nanoseconds: 5_000_000)
 
         let resync = await engine.resync(reason: "alarm save")
 
         let next = try XCTUnwrap(AlarmSavedNotice.nextTriggerAt(alarmId: id, in: engine.store.state.scheduled, after: resync))
         XCTAssertNotEqual(next, old.instance.triggerAtMillis)
         XCTAssertEqual(next, engine.store.state.scheduled.values.filter { $0.state == .pending }.map { $0.instance.triggerAtMillis }.min())
+    }
+
+    /// 今回の保存で予約した回は、知らせを作る前に鳴り始めても、その時刻を知らせる
+    func testRingBookedByThisSaveIsReportedAfterItStarts() async throws {
+        for at in [Date(), Date().addingTimeInterval(2 * 3600)] {
+            let id = engine.store.upsertAlarm(try alarm(at: at))
+            let resync = await engine.resync(reason: "alarm save")
+            let booked = try XCTUnwrap(engine.store.state.scheduled.values.first { $0.instance.standaloneAlarmId == id })
+            engine.store.markState(booked.instance.id, .fired)
+            XCTAssertEqual(AlarmSavedNotice.nextTriggerAt(alarmId: id, in: engine.store.state.scheduled, after: resync),
+                           booked.instance.triggerAtMillis)
+        }
     }
 
     /// 予約の計算に失敗した時は、前の版の予約が残っていても「○時に鳴ります」とも「鳴る日がない」とも言わない
