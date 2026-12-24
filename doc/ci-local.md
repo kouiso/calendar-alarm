@@ -84,7 +84,7 @@ SCENARIOS="unlocked race locked locked_screen_on snooze reboot"
 ```
 
 - `snooze`: 鳴動中に1分のスヌーズを送り、止まってから約1分後にもう一度鳴って停止できるか
-- `reboot`: 予約してから端末を再起動し、ロックを解除した後に時刻どおり鳴って停止できるか（ロック解除の前に鳴るかは見ない。#236）
+- `reboot`: 予約してから端末を再起動し、ロックを解除した後に時刻どおり鳴って停止できるか（ロック解除の前に鳴るかは見ない。#236）。予約を戻したのが再起動直後の張り直しである事も鳴動ログで見る。debuggable でない APK ではログを読めないので、結果に `BOOT_REARM NOT CHECKED` と残す
 
 CI の `fix-api35` レーンは停止の4つ（`unlocked race locked locked_screen_on`）だけを回す。
 

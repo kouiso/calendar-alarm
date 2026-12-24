@@ -25,7 +25,7 @@ Android 16（API 36）の挙動変更が、アラームの動きに影響する�
 | 2 | 全画面の通知 | 該当の節なし | `engine/AlarmService.kt:755`（`setFullScreenIntent`）、`:708`（`canUseFullScreenIntent`）<br>`engine/StopConfirmNotifier.kt:94` | 影響なし（公式の一覧に該当の節なし。確認日 2026-12-24）。API 36 の `locked` も PASS |
 | 3 | 常駐サービスの型と、裏からの起動 | 該当の節なし（型の変更は health だけ。行 13） | `engine/AlarmReceiver.kt:53`（`startForegroundService`）<br>`engine/AlarmService.kt:639`（`FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED`）<br>`AndroidManifest.xml:83`（`systemExempted`） | 影響なし（公式の一覧に該当の節なし。確認日 2026-12-24）。API 36 の4つのシナリオで `NO_FIRE` は出ていない |
 | 4 | 通知の許可 | 該当の節なし | `ui/Permissions.kt:109-113`（`POST_NOTIFICATIONS` の確認） | 影響なし（公式の一覧に該当の節なし。確認日 2026-12-24） |
-| 5 | 再起動の後の受信と、そこからの起動 | 該当の節なし | `engine/BootReceiver.kt` の `handle`（予約を張り直して `SyncWorker` を頼む。常駐サービスは起動しない） | 未決。シナリオ `reboot` の API 36 の結果待ち。公式の一覧に該当の節なし（確認日 2026-12-24） |
+| 5 | 再起動の後の受信と、そこからの起動 | 該当の節なし | `engine/BootReceiver.kt` の `handle`（予約を張り直した後に `SyncWorker` を頼む。常駐サービスは起動しない） | 未決。シナリオ `reboot` の API 36 の結果待ち。公式の一覧に該当の節なし（確認日 2026-12-24） |
 | 6 | 戻る操作（予測型の戻るが既定で有効。3ボタンの長押しにも付く） | 16「Migration or opt-out required for predictive back」<br>all「Support for 3-button navigation」 | `onBackPressed`・`BackHandler`・`OnBackInvoked`・`KEYCODE_BACK`・`enableOnBackInvokedCallback` の検索は 0 件 | 影響なし。アプリのコードは戻るを横取りしない。画面の戻りは Navigation と Material3 と OS の既定に任せている |
 | 7 | 画面の端まで描く動きの免除が使えなくなる | 16「Edge to edge opt-out going away」 | `windowOptOutEdgeToEdgeEnforcement` の検索は 0 件。余白を取る所は下の「画面の端の余白」 | 影響なし。免除を使っていない |
 | 8 | 大きい画面で向きと大きさの固定が無視される | 16「Ignore orientation, resizability, and aspect ratio restrictions」<br>all「Virtual device owner overrides」 | `screenOrientation`・`resizeableActivity`・`minAspectRatio`・`maxAspectRatio`・`setRequestedOrientation` の検索は 0 件 | 影響なし。固定していないので、無視される指定が無い |
@@ -62,7 +62,9 @@ Android 16（API 36）の挙動変更が、アラームの動きに影響する�
 - 予約済みのアラームは `setAlarmClock` で鳴る。ジョブの枠には左右されない。
 - 再起動の直後は違う。AlarmManager の予約は再起動で消える。前は予約を戻すのが `SyncWorker` だけで、枠を使い切っていると戻るのが遅れ、その間のアラームを逃しうる作りだった。
 - 今は `BootReceiver` が、WorkManager を待たずに DB の鳴動待ちの行を `setAlarmClock` へ張り直す（#NNN）。カレンダーとの突き合わせは、その後に頼む `SyncWorker` が行う。
-- 張り直しは 8 秒で打ち切る。打ち切った時と失敗した時も `SyncWorker` は頼む。その時に張り残した行は、前と同じく仕事が走るまで戻らない。
+- これから鳴る行と猶予内の行を先に張る。期限切れの行を見逃しにして知らせるのは、張り終えた後に行う。
+- 張り直しと見逃しの後始末は、合わせて 8 秒で待つのをやめる。待つのをやめた時と失敗した時も `SyncWorker` は頼む。その時に張り残した行は、前と同じく仕事が走るまで戻らない。
+- シナリオ `reboot` は、鳴動ログの `BOOT_REARM`（1 件以上）が再起動の後の最初の `RESYNC` より前にある事も見る。`fix-minified` の APK は debuggable でないのでログを読めない見込み。読めない時は、結果に `BOOT_REARM NOT CHECKED` と残す。
 - 公式の説明では、Android 16 から active の区分にも枠が付く。急ぎの仕事は 24 時間で 30 分、通常の仕事は 60 分で 20 分が目安である（https://developer.android.com/topic/performance/power/power-details 。2026-12-24 に確認）。
 - 枠を使い切った端末での再起動は試していない（未確認）。
 
