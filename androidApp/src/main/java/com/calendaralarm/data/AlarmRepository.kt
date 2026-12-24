@@ -1105,6 +1105,7 @@ class AlarmRepository(
                 }
                 .sortedBy { it.triggerAtMillis }
                 .count { inst ->
+                    currentCoroutineContext().ensureActive()
                     val accepted = scheduler.schedule(inst.copy(triggerAtMillis = maxOf(inst.triggerAtMillis, nowMillis())))
                     noteAccepted(inst, accepted)
                     if (!accepted) audit("EXACT_DENIED", "$reason ${inst.id}")
@@ -1455,18 +1456,21 @@ class AlarmRepository(
         if (stale.isEmpty()) return 0
         // WHY: MISSED を書いた後に打ち切られると、次の回は対象外になり見逃しの知らせが永久に出ない。
         // NonCancellable だと打ち切った側 (BootReceiver の放送の枠) も終わるまで待たされるので、別の仕事にして待つ
-        val changed = appScope.async(Dispatchers.IO) {
-            val missed = stale.filter { db.scheduledInstances().setMissedIfOverduePending(it, cutoff) > 0 }
+        return appScope.async(Dispatchers.IO) {
+            // WHY: OFF を後から書くと、その間に利用者が入れ直したアラームまで OFF にする
+            val missed = db.withTransaction {
+                val ids = stale.filter { db.scheduledInstances().setMissedIfOverduePending(it, cutoff) > 0 }
+                ids.forEach { audit("MISS", it, byId[it]) }
+                disableConsumedOneShots(ids.mapNotNull { byId[it]?.standaloneAlarmId }.toSet())
+                ids
+            }
             afterMissedWriteForTest?.invoke()
-            missed.forEach { audit("MISS", it, byId[it]) }
             if (missed.isNotEmpty()) {
-                disableConsumedOneShots(missed.mapNotNull { byId[it]?.standaloneAlarmId }.toSet())
                 onMissed?.invoke(missed.size)
+                onScheduleChanged?.invoke()
             }
             missed.size
         }.await()
-        if (changed > 0) onScheduleChanged?.invoke()
-        return changed
     }
 
     /** 単発アラームの終端到達をアラーム本体の OFF に反映する。 */

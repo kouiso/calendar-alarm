@@ -712,7 +712,7 @@ scenario_snooze() {
 
 # NOTE: 予約してから再起動し、ロックを解除した後に時刻どおり鳴るか。ロック解除の前に鳴るかは見ない (#236)
 scenario_reboot() {
-  local name=reboot p="$OUT/reboot" id t_due t_fire t_stop since rearm
+  local name=reboot p="$OUT/reboot" id t_due t_fire t_stop since uptime rearm
   unlock_screen
   t_due=$(( $(date +%s) + 240 ))
   id=$(schedule 240 EmuReboot)
@@ -727,15 +727,19 @@ scenario_reboot() {
     harness_dismiss "$id"
     record "$name" FAIL INFRA_ERROR "BOOT_ID_UNREADABLE: cannot tell a finished reboot from the old boot"; return
   fi
-  since=$(sh_ date +%s)
-  if ! [[ "$since" =~ ^[0-9]+$ ]]; then
-    harness_dismiss "$id"
-    record "$name" FAIL INFRA_ERROR "DEVICE_CLOCK_UNREADABLE: cannot tell audit rows written after the reboot"; return
-  fi
   timeout 30 adb reboot
   if ! wait_boot 240; then
     record "$name" FAIL INFRA_ERROR "REBOOT_TIMEOUT: device did not boot within 240s"; return
   fi
+  # NOTE: 再起動の前に時刻を採ると、落ちる直前の再同期の記録が混ざる。今の時刻から起動後の秒数を引いて起動した時刻を出す。
+  # 時刻を先に読む。読む間の遅れは起動した時刻を早める側にしか働かない
+  since=$(sh_ date +%s)
+  uptime=$(sh_ cat /proc/uptime); uptime=${uptime%%.*}
+  if ! [[ "$since" =~ ^[0-9]+$ && "$uptime" =~ ^[0-9]+$ ]]; then
+    harness_dismiss "$id"
+    record "$name" FAIL INFRA_ERROR "DEVICE_CLOCK_UNREADABLE: cannot tell audit rows written after the reboot"; return
+  fi
+  since=$(( since - uptime ))
   apply_device_setup
   unlock_screen
   # NOTE: PIN が残っていると BOOT_COMPLETED がアプリへ届かず、アプリの不具合に見える
@@ -781,7 +785,7 @@ scenario_reboot() {
   record "$name" PASS OK "fired $(( t_fire - t_due ))s after due following reboot; stopped ${STOPPED_AFTER_MS}ms; $rearm"
 }
 
-# NOTE: $1 = 再起動の前の端末の時刻 (ミリ秒)。理由を 1 行で出す。
+# NOTE: $1 = 端末が起動した時刻 (ミリ秒)。理由を 1 行で出す。
 # 張り直しの証拠あり 0 / 無し 1 / debuggable でない APK なので見られない 2 / 読めるはずなのに読めない 3
 boot_rearm_check() {
   local who="" out="" rc=3 _

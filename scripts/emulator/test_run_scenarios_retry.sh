@@ -204,7 +204,8 @@ done
 
 grep -E '^(REBOOT_LATE_S|REBOOT_MARGIN_S|SNOOZE_LATE_MS)=' "$SRC" > "$work/limits.sh"
 
-# NOTE: 端末の時計は 1000 秒から始まり、再起動は約 1012 秒。再起動の後の記録を 1100 秒に置く
+# NOTE: 端末の時計は 1000 秒から始まり、再起動を頼むのは約 1012 秒、起動するのはその 10 秒後。再起動の後の記録を 1100 秒に、
+# 落ちる直前の再同期を 1015 秒に置く
 python3 - "$work" <<'PY'
 import sqlite3, sys
 rearm, resync = ("BOOT_REARM", "reason=boot armed=1"), ("RESYNC", "via=boot")
@@ -214,6 +215,7 @@ for name, rows in {
     con = sqlite3.connect(f"{sys.argv[1]}/audit.{name}.db")
     con.execute("CREATE TABLE audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, atMillis INTEGER, action TEXT, detail TEXT)")
     con.execute("INSERT INTO audit_log (atMillis, action, detail) VALUES (900000, 'BOOT_REARM', 'reason=old armed=1')")
+    con.execute("INSERT INTO audit_log (atMillis, action, detail) VALUES (1015000, 'RESYNC', 'via=before_reboot')")
     con.executemany("INSERT INTO audit_log (atMillis, action, detail) VALUES (1100000, ?, ?)", rows)
     con.commit()
 PY
@@ -236,12 +238,13 @@ fake_adb() {
       [ -n "${SNOOZE_IGNORED:-}" ] || fake_after ring_at "${REFIRE_AFTER-60}" ;;
     *emu.DISMISS*) [ -n "${STOP_IGNORED:-}" ] || fake_set ring_at "" ;;
     reboot)
-      [ -n "${REBOOT_IGNORED:-}" ] || fake_after boot_done "${BOOT_SECS:-40}"
+      [ -n "${REBOOT_IGNORED:-}" ] || { fake_after boot_done "${BOOT_SECS:-40}"; fake_after boot_at 10; }
       [ -z "${RING_AFTER_REBOOT+x}" ] || fake_after ring_at "$RING_AFTER_REBOOT" ;;
     *boot_id*) if [ -z "$(fake_get boot_done)" ]; then echo old; else echo new; fi ;;
     *sys.boot_completed*) if [ -z "$(fake_get boot_done)" ] || [ "$now" -ge "$(fake_get boot_done)" ]; then echo 1; fi ;;
     *"appops set"*) echo appops >> "$work/setup" ;;
     *get-started-user-state*) echo "${USER_STATE_AFTER:-RUNNING_UNLOCKED}" ;;
+    "shell cat /proc/uptime") [ -n "${UPTIME_UNREADABLE:-}" ] || echo "$((now - $(fake_get boot_at))).25 9.00" ;;
     "shell date +%s") [ -n "${CLOCK_UNREADABLE:-}" ] || echo "$now" ;;
     *"run-as com.calendaralarm id"*) echo "${RUN_AS:-uid=10190(u0_a190) gid=10190(u0_a190)}" ;;
     *databases/calendar-alarm.db) cat "$work/audit.${AUDIT:-first}.db" 2>/dev/null ;;
@@ -251,7 +254,7 @@ check_scenario() { # scenario want_result want_code want_detail [VAR=値 ...]
   local sc=$1 want=$2 code=$3 detail=$4 got
   shift 4
   echo 1000 > "$work/clock"
-  : > "$work/dev.ring_at"; : > "$work/dev.boot_done"; : > "$work/results.tsv"; : > "$work/setup"
+  : > "$work/dev.ring_at"; : > "$work/dev.boot_done"; echo 0 > "$work/dev.boot_at"; : > "$work/results.tsv"; : > "$work/setup"
   rm -rf "$work/reboot.db"
   (
     for v in "$@"; do declare "$v"; done
@@ -315,6 +318,7 @@ check_scenario reboot PASS OK "fired 17s after due" RING_AFTER_REBOOT=245
 check_scenario reboot FAIL FIRED_LATE "limit 20s" RING_AFTER_REBOOT=255
 check_scenario reboot FAIL INFRA_ERROR "USER_LOCKED" USER_STATE_AFTER=RUNNING_LOCKED
 check_scenario reboot FAIL INFRA_ERROR DEVICE_CLOCK_UNREADABLE CLOCK_UNREADABLE=1
+check_scenario reboot FAIL INFRA_ERROR DEVICE_CLOCK_UNREADABLE UPTIME_UNREADABLE=1
 check_scenario reboot FAIL REARM_NOT_PROVEN "RESYNC came before" AUDIT=after_resync
 check_scenario reboot FAIL REARM_NOT_PROVEN "no BOOT_REARM" AUDIT=missing
 check_scenario reboot FAIL REARM_NOT_PROVEN "RESYNC came before" AUDIT=zero

@@ -213,14 +213,17 @@ class BootRearmTest {
     }
 
     /** 予約の変更の知らせ (ウィジェットの更新) が終わらない端末 */
-    private fun stuckWidgetRepository(scheduler: AlarmScheduler = AlarmScheduler(app)) = AlarmRepository(
+    private fun stuckWidgetRepository(
+        scheduler: AlarmScheduler = AlarmScheduler(app),
+        onScheduleChanged: suspend () -> Unit = { awaitCancellation() },
+    ) = AlarmRepository(
         db = db,
         scheduler = scheduler,
         calendarReader = CalendarContractReader(app),
         settings = SettingsRepository(app),
         hasCalendarPermission = { false },
         appScope = scope,
-        onScheduleChanged = { awaitCancellation() },
+        onScheduleChanged = onScheduleChanged,
         onMissed = { missed += it },
     )
 
@@ -252,6 +255,41 @@ class BootRearmTest {
         assertEquals(AlarmState.MISSED.name, state("old"))
         assertEquals(1, missed)
         assertEquals(false, db.standaloneAlarms().all().single { it.id == once }.enabled)
+    }
+
+    @Test
+    fun `見逃しを書いた後に入れ直した1回のみのアラームは、後始末が続いても OFF にならない`() = runBlocking {
+        val once = db.standaloneAlarms().upsert(alarm(enabled = true).copy(daysMask = 0))
+        db.scheduledInstances().upsert(listOf(row("old", now - 2 * HOUR, kind = AlarmKind.STANDALONE, alarmId = once)))
+        val written = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        repository.afterMissedWriteForTest = { written.complete(Unit); resume.await() }
+        val job = launch { repository.rearmPending("boot") }
+        withTimeout(10_000) { written.await() }
+        val saved = db.standaloneAlarms().all().single { it.id == once }
+        db.standaloneAlarms().upsert(saved.copy(enabled = true))
+        resume.complete(Unit)
+        withTimeout(10_000) { job.join() }
+        assertEquals(1, missed)
+        assertEquals(true, db.standaloneAlarms().all().single { it.id == once }.enabled)
+    }
+
+    @Test
+    fun `見逃しの後始末の途中で打ち切られても、ウィジェットの更新を頼む`() = runBlocking {
+        db.scheduledInstances().upsert(listOf(row("old", now - 2 * HOUR)))
+        val written = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        val changed = CompletableDeferred<Unit>()
+        val target = stuckWidgetRepository(onScheduleChanged = { changed.complete(Unit) })
+        target.afterMissedWriteForTest = { written.complete(Unit); resume.await() }
+        val job = launch { target.rearmPending("boot") }
+        withTimeout(10_000) {
+            written.await()
+            job.cancelAndJoin()
+        }
+        resume.complete(Unit)
+        withTimeout(5_000) { changed.await() }
+        assertEquals(1, missed)
     }
 
     @Test
