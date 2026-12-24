@@ -732,9 +732,9 @@ scenario_reboot() {
     record "$name" FAIL INFRA_ERROR "REBOOT_TIMEOUT: device did not boot within 240s"; return
   fi
   # NOTE: 再起動の前に時刻を採ると、落ちる直前の再同期の記録が混ざる。今の時刻から起動後の秒数を引いて起動した時刻を出す。
-  # 時刻を先に読む。読む間の遅れは起動した時刻を早める側にしか働かない
-  since=$(sh_ date +%s)
-  uptime=$(sh_ cat /proc/uptime); uptime=${uptime%%.*}
+  # 2回に分けて読むと、間の遅れの分だけ起動した時刻が早まり、また混ざる
+  read -r since uptime _ < <(sh_ "echo \$(date +%s) \$(cat /proc/uptime)")
+  uptime=${uptime%%.*}
   if ! [[ "$since" =~ ^[0-9]+$ && "$uptime" =~ ^[0-9]+$ ]]; then
     harness_dismiss "$id"
     record "$name" FAIL INFRA_ERROR "DEVICE_CLOCK_UNREADABLE: cannot tell audit rows written after the reboot"; return

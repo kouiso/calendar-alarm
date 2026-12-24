@@ -244,8 +244,8 @@ fake_adb() {
     *sys.boot_completed*) if [ -z "$(fake_get boot_done)" ] || [ "$now" -ge "$(fake_get boot_done)" ]; then echo 1; fi ;;
     *"appops set"*) echo appops >> "$work/setup" ;;
     *get-started-user-state*) echo "${USER_STATE_AFTER:-RUNNING_UNLOCKED}" ;;
-    "shell cat /proc/uptime") [ -n "${UPTIME_UNREADABLE:-}" ] || echo "$((now - $(fake_get boot_at))).25 9.00" ;;
-    "shell date +%s") [ -n "${CLOCK_UNREADABLE:-}" ] || echo "$now" ;;
+    "shell echo "*"date +%s"*"/proc/uptime"*)
+      echo "$([ -n "${CLOCK_UNREADABLE:-}" ] || echo "$now") $([ -n "${UPTIME_UNREADABLE:-}" ] || echo "$((now - $(fake_get boot_at))).25 9.00")" ;;
     *"run-as com.calendaralarm id"*) echo "${RUN_AS:-uid=10190(u0_a190) gid=10190(u0_a190)}" ;;
     *databases/calendar-alarm.db) cat "$work/audit.${AUDIT:-first}.db" 2>/dev/null ;;
   esac
