@@ -38,6 +38,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -1080,6 +1081,47 @@ class AlarmRepository(
     // ---- 展開・適用 ----
 
     /**
+     * DB の PENDING を近い順に AlarmManager へ張り直す (#356)。カレンダーは読まない。
+     * 期限切れと猶予内の過ぎた行の扱いは [resync] と同じ。期限切れ以外は、行の状態と時刻を変えない。
+     * 復元の門は呼び出し側が待つ (ロック中の起動では待てないため)。
+     * 設定 (すべてミュート) も読むので、ロック解除の前の起動ではこのままでは使えない。
+     * @return 予約できた件数
+     */
+    suspend fun rearmPending(reason: String): Int = withContext(Dispatchers.IO) {
+        val now = Clock.System.now().toEpochMilliseconds()
+        val muteAll = ScheduleSettings.of(settings.flow.first()).muteAll
+        val armed = ringTransitionLock.withLock {
+            val enabledAlarmIds = db.standaloneAlarms().all().filter { it.enabled }.map { it.id }.toSet()
+            val rows = db.scheduledInstances().pending().mapNotNull { it.toRowOrNull() }
+            val overdue = ScheduleReconciler.overdueIds(rows, now).toSet()
+            val count = rows.map { it.instance }
+                .filterNot { it.id in overdue }
+                // WHY: 設定を変えた直後に電源が切れると、再同期が取り消すはずの行が残る。猶予内だとここで鳴ってしまう
+                .filterNot { inst ->
+                    val parent = inst.standaloneAlarmId
+                    (parent != null && parent !in enabledAlarmIds) ||
+                        (muteAll && inst.delivery == EventAction.ALARM &&
+                            inst.kind != AlarmKind.TIMER && inst.kind != AlarmKind.NOTIFICATION)
+                }
+                .sortedBy { it.triggerAtMillis }
+                .count { inst ->
+                    currentCoroutineContext().ensureActive()
+                    val accepted = scheduler.schedule(inst.copy(triggerAtMillis = maxOf(inst.triggerAtMillis, nowMillis())))
+                    noteAccepted(inst, accepted)
+                    if (!accepted) audit("EXACT_DENIED", "$reason ${inst.id}")
+                    accepted
+                }
+            // WHY: RESYNC で書くと、診断の「最後の同期」がカレンダーを見ていない張り直しを指す。
+            // ロックの外で書くと、後から走った再同期の記録が先に入り、emulator の試験が順番を読み違える
+            audit("BOOT_REARM", "reason=$reason armed=$count")
+            count
+        }
+        // WHY: 見逃しの後始末はウィジェットの更新を待つ。先に行うと、放送の枠を使い切って 1 件も張れない事がある
+        markMissed(now)
+        armed
+    }
+
+    /**
      * 全ソースを再展開して予約を理想状態に合わせる。
      * カレンダー権限が無くても単発アラームは展開する（部分動作を優先）。
      */
@@ -1089,7 +1131,7 @@ class AlarmRepository(
         // 差分計算は desired に無い PENDING を CANCELLED に倒すため、期限切れを
         // 先に MISSED 化しないと「鳴らせなかった」事実が通知も状態も残さず消える。
         // boot/時刻変更/手動/アプリ起動のどの入口からでも必ずここを通る。
-        markMissed().let { if (it > 0) onMissed?.invoke(it) }
+        markMissed()
         val now = Clock.System.now()
         val horizon = now + 14.days
         val desired = mutableListOf<AlarmInstance>()
@@ -1366,6 +1408,9 @@ class AlarmRepository(
     /** 試験用の差込口: [markMissed] が MISSED を書く直前に呼ぶ。id 指定・引数なしの両方 (#366) */
     @Volatile internal var beforeMissedWriteForTest: (suspend () -> Unit)? = null
 
+    /** 試験用の差込口: 引数なしの [markMissed] が MISSED を書いた直後に呼ぶ (#356 の打ち切りの再現) */
+    @Volatile internal var afterMissedWriteForTest: (suspend () -> Unit)? = null
+
     /**
      * 単発指定で MISSED 化する。鳴動を試みたが起動を OS に拒否された時などに使う。
      * 生存中 (PENDING/FIRED) の行だけを条件付き UPDATE で書くので、先に停止・スヌーズされた行は
@@ -1396,24 +1441,36 @@ class AlarmRepository(
     }
 
     /**
-     * 鳴動時刻が過去の PENDING 行を MISSED に整理する（健全性チェック用）。
+     * 鳴動時刻が過去の PENDING 行を MISSED に整理し、変えた行があれば [onMissed] で知らせる（健全性チェック用）。
      * 戻り値は実際に変えた行の数 (読んだ後に停止された行は数えない)。
      */
-    suspend fun markMissed(): Int {
+    suspend fun markMissed(
         // 時計は1回だけ読む。期限の選び方と条件付きの書き込みで同じ cutoff を使う
-        val now = Clock.System.now().toEpochMilliseconds()
+        now: Long = Clock.System.now().toEpochMilliseconds(),
+    ): Int {
         val cutoff = now - AlarmExpander.FIRE_GRACE.inWholeMilliseconds
         val rows = db.scheduledInstances().pending()
         val byId = rows.associateBy { it.id }
         val stale = ScheduleReconciler.overdueIds(rows.mapNotNull { it.toRowOrNull() }, now)
         beforeMissedWriteForTest?.invoke()
-        val changed = stale.filter { db.scheduledInstances().setMissedIfOverduePending(it, cutoff) > 0 }
-        changed.forEach { audit("MISS", it, byId[it]) }
-        if (changed.isNotEmpty()) {
-            disableConsumedOneShots(changed.mapNotNull { byId[it]?.standaloneAlarmId }.toSet())
-            onScheduleChanged?.invoke()
-        }
-        return changed.size
+        if (stale.isEmpty()) return 0
+        // WHY: MISSED を書いた後に打ち切られると、次の回は対象外になり見逃しの知らせが永久に出ない。
+        // NonCancellable だと打ち切った側 (BootReceiver の放送の枠) も終わるまで待たされるので、別の仕事にして待つ
+        return appScope.async(Dispatchers.IO) {
+            // WHY: OFF を後から書くと、その間に利用者が入れ直したアラームまで OFF にする
+            val missed = db.withTransaction {
+                val ids = stale.filter { db.scheduledInstances().setMissedIfOverduePending(it, cutoff) > 0 }
+                ids.forEach { audit("MISS", it, byId[it]) }
+                disableConsumedOneShots(ids.mapNotNull { byId[it]?.standaloneAlarmId }.toSet())
+                ids
+            }
+            afterMissedWriteForTest?.invoke()
+            if (missed.isNotEmpty()) {
+                onMissed?.invoke(missed.size)
+                onScheduleChanged?.invoke()
+            }
+            missed.size
+        }.await()
     }
 
     /** 単発アラームの終端到達をアラーム本体の OFF に反映する。 */
