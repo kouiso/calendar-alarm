@@ -13,6 +13,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.calendaralarm.data.AlarmRepository
+import com.calendaralarm.data.DeviceStorage
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.calendar.CalendarContractReader
 import com.calendaralarm.data.db.AppDatabase
@@ -46,7 +47,7 @@ class AppContainer(val app: Application) {
     internal val restoreGate = CompletableDeferred<Unit>()
 
     val db: AppDatabase by lazy {
-        Room.databaseBuilder(app, AppDatabase::class.java, "calendar-alarm.db")
+        Room.databaseBuilder(DeviceStorage.databaseContext(app), AppDatabase::class.java, DeviceStorage.DB_NAME)
             .addMigrations(
                 object : androidx.room.migration.Migration(1, 2) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {

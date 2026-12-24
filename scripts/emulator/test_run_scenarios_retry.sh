@@ -247,7 +247,10 @@ fake_adb() {
     "shell echo "*"date +%s"*"/proc/uptime"*)
       echo "$([ -n "${CLOCK_UNREADABLE:-}" ] || echo "$now") $([ -n "${UPTIME_UNREADABLE:-}" ] || echo "$((now - $(fake_get boot_at))).25 9.00")" ;;
     *"run-as com.calendaralarm id"*) echo "${RUN_AS:-uid=10190(u0_a190) gid=10190(u0_a190)}" ;;
-    *databases/calendar-alarm.db) cat "$work/audit.${AUDIT:-first}.db" 2>/dev/null ;;
+    *"cat '/data/user_de/0/com.calendaralarm/databases/calendar-alarm.db' 2>/dev/null")
+      [ -n "${OLD_DB_PLACE:-}" ] || cat "$work/audit.${AUDIT:-first}.db" 2>/dev/null ;;
+    *"cat 'databases/calendar-alarm.db' 2>/dev/null")
+      [ -z "${OLD_DB_PLACE:-}" ] || cat "$work/audit.${AUDIT:-first}.db" 2>/dev/null ;;
   esac
 }
 check_scenario() { # scenario want_result want_code want_detail [VAR=値 ...]
@@ -325,5 +328,48 @@ check_scenario reboot FAIL REARM_NOT_PROVEN "RESYNC came before" AUDIT=zero
 check_scenario reboot PASS OK "BOOT_REARM NOT CHECKED" "RUN_AS=run-as: package not debuggable: com.calendaralarm"
 check_scenario reboot FAIL INFRA_ERROR "run-as failed: error: closed" "RUN_AS=error: closed"
 check_scenario reboot FAIL INFRA_ERROR "audit DB export failed" AUDIT=no_such_file
+check_scenario reboot PASS OK "BOOT_REARM armed=1 before the first RESYNC" OLD_DB_PLACE=1
+
+# ---------- pull_audit_db (#266) ----------
+# NOTE: 偽の端末のファイルを置いて、取り出しが本体と WAL を同じ置き場から取るかを見る。
+# 本物の adb exec-out と同じく、端末の側のエラー文は標準出力に混ざり、終了コードは 0 になる
+check_pull() { # 説明 want [端末のファイル ...]
+  local name=$1 want=$2 got f
+  shift 2
+  rm -rf "$work/device" "$work/pulled"
+  mkdir -p "$work/device/data/user_de/0/com.calendaralarm/databases" "$work/device/databases" "$work/pulled"
+  for f in "$@"; do echo "$f" > "$work/device/$f"; done
+  # NOTE: 前の取り出しの残りも混ざらない
+  echo stale > "$work/pulled/calendar-alarm.db-shm"
+  (
+    # shellcheck disable=SC1091
+    . "$work/pull_audit_db.sh"
+    PKG=com.calendaralarm
+    adb() {
+      shift
+      local cmd="$*"
+      cmd=${cmd/#run-as com.calendaralarm /}
+      cmd=$(sed "s#'/data/#'data/#" <<<"$cmd")
+      ( cd "$work/device" && sh -c "$cmd" 2>&1; true )
+    }
+    pull_audit_db "$work/pulled"
+  )
+  got=$(cd "$work/pulled" && for f in *; do [ ! -e "$f" ] || echo "$f=$(cat "$f")"; done | tr '\n' ' ')
+  if [ "$got" = "$want" ]; then
+    echo "ok   $name"
+  else
+    echo "FAIL $name: got='$got' (want '$want')" >&2
+    fail=1
+  fi
+}
+DE=data/user_de/0/com.calendaralarm/databases/calendar-alarm.db
+CE=databases/calendar-alarm.db
+check_pull "DB は端末保護領域から取り、通常の領域に残った WAL を混ぜない" \
+  "calendar-alarm.db=$DE " "$DE" "$CE" "$CE-wal"
+check_pull "端末保護領域の WAL も取る" \
+  "calendar-alarm.db=$DE calendar-alarm.db-wal=$DE-wal " "$DE" "$DE-wal"
+check_pull "DB を移す前の版 (陰性対照) は通常の領域から取る" \
+  "calendar-alarm.db=$CE calendar-alarm.db-shm=$CE-shm calendar-alarm.db-wal=$CE-wal " "$CE" "$CE-wal" "$CE-shm"
+check_pull "どちらにも無ければ何も残さない" ""
 
 exit "$fail"

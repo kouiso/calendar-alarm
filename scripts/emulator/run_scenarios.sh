@@ -816,11 +816,18 @@ boot_rearm_check() {
   return "$rc"
 }
 
+# NOTE: DB は端末保護領域にある (#266)。移す前の版 (陰性対照) は通常の領域にあるので、無ければそちらを読む。
+# 本体と WAL を別の置き場から取ると壊れた DB になるので、置き場ごとにまとめて取る。
+# adb exec-out は端末の側のエラー文を標準出力に混ぜるので、無いファイルのエラー文は端末の側で捨てる
 pull_audit_db() {
-  local d=$1 f
+  local d=$1 dir f
   mkdir -p "$d"
-  for f in calendar-alarm.db calendar-alarm.db-wal calendar-alarm.db-shm; do
-    adb exec-out run-as "$PKG" cat "databases/$f" > "$d/$f" 2>/dev/null || rm -f "$d/$f"
+  for dir in "/data/user_de/0/$PKG/databases" databases; do
+    for f in calendar-alarm.db calendar-alarm.db-wal calendar-alarm.db-shm; do
+      adb exec-out "run-as $PKG cat '$dir/$f' 2>/dev/null" > "$d/$f" 2>/dev/null
+      [ -s "$d/$f" ] || rm -f "$d/$f"
+    done
+    [ ! -s "$d/calendar-alarm.db" ] || return 0
   done
 }
 
