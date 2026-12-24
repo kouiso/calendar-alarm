@@ -21,6 +21,7 @@ import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmKind
 import com.calendaralarm.shared.model.AlarmState
 import com.calendaralarm.shared.model.EventAction
+import com.calendaralarm.shared.model.StandaloneAlarm
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -272,6 +273,16 @@ class BootRearmTest {
         withTimeout(10_000) { job.join() }
         assertEquals(1, missed)
         assertEquals(true, db.standaloneAlarms().all().single { it.id == once }.enabled)
+    }
+
+    @Test
+    fun `過ぎた回を整理する前に入れ直した1回のみのアラームは、OFF にならず次の回を予約する`() = runBlocking {
+        val once = db.standaloneAlarms().upsert(alarm(enabled = true).copy(daysMask = 0))
+        db.scheduledInstances().upsert(listOf(row("old", now - 2 * HOUR, kind = AlarmKind.STANDALONE, alarmId = once)))
+        repository.upsertStandaloneAlarm(StandaloneAlarm(id = once, hour = 8, minute = 30))
+        assertEquals(1, missed)
+        assertEquals(true, db.standaloneAlarms().all().single { it.id == once }.enabled)
+        assertEquals(true, repository.nextStandaloneTriggerAt(once) != null)
     }
 
     @Test

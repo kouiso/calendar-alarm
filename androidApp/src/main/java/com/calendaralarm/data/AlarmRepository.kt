@@ -1492,6 +1492,8 @@ class AlarmRepository(
     /** 保存して予約し直すまで待ち、保存した id を返す */
     suspend fun upsertStandaloneAlarm(alarm: StandaloneAlarm): Long {
         val entity = alarm.toEntity()
+        // WHY: 過ぎた回の整理は、1回のみのアラームを OFF にする。保存の後に走ると、入れ直したアラームまで OFF になる
+        if (entity.id != 0L) markMissed()
         val id = if (entity.id == 0L) db.standaloneAlarms().upsert(entity) else {
             db.standaloneAlarms().upsert(entity); entity.id
         }
