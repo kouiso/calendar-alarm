@@ -144,6 +144,12 @@ enum AppPalette: String, CaseIterable {
     static func byId(_ id: String) -> AppPalette {
         AppPalette(rawValue: id) ?? .amber
     }
+
+    /// NOTE: 印を画面の色と別に判定すると、"default" で画面は琥珀なのに印がインディゴに付く (#225)
+    static func selected(forThemeId id: String) -> AppPalette { byId(id) }
+
+    /// NOTE: "default" は琥珀に解決されるので、どの色も自分の名前で保存する (#225)
+    var themeIdToSave: String { rawValue }
 }
 
 extension Color {

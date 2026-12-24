@@ -20,6 +20,9 @@ final class Engine: ObservableObject {
     /// 展開ホライズン (Android と同じ 14 日)
     private let horizonDays = 14
 
+    /// NOTE: 直近の resync で、鳴る回が1つ以上あったアラームの id。予約できたかは問わない
+    private(set) var alarmIdsWithOccurrence: Set<Int64> = []
+
     /// 端末の最終起動時刻。書き残しが無くても、起動し続けたまま消えた予約を止めた扱いにする判定に使う (#118)。
     /// テストが差し替える
     var bootMillis: Int64? = SystemBoot.millis
@@ -58,6 +61,10 @@ final class Engine: ObservableObject {
             self.scheduler = AlarmKitScheduler()
         } else {
             self.scheduler = NotificationScheduler()
+        }
+        self.store.onScheduleSettingsChanged = { [weak self] reason in
+            guard let self else { return }
+            Task { await self.resync(reason: reason) }
         }
         observeAlarmUpdates()
     }
@@ -154,8 +161,19 @@ final class Engine: ObservableObject {
     /// - カレンダー読み取り失敗時は既存予約を維持 (「鳴らない」に倒さない)
     /// - PENDING のスヌーズ子インスタンスは desired に併合して残す
     /// - グレース幅を過ぎた PENDING は MISSED + 通知
-    func resync(reason: String) async {
-        await runExclusively { await self.resyncNow(reason: reason) }
+    /// 展開に失敗して予約を直せなかった時は nil を返す
+    @discardableResult
+    func resync(reason: String) async -> ResyncResult? {
+        var result: ResyncResult?
+        await runExclusively { result = await self.resyncNow(reason: reason) }
+        return result
+    }
+
+    struct ResyncResult: Sendable {
+        /// NOTE: 時刻で比べると、同じミリ秒に入った前の resync の予約と区別できない
+        let bookedIds: Set<String>
+        /// アラームの id → 枠が足りないか予約を断られて、入らなかった回のうち一番早い時刻
+        let firstUnbookedMillis: [Int64: Int64]
     }
 
     private func runExclusively(_ body: @escaping @MainActor () async -> Void) async {
@@ -168,7 +186,7 @@ final class Engine: ObservableObject {
         await task.value
     }
 
-    private func resyncNow(reason: String) async {
+    private func resyncNow(reason: String) async -> ResyncResult? {
         let now = Self.nowMillis
         let horizon = now + Int64(horizonDays) * 86_400_000
         let zone = TimeZone.current.identifier
@@ -325,7 +343,7 @@ final class Engine: ObservableObject {
         )
         guard var desired = SharedDomain.expand(expandReq)?.instances else {
             store.audit("RESYNC_FAIL", "shared expand returned nil")
-            return
+            return nil
         }
         // 終了済み状態 (鳴動/停止/スヌーズ/見逃し) の同 id は蘇生させない。
         // 展開が同 id を再発行しても、ユーザーが「止めた」「スヌーズした」意味を守る。
@@ -333,6 +351,7 @@ final class Engine: ObservableObject {
         // した未配信分 (dropped 側) は後段の notify 照合で「残す予約」に含める必要がある。
         let dropped = desired.filter { terminalIds.contains($0.id) }
         desired.removeAll { terminalIds.contains($0.id) }
+        alarmIdsWithOccurrence = Set(desired.compactMap { $0.standaloneAlarmId })
 
         // スヌーズ中インスタンスの親がまだ「鳴らすべき」かの判定に使う。
         // 読み取り失敗時は空のまま (EVENT 温存経路で保護される)。
@@ -450,10 +469,9 @@ final class Engine: ObservableObject {
         let fireNowIds = Set(plan.toFireNow.map { $0.id })
         // 予約カウントは既存の AlarmKit 予約 (toCancel 消化後) から始める。
         // 新規分だけ数えると温存分と合算で上限を超えて SCHEDULE_ERR になる。
-        var scheduledCount = 0
-        if #available(iOS 26.0, *), let ak = scheduler as? AlarmKitScheduler {
-            scheduledCount = ak.allAlarms.count
-        }
+        var scheduledCount = scheduler.reservedCountIfKnown ?? 0
+        var refusedNow: [AlarmInstanceDTO] = []
+        var bookedIds: Set<String> = []
         for inst in plan.toFireNow {
             // NOTIFY 配信はアラーム予約ではなく即時通知に倒す
             if inst.delivery == EventAction.notify.rawValue {
@@ -478,8 +496,13 @@ final class Engine: ObservableObject {
                 let r = try await reserve(shifted)
                 store.putScheduled(ScheduledRecord(instance: inst, state: .pending, alarmKitId: r.id, soundFile: r.sound), reserved: true)
                 scheduledCount += 1
+                bookedIds.insert(inst.id)
             } catch {
+                refusedNow.append(inst)
                 store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
+                await clearLostReservation(inst.id)
+                // NOTE: 入れ直しを断られると前の予約も消え、枠が1つ空く
+                scheduledCount = scheduler.reservedCountIfKnown ?? scheduledCount
             }
         }
 
@@ -487,6 +510,8 @@ final class Engine: ObservableObject {
         let future = plan.toSchedule
             .filter { !fireNowIds.contains($0.id) && $0.triggerAtMillis > now }
             .sorted { ($0.snoozeSeq > 0 ? Int64.min : $0.triggerAtMillis) < ($1.snoozeSeq > 0 ? Int64.min : $1.triggerAtMillis) }
+        var waiting: [AlarmInstanceDTO] = []
+        var refused: [AlarmInstanceDTO] = []
         for inst in future {
             if inst.delivery == EventAction.notify.rawValue {
                 // NOTIFY は AlarmKit 枠を消費せず UN 通知として時刻指定で予約する。
@@ -497,17 +522,42 @@ final class Engine: ObservableObject {
                 store.audit("NOTIFY_SCHED", "\(inst.title) @\(Self.hm(inst.triggerAtMillis))")
                 continue
             }
-            if scheduledCount >= capacity {
-                store.audit("CAPACITY_SKIP", "\(inst.title)")
+            // NOTE: 時刻だけ変わった予約は OS の中で置き換わり、枠は増えない。待たせると前の時刻で鳴る
+            let replaces = scheduler.reservedCountIfKnown != nil && store.state.scheduled[inst.id]?.alarmKitId != nil
+            if !replaces && scheduledCount >= capacity {
+                waiting.append(inst)
                 continue
             }
             do {
                 let r = try await reserve(inst)
                 store.putScheduled(ScheduledRecord(instance: inst, state: .pending, alarmKitId: r.id, soundFile: r.sound), reserved: true)
-                scheduledCount += 1
+                if !replaces { scheduledCount += 1 }
+                bookedIds.insert(inst.id)
             } catch {
+                refused.append(inst)
                 store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
+                await clearLostReservation(inst.id)
+                scheduledCount = scheduler.reservedCountIfKnown ?? scheduledCount
             }
+        }
+
+        if let detail = CapacityWait.auditDetail(previous: store.state.capacityWait, waiting: waiting.count) {
+            store.audit("CAPACITY_SKIP", detail)
+        }
+        if waiting.isEmpty {
+            store.setCapacityWait(nil)
+        } else {
+            let reserved = store.state.scheduled.values
+                .filter {
+                    $0.state == .pending && $0.alarmKitId != nil
+                        && $0.instance.delivery != EventAction.notify.rawValue && $0.instance.triggerAtMillis > now
+                }
+                .map { $0.instance.triggerAtMillis }
+            let waitingMillis = waiting.map { $0.triggerAtMillis }
+            store.setCapacityWait(CapacityWait(
+                count: waiting.count,
+                reservedThroughMillis: CapacityWait.reservedThrough(reserved: reserved, waiting: waitingMillis + (refusedNow + refused).map { $0.triggerAtMillis }),
+                nearerIsWaiting: CapacityWait.isNearerWaiting(reserved: reserved, waiting: waitingMillis)))
         }
 
         store.pruneOldInstances(nowMillis: now)
@@ -516,6 +566,18 @@ final class Engine: ObservableObject {
         store.writeWidgetSnapshot()
         WidgetCenter.shared.reloadAllTimelines()
         store.audit("RESYNC", "\(reason): desired=\(desired.count) sched=\(plan.toSchedule.count) cancel=\(plan.toCancel.count)")
+        let unbooked = (refusedNow + waiting + refused).compactMap { inst in
+            inst.standaloneAlarmId.map { ($0, inst.triggerAtMillis) }
+        }
+        return ResyncResult(bookedIds: bookedIds, firstUnbookedMillis: Dictionary(unbooked, uniquingKeysWith: min))
+    }
+
+    /// AlarmKit は予約の前に同じ id の予約を取り消すので、断られると前の予約も消えている。
+    /// 予約 id を空にして「次に鳴る」と数えず、次の resync で拾い直させる
+    private func clearLostReservation(_ id: String) async {
+        guard store.state.scheduled[id]?.alarmKitId != nil, await !scheduler.hasReservation(instanceId: id),
+              let rec = store.state.scheduled[id], rec.state == .pending else { return }
+        store.putScheduled(ScheduledRecord(instance: rec.instance, state: .pending, alarmKitId: nil, soundFile: rec.soundFile))
     }
 
     private var capacity: Int {

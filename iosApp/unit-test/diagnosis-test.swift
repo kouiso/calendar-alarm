@@ -229,6 +229,69 @@ final class DiagnosisPlanTests: XCTestCase {
         XCTAssertEqual(DiagnosisPlan.recentFailures([err, tooOld], ringHistory: [missed], nowMillis: now), 2)
     }
 
+    func testCapacitySkipIsNotAFailure() {
+        let skip = AuditEntry(id: 6, atMillis: now - 3_600_000, type: "CAPACITY_SKIP", detail: "予約待ち 3件")
+        XCTAssertEqual(DiagnosisPlan.recentFailures([skip], ringHistory: [], nowMillis: now), 0)
+    }
+
+    func testCapacityItemShowsTheWaitingCount() {
+        var input = baseInput(usesRealAlarms: true)
+        XCTAssertNil(DiagnosisPlan.items(input).first { $0.id == "capacity" })
+        input.capacityWaitCount = 12
+        let items = DiagnosisPlan.items(input)
+        let item = items.first { $0.id == "capacity" }
+        XCTAssertEqual(item?.state, .info)
+        XCTAssertEqual(item?.title, String(localized: "予約待ちのアラームが\(12)件あります"))
+        XCTAssertEqual(items.first { $0.id == "failures" }?.state, .ok)
+    }
+
+    func testCapacityItemWarnsWhenANearerAlarmIsWaiting() {
+        var input = baseInput(usesRealAlarms: true)
+        input.capacityWaitCount = 3
+        input.reservedThroughMillis = now
+        input.nearerIsWaiting = true
+        let item = DiagnosisPlan.items(input).first { $0.id == "capacity" }
+        XCTAssertEqual(item?.state, .ng)
+        XCTAssertEqual(item?.title, String(localized: "近いアラームが予約できていません"))
+        XCTAssertEqual(item?.detail, String(localized: "先の日のアラームで予約の枠が埋まっています。使わないアラームをオフにすると、空いた分だけ近いものから予約します。"))
+    }
+
+    func testCapacityItemIsHiddenWithoutThePermission() {
+        var input = baseInput(usesRealAlarms: true)
+        input.capacityWaitCount = 3
+        input.reservedThroughMillis = now
+        input.alarm = .denied
+        let items = DiagnosisPlan.items(input)
+        XCTAssertNil(items.first { $0.id == "capacity" })
+        XCTAssertEqual(items.first { $0.id == "alarm" }?.state, .ng)
+    }
+
+    func testCapacityDetailShowsTheLastReservedTime() throws {
+        let tokyo = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        // NOTE: 値は 2026-11-30T00:00:00Z
+        XCTAssertEqual(DiagnosisPlan.capacityDetail(reservedThroughMillis: 1_795_996_800_000, zone: tokyo, language: "ja"),
+                       String(localized: "\("11月30日 9:00") の分まで予約済みです。アプリを開くと予約を更新します。"))
+        let english = DiagnosisPlan.capacityDetail(reservedThroughMillis: 1_795_996_800_000, zone: tokyo, language: "en")
+        XCTAssertTrue(english.contains("Nov 30"), english)
+        XCTAssertFalse(english.contains("月"), english)
+        XCTAssertEqual(DiagnosisPlan.capacityDetail(reservedThroughMillis: nil, zone: tokyo),
+                       String(localized: "近いものから先に予約しています。アプリを開くと予約を更新します。"))
+    }
+
+    func testCapacityLinesHaveEnglish() throws {
+        let path = try XCTUnwrap(Bundle(for: Engine.self).path(forResource: "en", ofType: "lproj"), "英語の翻訳がアプリに入っていない")
+        let en = try XCTUnwrap(Bundle(path: path))
+        func english(_ key: String) -> String { en.localizedString(forKey: key, value: "__missing__", table: nil) }
+        let locale = Locale(identifier: "en_US")
+        let count = english("予約待ちのアラームが%lld件あります")
+        XCTAssertEqual(String(format: count, locale: locale, 1), "1 alarm is waiting to be scheduled")
+        XCTAssertEqual(String(format: count, locale: locale, 3), "3 alarms are waiting to be scheduled")
+        XCTAssertEqual(String(format: english("%@ の分まで予約済みです。アプリを開くと予約を更新します。"), "Nov 30, 9:00"),
+                       "Scheduled through Nov 30, 9:00. Open the app to update the schedule.")
+        XCTAssertEqual(english("近いものから先に予約しています。アプリを開くと予約を更新します。"),
+                       "The nearest alarms are scheduled first. Open the app to update the schedule.")
+    }
+
     /// #136: 「アプリの外で止めた扱いにした回数」の行は 1 回以上ある時だけ出す。0 では出さない
     func testBootDismissedItemOnlyWhenCounted() {
         var input = baseInput(usesRealAlarms: true)

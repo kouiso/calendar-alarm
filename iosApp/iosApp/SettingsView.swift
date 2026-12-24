@@ -56,13 +56,13 @@ struct SettingsView: View {
                             // 名前が長く何分前と一列に並べると画面からはみ出すので、一つ上の行に置く
                             IconRow("calendar.badge.clock") {
                                 Chips(items: [true], current: follow) { _ in
-                                    store.setFollowCalendarReminders(true); resync("follow calendar")
+                                    store.setFollowCalendarReminders(true)
                                 } label: { _ in "カレンダーの通知どおり" }
                             }
                             IconRow("bell.fill") {
                                 // 通知どおりの間は、どの何分前も選んでいない見た目にする (押すと何分前へ戻る)
                                 Chips(items: minutesOptions, current: follow ? -1 : store.state.defaultMinutesBefore) { m in
-                                    store.setDefaultMinutes(m); resync("default")
+                                    store.setDefaultMinutes(m)
                                 } label: { m in m == 0 ? "開始時" : "\(m)分前" }
                             }
                             if follow {
@@ -84,7 +84,7 @@ struct SettingsView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             IconRow("zzz") {
                                 Chips(items: snoozeOptions, current: store.state.defaultSnoozeMinutes) { m in
-                                    store.setDefaultSnooze(m); resync("default")
+                                    store.setDefaultSnooze(m)
                                 } label: { "\($0)分" }
                             }
                             PreviewLine(sample: "6:30 に鳴ってスヌーズ",
@@ -124,7 +124,7 @@ struct SettingsView: View {
                                 Spacer()
                                 Toggle("", isOn: Binding(
                                     get: { store.state.muteAll },
-                                    set: { store.setMuteAll($0); resync("mute all") }
+                                    set: { store.setMuteAll($0) }
                                 )).labelsHidden()
                             }
                             // 止めた後に予定を確認する (#483)。予定のアラームを止めると予定名と残りを出し、
@@ -176,8 +176,8 @@ struct SettingsView: View {
                                     ScrollView(.horizontal) {
                                         HStack(spacing: 10) {
                                             ForEach(AppPalette.allCases, id: \.self) { p in
-                                                let sel = (store.state.themeId == "default" ? .indigo : AppPalette.byId(store.state.themeId)) == p
-                                                Button { store.setThemeId(p == .indigo ? "default" : p.rawValue) } label: {
+                                                let sel = AppPalette.selected(forThemeId: store.state.themeId) == p
+                                                Button { store.setThemeId(p.themeIdToSave) } label: {
                                                     VStack(spacing: 3) {
                                                         Circle()
                                                             .fill(p.accent)
@@ -323,7 +323,7 @@ struct SettingsView: View {
                                     Text("予定の開始").font(NightTheme.font(12)).foregroundStyle(.secondary)
                                     Chips(items: actionOptions.map(\.0),
                                           current: EventAction(rawValue: store.state.defaultStartAction) ?? .alarm) { a in
-                                        store.setDefaultStartAction(a); resync("default action")
+                                        store.setDefaultStartAction(a)
                                     } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
                                 }
                             }
@@ -333,7 +333,7 @@ struct SettingsView: View {
                                     Text("「○分前」の通知").font(NightTheme.font(12)).foregroundStyle(.secondary)
                                     Chips(items: actionOptions.map(\.0),
                                           current: EventAction(rawValue: store.state.defaultReminderAction) ?? .alarm) { a in
-                                        store.setDefaultReminderAction(a); resync("default action")
+                                        store.setDefaultReminderAction(a)
                                     } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
                                 }
                             }
@@ -363,7 +363,7 @@ struct SettingsView: View {
                                             case .declined: return f.declined
                                             }
                                         },
-                                        onToggle: { s in store.toggleInviteStatus(s); resync("invite filter") },
+                                        onToggle: { s in store.toggleInviteStatus(s) },
                                         label: { s in
                                             switch s {
                                             case .accepted: return "出席"
@@ -383,13 +383,13 @@ struct SettingsView: View {
                                 ForEach([EventType.event, .task, .absence, .focusTime, .workplace, .birthday], id: \.self) { t in
                                     Toggle(t.label, isOn: Binding(
                                         get: { store.state.eventTypeFilter.allows(t) },
-                                        set: { _ in store.toggleEventType(t); resync("event type filter") }
+                                        set: { _ in store.toggleEventType(t) }
                                     ))
                                     .font(NightTheme.font(13))
                                 }
                                 Toggle("「予定なし」にした予定", isOn: Binding(
                                     get: { store.state.eventTypeFilter.free },
-                                    set: { v in store.setRingFree(v); resync("free events") }
+                                    set: { v in store.setRingFree(v) }
                                 ))
                                 .font(NightTheme.font(13))
                             }
@@ -404,7 +404,7 @@ struct SettingsView: View {
                                 Spacer()
                                 Toggle("", isOn: Binding(
                                     get: { store.state.importEventReminders },
-                                    set: { store.setImportEventReminders($0); resync("import reminders") }
+                                    set: { store.setImportEventReminders($0) }
                                 )).labelsHidden()
                             }
                             // 全イベント共通の追加リマインダー (競合の Default Alarms, #143)。
@@ -420,7 +420,6 @@ struct SettingsView: View {
                                             ForEach(store.state.extraReminderOffsets, id: \.self) { m in
                                                 Button {
                                                     store.setExtraReminderOffsets(store.state.extraReminderOffsets.filter { $0 != m })
-                                                    resync("common reminders")
                                                 } label: {
                                                     HStack(spacing: 3) {
                                                         Text(reminderOffsetLabel(m))
@@ -445,7 +444,6 @@ struct SettingsView: View {
                             .sheet(isPresented: $showExtraReminderSheet) {
                                 ExtraReminderSheet(existing: store.state.extraReminderOffsets) { m in
                                     store.setExtraReminderOffsets(store.state.extraReminderOffsets + [m])
-                                    resync("common reminders")
                                 }
                             }
                         }
@@ -552,8 +550,9 @@ struct SettingsView: View {
         let status = RingStatusSummary(
             missingPermissions: missingCount,
             recentMissed: store.recentMissedCount(nowMillis: now),
-            hasNextAlarm: store.state.scheduled.values.contains { $0.state == .pending && $0.instance.triggerAtMillis > now })
-        let statusColor: Color = missingCount == 0 && status.recentMissed == 0
+            hasNextAlarm: store.state.nextBooked(after: now) != nil,
+            allMuted: store.state.muteAll)
+        let statusColor: Color = missingCount == 0 && status.recentMissed == 0 && !status.allMuted
             ? (status.hasNextAlarm ? NightTheme.statusOk : .secondary)
             : NightTheme.statusWarn
         let recent = RingHistory.newestFirst(store.state.ringHistory, limit: 3)
@@ -687,7 +686,7 @@ struct SettingsView: View {
     /// アカウントの見出し: 使う / 鳴らす / 何分前 (アカウントの既定)
     private func accountHeader(_ account: String) -> some View {
         let s = store.state.accountSettings[account] ?? AccountSettingDTO()
-        let set: (AccountSettingDTO) -> Void = { store.setAccountSetting(account, $0); resync("account setting") }
+        let set: (AccountSettingDTO) -> Void = { store.setAccountSetting(account, $0) }
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 // キーは識別子なので、見出しには表示名を出す
@@ -742,7 +741,7 @@ struct SettingsView: View {
                     Spacer()
                     Toggle("", isOn: Binding(get: { rule.enabled }, set: { on in
                         var r = rule; r.enabled = on
-                        store.setCalendarRule(cal.id, r); resync("cal pref")
+                        store.setCalendarRule(cal.id, r)
                     })).labelsHidden()
                     Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 11)).foregroundStyle(.tertiary)
                 }
@@ -756,7 +755,7 @@ struct SettingsView: View {
                             // -1 = 既定 (アカウントの既定、無ければアプリの既定)。選んだ時だけカレンダーの値として残す (#74)
                             Chips(items: [-1] + minutesOptions,
                                   current: store.isCalendarMinutesChosen(cal.id) ? rule.minutesBefore : -1) { m in
-                                store.setCalendarMinutes(cal.id, m < 0 ? nil : m); resync("cal pref")
+                                store.setCalendarMinutes(cal.id, m < 0 ? nil : m)
                             } label: { m in
                                 m < 0 ? "既定（\(inherited == 0 ? String(localized: "開始時") : String(localized: "\(inherited)分前"))）"
                                     : (m == 0 ? "開始時" : "\(m)分前")
@@ -768,7 +767,7 @@ struct SettingsView: View {
                             Text("終日").font(NightTheme.font(12)).foregroundStyle(.secondary)
                             Chips(items: allDayOptions.map(\.1), current: rule.allDayMinutes) { m in
                                 var r = rule; r.allDayMinutes = m
-                                store.setCalendarRule(cal.id, r); resync("cal pref")
+                                store.setCalendarRule(cal.id, r)
                             } label: { m in
                                 m < 0 ? "鳴らさない" : "\(m / 60):00"
                             }
@@ -782,7 +781,7 @@ struct SettingsView: View {
                             Chips(items: actionOptions.map(\.0),
                                   current: EventAction(rawValue: rule.startAction) ?? .alarm) { a in
                                 var r = rule; r.startAction = a.rawValue
-                                store.setCalendarRule(cal.id, r); resync("cal pref")
+                                store.setCalendarRule(cal.id, r)
                             } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
                         }
                     }
@@ -792,7 +791,7 @@ struct SettingsView: View {
                             Chips(items: actionOptions.map(\.0),
                                   current: EventAction(rawValue: rule.reminderAction) ?? .alarm) { a in
                                 var r = rule; r.reminderAction = a.rawValue
-                                store.setCalendarRule(cal.id, r); resync("cal pref")
+                                store.setCalendarRule(cal.id, r)
                             } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
                         }
                     }
