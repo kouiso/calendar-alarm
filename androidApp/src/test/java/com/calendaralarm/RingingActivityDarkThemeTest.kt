@@ -178,7 +178,8 @@ class RingingActivityDarkThemeTest {
         launchLocked("tm:locked-presets", "LockedPresets", Settings(snoozePresets = listOf(3, 47))) {
             compose.onNodeWithTag(SNOOZE_CHOOSE_TAG).performClick()
             compose.waitUntil(timeoutMillis = 5_000) {
-                compose.onAllNodesWithText("47", substring = true).fetchSemanticsNodes().isNotEmpty()
+                // 画面の時計も「47」を含みうるので、選択肢の文字と丸ごと比べる
+                compose.onAllNodesWithText(app.getString(R.string.ring_snooze_chip, 47)).fetchSemanticsNodes().isNotEmpty()
             }
         }
 

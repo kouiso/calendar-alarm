@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import android.os.UserManager
@@ -174,6 +175,25 @@ class LockedStartTest {
         assertStarted()
     }
 
+    @Test
+    fun `起動の処理の準備に失敗しても、次の呼び出しでやり直して門を開ける`() {
+        var failures = 0
+        setUnlocked(false)
+        start(
+            object : ContextWrapper(base) {
+                override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences {
+                    if (name == "stop_confirm" && failures++ == 0) error("cannot open $name")
+                    return super.getSharedPreferences(name, mode)
+                }
+            },
+        )
+        setUnlocked(true)
+        assertTrue(runCatching { app.startUnlockedWork() }.isFailure)
+        assertFalse(app.container.restoreGate.isCompleted)
+        app.startUnlockedWork()
+        assertStarted()
+    }
+
     private fun syncWorker() = SyncWorker(
         app,
         WorkerParameters(
@@ -205,6 +225,7 @@ class LockedStartTest {
             },
         )
         assertStarted()
+        assertEquals("始めた後は解除の知らせを待たない", 0, unlockReceivers())
     }
 
     @Test

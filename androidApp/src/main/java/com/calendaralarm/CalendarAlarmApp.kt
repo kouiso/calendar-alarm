@@ -138,10 +138,13 @@ class CalendarAlarmApp : Application() {
      * WHY: 解除の途中にもプロセスは起きる。その時に DB を開くと、移行前の端末では例外で起動ごと落ちる (#266)
      */
     internal fun startUnlockedWork() {
-        if (!DeviceStorage.isUserUnlocked(this) || !unlockedWorkStarted.compareAndSet(false, true)) return
+        if (!DeviceStorage.isUserUnlocked(this)) return
+        // WHY: 作るのに失敗した時、印を先に付けていると誰もやり直せず、復元の門が閉じたまま残る
+        val repository = container.repository
+        if (!unlockedWorkStarted.compareAndSet(false, true)) return
         // 予約に効く設定の変更を、アプリが生きている間ずっと再同期へつなぐ (#231)。
         // 画面のスコープで呼ぶと、保存の直後に画面を閉じた時に再同期が消える
-        container.repository.watchScheduleSettings(container.appScope)
+        repository.watchScheduleSettings(container.appScope)
         // バックアップから復元された直後なら、端末と時刻に結びつく行を捨てて再同期する (#269)。
         // 削除が済むまで resync を待たせる門は、リポジトリを作る時に置いてある
         container.startRestoreReset()
@@ -155,7 +158,7 @@ class CalendarAlarmApp : Application() {
         // 確認を待つ鳴動が無ければ何もしない
         container.appScope.launch {
             runCatching {
-                if (!container.settings.flow.first().confirmAfterStop) container.repository.cancelStopConfirms()
+                if (!container.settings.flow.first().confirmAfterStop) repository.cancelStopConfirms()
             }
         }
         container.settings.watchRingSnapshot(container.appScope)
@@ -178,6 +181,7 @@ class CalendarAlarmApp : Application() {
         )
         // WHY: 登録の直前に解除されていたら知らせは届かない
         startUnlockedWork()
+        if (unlockedWorkStarted.get()) unregisterReceiver(receiver)
     }
 
     private var calendarObserverRegistered = false
