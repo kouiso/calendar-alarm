@@ -51,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -59,6 +58,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.calendaralarm.CalendarAlarmApp
@@ -420,7 +420,7 @@ internal fun NextAlarmBanner(title: String?, triggerAtMillis: Long?, statusLine:
                             MaterialTheme.colorScheme.onSurface
                         },
                         maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (triggerAtMillis != null) {
@@ -570,27 +570,22 @@ internal fun EventRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // WHY: 幅は板の 50 を時刻の文字 (20sp) と同じ倍率で広げる。Android 14 以上は大きい sp ほど倍率が小さく、
-        // 50.sp のままだと文字の伸びに足りずに切れる。12時間表記は「10:44 PM」まで伸びて 50 に入らないので、
-        // 題の幅を残すよう字を小さくし、一番長い時刻の幅を取る
+        // WHY: 板の幅 50 は「18:00」の長さで、「20:00」や「10:44 PM」は入らずに切れる。行で題の左がそろうよう、
+        // 一番長い時刻の幅を全部の行で取る。12時間表記は題の幅を残すため字も小さくする
         val is24Hour = DateTimeText.is24Hour(context)
         val timeSize = if (is24Hour) 20.sp else 16.sp
-        val timeWidth = if (is24Hour) {
-            with(LocalDensity.current) { 20.sp.toDp() } * 2.5f
-        } else {
-            val longest = listOf(10, 22).flatMap { h -> listOf(0, 44).map { DateTimeText.clock(context, h, it) } }
-            // WHY: 大きい文字の設定では小さい字ほど大きく広がり、終わりの時刻の方が幅を取る
-            maxOf(
-                widestText(
-                    longest,
-                    TextStyle(
-                        fontSize = timeSize, fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
-                        fontWeight = FontWeight.Medium, letterSpacing = 0.sp,
-                    ),
+        val longest = listOf(0, 10, 20, 22).flatMap { h -> listOf(0, 44).map { DateTimeText.clock(context, h, it) } }
+        // WHY: 大きい文字の設定では小さい字ほど大きく広がり、終わりの時刻の方が幅を取る
+        val timeWidth = maxOf(
+            widestText(
+                longest,
+                TextStyle(
+                    fontSize = timeSize, fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
+                    fontWeight = FontWeight.Medium, letterSpacing = 0.sp,
                 ),
-                widestText(longest.map { "~$it" }, MaterialTheme.typography.labelSmall),
-            )
-        }
+            ),
+            widestText(longest.map { "~$it" }, MaterialTheme.typography.labelSmall),
+        )
         Column(Modifier.width(timeWidth)) {
             Text(
                 timeLabel(context, ev.startMillis, effectiveAllDay),
@@ -635,7 +630,7 @@ internal fun EventRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("event_reason_${ev.instanceKey}"),
                 )
             } else {
@@ -764,7 +759,7 @@ internal fun EventDetailSheet(
                 lineHeight = 36.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 3,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                overflow = TextOverflow.Ellipsis,
             )
             val start = timeLabel(context, ev.startMillis, ev.allDay)
             val range = if (ev.allDay) {
@@ -926,7 +921,7 @@ internal fun EventWeatherCard(f: DailyForecast, location: String, forecastAtMill
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -1004,7 +999,7 @@ internal fun RingTimesLine(item: AlarmRepository.AgendaItem, maxLines: Int = 1) 
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.primary,
         maxLines = maxLines,
-        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier.testTag("agenda_ring_times"),
     )
 }

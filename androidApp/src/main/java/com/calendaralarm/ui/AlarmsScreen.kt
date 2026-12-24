@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import com.calendaralarm.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -198,7 +199,7 @@ internal fun NextAlarmStrip(triggerAtMillis: Long, title: String) {
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
             // WHY: 12時間表記は時刻が長く、最後にある名前が1行に入らない
             maxLines = if (DateTimeText.is24Hour(LocalContext.current)) 1 else 2,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

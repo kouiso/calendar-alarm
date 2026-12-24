@@ -193,14 +193,15 @@ class AgendaShapeTest {
     }
 
     @Test
-    fun 予定の行は高さ62以上で時刻の列は50() {
+    fun 予定の行は高さ62以上で題の左は時刻の列と点の右() {
         showList(AgendaBoardItems.all.take(3))
         val row = buttonBounds("定例ミーティング")
         assertTrue("行の高さ ${row.height}", row.height.value >= 61.5f)
         assertDp("面の中の余白 16", 16f, row.left.value)
         assertDp("面の中の余白 16", 344f, row.right.value)
-        // 時刻の列 50 + 間 10 + 点 8 + 間 10
-        assertDp("題の左", 16f + 78f, textBounds("定例ミーティング").left.value)
+        // 時刻の列 + 間 10 + 点 8 + 間 10。列は板の 50 より、一番長い時刻が入る分だけ広い
+        val column = textBounds("定例ミーティング").left.value - 16f - 28f
+        assertTrue("時刻の列 $column", column in 50f..60f)
         for (time in listOf("9:00", "13:30", "18:00")) assertNotCut(time)
         val switch = compose.onAllNodes(isToggleable())[0].bounds()
         assertDp("スイッチの右", 344f, switch.right.value)
@@ -255,6 +256,27 @@ class AgendaShapeTest {
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h740dp-notnight-mdpi", fontScale = 2f)
     fun 十二時間表記の文字200パーセントでも時刻は1行で点に重ならない() = assertTwelveHourTimeColumnReadable()
+
+    /** 20時台は「18:00」より字の幅が広い。前に0が付く地域では朝の時刻も広い */
+    private fun assertWideTwentyFourHourTimesNotCut(morning: String) {
+        useHours("24")
+        val times = listOf(0 to 0, 9 to 0, 20 to 0, 22 to 44)
+        showList(times.map { (h, m) -> AgendaBoardItems.timed("予定$h", AgendaBoardItems.at(h, m), 30) })
+        for (time in listOf(morning, "20:00", "22:44")) assertNotCut(time)
+        val dotLeft = textBounds("予定20").left.value - 18f
+        assertTrue("時刻の右端 ${textBounds("20:00").right} 点の左端 $dotLeft", textBounds("20:00").right.value <= dotLeft)
+    }
+
+    @Test
+    fun 二十四時間表記の夜の時刻は切れない() = assertWideTwentyFourHourTimesNotCut("0:00")
+
+    @Test
+    @Config(qualifiers = "en-rGB-w360dp-h740dp-notnight-mdpi")
+    fun 前に0が付く二十四時間表記でも時刻は切れない() = assertWideTwentyFourHourTimesNotCut("00:00")
+
+    @Test
+    @Config(qualifiers = "en-rGB-w360dp-h740dp-notnight-mdpi", fontScale = 2f)
+    fun 前に0が付く二十四時間表記は文字200パーセントでも切れない() = assertWideTwentyFourHourTimesNotCut("00:00")
 
     private fun showNext(title: String) = show {
         Column(Modifier.padding(horizontal = 16.dp)) {
@@ -550,7 +572,7 @@ class AgendaShapeTest {
     @Test
     @Config(qualifiers = "en-w360dp-h740dp-notnight-mdpi")
     fun 英語の終日は語の間で折れて切れない() {
-        // WHY: 時刻の列が狭い (50) のは24時間表記の時
+        // WHY: 時刻の列が狭いのは24時間表記の時
         useHours("24")
         showList(listOf(AgendaBoardItems.trip))
         val layout = textLayout("All day")

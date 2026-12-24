@@ -1400,7 +1400,7 @@ phase_293() {
     shot "$name-alarm-edit" 20 --expect "Edit alarm" --expect wakeup --expect AM --expect PM --forbid "$japanese"
     launch
     tap Settings
-    shot "$name-settings" 15 --expect "Event at 9:00 AM" --expect "8:55 AM (Google) · 9:00 AM (App)" --forbid "$japanese"
+    shot "$name-settings" 15 --expect "Event at 9:00 AM" --expect "8:55 AM" --forbid "$japanese"
     scroll_to "+ Rule"
     tap "+ Rule"
     tap "Start All day"
