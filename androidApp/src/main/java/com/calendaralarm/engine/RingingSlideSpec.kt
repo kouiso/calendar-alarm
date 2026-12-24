@@ -55,7 +55,6 @@ internal object RingingSlideSpec {
     const val DIAL_TIME_PER_DIAL = 112f / 290f
     // 時刻の字の間 (外の輪の大きさに掛ける)
     const val DIAL_TIME_LETTER_SPACING_PER_DIAL = -4f / 290f
-    const val TIME_PATTERN = "H:mm"
     const val DIAL_TEXT_RESERVE_DP = 170
     const val DIAL_MIN_SCALE = 0.35f
     const val DIAL_OUTER_STROKE_DP = 1.5f

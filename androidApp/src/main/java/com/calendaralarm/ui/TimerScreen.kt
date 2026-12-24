@@ -44,6 +44,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -65,9 +66,6 @@ import com.calendaralarm.ui.theme.NightOutlineButton
 import com.calendaralarm.ui.theme.NightPageTitle
 import com.calendaralarm.ui.theme.NightTokens
 import com.calendaralarm.ui.theme.OutfitFontFamily
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.time.Clock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -224,7 +222,7 @@ private fun TimerPane(repository: AlarmRepository, settings: SettingsRepository)
                     Text(
                         stringResource(
                             R.string.timer_rings_at,
-                            SimpleDateFormat("H:mm", Locale.getDefault()).format(Date(timer.triggerAtMillis)),
+                            DateTimeText.format(LocalContext.current, DatePattern.TIME, timer.triggerAtMillis),
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

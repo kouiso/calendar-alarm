@@ -62,7 +62,7 @@
     <string name="alarm_edit_sound_selected">選択中</string>
     <string name="alarm_edit_title">アラーム編集</string>
     <string name="alarm_saved_all_muted">保存しました。すべてのアラームをミュート中なので鳴りません</string>
-    <string name="alarm_saved_date">%1$d/%2$d(%3$s) %4$s に鳴ります</string>
+    <string name="alarm_saved_date">%1$s %2$s に鳴ります</string>
     <string name="alarm_saved_no_upcoming">保存しました。この先に鳴る日がありません</string>
     <string name="alarm_saved_not_booked">保存しました。まだ予約できていません</string>
     <string name="alarm_saved_off">保存しました。このアラームはオフです</string>
@@ -75,7 +75,7 @@
     <string name="alarms_delete_title">アラームを削除</string>
     <string name="alarms_empty">アラームなし</string>
     <string name="alarms_next_banner">次のアラーム %1$s %2$s</string>
-    <string name="alarms_next_date">次 %1$d/%2$d(%3$s) %4$s</string>
+    <string name="alarms_next_date">次 %1$s %2$s</string>
     <string name="alarms_next_today">次 今日 %1$s</string>
     <string name="alarms_next_tomorrow">次 明日 %1$s</string>
     <string name="alarms_skipped_count">休止 %1$d</string>
@@ -244,12 +244,13 @@
     <string name="rules_ai_working">生成中…</string>
     <string name="rules_any_keywords">任意キーワード</string>
     <string name="rules_edit_title">通知ルール</string>
-    <string name="rules_end_time">終了 HH:mm</string>
+    <string name="rules_end_time">終了</string>
     <string name="rules_exclude_keywords">除外キーワード</string>
     <string name="rules_grant_access">通知へのアクセスを許可</string>
     <string name="rules_required_keywords">必須キーワード (カンマ区切り)</string>
-    <string name="rules_start_time">開始 HH:mm</string>
+    <string name="rules_start_time">開始</string>
     <string name="rules_target_apps">対象アプリ (空=全アプリ)</string>
+    <string name="rules_time_all_day">終日</string>
     <string name="rules_title">通知アラーム</string>
     <string name="rules_title_needs_permission">通知アラーム (要権限)</string>
     <string name="settings_account_add_google">Google アカウントを追加</string>

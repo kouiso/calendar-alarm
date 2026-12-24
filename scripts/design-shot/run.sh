@@ -2,7 +2,7 @@
 # 360x740dp の emulator で画面を撮る。design_shot.yml から呼ばれる。
 #
 #   run.sh <apk> <out_dir> <phase>...
-#     272 280 288 290 333 338 340 342 350 352 354 407 408 416 367 337 : API 35 で撮る (367 と 337 は鳴らすので最後に置く)
+#     272 280 288 290 293 333 338 340 342 350 352 354 407 408 416 367 337 : API 35 で撮る (293・367・337 は鳴らすので最後に置く)
 #     350-api32               : 正確なアラームの許可が欠ける列 (API 32 だけで起きる)
 #     352-api32               : 3ボタンの後ろの帯をアプリが塗る版 (API 34 以下)
 #   環境変数 PHASES_ONLY (空白区切り) があれば、その中の phase だけを撮る。
@@ -22,7 +22,7 @@ shift 2
 read -r -d '' -a ONLY <<< "${PHASES_ONLY:-}"
 for phase in "$@" ${ONLY[@]+"${ONLY[@]}"}; do
   case "$phase" in
-    272 | 280 | 288 | 290 | 333 | 338 | 340 | 342 | 350 | 350-api32 | 352 | 352-api32 | 354 | 367 | 407 | 408 | 416 | 337) ;;
+    272 | 280 | 288 | 290 | 293 | 333 | 338 | 340 | 342 | 350 | 350-api32 | 352 | 352-api32 | 354 | 367 | 407 | 408 | 416 | 337) ;;
     *) echo "unknown phase: $phase" >&2; exit 2 ;;
   esac
 done
@@ -321,14 +321,16 @@ phase_272() {
   set_locale en-US || return
   mute_setup
   tap Alarms
-  shot mute-alarms-en 20 --expect "All alarms are muted" --expect Unmute --expect Muted --expect 7:00
+  shot mute-alarms-en 20 --expect "All alarms are muted" --expect Unmute --expect Muted --expect "7:00 AM"
   set_locale ja-JP || exit 1
 }
 
 # ---------- #280 次に鳴る日時 ----------
 
 toast_shown() {
-  sh_ dumpsys notification | grep -F "TextToastRecord{" | grep -F ":$PKG/" | grep -qF " text=$1 "
+  # 時刻と AM/PM の間の U+202F・U+00A0 は普通の空白として比べる (shot.py と同じ)
+  sh_ dumpsys notification | LC_ALL=C sed 's/\xe2\x80\xaf/ /g; s/\xc2\xa0/ /g' |
+    grep -F "TextToastRecord{" | grep -F ":$PKG/" | grep -qF " text=$1 "
 }
 
 # save_notice <name> <開く行の時刻> <保存の文字> <知らせの文>  編集の画面で保存し、知らせが出ている間に撮る
@@ -395,8 +397,8 @@ phase_280() {
   set_locale en-US || return
   launch
   tap Alarms
-  shot "$name-list-en" 20 --expect "Next tomorrow 6:00" --expect 're:Next (Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d+/\d+ 6:10'
-  save_notice "$name-saved-once-en" 6:00 Save "Rings tomorrow at 6:00"
+  shot "$name-list-en" 20 --expect "Next tomorrow 6:00 AM" --expect 're:Next (Sun|Mon|Tue|Wed|Thu|Fri|Sat), \d+/\d+ 6:10 AM'
+  save_notice "$name-saved-once-en" "6:00 AM" Save "Rings tomorrow at 6:00 AM"
   set_locale ja-JP || exit 1
   reset_app
 }
@@ -453,7 +455,7 @@ phase_288() {
   tap Settings
   settings_pages en "Ring times" --expect Settings --forbid "$japanese"
   ring_times_shot settings313-emu-en-at-start Settings "How early to ring before an event" "At start" \
-    --expect "8:55 (Google) · 9:00 (App)" --forbid "$japanese"
+    --expect "8:55 AM (Google) · 9:00 AM (App)" --forbid "$japanese"
   launch
   tap Settings
   scroll_to "See all"
@@ -476,12 +478,12 @@ phase_288() {
   shot settings288-emu-en-dialog-help 15 --expect 're:Calendars from the accounts(.|\n)*' --forbid "$japanese"
   tap Close
   ring_times_shot settings313-emu-en-same-time Settings "How early to ring before an event" "5 min before" \
-    --expect "8:55 (App, Google)" --forbid "$japanese"
+    --expect "8:55 AM (App, Google)" --forbid "$japanese"
   font_scale 2.0
   launch
   tap Settings
-  scroll_to "Again at 6:40"
-  shot settings288-emu-en-large 15 --expect "Rings at 6:30, then snooze" --expect "Again at 6:40" --forbid "$japanese"
+  scroll_to "Again at 6:40 AM"
+  shot settings288-emu-en-large 15 --expect "Rings at 6:30 AM, then snooze" --expect "Again at 6:40 AM" --forbid "$japanese"
   font_scale 1.0
   set_locale ja-JP || exit 1
   reset_app
@@ -512,8 +514,7 @@ search_shot() {
 
 # 日本語は 338・407・408 でも撮るので、ここではそこに無い検索だけを撮る
 phase_290() {
-  # NOTE: 見出しの日付「M月d日 (E)」は #293 で英語の並びにするので、ここでは落とさない
-  local name=strings290-emu week='(Sun|Mon|Tue|Wed|Thu|Fri|Sat)' japanese='re:(?s)(?!\d+月\d+日 \(.\)$).*[ぁ-んァ-ヶ一-龠].*'
+  local name=strings290-emu week='(Sun|Mon|Tue|Wed|Thu|Fri|Sat)' japanese='re:(?s).*[ぁ-んァ-ヶ一-龠].*'
   night no
   reset_app
   grant_all
@@ -534,20 +535,20 @@ phase_290() {
   harness SHOW --ez weeks true --ez next true >/dev/null
   launch
   shot "$name-en-list" 30 --expect Today --expect Tomorrow --expect "All day" --expect "10 min before" --expect "re:Week \d+" \
-    --expect "re:\d+/\d+\($week\)" --expect "Ring for standup" --expect 're:Ringing status: .*' --forbid "$japanese"
+    --expect "re:$week, \d+/\d+" --expect "Ring for standup" --expect 're:Ringing status: .*' --forbid "$japanese"
   tap standup
   shot "$name-en-detail" 15 --expect Location --expect "Notify only" --expect "Don't ring" --expect "At start" \
-    --expect "30 min before" --expect "+5 min before" --expect "re:.*  9:00–10:00  work" --forbid "Reset to default" --forbid "$japanese"
+    --expect "30 min before" --expect "+5 min before" --expect "re:$week, \d+/\d+  9:00 AM–10:00 AM  work" --forbid "Reset to default" --forbid "$japanese"
   tap "Notify only"
   tap standup
   shot "$name-en-detail-override" 15 --expect "Reset to default" --forbid "$japanese"
   launch
   tap "3 days"
-  shot "$name-en-three-days" 20 --expect "re:\d+\($week\)" --expect standup --forbid Today --forbid "$japanese"
+  shot "$name-en-three-days" 20 --expect "re:\d+ $week" --expect standup --forbid Today --forbid "$japanese"
   tap Month
   shot "$name-en-month" 20 --expect Sun --expect Sat --forbid "$japanese"
   tap Timeline
-  shot "$name-en-day" 20 --expect 're:Now \d\d:\d\d' --forbid "$japanese"
+  shot "$name-en-day" 20 --expect 're:Now \d{1,2}:\d\d [AP]M' --forbid "$japanese"
 
   # WHY: 許可が足りないと起動した時に許可を頼む面が重なるので、「Later」で閉じてから撮る
   harness MISSED --es label wakeup >/dev/null
@@ -1268,11 +1269,36 @@ phase_337() {
   for ui in activity overlay; do ring_shot "ring337-event-locked-$ui" "$ui" locked event; done
 }
 
+# open_ringing <name> <題>  鳴らして鳴動画面を開く。撮った後に close_ringing で止める。開けなければ失敗を記録する
+RING_ID=""
+open_ringing() {
+  RING_ID=""
+  sh_ am force-stop "$PKG" >/dev/null
+  sh_ input keyevent KEYCODE_HOME >/dev/null
+  if ! RING_ID=$(harness SCHEDULE --ei seconds 20 --es label "$2"); then
+    fail_shot "$1" "could not schedule the ring"
+    return 1
+  fi
+  if ! wait_fire 100; then
+    fail_shot "$1" "alarm service did not start"
+    return 1
+  fi
+  sleep 5
+  sh_ am start -n "$PKG/.engine.RingingActivity" --es instance_id "$RING_ID" >/dev/null
+  PRECHECK=want_activity
+}
+
+close_ringing() {
+  PRECHECK=""
+  harness DISMISS --es id "$RING_ID" >/dev/null
+  sleep 3
+}
+
 # ---------- #367 天気の言葉とタイマーの長さの日本語と英語 ----------
 
 # weather_shots <言語> <天気の言葉> <降水> <タイマーのタブ> <ゆで卵の札> <紅茶の札>
 weather_shots() {
-  local lang=$1 word=$2 rain=$3 tab=$4 egg=$5 tea=$6 name=strings367-emu id="" summary failed="" ring=() try started
+  local lang=$1 word=$2 rain=$3 tab=$4 egg=$5 tea=$6 name=strings367-emu summary failed="" hour=() ring=() try started
   summary="re:$word -?\d+°/-?\d+°( $rain\d+%)?"
   # WHY: 画面は開いた時に1回だけ天気を取りに行く。出なければ開き直して取り直す (鳴る画面も同じ)
   for try in 1 2 3; do
@@ -1280,8 +1306,8 @@ weather_shots() {
     wait_for "re:$word" 15 && break
     log "$name-$lang-header: weather did not load (try $try)"
   done
-  # NOTE: 英語の端末でも、時間ごとの予報の「H時」は #293 まで日本語のまま出る
-  shot "$name-$lang-header" 40 --expect 定例 --expect "re:$word" || failed=yes
+  [ "$lang" = en ] && hour=(--expect 're:\d{1,2} [AP]M .*' --forbid 're:\d+時 .*')
+  shot "$name-$lang-header" 40 --expect 定例 --expect "re:$word" ${hour[@]+"${hour[@]}"} || failed=yes
   open_weather_event "$summary"
   shot "$name-$lang-detail" 10 --expect 東京 --expect "$summary" || failed=yes
   NOTE=""
@@ -1290,31 +1316,17 @@ weather_shots() {
   shot "$name-$lang-timer" 20 --expect "$egg" --expect "$tea"
 
   for try in 1 2 3; do
-    if [ -n "$id" ]; then
-      harness DISMISS --es id "$id" >/dev/null
-      sleep 3
-    fi
+    [ "$try" = 1 ] || close_ringing
     started=""
-    sh_ am force-stop "$PKG" >/dev/null
-    sh_ input keyevent KEYCODE_HOME >/dev/null
-    if ! id=$(harness SCHEDULE --ei seconds 20 --es label weather); then
-      fail_shot "$name-$lang-ringing" "could not schedule the ring"
-      break
-    elif ! wait_fire 100; then
-      fail_shot "$name-$lang-ringing" "alarm service did not start"
-      break
-    fi
+    open_ringing "$name-$lang-ringing" weather || break
     started=yes
-    sleep 5
-    sh_ am start -n "$PKG/.engine.RingingActivity" --es instance_id "$id" >/dev/null
     wait_for "re:$word -?\d+°" 20 && break
     log "$name-$lang-ringing: weather did not load (try $try)"
   done
   if [ -n "$started" ]; then
-    PRECHECK=want_activity
-    # NOTE: 日付の「M月d日 (E)」は #293 まで日本語のまま出る
     [ "$lang" = en ] && ring=(--expect "Slide to stop" --expect 're:Snooze \d+ min' --expect "Choose snooze time ▾"
-      --forbid 're:(?s)(?!\d+月\d+日 \(.\)$).*[ぁ-んァ-ヶ一-龠].*')
+      --expect 're:(Sun|Mon|Tue|Wed|Thu|Fri|Sat), [A-Z][a-z]+ \d+' --expect 're:\d{1,2}:\d\d [AP]M'
+      --forbid 're:(?s).*[ぁ-んァ-ヶ一-龠].*')
     shot "$name-$lang-ringing" 40 --expect weather --expect "re:$word -?\d+°" "${ring[@]}" || failed=yes
     PRECHECK=""
     if [ "$lang" = en ]; then
@@ -1324,8 +1336,7 @@ weather_shots() {
       sh_ cmd statusbar collapse >/dev/null
     fi
   fi
-  harness DISMISS --es id "$id" >/dev/null
-  sleep 3
+  close_ringing
   [ -z "$failed" ] || diagnose_weather
 }
 
@@ -1343,6 +1354,68 @@ phase_367() {
   weather_shots en \
     '(Clear|Mostly clear|Partly cloudy|Overcast|Fog|Drizzle|Rain( showers)?|Freezing (drizzle|rain)|Snow( grains| showers)?|Thunderstorm( with hail)?)' \
     'Precip\. ' Timer "Boiled egg 5 min" "Tea 4 min"
+  set_locale ja-JP || exit 1
+  reset_app
+}
+
+# ---------- #293 日付と時刻の書式 (地域と12/24時間) ----------
+
+# 日付と時刻は、地域と12/24時間の設定で並びが決まる。日本語の24時間は 338・340・288・337 で撮る。
+# 書式を使う画面は英語の12時間で1回ずつ撮り、24時間は一覧と鳴動だけ撮る (言語の切り替えは端末の起動し直しなので増やさない)
+
+# datetime_setup <12|24>
+datetime_setup() {
+  wait_media_scan
+  sh_ settings put system time_12_24 "$1" >/dev/null
+  reset_app
+  grant_all
+  new_calendar work
+  event standup "$D1_0900" "$D1_1000"
+  event gym "$((D0_0900 + 46800000))" "$((D0_0900 + 50400000))"
+  harness ALARM --ei hour 7 --ei minute 5 --es label wakeup >/dev/null
+  launch
+}
+
+# datetime_ringing <name> <shot の引数>...
+datetime_ringing() {
+  local name=$1
+  shift
+  if open_ringing "$name" wakeup; then
+    shot "$name" 40 --expect wakeup --expect "Slide to stop" "$@"
+  fi
+  close_ringing
+}
+
+phase_293() {
+  local week='(Sun|Mon|Tue|Wed|Thu|Fri|Sat)' japanese='re:(?s).*[ぁ-んァ-ヶ一-龠].*' name=datetime293-emu-en-us-12h
+  night no
+  if set_locale en-US; then
+    datetime_setup 12
+    shot "$name-agenda" 30 --expect "re:$week, [A-Z][a-z]+ \d+" --expect "re:$week, \d+/\d+" --expect "9:00 AM" \
+      --expect "10:00 PM" --forbid "$japanese"
+    tap Alarms
+    shot "$name-alarms" 20 --expect "re:Next alarm $week, \d+/\d+ 7:05 AM wakeup" --expect "7:05 AM" \
+      --expect "Next tomorrow 7:05 AM" --forbid "$japanese"
+    tap "7:05 AM"
+    shot "$name-alarm-edit" 20 --expect "Edit alarm" --expect wakeup --expect AM --expect PM --forbid "$japanese"
+    launch
+    tap Settings
+    shot "$name-settings" 15 --expect "Event at 9:00 AM" --expect "8:55 AM" --forbid "$japanese"
+    scroll_to "+ Rule"
+    tap "+ Rule"
+    tap "Start All day"
+    shot "$name-rule-clock" 15 --expect "All day" --expect OK --expect AM --expect PM --forbid "$japanese"
+    datetime_ringing "$name-ringing" --expect "re:$week, [A-Z][a-z]+ \d+" --expect 're:\d{1,2}:\d\d [AP]M' --forbid "$japanese"
+  fi
+  name=datetime293-emu-en-gb-24h
+  if set_locale en-GB; then
+    datetime_setup 24
+    shot "$name-agenda" 30 --expect "re:$week,? \d+ [A-Z][a-z]+" --expect "re:$week,? \d+/\d+" --expect 09:00 \
+      --expect 22:00 --forbid "$japanese"
+    datetime_ringing "$name-ringing" --expect "re:$week,? \d+ [A-Z][a-z]+" --expect 're:\d\d:\d\d' --forbid "$japanese"
+  fi
+  # WHY: 後の phase は端末の既定 (言語どおり) の書式で確かめる
+  sh_ settings delete system time_12_24 >/dev/null
   set_locale ja-JP || exit 1
   reset_app
 }

@@ -38,7 +38,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -125,7 +124,7 @@ fun AlarmEditScreen(
         }
     }
 
-    val timeState = rememberTimePickerState(initialHour = hour, initialMinute = minute, is24Hour = true)
+    val timeState = rememberTimePickerState(initialHour = hour, initialMinute = minute, is24Hour = DateTimeText.is24Hour(context))
 
     LaunchedEffect(existing?.id) {
         if (!loaded && existing != null) {
@@ -187,7 +186,7 @@ fun AlarmEditScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // WHY: 時計の針の向きは部品を作った時の時刻で決まるので、保存済みの時刻を読み込んだら作り直す
-            key(loaded) { TimePicker(state = timeState) }
+            key(loaded) { DeviceTimePicker(state = timeState) }
 
             OutlinedTextField(
                 value = label,
@@ -239,7 +238,7 @@ fun AlarmEditScreen(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             if (repeatMode == RepeatMode.MONTHLY) stringResource(R.string.repeat_monthly_day, anchorDate.dayOfMonth)
-                            else stringResource(R.string.alarm_edit_anchor, "${anchorDate.monthNumber}/${anchorDate.dayOfMonth}"),
+                            else stringResource(R.string.alarm_edit_anchor, DateTimeText.format(context, DatePattern.SHORT_DATE, anchorDate)),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -276,7 +275,7 @@ fun AlarmEditScreen(
                             InputChip(
                                 selected = false,
                                 onClick = { exceptions -= d },
-                                label = { Text("${d.monthNumber}/${d.dayOfMonth}") },
+                                label = { Text(DateTimeText.format(context, DatePattern.SHORT_DATE, d)) },
                                 trailingIcon = {
                                     Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_delete), Modifier.width(16.dp))
                                 },
@@ -362,7 +361,7 @@ fun AlarmEditScreen(
                         // WHY: この画面は直後に閉じるので、画面をまたいで残る Toast で知らせる
                         Toast.makeText(
                             context.applicationContext,
-                            alarmSavedNoticeText(context.resources, notice),
+                            alarmSavedNoticeText(context, notice),
                             Toast.LENGTH_LONG,
                         ).show()
                         onDone()

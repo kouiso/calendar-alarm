@@ -38,8 +38,14 @@ def bounds(node):
     return (x1, y1, x2, y2) if x2 > x1 and y2 > y1 else None
 
 
+def plain_spaces(text):
+    """端末の ICU の版によって、時刻と AM/PM の間は U+202F か U+00A0 になるので、普通の空白にそろえる"""
+    return text.replace("\u202f", " ").replace("\u00a0", " ")
+
+
 def matches(node, query):
-    values = [node.get("text", ""), node.get("content-desc", "")]
+    query = plain_spaces(query)
+    values = [plain_spaces(node.get(key, "")) for key in ("text", "content-desc")]
     if query.startswith("re:"):
         return any(re.fullmatch(query[3:], v) for v in values if v)
     return query in values

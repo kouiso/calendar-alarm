@@ -1,6 +1,6 @@
 package com.calendaralarm.ui
 
-import android.content.res.Resources
+import android.content.Context
 import androidx.annotation.StringRes
 import com.calendaralarm.R
 import com.calendaralarm.shared.logic.NextRingDay
@@ -32,34 +32,32 @@ internal sealed interface AlarmSavedNotice {
     }
 }
 
-internal fun nextRingClock(label: NextRingDay.Label): String = "%d:%02d".format(label.hour, label.minute)
-
 /** 一覧の行の「次」 */
-internal fun nextRingRowText(res: Resources, label: NextRingDay.Label): String =
-    ringDayText(res, label, R.string.alarms_next_today, R.string.alarms_next_tomorrow, R.string.alarms_next_date)
+internal fun nextRingRowText(context: Context, label: NextRingDay.Label): String =
+    ringDayText(context, label, R.string.alarms_next_today, R.string.alarms_next_tomorrow, R.string.alarms_next_date)
 
-internal fun alarmSavedNoticeText(res: Resources, notice: AlarmSavedNotice): String = when (notice) {
+internal fun alarmSavedNoticeText(context: Context, notice: AlarmSavedNotice): String = when (notice) {
     is AlarmSavedNotice.Rings ->
-        ringDayText(res, notice.label, R.string.alarm_saved_today, R.string.alarm_saved_tomorrow, R.string.alarm_saved_date)
-    AlarmSavedNotice.Off -> res.getString(R.string.alarm_saved_off)
-    AlarmSavedNotice.AllMuted -> res.getString(R.string.alarm_saved_all_muted)
-    AlarmSavedNotice.NotBooked -> res.getString(R.string.alarm_saved_not_booked)
-    AlarmSavedNotice.NoUpcoming -> res.getString(R.string.alarm_saved_no_upcoming)
+        ringDayText(context, notice.label, R.string.alarm_saved_today, R.string.alarm_saved_tomorrow, R.string.alarm_saved_date)
+    AlarmSavedNotice.Off -> context.getString(R.string.alarm_saved_off)
+    AlarmSavedNotice.AllMuted -> context.getString(R.string.alarm_saved_all_muted)
+    AlarmSavedNotice.NotBooked -> context.getString(R.string.alarm_saved_not_booked)
+    AlarmSavedNotice.NoUpcoming -> context.getString(R.string.alarm_saved_no_upcoming)
 }
 
 private fun ringDayText(
-    res: Resources,
+    context: Context,
     label: NextRingDay.Label,
     @StringRes today: Int,
     @StringRes tomorrow: Int,
     @StringRes later: Int,
 ): String {
-    val clock = nextRingClock(label)
+    val clock = DateTimeText.clock(context, label.hour, label.minute)
     return when (label.kind) {
-        NextRingDay.Kind.TODAY -> res.getString(today, clock)
-        NextRingDay.Kind.TOMORROW -> res.getString(tomorrow, clock)
-        NextRingDay.Kind.LATER -> res.getString(
-            later, label.date.monthNumber, label.date.dayOfMonth, res.getString(weekdayShortRes(label.date.dayOfWeek)), clock,
+        NextRingDay.Kind.TODAY -> context.getString(today, clock)
+        NextRingDay.Kind.TOMORROW -> context.getString(tomorrow, clock)
+        NextRingDay.Kind.LATER -> context.getString(
+            later, DateTimeText.format(context, DatePattern.SHORT_DATE_WEEKDAY, label.date), clock,
         )
     }
 }

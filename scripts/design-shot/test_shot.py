@@ -36,6 +36,13 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(shot.check(root, ["次 7:00", "スライドして停止", r"re:次 \d+:\d\d"], ["ミュート中"]), [])
         self.assertEqual(len(shot.check(root, ["ミュート中"], [r"re:次 .*"])), 2)
 
+    def test_narrow_and_no_break_spaces(self):
+        # 端末の ICU の版によって、時刻と AM/PM の間は U+202F か U+00A0 になる
+        root = tree(node("Next tomorrow 6:00\u202fAM"), node(desc="Start 9:00\u00a0AM"))
+        self.assertEqual(shot.check(root, ["Next tomorrow 6:00 AM", "Start 9:00 AM", r"re:Start \d:\d\d [AP]M"], []), [])
+        self.assertEqual(len(shot.check(root, [], ["Start 9:00 AM", r"re:.* 6:00 AM"])), 2)
+        self.assertEqual(shot.check(root, ["Start 9:00\u202fAM"], []), [])
+
     def test_timer_button_full_height(self):
         self.assertIsNone(shot.timer_button(tree(start_button(1700, 1892), tabs())))
 

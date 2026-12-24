@@ -22,11 +22,17 @@ object SettingsPreview {
 
     /** [eventMinuteOfDay] の予定を [minutesBefore] 分前に鳴らす時の時刻 ("8:50")。日をまたげば前日の時刻。 */
     fun ringClock(eventMinuteOfDay: Int, minutesBefore: Int): String =
-        clock(eventMinuteOfDay - minutesBefore)
+        clock(ringMinute(eventMinuteOfDay, minutesBefore))
+
+    /** [ringClock] の時刻を 0〜1439 の分で返す。書式は画面の側で決める */
+    fun ringMinute(eventMinuteOfDay: Int, minutesBefore: Int): Int = wrapToDay(eventMinuteOfDay - minutesBefore)
 
     /** [alarmMinuteOfDay] に鳴ったアラームを [snoozeMinutes] 分スヌーズした時の再鳴動時刻。 */
     fun snoozeClock(alarmMinuteOfDay: Int, snoozeMinutes: Int): String =
-        clock(alarmMinuteOfDay + snoozeMinutes)
+        clock(snoozeMinute(alarmMinuteOfDay, snoozeMinutes))
+
+    /** [snoozeClock] の時刻を 0〜1439 の分で返す */
+    fun snoozeMinute(alarmMinuteOfDay: Int, snoozeMinutes: Int): Int = wrapToDay(alarmMinuteOfDay + snoozeMinutes)
 
     /** 例に使う Google カレンダーの通知 (5分前)。デザイン正本の例「8:55（Google）」に合わせる。 */
     const val SAMPLE_GOOGLE_REMINDER_MINUTES = 5

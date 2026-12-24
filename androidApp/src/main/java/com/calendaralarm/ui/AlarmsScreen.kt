@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import com.calendaralarm.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,9 +60,6 @@ import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * 単発・曜日繰り返しアラーム一覧。例外日付きの「絶対起きる」系。
@@ -121,7 +119,7 @@ fun AlarmsScreen(
                                 onDismissRequest = { confirmDelete = false },
                                 title = { Text(stringResource(R.string.alarms_delete_title)) },
                                 text = {
-                                    Text(stringResource(R.string.alarms_delete_confirm, "%d:%02d".format(alarm.hour, alarm.minute), alarm.label))
+                                    Text(stringResource(R.string.alarms_delete_confirm, DateTimeText.clock(LocalContext.current, alarm.hour, alarm.minute), alarm.label))
                                 },
                                 confirmButton = {
                                     androidx.compose.material3.TextButton(
@@ -193,13 +191,15 @@ internal fun NextAlarmStrip(triggerAtMillis: Long, title: String) {
         Text(
             stringResource(
                 R.string.alarms_next_banner,
-                SimpleDateFormat("M/d(E) H:mm", Locale.getDefault()).format(Date(triggerAtMillis)),
+                DateTimeText.dateTime(LocalContext.current, DatePattern.SHORT_DATE_WEEKDAY, triggerAtMillis),
                 title,
             ),
             fontSize = 14.sp,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-            maxLines = 1,
+            // WHY: 12時間表記は時刻が長く、最後にある名前が1行に入らない
+            maxLines = if (DateTimeText.is24Hour(LocalContext.current)) 1 else 2,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -226,7 +226,7 @@ internal fun AlarmRow(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    "%d:%02d".format(alarm.hour, alarm.minute),
+                    DateTimeText.clock(LocalContext.current, alarm.hour, alarm.minute),
                     fontSize = 44.sp,
                     fontFamily = OutfitFontFamily,
                     fontWeight = if (ringing) FontWeight.Light else FontWeight.ExtraLight,
@@ -247,7 +247,7 @@ internal fun AlarmRow(
                 } else {
                     nextInstance?.let {
                         nextRingRowText(
-                            LocalContext.current.resources,
+                            LocalContext.current,
                             NextRingDay.of(it.triggerAtMillis, nowMillis),
                         )
                     }

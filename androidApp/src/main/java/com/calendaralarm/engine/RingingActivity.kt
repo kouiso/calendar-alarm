@@ -87,11 +87,10 @@ import com.calendaralarm.ui.theme.OutfitFontFamily
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import com.calendaralarm.ui.weatherWord
 import com.calendaralarm.shared.logic.RingRecord
+import com.calendaralarm.ui.DatePattern
+import com.calendaralarm.ui.DateTimeText
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * 鳴動画面。ロック・消灯の上に全面表示し、停止かスヌーズのどちらかを取るまで残る。
@@ -359,10 +358,10 @@ private fun RingingScreen(
     onSnooze: () -> Unit,
     onSnoozeAt: (Int) -> Unit,
 ) {
-    val time = SimpleDateFormat(RingingSlideSpec.TIME_PATTERN, Locale.getDefault()).format(Date(triggerAtMillis))
-    // 日付の書式は Locale.JAPAN のまま (端末の地域に従わせるのは別の仕事)。書式の文字だけ資源から引く
-    val date = SimpleDateFormat(stringResource(R.string.date_pattern_month_day_weekday), Locale.JAPAN)
-        .format(Date(triggerAtMillis))
+    val context = LocalContext.current
+    val time = DateTimeText.format(context, DatePattern.TIME, triggerAtMillis)
+    val timeFit = remember(time) { ringTimeFit(context, time) }
+    val date = DateTimeText.format(context, DatePattern.MONTH_DAY_WEEKDAY, triggerAtMillis)
     val accent = MaterialTheme.colorScheme.primary
     val onAccent = MaterialTheme.colorScheme.onPrimary
     // 鳴動画面はテーマに依らず常時ダーク (Night UI spec: bg #0A0C11 フラット)
@@ -449,10 +448,10 @@ private fun RingingScreen(
                         Text(
                             text = time,
                             modifier = Modifier.testTag(RING_TIME_TAG),
-                            fontSize = with(density) { (ringOuter * timeRatio).toSp() },
+                            fontSize = with(density) { (ringOuter * timeRatio * timeFit).toSp() },
                             fontFamily = OutfitFontFamily,
                             fontWeight = FontWeight.ExtraLight,
-                            letterSpacing = with(density) { (ringOuter * RingingSlideSpec.DIAL_TIME_LETTER_SPACING_PER_DIAL).toSp() },
+                            letterSpacing = with(density) { (ringOuter * RingingSlideSpec.DIAL_TIME_LETTER_SPACING_PER_DIAL * timeFit).toSp() },
                             color = Color(RingingSlideSpec.TEXT_ARGB),
                             maxLines = 1,
                             softWrap = false,

@@ -61,7 +61,7 @@
     <string name="alarm_edit_sound_selected">Selected</string>
     <string name="alarm_edit_title">Edit alarm</string>
     <string name="alarm_saved_all_muted">Saved. All alarms are muted, so it will not ring</string>
-    <string name="alarm_saved_date">Rings %3$s %1$d/%2$d at %4$s</string>
+    <string name="alarm_saved_date">Rings %1$s at %2$s</string>
     <string name="alarm_saved_no_upcoming">Saved. There is no upcoming ring</string>
     <string name="alarm_saved_not_booked">Saved. It is not scheduled yet</string>
     <string name="alarm_saved_off">Saved. This alarm is off</string>
@@ -74,7 +74,7 @@
     <string name="alarms_delete_title">Delete alarm</string>
     <string name="alarms_empty">No alarms</string>
     <string name="alarms_next_banner">Next alarm %1$s %2$s</string>
-    <string name="alarms_next_date">Next %3$s %1$d/%2$d %4$s</string>
+    <string name="alarms_next_date">Next %1$s %2$s</string>
     <string name="alarms_next_today">Next today %1$s</string>
     <string name="alarms_next_tomorrow">Next tomorrow %1$s</string>
     <string name="alarms_skipped_count">Skipped %1$d</string>
@@ -250,12 +250,13 @@
     <string name="rules_ai_working">Generating…</string>
     <string name="rules_any_keywords">Any of these keywords</string>
     <string name="rules_edit_title">Notification rule</string>
-    <string name="rules_end_time">End HH:mm</string>
+    <string name="rules_end_time">End</string>
     <string name="rules_exclude_keywords">Excluded keywords</string>
     <string name="rules_grant_access">Allow notification access</string>
     <string name="rules_required_keywords">Required keywords (comma separated)</string>
-    <string name="rules_start_time">Start HH:mm</string>
+    <string name="rules_start_time">Start</string>
     <string name="rules_target_apps">Apps (empty = all apps)</string>
+    <string name="rules_time_all_day">All day</string>
     <string name="rules_title">Notification alarms</string>
     <string name="rules_title_needs_permission">Notification alarms (needs permission)</string>
     <string name="settings_account_add_google">Add Google account</string>

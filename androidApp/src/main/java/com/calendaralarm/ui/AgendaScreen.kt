@@ -1,6 +1,6 @@
 package com.calendaralarm.ui
 
-import android.content.res.Resources
+import android.content.Context
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -51,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -59,6 +58,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.calendaralarm.CalendarAlarmApp
@@ -79,6 +79,7 @@ import androidx.compose.material.icons.filled.ViewColumn
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import com.calendaralarm.ui.theme.NightBanner
 import com.calendaralarm.ui.theme.NightChip
 import com.calendaralarm.ui.theme.NightDivider
@@ -99,11 +100,9 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
-private val tz = TimeZone.currentSystemDefault()
+// WHY: 時刻の文字は今の時間帯で書く。起動した時の値を持ち続けると、旅先で時間帯が変わった時に日付がずれる
+private val tz get() = TimeZone.currentSystemDefault()
 
 /** 予定画面のビュー種別 (元アプリ: 一覧/月/3日/日タイムライン)。 */
 internal enum class ViewMode {
@@ -186,7 +185,7 @@ fun AgendaScreen(
     )
 
     Column(Modifier.fillMaxSize()) {
-        NightPageTitle(SimpleDateFormat(stringResource(R.string.date_pattern_month_day_weekday), Locale.JAPAN).format(Date()))
+        NightPageTitle(DateTimeText.format(context, DatePattern.MONTH_DAY_WEEKDAY, System.currentTimeMillis()))
         // 板の .body: 上 6・左右 16・間 12
         Column(
             Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, top = 6.dp),
@@ -389,6 +388,7 @@ internal fun openedEventIsGone(instanceKey: String, loaded: List<AlarmRepository
 @Composable
 internal fun NextAlarmBanner(title: String?, triggerAtMillis: Long?, statusLine: String, showEvent: Boolean = true) {
     val accent = MaterialTheme.colorScheme.primary
+    val context = LocalContext.current
     Column(
         Modifier.fillMaxWidth()
             .clip(NightShapes.hero)
@@ -420,12 +420,14 @@ internal fun NextAlarmBanner(title: String?, triggerAtMillis: Long?, statusLine:
                             MaterialTheme.colorScheme.onSurface
                         },
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (triggerAtMillis != null) {
                     Text(
-                        SimpleDateFormat("H:mm", Locale.JAPAN).format(Date(triggerAtMillis)),
-                        fontSize = 36.sp,
+                        DateTimeText.format(context, DatePattern.TIME, triggerAtMillis),
+                        // WHY: 12時間表記の「10:44 PM」を 36 で書くと、題の幅が半分も残らない
+                        fontSize = if (DateTimeText.is24Hour(context)) 36.sp else 26.sp,
                         fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
                         fontWeight = FontWeight.Light,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -521,7 +523,7 @@ private fun DayHeader(date: LocalDate, showWeekNumber: Boolean = false) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "${date.monthNumber}/${date.dayOfMonth}(${weekdayShort(date.dayOfWeek)})",
+            DateTimeText.format(LocalContext.current, DatePattern.SHORT_DATE_WEEKDAY, date),
             fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
             fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
@@ -555,7 +557,7 @@ internal fun EventRow(
     onToggle: ((Boolean) -> Unit)? = null,
 ) {
     val ev = item.event
-    val res = LocalContext.current.resources
+    val context = LocalContext.current
     // 長さゼロ・23時間超のイベントも実質「終日」扱いにして 0:00/~0:00 表記を消す
     val effectiveAllDay = ev.allDay ||
         ev.endMillis - ev.startMillis >= 23L * 3_600_000L ||
@@ -568,12 +570,26 @@ internal fun EventRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // WHY: 幅は板の 50 を時刻の文字 (20sp) と同じ倍率で広げる。Android 14 以上は大きい sp ほど倍率が小さく、
-        // 50.sp のままだと文字の伸びに足りずに切れる
-        Column(Modifier.width(with(LocalDensity.current) { 20.sp.toDp() } * 2.5f)) {
+        // WHY: 板の幅 50 は「18:00」の長さで、「20:00」や「10:44 PM」は入らずに切れる。行で題の左がそろうよう、
+        // 一番長い時刻の幅を全部の行で取る。12時間表記は題の幅を残すため字も小さくする
+        val is24Hour = DateTimeText.is24Hour(context)
+        val timeSize = if (is24Hour) 20.sp else 16.sp
+        val longest = listOf(0, 10, 20, 22).flatMap { h -> listOf(0, 44).map { DateTimeText.clock(context, h, it) } }
+        // WHY: 大きい文字の設定では小さい字ほど大きく広がり、終わりの時刻の方が幅を取る
+        val timeWidth = maxOf(
+            widestText(
+                longest,
+                TextStyle(
+                    fontSize = timeSize, fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
+                    fontWeight = FontWeight.Medium, letterSpacing = 0.sp,
+                ),
+            ),
+            widestText(longest.map { "~$it" }, MaterialTheme.typography.labelSmall),
+        )
+        Column(Modifier.width(timeWidth)) {
             Text(
-                timeLabel(res, ev.startMillis, effectiveAllDay),
-                fontSize = 20.sp,
+                timeLabel(context, ev.startMillis, effectiveAllDay),
+                fontSize = timeSize,
                 fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
                 fontWeight = FontWeight.Medium,
                 // WHY: 既定の字間 0.5 が残ると「18:00」が 50 に収まらず折れる
@@ -585,7 +601,7 @@ internal fun EventRow(
             )
             if (!effectiveAllDay) {
                 Text(
-                    "~" + timeLabel(res, ev.endMillis, false),
+                    "~" + timeLabel(context, ev.endMillis, false),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -614,7 +630,7 @@ internal fun EventRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("event_reason_${ev.instanceKey}"),
                 )
             } else {
@@ -710,7 +726,7 @@ internal fun EventDetailSheet(
     weatherLoader: suspend (String) -> List<DailyForecast>?,
 ) {
     val ev = item.event
-    val res = LocalContext.current.resources
+    val context = LocalContext.current
     // 3状態。開始とリマインダーが混在する場合は開始側を初期値に
     var action by remember { mutableStateOf(item.startAction) }
     var minutes by remember { mutableIntStateOf(item.minutesBefore) }
@@ -743,16 +759,16 @@ internal fun EventDetailSheet(
                 lineHeight = 36.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 3,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                overflow = TextOverflow.Ellipsis,
             )
-            val start = timeLabel(res, ev.startMillis, ev.allDay)
+            val start = timeLabel(context, ev.startMillis, ev.allDay)
             val range = if (ev.allDay) {
                 start
             } else {
-                stringResource(R.string.agenda_time_range, start, timeLabel(res, ev.endMillis, false))
+                stringResource(R.string.agenda_time_range, start, timeLabel(context, ev.endMillis, false))
             }
             Text(
-                "${eventDate(ev).let { "${it.monthNumber}/${it.dayOfMonth}(${weekdayShort(it.dayOfWeek)})" }}  $range  ${item.calendarName}",
+                "${DateTimeText.format(context, DatePattern.SHORT_DATE_WEEKDAY, eventDate(ev))}  $range  ${item.calendarName}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -860,8 +876,8 @@ internal fun EventDetailSheet(
 
 // ---- 表示ヘルパ ----
 
-private fun timeLabel(res: Resources, millis: Long, allDay: Boolean): String =
-    if (allDay) res.getString(R.string.agenda_all_day) else SimpleDateFormat("H:mm", Locale.getDefault()).format(Date(millis))
+private fun timeLabel(context: Context, millis: Long, allDay: Boolean): String =
+    if (allDay) context.getString(R.string.agenda_all_day) else DateTimeText.format(context, DatePattern.TIME, millis)
 
 /** イベントの属する日付。終日イベントは UTC 0時基準なので UTC 解釈、それ以外はローカル。 */
 internal fun eventDate(ev: CalendarEvent): LocalDate {
@@ -900,12 +916,12 @@ internal fun EventWeatherCard(f: DailyForecast, location: String, forecastAtMill
                 stringResource(
                     R.string.agenda_forecast_at,
                     location,
-                    SimpleDateFormat("HH:mm", Locale.JAPAN).format(Date(forecastAtMillis)),
+                    DateTimeText.format(LocalContext.current, DatePattern.TIME_PADDED, forecastAtMillis),
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -947,11 +963,10 @@ private fun WeatherHeaderRow(f: com.calendaralarm.shared.model.NowForecast) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.width(16.dp))
-        val hourPattern = stringResource(R.string.time_pattern_hour)
-        val fmt = remember(hourPattern) { SimpleDateFormat(hourPattern, Locale.getDefault()) }
+        val context = LocalContext.current
         f.hourly.take(9).forEach { h ->
             Text(
-                "${fmt.format(Date(h.epochMillis))} ${weatherEmoji(h.weatherCode)} ${h.temperature.toInt()}°",
+                "${DateTimeText.format(context, DatePattern.HOUR, h.epochMillis)} ${weatherEmoji(h.weatherCode)} ${h.temperature.toInt()}°",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(end = 12.dp),
@@ -967,7 +982,7 @@ private fun WeatherHeaderRow(f: com.calendaralarm.shared.model.NowForecast) {
 @Composable
 internal fun RingTimesLine(item: AlarmRepository.AgendaItem, maxLines: Int = 1) {
     if (item.ringTimes.isEmpty()) return
-    val res = LocalContext.current.resources
+    val context = LocalContext.current
     val sources = mapOf(
         AlarmExpander.RingSource.APP_OFFSET to stringResource(R.string.agenda_ring_source_app),
         AlarmExpander.RingSource.EXTRA_REMINDER to stringResource(R.string.agenda_ring_source_extra),
@@ -977,14 +992,14 @@ internal fun RingTimesLine(item: AlarmRepository.AgendaItem, maxLines: Int = 1) 
     val itemFormat = stringResource(R.string.agenda_ring_time_item)
     val sep = stringResource(R.string.agenda_ring_time_sep)
     val text = item.ringTimes.joinToString(sep) { r ->
-        String.format(itemFormat, timeLabel(res, r.triggerAtMillis, false), sources[r.source].orEmpty())
+        String.format(itemFormat, timeLabel(context, r.triggerAtMillis, false), sources[r.source].orEmpty())
     }
     Text(
         stringResource(R.string.agenda_ring_times, text),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.primary,
         maxLines = maxLines,
-        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier.testTag("agenda_ring_times"),
     )
 }

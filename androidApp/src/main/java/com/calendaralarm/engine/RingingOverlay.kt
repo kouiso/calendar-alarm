@@ -30,11 +30,10 @@ import androidx.core.widget.TextViewCompat
 import com.calendaralarm.R
 import com.calendaralarm.shared.logic.SlideToStopRule
 import com.calendaralarm.ui.theme.AppPalette
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.math.roundToInt
 import com.calendaralarm.shared.logic.RingRecord
+import com.calendaralarm.ui.DatePattern
+import com.calendaralarm.ui.DateTimeText
 import kotlinx.coroutines.launch
 
 /**
@@ -226,8 +225,7 @@ object RingingOverlay {
 
         // 日付の札
         top.addView(TextView(context).apply {
-            text = SimpleDateFormat(context.getString(R.string.date_pattern_month_day_weekday), Locale.JAPAN)
-                .format(Date(triggerAtMillis))
+            text = DateTimeText.format(context, DatePattern.MONTH_DAY_WEEKDAY, triggerAtMillis)
             tag = RING_DATE_TAG
             textSize = RingingSlideSpec.DATE_TEXT_SP.toFloat()
             setTextColor(sub)
@@ -244,7 +242,7 @@ object RingingOverlay {
 
         // 二重の輪と時刻。大きさは入れ物 (RingDialArea) が枠の高さと幅から決める
         val timeView = TextView(context).apply {
-            text = SimpleDateFormat(RingingSlideSpec.TIME_PATTERN, Locale.getDefault()).format(Date(triggerAtMillis))
+            text = DateTimeText.format(context, DatePattern.TIME, triggerAtMillis)
             tag = RING_TIME_TAG
             setTextColor(fg)
             gravity = Gravity.CENTER
@@ -681,6 +679,8 @@ private class RingDialArea(
     private val dialGap: View,
     private val timeView: TextView,
 ) : LinearLayout(context) {
+    private val timeFit = ringTimeFit(context, timeView.text.toString())
+
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER
@@ -701,7 +701,7 @@ private class RingDialArea(
         // 0 の時に文字の大きさを変えると毎回の測りで大小が入れ替わり、再配置が止まらないので、高さが決まった時だけ変える
         if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             val timeRatio = RingingSlideSpec.dialTimeRatio(largeButtons)
-            val timePx = outerPx * timeRatio
+            val timePx = outerPx * timeRatio * timeFit
             if (timeView.textSize != timePx) timeView.setTextSize(TypedValue.COMPLEX_UNIT_PX, timePx)
             // View の字の間は文字の大きさに対する割合。Compose の「外の輪 × -4/290」と同じ長さにする
             val spacing = RingingSlideSpec.DIAL_TIME_LETTER_SPACING_PER_DIAL / timeRatio

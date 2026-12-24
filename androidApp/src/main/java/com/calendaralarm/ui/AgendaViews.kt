@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,13 +35,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.calendaralarm.R
@@ -58,7 +63,8 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 
-private val viewTz = TimeZone.currentSystemDefault()
+// WHY: 時刻の文字は今の時間帯で書く。起動した時の値を持ち続けると、旅先で時間帯が変わった時に予定を置く高さや日付がずれる
+private val viewTz get() = TimeZone.currentSystemDefault()
 
 /** 時間軸の予定の題と時刻の行の高さ。板の 1.35 倍 (17.5) は書体の高さより低く、短い予定で時刻が切れるので 20 にする */
 private val blockTitleLine = 20.sp
@@ -183,7 +189,7 @@ fun MonthView(
             val dayItems = byDay[day].orEmpty()
             Spacer(Modifier.height(12.dp))
             Text(
-                "${day.monthNumber}/${day.dayOfMonth}(${weekdayShort(day.dayOfWeek)})",
+                DateTimeText.format(LocalContext.current, DatePattern.SHORT_DATE_WEEKDAY, day),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 8.dp),
@@ -230,7 +236,7 @@ fun ThreeDayView(
             ) {
                 // 日ヘッダカード: 今日は板の --bd (outline)。テーマ色は「鳴る/オン」専用なので使わない (#51 PR3)
                 Text(
-                    "${date.dayOfMonth}(${weekdayShort(date.dayOfWeek)})",
+                    DateTimeText.format(LocalContext.current, DatePattern.DAY_WEEKDAY, date),
                     Modifier.fillMaxWidth()
                         .background(
                             if (date == today) MaterialTheme.colorScheme.outline else Color.Transparent,
@@ -254,7 +260,7 @@ fun ThreeDayView(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
-                            if (allDay) stringResource(R.string.agenda_all_day) else hm(item.event.startMillis),
+                            if (allDay) stringResource(R.string.agenda_all_day) else DateTimeText.format(LocalContext.current, DatePattern.TIME, item.event.startMillis),
                             fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
                             fontSize = 11.sp,
                             lineHeight = 15.4.sp,
@@ -326,7 +332,16 @@ fun DayTimelineView(
         }
         // WHY: 目盛りの幅・線・予定の左を同じ倍率で広げ、大きい文字の設定でも目盛りが切れず予定に重ならないようにする
         val axisScale = with(density) { axisTextSize.toDp() } / 11.dp
-        val axisWidth = 36.dp * axisScale
+        val context = LocalContext.current
+        val hourLabels = List(24) { DateTimeText.clock(context, it, 0, DatePattern.TIME_PADDED) }
+        // WHY: 12時間表記の「12:00 PM」は 36 に入らないので、一番長い目盛りまで広げる
+        val axisWidth = (36.dp * axisScale).let { base ->
+            if (DateTimeText.is24Hour(context)) {
+                base
+            } else {
+                maxOf(base, widestText(hourLabels, TextStyle(fontSize = axisTextSize, fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily)))
+            }
+        }
         Box(Modifier.fillMaxWidth().height(hourHeight * 24)) {
             // 時間目盛り
             repeat(24) { h ->
@@ -336,7 +351,7 @@ fun DayTimelineView(
                     verticalAlignment = Alignment.Top,
                 ) {
                     Text(
-                        "%02d:00".format(h),
+                        hourLabels[h],
                         Modifier.width(axisWidth).offset(y = (-7).dp * axisScale),
                         fontSize = axisTextSize,
                         // WHY: 行の高さの半分だけ上へずらし、文字の中央を線にそろえる
@@ -380,7 +395,7 @@ fun DayTimelineView(
                     )
                     if (durMin >= 45) {
                         Text(
-                            stringResource(R.string.agenda_time_range, hm(s), hm(e)),
+                            stringResource(R.string.agenda_time_range, DateTimeText.format(context, DatePattern.TIME, s), DateTimeText.format(context, DatePattern.TIME, e)),
                             fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
                             fontSize = 11.sp,
                             lineHeight = blockRangeLine,
@@ -394,7 +409,7 @@ fun DayTimelineView(
             // テーマ色は「鳴る/オン」専用なので、色表の赤で引く
             if (isToday) {
                 val lineColor = com.calendaralarm.ui.theme.StatusColors.nowLine
-                val label = stringResource(R.string.agenda_now_label, "%02d:%02d".format(nowMinute / 60, nowMinute % 60))
+                val label = stringResource(R.string.agenda_now_label, DateTimeText.clock(context, nowMinute / 60, nowMinute % 60, DatePattern.TIME_PADDED))
                 // WHY: 行の高さ (16sp) の半分だけ上へずらし、行の中央の線を今の時刻に置く。大きい文字では行も伸びる
                 val halfLine = 8.dp * (with(density) { 10.sp.toDp() } / 10.dp)
                 Row(
@@ -429,7 +444,13 @@ private fun minuteOfDay(millis: Long): Int {
     return t.hour * 60 + t.minute
 }
 
-private fun hm(millis: Long): String {
-    val t = kotlinx.datetime.Instant.fromEpochMilliseconds(millis).toLocalDateTime(viewTz)
-    return "%d:%02d".format(t.hour, t.minute)
+/** [texts] を1行で書いた時の一番広い幅 */
+@Composable
+internal fun widestText(texts: List<String>, style: TextStyle): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val merged = LocalTextStyle.current.merge(style)
+    return remember(texts, merged, density) {
+        with(density) { texts.maxOf { measurer.measure(it, merged, softWrap = false, maxLines = 1).size.width }.toDp() }
+    }
 }

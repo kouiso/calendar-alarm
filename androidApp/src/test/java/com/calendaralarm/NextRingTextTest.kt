@@ -21,45 +21,45 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class NextRingTextTest {
 
-    private val res get() = ApplicationProvider.getApplicationContext<Context>().resources
+    private val context get() = ApplicationProvider.getApplicationContext<Context>()
 
     private val today = NextRingDay.Label(NextRingDay.Kind.TODAY, LocalDate(2026, 11, 13), 7, 0)
     private val tomorrow = NextRingDay.Label(NextRingDay.Kind.TOMORROW, LocalDate(2026, 11, 14), 7, 0)
     private val later = NextRingDay.Label(NextRingDay.Kind.LATER, LocalDate(2026, 11, 15), 7, 0)
 
-    private fun notice(label: NextRingDay.Label) = alarmSavedNoticeText(res, AlarmSavedNotice.Rings(label))
+    private fun notice(label: NextRingDay.Label) = alarmSavedNoticeText(context, AlarmSavedNotice.Rings(label))
 
     @Test
     @Config(qualifiers = "ja")
     fun japaneseRowAndNotice() {
-        assertEquals("次 今日 7:00", nextRingRowText(res, today))
-        assertEquals("次 明日 7:00", nextRingRowText(res, tomorrow))
-        assertEquals("次 11/15(日) 7:00", nextRingRowText(res, later))
+        assertEquals("次 今日 7:00", nextRingRowText(context, today))
+        assertEquals("次 明日 7:00", nextRingRowText(context, tomorrow))
+        assertEquals("次 11/15(日) 7:00", nextRingRowText(context, later))
         assertEquals("今日 7:00 に鳴ります", notice(today))
         assertEquals("明日 7:00 に鳴ります", notice(tomorrow))
         assertEquals("11/15(日) 7:00 に鳴ります", notice(later))
-        assertEquals("保存しました。このアラームはオフです", alarmSavedNoticeText(res, AlarmSavedNotice.Off))
+        assertEquals("保存しました。このアラームはオフです", alarmSavedNoticeText(context, AlarmSavedNotice.Off))
         assertEquals(
             "保存しました。すべてのアラームをミュート中なので鳴りません",
-            alarmSavedNoticeText(res, AlarmSavedNotice.AllMuted),
+            alarmSavedNoticeText(context, AlarmSavedNotice.AllMuted),
         )
-        assertEquals("保存しました。まだ予約できていません", alarmSavedNoticeText(res, AlarmSavedNotice.NotBooked))
-        assertEquals("保存しました。この先に鳴る日がありません", alarmSavedNoticeText(res, AlarmSavedNotice.NoUpcoming))
+        assertEquals("保存しました。まだ予約できていません", alarmSavedNoticeText(context, AlarmSavedNotice.NotBooked))
+        assertEquals("保存しました。この先に鳴る日がありません", alarmSavedNoticeText(context, AlarmSavedNotice.NoUpcoming))
     }
 
     @Test
-    @Config(qualifiers = "en")
+    @Config(qualifiers = "en-rUS")
     fun englishRowAndNotice() {
-        assertEquals("Next today 7:00", nextRingRowText(res, today))
-        assertEquals("Next tomorrow 7:00", nextRingRowText(res, tomorrow))
-        assertEquals("Next Sun 11/15 7:00", nextRingRowText(res, later))
-        assertEquals("Rings today at 7:00", notice(today))
-        assertEquals("Rings tomorrow at 7:00", notice(tomorrow))
-        assertEquals("Rings Sun 11/15 at 7:00", notice(later))
-        assertEquals("Saved. This alarm is off", alarmSavedNoticeText(res, AlarmSavedNotice.Off))
-        assertEquals("Saved. All alarms are muted, so it will not ring", alarmSavedNoticeText(res, AlarmSavedNotice.AllMuted))
-        assertEquals("Saved. It is not scheduled yet", alarmSavedNoticeText(res, AlarmSavedNotice.NotBooked))
-        assertEquals("Saved. There is no upcoming ring", alarmSavedNoticeText(res, AlarmSavedNotice.NoUpcoming))
+        assertEquals("Next today 7:00 AM", nextRingRowText(context, today))
+        assertEquals("Next tomorrow 7:00 AM", nextRingRowText(context, tomorrow))
+        assertEquals("Next Sun, 11/15 7:00 AM", nextRingRowText(context, later))
+        assertEquals("Rings today at 7:00 AM", notice(today))
+        assertEquals("Rings tomorrow at 7:00 AM", notice(tomorrow))
+        assertEquals("Rings Sun, 11/15 at 7:00 AM", notice(later))
+        assertEquals("Saved. This alarm is off", alarmSavedNoticeText(context, AlarmSavedNotice.Off))
+        assertEquals("Saved. All alarms are muted, so it will not ring", alarmSavedNoticeText(context, AlarmSavedNotice.AllMuted))
+        assertEquals("Saved. It is not scheduled yet", alarmSavedNoticeText(context, AlarmSavedNotice.NotBooked))
+        assertEquals("Saved. There is no upcoming ring", alarmSavedNoticeText(context, AlarmSavedNotice.NoUpcoming))
     }
 
     @Test

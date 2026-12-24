@@ -3,6 +3,7 @@ package com.calendaralarm
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
@@ -337,6 +338,33 @@ class RingingOverlayMatchesScreenTest {
 
         assertEquals("7:05", (root.findViewWithTag<View>(RING_TIME_TAG) as TextView).text.toString())
         assertEquals("11月16日 (月)", (root.findViewWithTag<View>(RING_DATE_TAG) as TextView).text.toString())
+    }
+
+    /** 12時間表記は文字が長いので、内の輪に収まるまで縮める。24時間表記の大きさは変えない (#293) */
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h740dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `12時間表記の時刻は両方の画面で輪に収まる`() {
+        Settings.System.putString(app.contentResolver, Settings.System.TIME_12_24, "12")
+        val triggerAt = Calendar.getInstance().apply { clear(); set(2026, Calendar.NOVEMBER, 16, 22, 44) }.timeInMillis
+        launchScreen("default", large = false, triggerAt = triggerAt, eventStart = triggerAt + 15 * 60_000L)
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithTag(RING_TIME_TAG, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val screen = layouts.single()
+        assertEquals("10:44 PM", screen.layoutInput.text.text)
+        val inner = RingingSlideSpec.dialInnerRatio(largeButtons = false)
+        val screenDial = screenBounds(RING_DIAL_TAG).width * inner
+        assertTrue("鳴動画面: 時刻 ${screen.size.width} 内の輪 $screenDial", screen.size.width <= screenDial)
+
+        val root = overlay(triggerAt = triggerAt)
+        val time = root.findViewWithTag<TextView>(RING_TIME_TAG)
+        assertEquals("10:44 PM", time.text.toString())
+        assertEquals("Mon, Nov 16", root.findViewWithTag<TextView>(RING_DATE_TAG).text.toString())
+        val overlayWidth = time.paint.measureText(time.text.toString())
+        val overlayDial = viewBounds(root, RING_DIAL_TAG).width * inner
+        assertTrue("重ねて出す側: 時刻 $overlayWidth 内の輪 $overlayDial", overlayWidth <= overlayDial)
+        assertEquals("字の大きさの割合", screen.layoutInput.style.fontSize.value / screenDial, time.textSize / overlayDial, 0.01f)
     }
 
     @Test
