@@ -300,14 +300,11 @@ class DeviceStorageTest {
     @Test
     fun `印があり元が残っていれば、写し直さずに元を消す`() {
         writeWithPendingWal(ceDb, "x")
-        val leftovers = listOf(ceDb, side(ceDb, "-wal")).map { Triple(it, it.readBytes(), it.lastModified()) }
+        val leftovers = listOf(ceDb, side(ceDb, "-wal")).map { it to it.readBytes() }
         DeviceStorage.databaseContext(launch())
         write(deDb, "newer")
-        // 消し損ねた元は、写した時の中身と更新時刻のまま残る
-        leftovers.forEach { (file, bytes, modifiedAt) ->
-            file.writeBytes(bytes)
-            assertTrue(file.setLastModified(modifiedAt))
-        }
+        // 消し損ねた元は、写した時の中身のまま残る
+        leftovers.forEach { (file, bytes) -> file.writeBytes(bytes) }
         assertOpensDevice(DeviceStorage.databaseContext(launch()))
         assertEquals(listOf("x", "newer"), read(deDb))
         assertNoOldFiles()
@@ -372,6 +369,44 @@ class DeviceStorageTest {
         assertEquals(listOf("x"), read(deDb))
         assertEquals(listOf(listOf("by old version")), keptRows())
         assertNoOldFiles()
+    }
+
+    @Test
+    fun `長さと更新時刻が元と同じでも、中身が違う DB は退避する`() {
+        write(ceDb, "x")
+        val (length, modifiedAt) = ceDb.length() to ceDb.lastModified()
+        DeviceStorage.databaseContext(launch())
+        write(ceDb, "y")
+        assertTrue(ceDb.setLastModified(modifiedAt))
+        assertEquals("前提: 長さが同じ", length, ceDb.length())
+        assertOpensDevice(DeviceStorage.databaseContext(launch()))
+        assertEquals(listOf("x"), read(deDb))
+        assertEquals(listOf(listOf("y")), keptRows())
+    }
+
+    @Test
+    fun `本体が移行の残りのままでも、WAL だけ変わっていれば退避する`() {
+        writeWithPendingWal(ceDb, "x")
+        val main = ceDb.readBytes()
+        DeviceStorage.databaseContext(launch())
+        writeWithPendingWal(ceDb, "by old version")
+        ceDb.writeBytes(main)
+        assertOpensDevice(DeviceStorage.databaseContext(launch()))
+        assertEquals(listOf("x"), read(deDb))
+        assertTrue(File(kept, "1/$NAME-wal").length() > 0)
+        assertNoOldFiles()
+    }
+
+    @Test
+    fun `印が空なら、残った DB を消さずに退避する`() {
+        write(ceDb, "x")
+        val main = ceDb.readBytes()
+        DeviceStorage.databaseContext(launch())
+        ceDb.writeBytes(main)
+        marker.writeText("")
+        assertOpensDevice(DeviceStorage.databaseContext(launch()))
+        assertEquals(listOf("x"), read(deDb))
+        assertEquals(listOf(listOf("x")), keptRows())
     }
 
     @Test

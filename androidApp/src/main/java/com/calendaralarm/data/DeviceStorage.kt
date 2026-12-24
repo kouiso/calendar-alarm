@@ -7,6 +7,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.lang.ref.WeakReference
+import java.security.DigestInputStream
+import java.security.MessageDigest
 
 /**
  * 最初のロック解除の前でも読める置き場 (端末保護領域) の入口 (#236)。
@@ -71,7 +73,8 @@ object DeviceStorage {
 
         val deviceDir = databaseDir(device)
         val hadOldDatabase = File(oldDir, DB_NAME).exists()
-        val copied = fingerprints(oldDir)
+        // WHY: 読めない時は空の印にする。次の起動では移行の残りと見なさず、消さずに退避する側に倒れる
+        val copied = runCatching { fingerprints(oldDir) }.getOrDefault(emptyList())
         if (!copyDatabase(oldDir, deviceDir, DB_NAME)) return stayOnOldStorage(app)
         if (!placeMarker(marker(app), copied)) {
             // WHY: 元が無い時に行き先を消すと、バックアップから戻った DB を失う
@@ -137,21 +140,29 @@ object DeviceStorage {
         return app
     }
 
-    /** [dir] の DB のファイルごとの「名前 長さ 更新時刻」 */
+    /** [dir] の DB のファイルごとの「名前 中身の SHA-256」 */
     private fun fingerprints(dir: File): List<String> =
-        DB_FILE_SUFFIXES.map { File(dir, DB_NAME + it) }.filter { it.exists() }
-            .map { "${it.name} ${it.length()} ${it.lastModified()}" }
+        DB_FILE_SUFFIXES.map { File(dir, DB_NAME + it) }.filter { it.exists() }.map { "${it.name} ${sha256(it)}" }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        DigestInputStream(file.inputStream(), digest).use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (input.read(buffer) >= 0) Unit
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 
     /**
      * 移行済みの端末で、通常の領域に残った DB を片付ける。写した時から変わっていない物は移行の残りなので消す。
      * それ以外は、移した後に #266 を含まない版が書いた物なので、消さずに退避する。
-     * WHY: 印との新旧で比べると、端末の時計が戻っている間に書かれた DB を移行の残りと取り違えて消す
+     * WHY: 更新時刻で比べると、端末の時計が戻っている間に書かれた DB を移行の残りと取り違えて消す
      * WHY: 写し戻さないのは、その版が作った空に近い DB で、移した本物を上書きしうるため
      */
     private fun clearOldDatabase(app: Context, oldDir: File) {
-        val copied = runCatching { marker(app).readLines() }.getOrDefault(emptyList())
-        val writtenAfterMove = File(oldDir, DB_NAME).exists() && !copied.containsAll(fingerprints(oldDir))
-        if (writtenAfterMove && !keepAside(oldDir, File(app.noBackupFilesDir, KEPT_DIR))) {
+        val isLeftover = !File(oldDir, DB_NAME).exists() ||
+            runCatching { marker(app).readLines().containsAll(fingerprints(oldDir)) }.getOrDefault(false)
+        if (!isLeftover && !keepAside(oldDir, File(app.noBackupFilesDir, KEPT_DIR))) {
             Log.w(TAG, "could not keep the newer old database aside, leaving it in place")
             return
         }
