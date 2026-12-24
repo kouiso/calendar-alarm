@@ -1,19 +1,26 @@
 package com.calendaralarm
 
+import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.UserManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ActivityScenario
 import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
+import com.calendaralarm.data.DeviceStorage
+import com.calendaralarm.data.RingSettingsSnapshot
+import com.calendaralarm.data.SettingsRepository.Settings
 import com.calendaralarm.data.db.ScheduledInstanceEntity
 import com.calendaralarm.engine.AlarmService
+import com.calendaralarm.engine.LARGE_STOP_TAG
 import com.calendaralarm.engine.RingingActivity
 import com.calendaralarm.engine.SLIDE_THUMB_TAG
 import com.calendaralarm.shared.model.AlarmInstance
@@ -25,11 +32,13 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -111,6 +120,35 @@ class RingingActivityDarkThemeTest {
             dark.rgb(),
             rgb(actual),
         )
+    }
+
+    @Test
+    fun `最初のロック解除の前の鳴動画面は、設定の写しどおりに大ボタンで描く`() {
+        val prefs = DeviceStorage.deviceContext(app).getSharedPreferences(RingSettingsSnapshot.PREFS, Context.MODE_PRIVATE)
+        // アプリの見張りが最初の値を写し終えてから書く。先に書くと上書きされる
+        val end = System.currentTimeMillis() + 5_000
+        while (prefs.all.isEmpty() && System.currentTimeMillis() < end) Thread.sleep(20)
+        assertTrue(RingSettingsSnapshot(app).write(RingSettingsSnapshot.Fields.of(Settings(largeButtons = true))))
+        val id = "tm:locked-large"
+        runBlocking {
+            app.container.db.scheduledInstances().upsert(
+                listOf(
+                    ScheduledInstanceEntity.of(
+                        AlarmInstance(id, System.currentTimeMillis(), "LockedCheck", AlarmKind.TIMER),
+                    ),
+                ),
+            )
+        }
+        val userManager = shadowOf(app.getSystemService(UserManager::class.java))
+        try {
+            userManager.setUserUnlocked(false)
+            scenario = ActivityScenario.launch(RingingActivity.intent(app, id))
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithTag(LARGE_STOP_TAG).fetchSemanticsNodes().isNotEmpty()
+            }
+        } finally {
+            userManager.setUserUnlocked(true)
+        }
     }
 
     /**

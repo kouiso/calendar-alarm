@@ -618,7 +618,7 @@ class AlarmRepository(
         val prev = stopConfirms.get(root)
         val rerings = prev?.rerings ?: 0
         val now = nowMillis()
-        val s = settings.flow.first()
+        val s = settings.forRing()
         val arm = StopConfirmPolicy.shouldArm(
             enabled = s.confirmAfterStop,
             muteAll = s.muteAll,
@@ -767,7 +767,7 @@ class AlarmRepository(
         // 待っている間に親のアラームを OFF・削除されたら鳴らし直さない。resync は PENDING しか
         // 取り消さないので、FIRED のまま待つ行はここで確かめる
         val enabledAlarmIds = db.standaloneAlarms().all().filter { it.enabled }.map { it.id }.toSet()
-        val muteAll = ScheduleSettings.of(settings.flow.first()).muteAll
+        val muteAll = ScheduleSettings.of(settings.forRing()).muteAll
         val orphaned = candidates.filter { (_, state) ->
             state == AlarmState.FIRED.name || state == AlarmState.PENDING.name
         }.map { it.first }.filter { inst ->
@@ -1105,12 +1105,12 @@ class AlarmRepository(
      * DB の PENDING を近い順に AlarmManager へ張り直す (#356)。カレンダーは読まない。
      * 期限切れと猶予内の過ぎた行の扱いは [resync] と同じ。期限切れ以外は、行の状態と時刻を変えない。
      * 復元の門は呼び出し側が待つ (ロック中の起動では待てないため)。
-     * 設定 (すべてミュート) も読むので、ロック解除の前の起動ではこのままでは使えない。
+     * 設定 (すべてミュート) は、最初のロック解除の前なら写しを読む (#266)。
      * @return 予約できた件数
      */
     suspend fun rearmPending(reason: String): Int = withContext(Dispatchers.IO) {
         val now = Clock.System.now().toEpochMilliseconds()
-        val muteAll = ScheduleSettings.of(settings.flow.first()).muteAll
+        val muteAll = ScheduleSettings.of(settings.forRing()).muteAll
         val armed = ringTransitionLock.withLock {
             val enabledAlarmIds = db.standaloneAlarms().all().filter { it.enabled }.map { it.id }.toSet()
             val rows = db.scheduledInstances().pending().mapNotNull { it.toRowOrNull() }

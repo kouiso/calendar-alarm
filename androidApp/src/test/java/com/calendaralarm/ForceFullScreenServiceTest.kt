@@ -1,9 +1,14 @@
 package com.calendaralarm
 
+import android.content.Context
 import android.content.Intent
 import android.media.MediaPlayer
 import android.os.Looper
+import android.os.UserManager
 import androidx.test.core.app.ApplicationProvider
+import com.calendaralarm.data.DeviceStorage
+import com.calendaralarm.data.RingSettingsSnapshot
+import com.calendaralarm.data.SettingsRepository.Settings
 import com.calendaralarm.data.db.ScheduledInstanceEntity
 import com.calendaralarm.engine.AlarmService
 import com.calendaralarm.engine.RingingOverlay
@@ -115,6 +120,31 @@ class ForceFullScreenServiceTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse("オーバーレイ許可があっても出さないこと", RingingOverlay.isShowing())
         assertTrue(waitUntil(3_000) { audits().any { it.first == "WARN" && "フルスクリーン強制OFF" in it.second } })
+    }
+
+    @Test
+    fun `最初のロック解除の前に鳴る時は、設定の写しどおりに鳴らす`() {
+        // アプリの見張りが最初の値を写し終えてから書く。先に書くと上書きされる
+        waitUntil(5_000) {
+            DeviceStorage.deviceContext(app).getSharedPreferences(RingSettingsSnapshot.PREFS, Context.MODE_PRIVATE)
+                .all.isNotEmpty()
+        }
+        val snapshot = Settings(forceFullScreen = false, vibrateWhileRinging = false, ignoreDnd = false)
+        assertTrue(RingSettingsSnapshot(app).write(RingSettingsSnapshot.Fields.of(snapshot)))
+        seed("fsi-locked")
+        val userManager = shadowOf(app.getSystemService(UserManager::class.java))
+        try {
+            userManager.setUserUnlocked(false)
+            val c = start("fsi-locked")
+            assertTrue(waitUntil(5_000) { c.get().isPlaying() })
+            val n = shadowOf(c.get()).lastForegroundNotification!!
+            assertNull(n.fullScreenIntent)
+            assertEquals(AlarmService.CHANNEL_ID_NOVIB_DND, n.channelId)
+            assertTrue(waitUntil(3_000) { StopUiPermissions.lastProbedVibrate != null })
+            assertEquals("鳴らす本体も写しを読む", false, StopUiPermissions.lastProbedVibrate)
+        } finally {
+            userManager.setUserUnlocked(true)
+        }
     }
 
     @Test
