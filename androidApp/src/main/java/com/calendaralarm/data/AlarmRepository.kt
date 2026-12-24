@@ -1489,41 +1489,22 @@ class AlarmRepository(
 
     // ---- 設定更新 ----
 
-    /**
-     * 保存して予約し直すまで待ち、保存した id を返す。
-     * WHY: 画面を閉じると呼び出し側は打ち切られる。保存と予約が途中で消えないよう appScope で最後まで動かす
-     */
-    suspend fun upsertStandaloneAlarm(alarm: StandaloneAlarm): Long = appScope.async(Dispatchers.IO) {
+    /** 保存して予約し直すまで待ち、保存した id を返す */
+    suspend fun upsertStandaloneAlarm(alarm: StandaloneAlarm): Long {
         val entity = alarm.toEntity()
-        val (id, missed) = db.withTransaction {
-            // WHY: 過ぎた回が残っていると、後の整理が1回のみのアラームを消費済みとして OFF にする。保存と一緒に見逃しにする
-            val missed = if (entity.id == 0L) 0 else missOverdueRowsOf(entity.id)
-            val rowId = db.standaloneAlarms().upsert(entity)
-            val id = if (entity.id == 0L) rowId else entity.id
-            if (alarm.enabled && alarm.effectiveRepeatMode() == RepeatMode.ONCE) {
-                // 単発アラームの再有効化は消費のリセット。終端行を消して
-                // 消費判定 (終端行の有無) に引っかからないようにする
-                db.scheduledInstances().deleteTerminalByAlarmId(id)
-            }
-            id to missed
+        val id = if (entity.id == 0L) db.standaloneAlarms().upsert(entity) else {
+            db.standaloneAlarms().upsert(entity); entity.id
         }
-        if (missed > 0) appScope.launch(Dispatchers.IO) { onMissed?.invoke(missed) }
+        if (alarm.enabled && alarm.effectiveRepeatMode() == RepeatMode.ONCE) {
+            // 単発アラームの再有効化は消費のリセット。終端行を消して
+            // 消費判定 (終端行の有無) に引っかからないようにする
+            db.scheduledInstances().deleteTerminalByAlarmId(id)
+        }
         // WHY: 前の保存で鳴り始めた回を、今回の保存で鳴る回と取り違えない (#280)
         standaloneAccepted.update { all -> all.filterKeys { !it.startsWith("sa:$id:") } }
         // 予約は再同期で整理する
         resync("alarm:$id updated")
-        id
-    }.await()
-
-    /** [alarmId] の期限を過ぎた鳴動待ちの行を MISSED にし、変えた行の数を返す。アラーム本体は OFF にしない */
-    private suspend fun missOverdueRowsOf(alarmId: Long): Int {
-        val now = Clock.System.now().toEpochMilliseconds()
-        val cutoff = now - AlarmExpander.FIRE_GRACE.inWholeMilliseconds
-        val rows = db.scheduledInstances().pending().filter { it.standaloneAlarmId == alarmId }.associateBy { it.id }
-        val ids = ScheduleReconciler.overdueIds(rows.values.mapNotNull { it.toRowOrNull() }, now)
-            .filter { db.scheduledInstances().setMissedIfOverduePending(it, cutoff) > 0 }
-        ids.forEach { audit("MISS", it, rows[it]) }
-        return ids.size
+        return id
     }
 
     /** 保存した直後の [alarmId] が次に鳴る時刻。実際に予約した行から読む。予約が無ければ null (#280) */
