@@ -253,6 +253,8 @@ struct CalendarEventDTO: Codable, Identifiable, Hashable {
     var googleEventType: String? = nil
     /// 予定あり／なし (Availability の生値)。取れない時は nil (= 不明)
     var availability: String? = nil
+    /// NOTE: 繰り返しの予定の回か。Optional でないと、この欄の無い前の版の store.json が読めず設定が全部消える。nil は shared が false と読む
+    var recurring: Bool? = nil
 
     /// Models.kt の instanceKey と同じ規則 ("calendarId:id:startMillis")
     var instanceKey: String { "\(calendarId):\(id):\(startMillis)" }
@@ -492,6 +494,22 @@ struct PlanResult: Codable {
     var toFireNow: [AlarmInstanceDTO]
 }
 
+struct CarryRequest: Codable {
+    var overrides: [String: EventOverrideDTO]
+    var events: [CalendarEventDTO]
+    var nowMillis: Int64
+    var keepPastMillis: Int64
+    var fromMillis: Int64
+    var untilMillis: Int64
+}
+
+struct CarryResult: Codable {
+    var overrides: [String: EventOverrideDTO]
+    var moved: [String: String]
+    var dropped: Set<String>
+    var originAdded: Set<String> = []
+}
+
 // MARK: - アプリ内永続化モデル
 
 /// アカウント (EventKit のソース。Gmail・iCloud など) 単位の設定 (局長決定6, #74)。
@@ -564,6 +582,11 @@ struct DisplayEvent: Identifiable, Hashable {
     /// 行のスイッチを押せなくする (Android の `AgendaItem.switchLocked` と同じ規則)。
     /// ON で戻る先が鳴らない時だけ押せなくする。ON で通知に戻る行は、今 OFF でも入れられるように残す
     var switchLocked: Bool { calendarOff || accountOff || allDayOff || (muteAll && restoreSilenced) }
+}
+
+/// NOTE: 開いている予定が一覧から無くなったか。0件は「読めなかった」と区別できないので、無くなったとは決めない
+func openedEventIsGone(_ instanceKey: String, from lastEvents: [CalendarEventDTO]) -> Bool {
+    !lastEvents.isEmpty && !lastEvents.contains { $0.instanceKey == instanceKey }
 }
 
 enum InstanceState: String, Codable {

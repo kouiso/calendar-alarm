@@ -1,9 +1,11 @@
 package com.calendaralarm.shared
 
+import com.calendaralarm.shared.bridge.SharedBridge
 import com.calendaralarm.shared.logic.OverrideCarry
 import com.calendaralarm.shared.model.CalendarEvent
 import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.shared.model.EventOverride
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -146,5 +148,23 @@ class OverrideCarryTest {
         val r = reconcile(mapOf("1:9:$x" to mute), listOf(ev("9", y, recurring = true)), until = now + 42 * day)
         assertEquals(emptyMap(), r.moved)
         assertEquals(mapOf("1:9:$x" to mute), r.overrides)
+    }
+
+    @Test
+    fun SharedBridgeのcarryOverridesはreconcileと同じ結果を返す() {
+        val overrides = mapOf("1:7:${now + 2 * hour}" to thirty, "1:5:${now - 3 * day}" to mute)
+        val events = listOf(ev("7", now + 3 * hour))
+        val request = SharedBridge.CarryRequest(overrides, events, now, day, now - 14 * day, now + 28 * day)
+        val out = SharedBridge.carryOverrides(Json.encodeToString(SharedBridge.CarryRequest.serializer(), request))
+        val expected = reconcile(overrides, events)
+        assertEquals(
+            SharedBridge.CarryResult(expected.overrides, expected.moved, expected.dropped),
+            Json.decodeFromString(SharedBridge.CarryResult.serializer(), out),
+        )
+    }
+
+    @Test
+    fun SharedBridgeのcarryOverridesは読めないJSONで空文字を返す() {
+        assertEquals("", SharedBridge.carryOverrides("{"))
     }
 }

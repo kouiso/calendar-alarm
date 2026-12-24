@@ -13,6 +13,7 @@ final class Engine: ObservableObject {
 
     let store: Store
     let reader = EventKitReader()
+    private let calendar: CalendarReading
     private let scheduler: AlarmScheduler
     /// resync が読む・消す・足す OS の通知
     private let notifications: NotificationCenterPort
@@ -49,12 +50,14 @@ final class Engine: ObservableObject {
     /// アプリ自身が作った Engine の数 (差し替え口なしで作ったもの)。試験の母体が自分の Engine を動かしていないことの確認用
     private(set) static var appEngineCount = 0
 
-    /// [scheduler] [store] [notifications] はテストで OS の予約失敗を再現し、端末の保存データと
+    /// [scheduler] [store] [notifications] [calendar] はテストで OS の予約失敗を再現し、端末の保存データと
     /// 通知の予約を触らないための差し替え口。アプリは渡さない
-    init(scheduler: AlarmScheduler? = nil, store: Store? = nil, notifications: NotificationCenterPort? = nil) {
+    init(scheduler: AlarmScheduler? = nil, store: Store? = nil, notifications: NotificationCenterPort? = nil,
+         calendar: CalendarReading? = nil) {
         if scheduler == nil { Self.appEngineCount += 1 }
         self.store = store ?? Store()
         self.notifications = notifications ?? SystemNotificationCenter()
+        self.calendar = calendar ?? reader
         if let scheduler {
             self.scheduler = scheduler
         } else if #available(iOS 26.0, *) {
@@ -194,18 +197,28 @@ final class Engine: ObservableObject {
         // カレンダー読込 (権限無しでも既存予約は消さない: disabled 展開で desired から外すだけ)
         var events: [CalendarEventDTO] = []
         var calendarsOk = false
-        if reader.authorizationGranted {
+        if calendar.authorizationGranted {
             // 過去側はグレース幅でなく14日に広げる (Android と同じ)。スヌーズ連鎖が
             // 親予定の開始から長く伸びても liveEventKeys が親を見失わない。
             // 未来側は「何分前」の最大分だけ horizon より先まで読む (#143, Android と同じ)。
             // 開始が horizon より先でも、共通リマインダーなどの前倒しで鳴動が horizon 内に入るため。
             // 予約の範囲は shared の展開が鳴動時刻で horizon に切るので変わらない
             let leadMinutes = Self.fetchLeadMinutes(store.state)
-            events = reader.events(
-                from: Date(timeIntervalSince1970: TimeInterval(now) / 1000 - Double(horizonDays) * 86_400),
-                to: Date(timeIntervalSince1970: TimeInterval(horizon) / 1000 + Double(leadMinutes) * 60))
-            store.setCalendars(reader.calendars())
+            let fromMillis = now - Int64(horizonDays) * 86_400_000
+            let untilMillis = horizon + Int64(leadMinutes) * 60_000
+            events = calendar.events(
+                from: Date(timeIntervalSince1970: TimeInterval(fromMillis) / 1000),
+                to: Date(timeIntervalSince1970: TimeInterval(untilMillis) / 1000))
+            store.setCalendars(calendar.calendars())
             store.setLastEvents(events)
+            // WHY: 読めない時に呼ぶと、どの指定も予定が消えたように見える。読めた時だけ引き継ぐ (#283)
+            if let carry = SharedDomain.carryOverrides(CarryRequest(
+                overrides: store.state.overrides, events: events, nowMillis: now, keepPastMillis: 86_400_000,
+                fromMillis: fromMillis, untilMillis: untilMillis)) {
+                store.applyOverrideCarry(carry)
+            } else {
+                store.audit("OVERRIDE_CARRY_FAIL", "shared carry returned nil")
+            }
             calendarsOk = true
         } else {
             store.audit("CAL_SKIP", "permission not granted (reason=\(reason))")
@@ -1012,7 +1025,7 @@ final class Engine: ObservableObject {
             store.audit("SOUND_RESTORE", "\(id): 前の音で予約し直し")
             return true
         } catch {
-            if !Self.isRegeneratedByExpand(rec.instance, calendarReadable: reader.authorizationGranted) {
+            if !Self.isRegeneratedByExpand(rec.instance, calendarReadable: calendar.authorizationGranted) {
                 // 展開で作り直せない行 (カレンダーを読めない間の予定を含む) は、記録を消すと二度と鳴らない。
                 // 予約 id を空にして、次の resync で拾い直させる
                 store.putScheduled(ScheduledRecord(instance: rec.instance, state: .pending,

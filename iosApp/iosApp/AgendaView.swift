@@ -107,6 +107,10 @@ struct AgendaView: View {
             EventDetailSheet(display: ev, weather: weatherByLoc[ev.event.location],
                              weatherAt: weatherAtByLoc[ev.event.location])
         }
+        .onChange(of: store.state.lastEvents) { _, events in
+            // WHY: 時刻が動いた予定の指定は新しいキーへ移る。古い予定の詳細で選んでも効かないので閉じる (#283)
+            if let ev = selected?.event, openedEventIsGone(ev.instanceKey, from: events) { selected = nil }
+        }
         .task { await refreshWeather() }
         .task { await center.refresh(engine) }
     }
@@ -400,13 +404,36 @@ struct RingStatusSummary {
     let hasNextAlarm: Bool
     var allMuted: Bool = false
 
+    /// NOTE: shared の RingStatus.Kind と同じ名前。iOS は音量を読めないので ALARM_MUTED を作らない
+    enum Kind: String {
+        case missingPermission = "MISSING_PERMISSION"
+        case allMuted = "ALL_MUTED"
+        case missedRecently = "MISSED_RECENTLY"
+        case noAlarm = "NO_ALARM"
+        case ready = "READY"
+    }
+
+    var kind: Kind {
+        if missingPermissions > 0 { return .missingPermission }
+        if allMuted { return .allMuted }
+        if recentMissed > 0 { return .missedRecently }
+        return hasNextAlarm ? .ready : .noAlarm
+    }
+
+    var shownMissingPermissions: Int { max(0, missingPermissions) }
+    var shownRecentMissed: Int { max(0, recentMissed) }
+    var showPermissionBanner: Bool { shownMissingPermissions > 0 }
+    var showMissedBanner: Bool { shownRecentMissed > 0 }
+
     var line: String {
-        if missingPermissions > 0 { return String(localized: "許可が\(missingPermissions)つ足りません。このままだと鳴らないことがあります") }
+        switch kind {
+        case .missingPermission: return String(localized: "許可が\(missingPermissions)つ足りません。このままだと鳴らないことがあります")
         // NOTE: iOS の resync は、スヌーズ中の回を全ミュートの間も持ち越して鳴らす
-        if allMuted { return String(localized: "すべてのアラームをミュート中です。通知・タイマー・スヌーズ中のアラームは届きます") }
-        if recentMissed > 0 { return String(localized: "直近24時間に鳴らせなかったアラームが\(recentMissed)件あります") }
-        if !hasNextAlarm { return String(localized: "予約中のアラームはありません") }
-        return String(localized: "鳴る準備ができています")
+        case .allMuted: return String(localized: "すべてのアラームをミュート中です。通知・タイマー・スヌーズ中のアラームは届きます")
+        case .missedRecently: return String(localized: "直近24時間に鳴らせなかったアラームが\(recentMissed)件あります")
+        case .noAlarm: return String(localized: "予約中のアラームはありません")
+        case .ready: return String(localized: "鳴る準備ができています")
+        }
     }
 }
 

@@ -1,0 +1,177 @@
+import XCTest
+@testable import iosApp
+
+private final class OverrideCarryFakeScheduler: AlarmScheduler {
+    var usesRealAlarms: Bool { true }
+    var authorizationGranted: Bool { true }
+    var authorizationUndetermined: Bool { false }
+    func requestAuthorization() async {}
+
+    var booked: Set<String> = []
+
+    func schedule(_ inst: AlarmInstanceDTO, sound: String?) async throws -> String? {
+        booked.insert(inst.id)
+        return ReservationUUID.from(inst.id).uuidString
+    }
+
+    func cancel(instanceId: String, reservationId: String?) async {
+        booked.remove(instanceId)
+    }
+
+    var liveReservationIdsIfReadable: Set<UUID>? { Set(booked.map(ReservationUUID.from)) }
+
+    func hasReservation(instanceId: String) async -> Bool { booked.contains(instanceId) }
+
+    func unreservedPendingIds(_ scheduled: [String: ScheduledRecord]) async -> Set<String>? {
+        ReservationGap.unreserved(scheduled) { booked.contains($0) }
+    }
+}
+
+private final class OverrideCarryFakeCalendar: CalendarReading {
+    var authorizationGranted = true
+    var eventsToReturn: [CalendarEventDTO] = []
+    func calendars() -> [CalendarSource] { [] }
+    func events(from start: Date, to end: Date) -> [CalendarEventDTO] { eventsToReturn }
+}
+
+/// NOTE: 予定の時刻が動いても予定ごとの指定が残り、終わった回の指定は消えること (#283)
+@MainActor
+final class EngineOverrideCarryTests: XCTestCase {
+    private let hour: Int64 = 3_600_000
+    private var engine: Engine!
+    private var fake: OverrideCarryFakeScheduler!
+    private var calendar: OverrideCarryFakeCalendar!
+    private var dir: URL!
+    private var now: Int64 = 0
+
+    override func setUp() async throws {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("carry-store-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        fake = OverrideCarryFakeScheduler()
+        calendar = OverrideCarryFakeCalendar()
+        engine = Engine(scheduler: fake, store: Store(fileURL: dir.appendingPathComponent("store.json")),
+                        notifications: FakeNotificationCenter(), calendar: calendar)
+        engine.bootMillis = nil
+        now = Engine.nowMillis
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    private func event(_ start: Int64, recurring: Bool = false) -> CalendarEventDTO {
+        CalendarEventDTO(id: "e1", calendarId: "c1", title: "会議", startMillis: start, endMillis: start + hour,
+                         allDay: false, recurring: recurring)
+    }
+
+    private func key(_ start: Int64) -> String { "c1:e1:\(start)" }
+
+    private func setOverride(_ start: Int64, _ ov: EventOverrideDTO) {
+        engine.store.replaceOverride(instanceKey: key(start), with: ov)
+    }
+
+    private var carryAudit: [String] {
+        engine.store.state.audit.filter { $0.type.hasPrefix("OVERRIDE_CARRY") }.map { "\($0.type) \($0.detail)" }
+    }
+
+    func testMovedEventKeepsItsMinutes() async {
+        let thirty = EventOverrideDTO(minutesBefore: 30)
+        setOverride(now + 2 * hour, thirty)
+        calendar.eventsToReturn = [event(now + 3 * hour)]
+
+        await engine.resync(reason: "test")
+
+        XCTAssertEqual(engine.store.state.overrides, [key(now + 3 * hour): thirty])
+        XCTAssertEqual(fake.booked, ["ev:\(key(now + 3 * hour)):b30"])
+        XCTAssertEqual(carryAudit, ["OVERRIDE_CARRY moved=1 dropped=0 origin=0"])
+    }
+
+    func testMovedEventStaysMuted() async {
+        let mute = EventOverrideDTO(action: EventAction.mute.rawValue)
+        setOverride(now + 2 * hour, mute)
+        calendar.eventsToReturn = [event(now + 3 * hour)]
+
+        await engine.resync(reason: "test")
+
+        XCTAssertEqual(engine.store.state.overrides, [key(now + 3 * hour): mute])
+        XCTAssertEqual(fake.booked, [])
+    }
+
+    func testPastOverrideIsDropped() async {
+        setOverride(now - 72 * hour, EventOverrideDTO(minutesBefore: 30))
+
+        await engine.resync(reason: "test")
+
+        XCTAssertEqual(engine.store.state.overrides, [:])
+    }
+
+    func testRecurringInstanceWithoutOriginalStartIsNotCarried() async {
+        let thirty = EventOverrideDTO(minutesBefore: 30)
+        setOverride(now + 2 * hour, thirty)
+        calendar.eventsToReturn = [event(now + 3 * hour, recurring: true)]
+
+        await engine.resync(reason: "test")
+
+        XCTAssertEqual(engine.store.state.overrides, [key(now + 2 * hour): thirty])
+        XCTAssertEqual(carryAudit, [])
+    }
+
+    func testNoCalendarAccessKeepsOverrides() async {
+        let thirty = EventOverrideDTO(minutesBefore: 30)
+        // NOTE: カレンダーを読めた時なら消える、終わった回の指定で確かめる
+        setOverride(now - 72 * hour, thirty)
+        calendar.authorizationGranted = false
+
+        await engine.resync(reason: "test")
+
+        XCTAssertEqual(engine.store.state.overrides, [key(now - 72 * hour): thirty])
+    }
+
+    func testOpenedEventIsGoneAfterItMoved() async {
+        calendar.eventsToReturn = [event(now + 2 * hour)]
+        await engine.resync(reason: "test")
+        XCTAssertFalse(openedEventIsGone(key(now + 2 * hour), from: engine.store.state.lastEvents))
+
+        calendar.eventsToReturn = [event(now + 3 * hour)]
+        await engine.resync(reason: "test")
+
+        XCTAssertTrue(openedEventIsGone(key(now + 2 * hour), from: engine.store.state.lastEvents))
+    }
+
+    func testOpenedEventStaysWhenCalendarIsNotReadable() async {
+        calendar.eventsToReturn = [event(now + 2 * hour)]
+        await engine.resync(reason: "test")
+
+        calendar.authorizationGranted = false
+        calendar.eventsToReturn = []
+        await engine.resync(reason: "test")
+        XCTAssertFalse(openedEventIsGone(key(now + 2 * hour), from: engine.store.state.lastEvents))
+
+        calendar.authorizationGranted = true
+        await engine.resync(reason: "test")
+        XCTAssertFalse(openedEventIsGone(key(now + 2 * hour), from: engine.store.state.lastEvents))
+    }
+
+    func testCarryReturnsNilWhenSharedCannotReadTheRequest() {
+        let request = CarryRequest(overrides: [key(now): EventOverrideDTO(action: "BOGUS")], events: [], nowMillis: now,
+                                   keepPastMillis: 86_400_000, fromMillis: now, untilMillis: now)
+        XCTAssertNil(SharedDomain.carryOverrides(request))
+    }
+
+    func testOldStoreFileWithoutRecurringStillLoads() throws {
+        let url = dir.appendingPathComponent("old.json")
+        let json = """
+        {"standaloneAlarms":[{"id":1,"hour":7,"minute":0}],
+         "overrides":{"c1:e1:1800000000000":{"minutesBefore":30}},
+         "lastEvents":[{"id":"e1","calendarId":"c1","title":"会議","description":"","location":"",
+           "startMillis":1800000000000,"endMillis":1800003600000,"allDay":false,"calendarReminderMinutes":[]}]}
+        """
+        try Data(json.utf8).write(to: url)
+
+        let store = Store(fileURL: url)
+
+        XCTAssertEqual(store.state.standaloneAlarms.count, 1)
+        XCTAssertEqual(store.state.overrides, ["c1:e1:1800000000000": EventOverrideDTO(minutesBefore: 30)])
+        XCTAssertEqual(store.state.lastEvents.map(\.recurring), [nil])
+    }
+}

@@ -8,6 +8,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "scripts/ci.sh"
+      - "scripts/ios-logic-test.sh"
+      - "scripts/ios-notify-ahead-test.sh"
       - "scripts/emulator/**"
       - "scripts/test-ci-contract.sh"
       - "Taskfile.yml"
@@ -17,6 +19,8 @@ on:
       - main
     paths:
       - "scripts/ci.sh"
+      - "scripts/ios-logic-test.sh"
+      - "scripts/ios-notify-ahead-test.sh"
       - "scripts/emulator/**"
       - "scripts/test-ci-contract.sh"
       - "Taskfile.yml"

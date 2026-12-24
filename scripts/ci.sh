@@ -57,6 +57,9 @@ case "$mode" in
     out="$(mktemp -d)"
     swiftc iosApp/iosApp/ring-history.swift iosApp/logic-test/main.swift -o "$out/ring-history-test"
     "$out/ring-history-test"
+    # WHY: 残りの2本は入口が無く、文書にも無かった (#311)。単体でも走らせられるよう script のまま呼ぶ
+    bash scripts/ios-logic-test.sh
+    bash scripts/ios-notify-ahead-test.sh
     ;;
   emulator-build)
     app_dir="$(from_caller "${2:?An isolated app checkout is required}")"

@@ -3,6 +3,7 @@ package com.calendaralarm.shared.bridge
 import com.calendaralarm.shared.logic.AlarmExpander
 import com.calendaralarm.shared.logic.AlarmPlanner
 import com.calendaralarm.shared.logic.DiagnosticReport
+import com.calendaralarm.shared.logic.OverrideCarry
 import com.calendaralarm.shared.logic.ScheduleReconciler
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmKind
@@ -208,6 +209,40 @@ object SharedBridge {
             PlanResult(p.toSchedule, p.toCancel, p.toFireNow),
         )
     }
+
+    // ---- carryOverrides ----
+
+    @Serializable
+    data class CarryRequest(
+        val overrides: Map<String, EventOverride> = emptyMap(),
+        val events: List<CalendarEvent> = emptyList(),
+        val nowMillis: Long,
+        val keepPastMillis: Long,
+        val fromMillis: Long,
+        val untilMillis: Long,
+    )
+
+    @Serializable
+    data class CarryResult(
+        val overrides: Map<String, EventOverride>,
+        val moved: Map<String, String>,
+        val dropped: Set<String>,
+        /** TODO: 繰り返しの1回だけ動いた回の印を足したキー。OverrideCarry がまだ返さないので常に空 (#243) */
+        val originAdded: Set<String> = emptySet(),
+    )
+
+    /**
+     * NOTE: [OverrideCarry.reconcile] の入口 (#283)。カレンダーを読めた時だけ呼ぶ。
+     * 失敗した時は [overdue] と同じく空文字を返す
+     */
+    fun carryOverrides(requestJson: String): String = runCatching {
+        val req = json.decodeFromString(CarryRequest.serializer(), requestJson)
+        val r = OverrideCarry.reconcile(
+            req.overrides, req.events, req.nowMillis, req.keepPastMillis,
+            fromMillis = req.fromMillis, untilMillis = req.untilMillis,
+        )
+        json.encodeToString(CarryResult.serializer(), CarryResult(r.overrides, r.moved, r.dropped))
+    }.getOrDefault("")
 
     // ---- reconcile ----
 

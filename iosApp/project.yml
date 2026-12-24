@@ -39,6 +39,8 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - path: unit-test
+      - path: ../testdata/shared-decisions.json
+        buildPhase: resources
     dependencies:
       - target: iosApp
     settings:

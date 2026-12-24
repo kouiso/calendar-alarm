@@ -13,15 +13,21 @@ UTF-8 のロケールが要る。テスト名が日本語なので、`C` など�
 
 `task ci:ios` は既存手順と同じ iOS simulator ビルドである。
 Xcode と xcodegen が必要である。署名、端末登録、配布は行わない。
-`iosApp/**`・`shared/**`・Gradle 関連（`build.gradle.kts`・`settings.gradle.kts`・`gradle.properties`・`gradle/**`・`gradlew*`）・`scripts/ci.sh`・この workflow 自身を変える PR と main への push では、同じ simulator ビルドを `.github/workflows/ios_build.yml`（標準の macOS ランナー、署名・Secrets・配布なし）が走らせる。
+`iosApp/**`・`shared/**`・`testdata/**`・Gradle 関連（`build.gradle.kts`・`settings.gradle.kts`・`gradle.properties`・`gradle/**`・`gradlew*`）・`scripts/ci.sh`・`scripts/ios-logic-test.sh`・`scripts/ios-notify-ahead-test.sh`・この workflow 自身を変える PR と main への push では、同じ simulator ビルドを `.github/workflows/ios_build.yml`（標準の macOS ランナー、署名・Secrets・配布なし）が走らせる。
 同じ job が続けて `bash scripts/ci.sh ios-test` で XCTest も走らせる。
+swiftc の試験（`bash scripts/ci.sh ios-logic`）も同じ job がビルドの前に走らせる。
 
 `bash scripts/ci.sh ios-test`（`task ci:ios:test`）は iOS の XCTest（`iosApp/unit-test/` の `iosAppTests`）を simulator で走らせる。
 Xcode、xcodegen、iPhone の simulator が必要である。署名、端末登録、配布は行わない。
 simulator は `xcrun simctl list devices available` の最後の iPhone を使う。別の行き先で走らせる時は `IOS_TEST_DESTINATION='platform=iOS Simulator,name=<名前>'` を渡す。
 
-`bash scripts/ci.sh ios-logic` は iOS の画面や SharedKit に依存しない計算（`iosApp/iosApp/ring-history.swift`）を
-macOS の swiftc で動かす単体テストである。シミュレータは要らない。
+`bash scripts/ci.sh ios-logic` は iOS の画面や SharedKit に依存しない計算を macOS の swiftc で動かす単体テストである。シミュレータは要らない。
+次の3本を順に走らせ、1本でも落ちれば止まる。
+
+- 鳴動の記録（`iosApp/iosApp/ring-history.swift`）
+- アプリの外で止めたアラームの判定（`iosApp/iosApp/OffAppStopPlan.swift`。単体では `bash scripts/ios-logic-test.sh`）
+- 通知で届く予定がこの先にあるかの判定（`iosApp/iosApp/Models.swift` の `notificationDeliveryAhead`。単体では `bash scripts/ios-notify-ahead-test.sh`。タイムゾーン2つと和暦で計4回走る）
+
 Android の検査成功を iOS や emulator の成功とは扱わない。
 
 ## 日本語の直書き検査
@@ -109,7 +115,7 @@ bash scripts/test-ci-contract.sh
 - どの OS でも: `go install github.com/go-task/task/v3/cmd/task@latest`
 - そのほか: <https://taskfile.dev/installation/>
 
-`scripts/ci.sh`・`scripts/emulator/**`・`scripts/test-ci-contract.sh`・`Taskfile.yml` を変える PR では、
+`scripts/ci.sh`・`scripts/ios-logic-test.sh`・`scripts/ios-notify-ahead-test.sh`・`scripts/emulator/**`・`scripts/test-ci-contract.sh`・`Taskfile.yml` を変える PR では、
 CI の `CI contract test` workflow（`.github/workflows/ci-contract.yml`、go-task 3.40.1 を固定）が同じ検査を回す。
 
 契約検査では Gradle、Xcode、実デバイス呼出しを代替する。
