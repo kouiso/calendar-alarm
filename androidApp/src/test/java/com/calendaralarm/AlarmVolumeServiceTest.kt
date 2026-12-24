@@ -1,6 +1,7 @@
 package com.calendaralarm
 
 import android.content.Intent
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
@@ -25,7 +26,8 @@ import org.robolectric.shadows.ShadowMediaPlayer
 
 /**
  * アラーム音量と「徐々に大きく」(#148)。サービスを実際に動かし、設定した音量がプレイヤーに渡ること、
- * 0 (端末の音量に従う) では音量に触れないこと、徐々に大きくは小さい音から始めて上がっていくことを確かめる。
+ * 0 (端末の音量に従う) で徐々に大きくが OFF なら音量に触れないこと、徐々に大きくは端末の音量に従う時も
+ * 小さい音から始めて上がっていくことを確かめる。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -140,5 +142,40 @@ class AlarmVolumeServiceTest {
         val c = start("vol-flat")
         assertTrue(waitUntil(5_000) { c.get().playingPlayer() != null })
         assertEquals(0.8f, shadowOf(c.get().player()).leftVolume, 0.001f)
+    }
+
+    @Test
+    fun `端末の音量に従う時も徐々に大きくがONなら小さい音から始めて上がり、端末のアラーム音量は変えない`() {
+        runBlocking {
+            app.container.settings.setAlarmVolumePercent(0)
+            app.container.settings.setVolumeCrescendo(true)
+        }
+        val audio = app.getSystemService(AudioManager::class.java)
+        val deviceVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM)
+        seed("vol-dev-cres")
+        val c = start("vol-dev-cres")
+        assertTrue(waitUntil(5_000) { c.get().playingPlayer() != null })
+        val shadow = shadowOf(c.get().player())
+        val first = shadow.leftVolume
+        // WHY: 音量に触れていないプレイヤーの値は 0 なので、下の端も見ないと「触れていない」と区別できない
+        assertTrue("鳴り始めは小さい音であること: $first", first in 0.04f..0.2f)
+        assertTrue(
+            "時間がたつと鳴り始めより大きくなること (鳴り始め $first)",
+            waitUntil(6_000) { shadow.leftVolume > first },
+        )
+        assertEquals("左右が同じ音量", shadow.leftVolume, shadow.rightVolume, 0.001f)
+        assertEquals("端末のアラーム音量は変えない", deviceVolume, audio.getStreamVolume(AudioManager.STREAM_ALARM))
+    }
+
+    @Test
+    fun `鳴り始めの音より小さい音量なら、徐々に大きくがONでもその音量のまま鳴らす`() {
+        runBlocking {
+            app.container.settings.setAlarmVolumePercent(3)
+            app.container.settings.setVolumeCrescendo(true)
+        }
+        seed("vol-3")
+        val c = start("vol-3")
+        assertTrue(waitUntil(5_000) { c.get().playingPlayer() != null })
+        assertEquals(0.03f, shadowOf(c.get().player()).leftVolume, 0.001f)
     }
 }

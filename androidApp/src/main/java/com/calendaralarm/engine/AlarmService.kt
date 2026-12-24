@@ -770,8 +770,7 @@ class AlarmService : Service() {
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
         ).distinct()
-        // 0以下はシステムのアラーム音量に追従 (setVolume しない)
-        val target = if (volumePercent > 0) volumePercent / 100f else -1f
+        val plan = RingVolume.plan(volumePercent, crescendo)
         for (uri in candidates) {
             val player = MediaPlayer()
             if (destroyed || ringGen != gen) { player.release(); return }
@@ -784,10 +783,7 @@ class AlarmService : Service() {
                 )
                 player.setDataSource(this@AlarmService, uri)
                 player.isLooping = true
-                if (target >= 0f) {
-                    // クレッシェンド開始はほぼ無音から、そうでなければ即目標音量
-                    player.setVolume(if (crescendo) CRESCENDO_START else target, if (crescendo) CRESCENDO_START else target)
-                }
+                plan.start?.let { player.setVolume(it, it) }
                 player.prepare()
                 player.start()
             }.isSuccess
@@ -800,7 +796,9 @@ class AlarmService : Service() {
                 // 代入が新世代のジョブ参照を上書きし、停止時にキャンセルされなくなる)
                 if (!adoptIfCurrent(gen) {
                     mediaPlayer = player
-                    if (crescendo && target >= 0f) crescendoJob = startCrescendo(player, target)
+                    if (plan.start != null && plan.rampTo != null) {
+                        crescendoJob = startCrescendo(player, plan.start, plan.rampTo)
+                    }
                 }) {
                     // 世代が進んだ/破棄済み: 全体停止は新鳴動を殺すので
                     // 呼ばず、自分のプレイヤーだけ局所参照で畳む
@@ -824,13 +822,13 @@ class AlarmService : Service() {
     }
 
     /** 30秒かけて音量を目標値まで滑らかに上げる。 */
-    private fun startCrescendo(player: MediaPlayer, target: Float): kotlinx.coroutines.Job {
+    private fun startCrescendo(player: MediaPlayer, from: Float, target: Float): kotlinx.coroutines.Job {
         val steps = 20
         return scope.launch {
             repeat(steps) { i ->
                 kotlinx.coroutines.delay(CRESCENDO_MS / steps)
                 if (mediaPlayer !== player || !player.isPlaying) return@launch
-                val v = CRESCENDO_START + (target - CRESCENDO_START) * (i + 1) / steps
+                val v = from + (target - from) * (i + 1) / steps
                 runCatching { player.setVolume(v, v) }
             }
         }
@@ -1117,9 +1115,8 @@ class AlarmService : Service() {
             else -> CHANNEL_ID_NOVIB_DND
         }
         private val VIBRATION_PATTERN = longArrayOf(0, 800, 400, 800, 400)
-        /** クレッシェンドの立ち上がり時間と開始音量。 */
+        /** クレッシェンドの立ち上がり時間。 */
         private const val CRESCENDO_MS = 30_000L
-        private const val CRESCENDO_START = 0.05f
         // AlarmReceiver が DISMISS 受信時に通知を直接畳むため公開
         const val NOTIFICATION_ID = 1
         /** 停止後に遅れて着弾した鳴動通知を掃除するまでの待ち。NMS の投稿遅延 (~200ms) より十分長く。 */
