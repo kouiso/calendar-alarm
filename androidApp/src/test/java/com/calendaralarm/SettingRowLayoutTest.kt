@@ -1,11 +1,13 @@
 package com.calendaralarm
 
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -162,6 +164,28 @@ class SettingRowLayoutTest {
         // 札の中の余白 8
         val label = compose.onNodeWithText(activity.getString(R.string.settings_ring_log_missed)).getUnclippedBoundsInRoot()
         assertEquals(88f + 8f, label.left.value, 0.5f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h740dp-mdpi", fontScale = 2f)
+    fun `鳴動ログは12時間表記と大きい文字で日時を上の段に出し、札と題が読める`() {
+        val at = java.time.LocalDateTime.of(2026, 12, 24, 22, 58).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        Settings.System.putString(activity.contentResolver, Settings.System.TIME_12_24, "12")
+        activity.setContent {
+            MaterialTheme {
+                Column(Modifier.width(252.dp)) {
+                    RingLogHead(AuditLogEntity(atMillis = at, action = "DISMISS", detail = "", instanceId = "ev:k:b0", title = "Weekly team meeting"))
+                }
+            }
+        }
+        compose.waitForIdle()
+        val label = compose.onNodeWithText(activity.getString(R.string.settings_ring_log_dismissed))
+        assertEquals(1, layoutOf(label).lineCount)
+        val time = compose.onNodeWithText("12/24", substring = true)
+        assertTrue("札が日時の下に無い", label.getUnclippedBoundsInRoot().top >= time.getUnclippedBoundsInRoot().bottom)
+        val title = compose.onNodeWithText("Weekly team meeting").getUnclippedBoundsInRoot()
+        assertTrue("題の幅 ${title.right - title.left}", title.right - title.left >= 48.dp)
     }
 
     private fun layoutOf(node: SemanticsNodeInteraction): TextLayoutResult {

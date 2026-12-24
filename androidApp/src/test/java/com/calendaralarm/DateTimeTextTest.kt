@@ -132,9 +132,14 @@ class DateTimeTextTest {
 
     @Test
     @Config(qualifiers = "ja")
-    fun auditRowKeepsJapaneseFormat() {
+    fun auditRowFollowsTheHourSettingInJapanese() {
         assertEquals(
             "11/16 08:05:09",
+            DateTimeText.dateTime(context, DatePattern.SHORT_DATE, millis(8, 5, 9), DatePattern.TIME_SECONDS),
+        )
+        use("12")
+        assertEquals(
+            "11/16 午前8:05:09",
             DateTimeText.dateTime(context, DatePattern.SHORT_DATE, millis(8, 5, 9), DatePattern.TIME_SECONDS),
         )
     }

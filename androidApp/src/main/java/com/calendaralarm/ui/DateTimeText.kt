@@ -44,7 +44,7 @@ internal object DateTimeText {
                 DatePattern.DAY_WEEKDAY -> "d(E)"
                 DatePattern.SHORT_DATE -> "M/d"
                 DatePattern.HOUR -> if (is24Hour) res.getString(R.string.time_pattern_hour) else best("h")
-                DatePattern.TIME_SECONDS -> "HH:mm:ss"
+                DatePattern.TIME_SECONDS -> if (is24Hour) "HH:mm:ss" else best("hms")
             }
         }
         return when (kind) {

@@ -19,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
@@ -882,17 +883,17 @@ internal fun RingLogHead(log: AuditLogEntity) {
         "MISS" -> Triple(stringResource(R.string.settings_ring_log_missed), StatusColors.warn, StatusColors.warnBackground)
         else -> Triple(stringResource(R.string.settings_ring_log_snoozed), MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.surfaceVariant)
     }
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val time = DateTimeText.dateTime(LocalContext.current, DatePattern.SHORT_DATE, log.triggerAtMillis ?: log.atMillis)
+    val timeText = @Composable {
         Text(
-            DateTimeText.dateTime(LocalContext.current, DatePattern.SHORT_DATE, log.triggerAtMillis ?: log.atMillis),
+            time,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             // WHY: 12時間表記の「12/16 10:44 PM」は 88 に入らない
             modifier = Modifier.widthIn(min = 88.dp).padding(end = 4.dp),
         )
+    }
+    val labelAndTitle = @Composable {
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
@@ -910,6 +911,23 @@ internal fun RingLogHead(log: AuditLogEntity) {
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
+    }
+    val timeWidth = widestText(listOf(time), MaterialTheme.typography.bodySmall)
+    val labelWidth = widestText(listOf(label), MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        // WHY: 大きい文字では日時だけで行が埋まり、札が1文字ずつ折れて題が消える。題に 48 残らない時は日時を上の段に出す
+        val stacked = maxOf(88.dp, timeWidth + 4.dp) + labelWidth + 24.dp + 48.dp > maxWidth
+        if (stacked) {
+            Column {
+                timeText()
+                Row(verticalAlignment = Alignment.CenterVertically) { labelAndTitle() }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                timeText()
+                labelAndTitle()
+            }
+        }
     }
 }
 
