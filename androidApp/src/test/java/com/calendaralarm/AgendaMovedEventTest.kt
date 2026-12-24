@@ -68,6 +68,7 @@ class AgendaMovedEventTest {
     private class WeeklyEventProvider : ContentProvider() {
         companion object {
             var eventStart: Long? = null
+            var broken = false
         }
         override fun onCreate() = true
         override fun query(
@@ -75,6 +76,7 @@ class AgendaMovedEventTest {
             selectionArgs: Array<out String>?, sortOrder: String?,
         ): Cursor {
             val path = uri.path.orEmpty()
+            if (broken && path.contains("instances")) throw IllegalStateException("provider is down")
             val begin = eventStart
             val row: Map<String, Any?>? = when {
                 path.contains("instances") && begin != null -> mapOf(
@@ -115,6 +117,7 @@ class AgendaMovedEventTest {
         runBlocking { context.settingsDataStore.edit { it.clear() } }
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         WeeklyEventProvider.eventStart = start
+        WeeklyEventProvider.broken = false
         Robolectric.buildContentProvider(WeeklyEventProvider::class.java).create(CalendarContract.AUTHORITY)
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         repository = AlarmRepository(
@@ -201,5 +204,21 @@ class AgendaMovedEventTest {
         moveTo(null)
         settle { !detailIsOpen() }
         assertEquals(true, detailIsOpen())
+    }
+
+    /** 読み取りが失敗しても画面は落ちず、直った後の再同期で新しい時刻に追いつく */
+    @Test
+    fun 予定の読み取りが失敗しても一覧と詳細が残り後で読み直せる() {
+        openDetail()
+        WeeklyEventProvider.broken = true
+        moveTo(moved)
+        settle { !detailIsOpen() }
+        assertEquals(true, detailIsOpen())
+        assertEquals("一覧のスイッチが消えた", 1, count(isToggleable()))
+
+        WeeklyEventProvider.broken = false
+        moveTo(moved)
+        settle { !detailIsOpen() }
+        assertEquals("直った後も古い予定の詳細が残っている", false, detailIsOpen())
     }
 }

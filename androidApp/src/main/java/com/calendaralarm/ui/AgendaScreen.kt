@@ -1,6 +1,7 @@
 package com.calendaralarm.ui
 
 import android.content.res.Resources
+import android.util.Log
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -89,6 +90,8 @@ import com.calendaralarm.ui.theme.NightShapes
 import com.calendaralarm.ui.theme.NightSwitch
 import com.calendaralarm.ui.theme.NightTokens
 import com.calendaralarm.ui.theme.nightHeroRings
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
@@ -152,7 +155,14 @@ fun AgendaScreen(
     val fetchDays = if (viewMode == ViewMode.MONTH) 42 else 14
     val resyncCount by repository.resyncCount.collectAsState()
     LaunchedEffect(refreshKey, fetchDays, resyncCount) {
-        val loaded = repository.upcomingEvents(days = fetchDays)
+        val loaded = try {
+            repository.upcomingEvents(days = fetchDays)
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            // WHY: 端末のカレンダーを読めない間も再同期のたびにここへ来る。投げると画面ごと落ちるので、前の一覧のまま次を待つ
+            Log.w("AgendaScreen", "予定を読み直せない: ${e.javaClass.simpleName}")
+            return@LaunchedEffect
+        }
         items = loaded
         // WHY: 時刻が動くと予定のキーが変わる。古い予定の詳細で選んでも効かないので閉じる (#283)
         if (selected?.let { openedEventIsGone(it.event.instanceKey, loaded) } == true) selected = null
