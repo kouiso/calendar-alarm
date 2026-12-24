@@ -296,7 +296,7 @@ class AlarmService : Service() {
                     android.util.Log.e(TAG, "おやすみモード中の見逃しを DB に書けなかった: $instanceId", e)
                     true
                 }
-                if (marked) MissedNotifier.post(this@AlarmService, instance.title, instanceId)
+                if (marked) MissedNotifier.post(this@AlarmService, alarmTitle(resources, instance), instanceId)
             }
             dndSilentIds -= instanceId
             requestInputs.remove(instanceId)
@@ -436,7 +436,7 @@ class AlarmService : Service() {
             // stillValid は addView 直前にメインスレッド上で評価される: 停止の hide が
             // 先に走っていたら attach を抑止し、ゾンビオーバーレイを防ぐ
             RingingOverlay.show(
-                this, instance.id, instance.title,
+                this, instance.id, alarmTitle(resources, instance),
                 instance.snoozeMinutes.takeIf { it > 0 } ?: ringSettings.defaultSnoozeMinutes,
                 ringSettings.snoozePresets,
                 largeButtons = ringSettings.largeButtons,
@@ -509,7 +509,7 @@ class AlarmService : Service() {
                             runCatching {
                                 app.container.repository.audit("ERROR", "${instance.id}: 鳴動上限到達で自動停止")
                             }
-                            MissedNotifier.post(this@AlarmService, instance.title, instance.id)
+                            MissedNotifier.post(this@AlarmService, alarmTitle(resources, instance), instance.id)
                         }
                     }
                     recordRingEndDetached(instance.id, end)
@@ -604,7 +604,7 @@ class AlarmService : Service() {
         val overdueBy = System.currentTimeMillis() - instance.triggerAtMillis
         if (overdueBy > AlarmExpander.FIRE_GRACE.inWholeMilliseconds) {
             if (repo.markMissed(id = instanceId, detail = "鳴動時刻から${overdueBy / 60_000}分経過")) {
-                MissedNotifier.post(this, instance.title, instanceId)
+                MissedNotifier.post(this, alarmTitle(resources, instance), instanceId)
             }
             return null
         }
@@ -737,8 +737,8 @@ class AlarmService : Service() {
         val channel = if (dndSilent) CHANNEL_ID_NOVIB_DND else ringChannelId(inputs.vibrate, inputs.ignoreDnd)
         return NotificationCompat.Builder(this, channel)
             .setSmallIcon(R.drawable.ic_alarm)
-            .setContentTitle(currentInstance?.title ?: "アラーム")
-            .setContentText("「停止」でそのまま止められます")
+            .setContentTitle(currentInstance?.let { alarmTitle(resources, it) } ?: getString(R.string.alarm_title_default))
+            .setContentText(getString(R.string.ring_notification_body))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
@@ -756,7 +756,7 @@ class AlarmService : Service() {
             .setContentIntent(fullScreen)
             .setDeleteIntent(swiped)
             // 鳴動画面に辿り着けなくても通知シェードから必ず止められる退路
-            .addAction(0, "停止", stopButton)
+            .addAction(0, getString(R.string.common_stop), stopButton)
             .build()
     }
 
@@ -1153,7 +1153,7 @@ class AlarmService : Service() {
             mgr.deleteNotificationChannel(LEGACY_CHANNEL_ID)
             fun channel(id: String, label: String, vibrate: Boolean, bypassDnd: Boolean) =
                 NotificationChannel(id, label, NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "アラーム鳴動時のフルスクリーン通知"
+                    description = context.getString(R.string.ring_channel_desc)
                     // 音は MediaPlayer が出すのでチャンネルは無音
                     setSound(null, null)
                     enableVibration(vibrate)
@@ -1163,8 +1163,8 @@ class AlarmService : Service() {
                 }
             mgr.createNotificationChannels(
                 listOf(
-                    channel(CHANNEL_ID, "アラーム", vibrate = true, bypassDnd = true),
-                    channel(CHANNEL_ID_NOVIB, "アラーム（バイブなし）", vibrate = false, bypassDnd = true),
+                    channel(CHANNEL_ID, context.getString(R.string.ring_channel_name), vibrate = true, bypassDnd = true),
+                    channel(CHANNEL_ID_NOVIB, context.getString(R.string.ring_channel_name_no_vibration), vibrate = false, bypassDnd = true),
                     channel(CHANNEL_ID_VIB_DND, context.getString(R.string.alarm_channel_vib_dnd), vibrate = true, bypassDnd = false),
                     channel(CHANNEL_ID_NOVIB_DND, context.getString(R.string.alarm_channel_novib_dnd), vibrate = false, bypassDnd = false),
                 ),

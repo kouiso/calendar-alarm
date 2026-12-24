@@ -67,6 +67,8 @@
     <string name="alarm_saved_off">Saved. This alarm is off</string>
     <string name="alarm_saved_today">Rings today at %1$s</string>
     <string name="alarm_saved_tomorrow">Rings tomorrow at %1$s</string>
+    <string name="alarm_title_default">Alarm</string>
+    <string name="alarm_title_timer">Timer</string>
     <string name="alarms_add">Add alarm</string>
     <string name="alarms_delete_confirm">Delete %1$s %2$s?</string>
     <string name="alarms_delete_title">Delete alarm</string>
@@ -197,6 +199,18 @@
     <string name="repeat_monthly_day">Monthly on day %1$d</string>
     <string name="repeat_once">Once</string>
     <string name="repeat_weekly_days">Weekly %1$s</string>
+    <string name="ring_channel_desc">Full-screen notification while an alarm rings</string>
+    <string name="ring_channel_name">Alarms</string>
+    <string name="ring_channel_name_no_vibration">Alarms (no vibration)</string>
+    <string name="ring_footer_separator">·</string>
+    <string name="ring_notification_body">Tap “Stop” to stop it right here</string>
+    <string name="ring_open_source">Open source app</string>
+    <string name="ring_slide_to_stop">Slide to stop</string>
+    <string name="ring_slide_to_stop_hint">Slide to stop ›</string>
+    <string name="ring_snooze_chip">+%1$d min</string>
+    <string name="ring_snooze_choose_closed">Choose snooze time ▾</string>
+    <string name="ring_snooze_choose_open">Choose snooze time ▴</string>
+    <string name="ring_snooze_minutes">Snooze %1$d min</string>
     <plurals name="ring_starts_in_minutes">
         <item quantity="one">Starts in %1$d minute</item>
         <item quantity="other">Starts in %1$d minutes</item>

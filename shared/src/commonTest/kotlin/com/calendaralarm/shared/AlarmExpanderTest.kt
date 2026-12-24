@@ -45,6 +45,28 @@ class AlarmExpanderTest {
     )
 
     @Test
+    fun `題の無い予定は題を文字で埋めない`() {
+        val out = AlarmExpander.expandEvents(
+            events = listOf(
+                event("blank", start = ldt("2026-10-06T10:00:00"), title = ""),
+                event("spaces", start = ldt("2026-10-06T11:00:00"), title = "  "),
+                event("titled", start = ldt("2026-10-06T12:00:00"), title = "会議"),
+            ),
+            calendarRules = mapOf("c1" to AlarmRule(minutesBefore = 0)),
+            overrides = emptyMap(), disabledCalendarIds = emptySet(),
+            now = now, horizon = horizon, zone = TZ,
+        )
+        assertEquals(listOf("", "", "会議"), out.map { it.title })
+    }
+
+    @Test
+    fun `ラベルの無いアラームとタイマーは題を文字で埋めない`() {
+        val alarm = StandaloneAlarm(id = 7, hour = 9, minute = 0, label = "")
+        assertEquals("", AlarmExpander.expandStandalone(alarm, now = now, days = 14, zone = TZ).first().title)
+        assertEquals("", AlarmExpander.timerInstance(60_000, now).title)
+    }
+
+    @Test
     fun `単発と繰り返しのアラームの id は日付と時刻を持つ`() {
         // 7:05 は now (8:00) の猶予 60 分の中なので、今日の回が先頭に出る
         val alarm = StandaloneAlarm(id = 7, hour = 7, minute = 5, daysOfWeek = DayOfWeek.entries.toSet())

@@ -7,7 +7,21 @@ enum SharedDomain {
     static func expand(_ req: ExpandRequest) -> ExpandResult? {
         guard let json = Bridge.encode(req) else { return nil }
         let out = SharedBridge.shared.expand(requestJson: json)
-        return Bridge.decode(ExpandResult.self, out)
+        guard var result = Bridge.decode(ExpandResult.self, out) else { return nil }
+        for i in result.instances.indices {
+            result.instances[i].title = displayTitle(result.instances[i].title, kind: result.instances[i].kind)
+        }
+        return result
+    }
+
+    /// 題が空白なら、種類の既定の題を端末の言語で返す (#292)。shared は題の無い鳴動の題を空で返す
+    static func displayTitle(_ title: String, kind: String) -> String {
+        guard title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return title }
+        switch kind {
+        case "EVENT": return String(localized: "default-title-UNTITLED_EVENT")
+        case "TIMER": return String(localized: "default-title-TIMER")
+        default: return String(localized: "default-title-ALARM")
+        }
     }
 
     /// 予定ごとの鳴る時刻と出どころ (#482)。入力は展開と同じ。shared は失敗の時に空文字を返すので nil になる

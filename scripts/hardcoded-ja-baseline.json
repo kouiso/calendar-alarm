@@ -1,9 +1,5 @@
 {
-  "androidApp/src/main/java/com/calendaralarm/engine/AlarmService.kt": 6,
-  "androidApp/src/main/java/com/calendaralarm/engine/RingingActivity.kt": 10,
-  "androidApp/src/main/java/com/calendaralarm/engine/RingingOverlay.kt": 8,
   "shared/src/commonMain/kotlin/com/calendaralarm/shared/ai/MailEventExtractor.kt": 2,
   "shared/src/commonMain/kotlin/com/calendaralarm/shared/ai/NotificationRuleGenerator.kt": 1,
-  "shared/src/commonMain/kotlin/com/calendaralarm/shared/logic/AlarmExpander.kt": 3,
   "shared/src/commonMain/kotlin/com/calendaralarm/shared/weather/WeatherApi.kt": 16
 }

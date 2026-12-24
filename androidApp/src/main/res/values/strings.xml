@@ -68,6 +68,8 @@
     <string name="alarm_saved_off">保存しました。このアラームはオフです</string>
     <string name="alarm_saved_today">今日 %1$s に鳴ります</string>
     <string name="alarm_saved_tomorrow">明日 %1$s に鳴ります</string>
+    <string name="alarm_title_default">アラーム</string>
+    <string name="alarm_title_timer">タイマー</string>
     <string name="alarms_add">アラーム追加</string>
     <string name="alarms_delete_confirm">%1$s %2$s を削除?</string>
     <string name="alarms_delete_title">アラームを削除</string>
@@ -194,6 +196,18 @@
     <string name="repeat_monthly_day">毎月%1$d日</string>
     <string name="repeat_once">1回のみ</string>
     <string name="repeat_weekly_days">毎週 %1$s</string>
+    <string name="ring_channel_desc">アラーム鳴動時のフルスクリーン通知</string>
+    <string name="ring_channel_name">アラーム</string>
+    <string name="ring_channel_name_no_vibration">アラーム（バイブなし）</string>
+    <string name="ring_footer_separator">・</string>
+    <string name="ring_notification_body">「停止」でそのまま止められます</string>
+    <string name="ring_open_source">通知元を開く</string>
+    <string name="ring_slide_to_stop">スライドして停止</string>
+    <string name="ring_slide_to_stop_hint">スライドして停止 ›</string>
+    <string name="ring_snooze_chip">+%1$d分</string>
+    <string name="ring_snooze_choose_closed">スヌーズ時間を選ぶ ▾</string>
+    <string name="ring_snooze_choose_open">スヌーズ時間を選ぶ ▴</string>
+    <string name="ring_snooze_minutes">スヌーズ %1$d分</string>
     <plurals name="ring_starts_in_minutes">
         <item quantity="other">%1$d分後に開始</item>
     </plurals>

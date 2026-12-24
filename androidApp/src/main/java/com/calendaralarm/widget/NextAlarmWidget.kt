@@ -19,6 +19,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.calendaralarm.CalendarAlarmApp
 import com.calendaralarm.R
+import com.calendaralarm.engine.alarmTitle
 import kotlinx.coroutines.flow.first
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -34,7 +35,7 @@ class NextAlarmWidget : GlanceAppWidget() {
             Content(
                 heading = context.getString(R.string.widget_next_alarm),
                 empty = context.getString(R.string.widget_none),
-                title = next?.title,
+                title = next?.let { alarmTitle(context.resources, it) },
                 time = next?.triggerAtMillis?.let {
                     SimpleDateFormat("M/d(E) H:mm", Locale.getDefault()).format(Date(it))
                 },

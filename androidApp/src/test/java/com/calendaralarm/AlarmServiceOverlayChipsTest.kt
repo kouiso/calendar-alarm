@@ -34,7 +34,7 @@ import org.robolectric.shadows.ShadowSettings
  * (チップと見出しが静かに消える) を検知できないので、実際の鳴動経路で確かめる。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w360dp-h740dp-mdpi")
+@Config(sdk = [34], qualifiers = "ja-w360dp-h740dp-mdpi")
 class AlarmServiceOverlayChipsTest {
 
     private lateinit var app: CalendarAlarmApp

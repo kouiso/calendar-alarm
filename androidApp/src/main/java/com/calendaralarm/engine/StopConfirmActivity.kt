@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.calendaralarm.CalendarAlarmApp
 import com.calendaralarm.R
+import com.calendaralarm.shared.logic.DefaultTitle
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -178,7 +179,7 @@ internal fun StopConfirmScreen(
         )
         Spacer(Modifier.height(16.dp))
         Text(
-            notice.title,
+            alarmTitle(notice.title, DefaultTitle.kindOfInstanceId(notice.rootId)),
             modifier = Modifier.testTag(STOP_CONFIRM_TITLE_TAG),
             fontSize = 34.sp,
             fontWeight = FontWeight.Bold,

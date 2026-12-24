@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
  * スヌーズも停止と同じ大きさ、「スヌーズ時間を選ぶ」は出さない、予定名は 22 (mdpi なので 1px = 1dp = 1sp)。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w360dp-h740dp-mdpi")
+@Config(sdk = [34], qualifiers = "ja-w360dp-h740dp-mdpi")
 class RingingOverlayLargeLayoutTest {
 
     private val app: CalendarAlarmApp = ApplicationProvider.getApplicationContext()

@@ -117,7 +117,9 @@ import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.db.CalendarPrefEntity
 import com.calendaralarm.data.db.AuditLogEntity
+import com.calendaralarm.engine.alarmTitle
 import com.calendaralarm.shared.logic.AlarmExpander
+import com.calendaralarm.shared.logic.DefaultTitle
 import com.calendaralarm.shared.logic.NoticeCheck
 import com.calendaralarm.shared.logic.RingRecord
 import com.calendaralarm.shared.logic.SettingsPreview
@@ -894,7 +896,7 @@ private fun RingLogHead(log: AuditLogEntity) {
         )
         Spacer(Modifier.width(8.dp))
         Text(
-            log.title.orEmpty(),
+            alarmTitle(log.title, DefaultTitle.kindOfInstanceId(log.instanceId)),
             style = MaterialTheme.typography.bodySmall,
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,

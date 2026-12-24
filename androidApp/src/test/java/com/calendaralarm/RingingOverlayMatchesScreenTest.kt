@@ -65,7 +65,7 @@ import kotlin.math.roundToInt
  * 左右ではなく中心の横位置と上下で比べる。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w360dp-h740dp-mdpi")
+@Config(sdk = [34], qualifiers = "ja-w360dp-h740dp-mdpi")
 class RingingOverlayMatchesScreenTest {
 
     @OptIn(ExperimentalTestApi::class)

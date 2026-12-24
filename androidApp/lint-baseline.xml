@@ -526,26 +526,4 @@
             column="35"/>
     </issue>
 
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                    text = &quot;+${m}分&quot;"
-        errorLine2="                           ~~~~~~~~">
-        <location
-            file="src/main/java/com/calendaralarm/engine/RingingOverlay.kt"
-            line="261"
-            column="28"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="String literal in `setText` can not be translated. Use Android resources instead."
-        errorLine1="            text = &quot;Calendar Alarm&quot;"
-        errorLine2="                    ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/calendaralarm/engine/RingingOverlay.kt"
-            line="305"
-            column="21"/>
-    </issue>
-
 </issues>

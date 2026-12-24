@@ -2,7 +2,7 @@
 """エミュレータ E2E の採取物 (uiautomator dump / dumpsys) を判定する小道具。
 
 サブコマンド:
-  stop-node <ui.xml> <pkg> <text>   指定パッケージの text ノード中心座標を "x y" で出す (無ければ exit 1)
+  stop-node <ui.xml> <pkg> <text>   指定パッケージの text ノード中心座標を "x y" で出す (無ければ exit 1)。text と desc は「|」で並べたどれか
   slide-swipe <ui.xml> <pkg> <desc> [dpi]  スライド停止トラック (content-desc) の左端付近→右端付近のスワイプ座標 "x1 y x2 y" を出す (無ければ exit 1)
   overlay <dumpsys_window.txt> <pkg> 画面上にある pkg の APPLICATION_OVERLAY 窓の数を出す
   hiding-windows <dumpsys_window.txt> 画面上で他アプリのオーバーレイを隠す窓 (HIDE_NON_SYSTEM_OVERLAY_WINDOWS) を出す
@@ -20,6 +20,7 @@ import xml.etree.ElementTree as ET
 
 
 def stop_node(path, pkg, text):
+    wanted = text.split("|")
     try:
         root = ET.parse(path).getroot()
     except (ET.ParseError, FileNotFoundError):
@@ -27,7 +28,7 @@ def stop_node(path, pkg, text):
     for node in root.iter("node"):
         if node.get("package") != pkg:
             continue
-        if node.get("text") != text and node.get("content-desc") != text:
+        if node.get("text") not in wanted and node.get("content-desc") not in wanted:
             continue
         m = re.match(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", node.get("bounds", ""))
         if not m:
@@ -45,12 +46,13 @@ def slide_swipe(path, pkg, desc, dpi=None):
     掴み開始は丸の範囲 (トラック左端から約88dp) 内に限られるため、起点は左端から40dp
     (dpi が分かる時。分からなければトラック幅の10%)、終点は幅の97%にする
     (80%閾値を超える移動量になる)。幅に比例させると広い画面で掴み範囲を外れる。"""
+    wanted = desc.split("|")
     try:
         root = ET.parse(path).getroot()
     except (ET.ParseError, FileNotFoundError):
         return 1
     for node in root.iter("node"):
-        if node.get("package") != pkg or node.get("content-desc") != desc:
+        if node.get("package") != pkg or node.get("content-desc") not in wanted:
             continue
         m = re.match(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", node.get("bounds", ""))
         if not m:

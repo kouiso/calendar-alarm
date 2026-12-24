@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.calendaralarm.CalendarAlarmApp
 import com.calendaralarm.R
+import com.calendaralarm.engine.alarmTitle
 import com.calendaralarm.shared.logic.AlarmExpander
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.sync.SyncWorker
@@ -194,7 +195,7 @@ fun AgendaScreen(
             // 次のアラーム欄は小さくし、その下に鳴動の状態を1行出す (#51 PR2)
             // 「メイン画面に次の予定を出す」OFF でも鳴動の状態の1行は残す (#151)
             NextAlarmBanner(
-                nextAlarm?.title, nextAlarm?.triggerAtMillis, ringStatusLine(ringStatus),
+                nextAlarm?.let { alarmTitle(it) }, nextAlarm?.triggerAtMillis, ringStatusLine(ringStatus),
                 showEvent = settings?.showNextEvent != false,
             )
             if (ringStatus.showPermissionBanner) {

@@ -1272,7 +1272,7 @@ phase_337() {
 
 # weather_shots <言語> <天気の言葉> <降水> <タイマーのタブ> <ゆで卵の札> <紅茶の札>
 weather_shots() {
-  local lang=$1 word=$2 rain=$3 tab=$4 egg=$5 tea=$6 name=strings367-emu id summary failed=""
+  local lang=$1 word=$2 rain=$3 tab=$4 egg=$5 tea=$6 name=strings367-emu id summary failed="" ring=()
   summary="re:$word -?\d+°/-?\d+°( $rain\d+%)?"
   launch
   # NOTE: 英語の端末でも、時間ごとの予報の「H時」は #293 まで日本語のまま出る
@@ -1294,8 +1294,17 @@ weather_shots() {
     sleep 5
     sh_ am start -n "$PKG/.engine.RingingActivity" --es instance_id "$id" >/dev/null
     PRECHECK=want_activity
-    shot "$name-$lang-ringing" 40 --expect weather --expect "re:$word -?\d+°" || failed=yes
+    # NOTE: 日付の「M月d日 (E)」は #293 まで日本語のまま出る
+    [ "$lang" = en ] && ring=(--expect "Slide to stop" --expect 're:Snooze \d+ min' --expect "Choose snooze time ▾"
+      --forbid 're:(?s)(?!\d+月\d+日 \(.\)$).*[ぁ-んァ-ヶ一-龠].*')
+    shot "$name-$lang-ringing" 40 --expect weather --expect "re:$word -?\d+°" "${ring[@]}" || failed=yes
     PRECHECK=""
+    if [ "$lang" = en ]; then
+      sh_ input keyevent KEYCODE_HOME >/dev/null
+      sh_ cmd statusbar expand-notifications >/dev/null
+      shot "$name-$lang-notification" 20 --expect weather --expect "Tap “Stop” to stop it right here" --expect Stop
+      sh_ cmd statusbar collapse >/dev/null
+    fi
   fi
   harness DISMISS --es id "$id" >/dev/null
   sleep 3

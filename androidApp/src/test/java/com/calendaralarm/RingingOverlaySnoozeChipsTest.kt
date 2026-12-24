@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
  * 既定の分数のボタンと、開閉式のプリセットチップ (別の分数) が、鳴動画面と同じ約束で AlarmService に届くこと。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w360dp-h740dp-mdpi")
+@Config(sdk = [34], qualifiers = "ja-w360dp-h740dp-mdpi")
 class RingingOverlaySnoozeChipsTest {
 
     private val app: CalendarAlarmApp = ApplicationProvider.getApplicationContext()

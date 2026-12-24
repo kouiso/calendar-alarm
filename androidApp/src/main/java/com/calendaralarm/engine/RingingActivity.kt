@@ -38,11 +38,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -182,7 +185,7 @@ class RingingActivity : ComponentActivity() {
                         }
                         RingingScreen(
                             weather = weather,
-                            title = instance?.title ?: "アラーム",
+                            title = instance?.let { alarmTitle(resources, it) } ?: getString(R.string.alarm_title_default),
                             triggerAtMillis = instance?.triggerAtMillis ?: System.currentTimeMillis(),
                             eventStartMillis = instance?.eventStartMillis,
                             snoozeMinutes = instance?.snoozeMinutes ?: 10,
@@ -535,7 +538,7 @@ private fun RingingScreen(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
-                        "スヌーズ ${snoozeMinutes}分",
+                        stringResource(R.string.ring_snooze_minutes, snoozeMinutes),
                         fontSize = if (largeButtons) RingingSlideSpec.LARGE_BUTTON_TEXT_SP.sp else RingingSlideSpec.SNOOZE_TEXT_SP.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(RingingSlideSpec.BUTTON_TEXT_ARGB),
@@ -555,7 +558,7 @@ private fun RingingScreen(
                     // 高さは固定で文字は縦中央: 重ねて出す停止画面 (View) と位置を合わせるため
                     Box(contentAlignment = Alignment.Center) {
                         Text(
-                            if (presetsOpen) "スヌーズ時間を選ぶ ▴" else "スヌーズ時間を選ぶ ▾",
+                            stringResource(if (presetsOpen) R.string.ring_snooze_choose_open else R.string.ring_snooze_choose_closed),
                             fontSize = RingingSlideSpec.SNOOZE_CHOOSE_TEXT_SP.sp,
                             color = Color(RingingSlideSpec.SUB_TEXT_ARGB),
                             modifier = Modifier.padding(horizontal = 12.dp),
@@ -573,7 +576,14 @@ private fun RingingScreen(
                                 shape = RoundedCornerShape(14.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text("+${m}分", fontSize = 14.sp, color = Color(RingingSlideSpec.BUTTON_TEXT_ARGB))
+                                    // WHY: 英語の「+45 min」は6個並べた札の幅に入らず2行に折れるので、入る大きさまで縮める
+                                    BasicText(
+                                        stringResource(R.string.ring_snooze_chip, m),
+                                        style = LocalTextStyle.current.copy(color = Color(RingingSlideSpec.BUTTON_TEXT_ARGB)),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 14.sp),
+                                    )
                                 }
                             }
                         }
@@ -608,11 +618,11 @@ private fun RingingScreen(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Calendar Alarm", fontSize = RingingSlideSpec.FOOT_TEXT_SP.sp, color = Color(RingingSlideSpec.FOOT_TEXT_ARGB))
+                Text(stringResource(R.string.app_name), fontSize = RingingSlideSpec.FOOT_TEXT_SP.sp, color = Color(RingingSlideSpec.FOOT_TEXT_ARGB))
                 if (canOpenSource) {
-                    Text("・", fontSize = RingingSlideSpec.FOOT_TEXT_SP.sp, color = Color(RingingSlideSpec.FOOT_TEXT_ARGB))
+                    Text(stringResource(R.string.ring_footer_separator), fontSize = RingingSlideSpec.FOOT_TEXT_SP.sp, color = Color(RingingSlideSpec.FOOT_TEXT_ARGB))
                     TextButton(onClick = onOpenSource) {
-                        Text("通知元を開く", fontSize = 12.sp, color = accent)
+                        Text(stringResource(R.string.ring_open_source), fontSize = 12.sp, color = accent)
                     }
                 }
             }
@@ -656,6 +666,8 @@ private fun SlideToStop(
     val thumbPx = with(density) { RingingSlideSpec.THUMB_DP.dp.toPx() }
     val padPx = with(density) { RingingSlideSpec.PAD_DP.dp.toPx() }
     val travel = (trackWidthPx - thumbPx - padPx * 2).coerceAtLeast(1f)
+    val slideLabel = stringResource(R.string.ring_slide_to_stop)
+    val stopLabel = stringResource(R.string.common_stop)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -670,8 +682,8 @@ private fun SlideToStop(
             )
             .onSizeChanged { trackWidthPx = it.width.toFloat() }
             .semantics(mergeDescendants = true) {
-                contentDescription = "スライドして停止"
-                onClick(label = "停止", action = { onStop(); true })
+                contentDescription = slideLabel
+                onClick(label = stopLabel, action = { onStop(); true })
             }
             .pointerInput(Unit) {
                 // onDragStart はタッチスロップを越えた後の位置しか渡さない。速いスワイプだと
@@ -719,7 +731,7 @@ private fun SlideToStop(
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
-                "スライドして停止 ›",
+                stringResource(R.string.ring_slide_to_stop_hint),
                 fontSize = RingingSlideSpec.SLIDE_LABEL_SP.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Color(RingingSlideSpec.BUTTON_TEXT_ARGB).copy(alpha = (1f - progress.value).coerceIn(0f, 1f)),

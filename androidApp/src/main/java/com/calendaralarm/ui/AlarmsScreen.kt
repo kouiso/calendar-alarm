@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
+import com.calendaralarm.engine.alarmTitle
 import com.calendaralarm.shared.logic.NextRingDay
 import com.calendaralarm.shared.model.RepeatMode
 import com.calendaralarm.shared.model.StandaloneAlarm
@@ -93,7 +94,7 @@ fun AlarmsScreen(
                 MuteAllBanner(onUnmute = { scope.launch { settings.setMuteAll(false) } })
             }
             pending.firstOrNull { it.standaloneAlarmId != null }?.let { next ->
-                NextAlarmStrip(next.triggerAtMillis, next.title)
+                NextAlarmStrip(next.triggerAtMillis, alarmTitle(next))
             }
             if (alarms.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
