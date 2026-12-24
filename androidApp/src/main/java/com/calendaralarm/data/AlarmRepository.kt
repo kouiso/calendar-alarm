@@ -1145,6 +1145,8 @@ class AlarmRepository(
         // WHY: 下の通信が長引いても、見逃しは先に知らせる
         val early = missOverdue(Clock.System.now().toEpochMilliseconds()).second
         val googleTypes = runCatching { googleTypesForResync() }
+        // WHY: runCatching は打ち切りも受け取る。読み取りの失敗と取り違えて先へ進めない
+        currentCoroutineContext().ensureActive()
         val announcing = rebook(reason, googleTypes)
         listOfNotNull(early, announcing).joinAll()
         onScheduleChanged?.invoke()
