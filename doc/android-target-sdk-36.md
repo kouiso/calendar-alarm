@@ -3,7 +3,7 @@
 Android 16（API 36）の挙動変更が、アラームの動きに影響するかを確かめた結果である（#356）。
 
 - 確認した日: 2026-12-24
-- 確かめたコード: `main` の `bf34732`。行番号もこの版のもの。行 11 の直し（#NNN）はこの後に入れた
+- 確かめたコード: `main` の `bf34732`。行番号もこの版のもの。行 11 の直し（#508）はこの後に入れた
 - 読んだ公式の頁（どちらも最終更新は 2026-12-22 UTC）
   - 対象 API が 36 のアプリだけの変更（下の表で「16」）: https://developer.android.com/about/versions/16/behavior-changes-16
   - 対象 API に関係なく全部のアプリの変更（下の表で「all」）: https://developer.android.com/about/versions/16/behavior-changes-all
@@ -31,7 +31,7 @@ Android 16（API 36）の挙動変更が、アラームの動きに影響する�
 | 8 | 大きい画面で向きと大きさの固定が無視される | 16「Ignore orientation, resizability, and aspect ratio restrictions」<br>all「Virtual device owner overrides」 | `screenOrientation`・`resizeableActivity`・`minAspectRatio`・`maxAspectRatio`・`setRequestedOrientation` の検索は 0 件 | 影響なし。固定していないので、無視される指定が無い |
 | 9 | `scheduleAtFixedRate` の取りこぼし分の実行回数 | 16「Fixed rate work scheduling optimization」 | `scheduleAtFixedRate` の検索は `androidApp/src/main` と `shared/src/commonMain` で 0 件 | 影響なし |
 | 10 | 裏からの画面起動の許可の渡し方（`MODE_BACKGROUND_ACTIVITY_START_ALLOWED` の非推奨） | 該当の節なし（確認日 2026-12-24） | `engine/RingingActivity.kt` の `sourceOpenStartMode`。API 36 以上は `MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS` を渡す | 影響あり（直した。#506） |
-| 11 | ジョブの実行枠（対象 API に関係なく Android 16 の端末で変わる） | all「JobScheduler quota optimizations」 | `engine/BootReceiver.kt` の `handle`<br>`data/AlarmRepository.kt` の `rearmPending`<br>`data/sync/SyncWorker.kt:84`（枠を超えたら通常の仕事に落ちる指定） | 影響あり（直した。#NNN）。下の「ジョブの実行枠」 |
+| 11 | ジョブの実行枠（対象 API に関係なく Android 16 の端末で変わる） | all「JobScheduler quota optimizations」 | `engine/BootReceiver.kt` の `handle`<br>`data/AlarmRepository.kt` の `rearmPending`<br>`data/sync/SyncWorker.kt:84`（枠を超えたら通常の仕事に落ちる指定） | 影響あり（直した。#508）。下の「ジョブの実行枠」 |
 | 12 | 16 KB のページの端末 | all「16 KB page size compatibility mode」 | 配布物の中の `.so`。この文書では見ていない | 影響あり（別 issue。#220）。検査 `page-size-16k` は #220 の子 G3 が受け持つ。実際に並びがずれた `.so` があるかは未確認 |
 | 13 | 常駐サービスの型 health の権限 | 16「Health and fitness permissions」 | `BODY_SENSORS`・`FOREGROUND_SERVICE_TYPE_HEALTH` の検索は 0 件 | 影響なし。health の型を使っていない |
 | 14 | 受信の優先度がプロセスをまたいで効かなくなる | all「Ordered broadcast priority scope no longer global」 | `android:priority`・`sendOrderedBroadcast`・`android:process` の検索は 0 件。`setPriority` の4件は全部通知の優先度 | 影響なし。受信の順番に頼っていない |
@@ -61,7 +61,7 @@ Android 16（API 36）の挙動変更が、アラームの動きに影響する�
 
 - 予約済みのアラームは `setAlarmClock` で鳴る。ジョブの枠には左右されない。
 - 再起動の直後は違う。AlarmManager の予約は再起動で消える。前は予約を戻すのが `SyncWorker` だけで、枠を使い切っていると戻るのが遅れ、その間のアラームを逃しうる作りだった。
-- 今は `BootReceiver` が、WorkManager を待たずに DB の鳴動待ちの行を `setAlarmClock` へ張り直す（#NNN）。カレンダーとの突き合わせは、その後に頼む `SyncWorker` が行う。
+- 今は `BootReceiver` が、WorkManager を待たずに DB の鳴動待ちの行を `setAlarmClock` へ張り直す（#508）。カレンダーとの突き合わせは、その後に頼む `SyncWorker` が行う。
 - これから鳴る行と猶予内の行を先に張る。期限切れの行を見逃しにして知らせるのは、張り終えた後に行う。
 - 張り直しと見逃しの後始末は、合わせて 8 秒で待つのをやめる。待つのをやめた時と失敗した時も `SyncWorker` は頼む。その時に張り残した行は、前と同じく仕事が走るまで戻らない。
 - シナリオ `reboot` は、鳴動ログの `BOOT_REARM`（1 件以上）が再起動の後の最初の `RESYNC` より前にある事も見る。`fix-minified` の APK は debuggable でないのでログを読めない見込み。読めない時は、結果に `BOOT_REARM NOT CHECKED` と残す。
