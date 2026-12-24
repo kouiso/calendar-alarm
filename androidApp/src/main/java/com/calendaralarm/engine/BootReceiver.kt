@@ -8,6 +8,7 @@ import com.calendaralarm.CalendarAlarmApp
 import com.calendaralarm.CrashReporter
 import com.calendaralarm.RestoreMarker
 import com.calendaralarm.data.sync.SyncWorker
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -36,6 +37,7 @@ class BootReceiver : BroadcastReceiver() {
         internal fun handle(
             context: Context,
             action: String,
+            restoreGate: Deferred<Unit> = (context.applicationContext as CalendarAlarmApp).container.restoreGate,
             enqueueSync: (Context, String) -> Unit = SyncWorker::enqueueNow,
         ): Job? {
             if (action !in setOf(
@@ -49,11 +51,12 @@ class BootReceiver : BroadcastReceiver() {
             return container.appScope.launch {
                 runCatching {
                     withTimeoutOrNull(REARM_TIMEOUT_MS) {
-                        container.restoreGate.await()
+                        restoreGate.await()
                         // WHY: 印が残るのは復元の後始末に失敗した時。残った行は前の端末の予約なので鳴らさない
                         if (!RestoreMarker.isPending(context)) container.repository.rearmPending(reason)
-                    } ?: Log.w(TAG, "予約の張り直しが時間内に終わらなかった")
+                    } ?: Log.w(TAG, "予約の張り直しか見逃しの後始末が時間内に終わらなかった")
                 }.onFailure { CrashReporter.record("BootReceiver.rearm", it) }
+                // WHY: 先に頼むと再同期が張り直しを追い越し、emulator の試験が張り直しの働きを見分けられない
                 runCatching { enqueueSync(context, reason) }
                     .onFailure { CrashReporter.record("BootReceiver.enqueueSync", it) }
             }

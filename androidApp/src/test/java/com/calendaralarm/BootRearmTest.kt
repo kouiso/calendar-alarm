@@ -24,12 +24,16 @@ import com.calendaralarm.shared.model.EventAction
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -51,7 +55,7 @@ class BootRearmTest {
     private lateinit var scope: CoroutineScope
     private lateinit var repository: AlarmRepository
     private val now = System.currentTimeMillis()
-    private var missed = 0
+    @Volatile private var missed = 0
     private val enqueued = mutableListOf<Pair<String, Int>>()
 
     @Before
@@ -206,6 +210,108 @@ class BootRearmTest {
         assertEquals(0, denied.rearmPending("boot"))
         assertEquals(AlarmState.PENDING.name, state("soon"))
         assertTrue(db.auditLog().latestByAction("EXACT_DENIED")!!.detail.contains("soon"))
+    }
+
+    /** 予約の変更の知らせ (ウィジェットの更新) が終わらない端末 */
+    private fun stuckWidgetRepository(scheduler: AlarmScheduler = AlarmScheduler(app)) = AlarmRepository(
+        db = db,
+        scheduler = scheduler,
+        calendarReader = CalendarContractReader(app),
+        settings = SettingsRepository(app),
+        hasCalendarPermission = { false },
+        appScope = scope,
+        onScheduleChanged = { awaitCancellation() },
+        onMissed = { missed += it },
+    )
+
+    @Test
+    fun `ウィジェットの更新が止まっていても、これから鳴る行は張り、見逃しも知らせる`() = runBlocking {
+        db.scheduledInstances().upsert(listOf(row("old", now - 2 * HOUR), row("soon", now + HOUR)))
+        assertNull(withTimeoutOrNull(5_000) { stuckWidgetRepository().rearmPending("boot") })
+        assertEquals(mapOf("soon" to now + HOUR), armed())
+        assertEquals("armed=1", db.auditLog().latestByAction("BOOT_REARM")?.detail?.substringAfter(' '))
+        assertEquals(AlarmState.MISSED.name, state("old"))
+        assertEquals(1, missed)
+    }
+
+    @Test
+    fun `見逃しを書いた直後に打ち切られても、1回のみのアラームは OFF になり見逃しを知らせる`() = runBlocking {
+        val once = db.standaloneAlarms().upsert(alarm(enabled = true).copy(daysMask = 0))
+        db.scheduledInstances().upsert(listOf(row("old", now - 2 * HOUR, kind = AlarmKind.STANDALONE, alarmId = once)))
+        val written = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        repository.afterMissedWriteForTest = { written.complete(Unit); resume.await() }
+        val job = launch { repository.rearmPending("boot") }
+        withTimeout(10_000) {
+            written.await()
+            // 後始末が止まっていても、打ち切った側 (放送を終える側) は待たされない
+            job.cancelAndJoin()
+        }
+        resume.complete(Unit)
+        withTimeoutOrNull(5_000) { while (missed == 0) delay(20) }
+        assertEquals(AlarmState.MISSED.name, state("old"))
+        assertEquals(1, missed)
+        assertEquals(false, db.standaloneAlarms().all().single { it.id == once }.enabled)
+    }
+
+    @Test
+    fun `近い順に予約する`() = runBlocking {
+        val order = mutableListOf<String>()
+        val recording = object : AlarmScheduler(app) {
+            override fun schedule(instance: AlarmInstance): Boolean {
+                order += instance.id
+                return true
+            }
+        }
+        db.scheduledInstances().upsert(
+            listOf(row("a", now + 3 * HOUR), row("b", now + HOUR), row("c", now + 2 * HOUR)),
+        )
+        stuckWidgetRepository(recording).rearmPending("boot")
+        assertEquals(listOf("b", "c", "a"), order)
+    }
+
+    @Test
+    fun `張り直しの途中に届いた停止は、張り終えるまで待って予約を消す`() = runBlocking {
+        db.scheduledInstances().upsert(listOf(row("first", now + HOUR), row("second", now + 2 * HOUR)))
+        var stop: Job? = null
+        lateinit var target: AlarmRepository
+        target = AlarmRepository(
+            db = db,
+            scheduler = object : AlarmScheduler(app) {
+                override fun schedule(instance: AlarmInstance): Boolean {
+                    if (instance.id == "first") {
+                        stop = scope.launch { target.onDismissed("second") }
+                        // ロックが無ければ、この間に停止が終わる
+                        runBlocking { withTimeoutOrNull(1_000) { stop!!.join() } }
+                    }
+                    return super.schedule(instance)
+                }
+            },
+            calendarReader = CalendarContractReader(app),
+            settings = SettingsRepository(app),
+            hasCalendarPermission = { false },
+            appScope = scope,
+        )
+        target.rearmPending("boot")
+        withTimeout(10_000) { stop!!.join() }
+        assertEquals(setOf("first"), armed().keys)
+        assertEquals(AlarmState.DISMISSED.name, state("second"))
+    }
+
+    @Test
+    fun `復元の門が開くまで張り直さない`() = runBlocking {
+        app.container.db.scheduledInstances().upsert(listOf(row("boot-row", now + HOUR)))
+        val gate = CompletableDeferred<Unit>()
+        try {
+            val job = BootReceiver.handle(app, Intent.ACTION_BOOT_COMPLETED, gate) { _, _ -> }!!
+            assertNull("門が閉じている間に終わった", withTimeoutOrNull(1_000) { job.join() })
+            assertEquals(0, armedCount())
+            gate.complete(Unit)
+            withTimeout(10_000) { job.join() }
+            assertEquals(setOf("boot-row"), armed().keys)
+        } finally {
+            app.container.db.scheduledInstances().deleteAll()
+        }
     }
 
     private fun handle(action: String) = BootReceiver.handle(app, action) { _, reason ->
