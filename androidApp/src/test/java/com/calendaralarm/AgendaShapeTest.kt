@@ -1,5 +1,6 @@
 package com.calendaralarm
 
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.AlarmRepository
@@ -41,7 +43,10 @@ import com.calendaralarm.ui.AgendaScreen
 import com.calendaralarm.ui.DayTimelineView
 import com.calendaralarm.ui.EventDetailSheet
 import com.calendaralarm.ui.MonthView
+import com.calendaralarm.ui.NextAlarmBanner
+import com.calendaralarm.ui.NextAlarmStrip
 import com.calendaralarm.ui.ThreeDayView
+import com.calendaralarm.ui.eventDateOf
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import com.calendaralarm.ui.theme.NIGHT_DIVIDER_TAG
 import kotlin.time.Clock
@@ -219,6 +224,126 @@ class AgendaShapeTest {
     @Config(fontScale = 2f)
     fun 文字200パーセントでも時刻は切れず点に重ならない() = assertTimeColumnReadable()
 
+    private fun useHours(hours: String) {
+        val app = ApplicationProvider.getApplicationContext<CalendarAlarmApp>()
+        Settings.System.putString(app.contentResolver, Settings.System.TIME_12_24, hours)
+    }
+
+    /** 題の文字の幅は題の長さで変わるので、題に使える幅を見る */
+    private fun titleColumnWidth(title: String) = textLayout(title).layoutInput.constraints.maxWidth.toFloat()
+
+    private fun assertTwelveHourTimeColumnReadable() {
+        useHours("12")
+        val late = AgendaBoardItems.timed("Gym", AgendaBoardItems.at(22), 44)
+        showList(listOf(AgendaBoardItems.meeting, late))
+        for (time in listOf("9:00 AM", "10:00 PM", "~10:44 PM")) assertNotCut(time)
+        val dotLeft = textBounds("Gym").left.value - 18f
+        assertTrue("時刻の右端 ${textBounds("10:00 PM").right} 点の左端 $dotLeft", textBounds("10:00 PM").right.value <= dotLeft)
+        assertDp("題の左は行でそろう", textBounds("定例ミーティング").left.value, textBounds("Gym").left.value)
+        val titleWidth = titleColumnWidth("定例ミーティング")
+        assertTrue("題の幅が残る $titleWidth", titleWidth >= 96f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h740dp-notnight-mdpi")
+    fun 十二時間表記でも時刻は1行で点に重ならない() = assertTwelveHourTimeColumnReadable()
+
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h740dp-notnight-mdpi", fontScale = 1.3f)
+    fun 十二時間表記の大きい文字でも時刻は1行で点に重ならない() = assertTwelveHourTimeColumnReadable()
+
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h740dp-notnight-mdpi", fontScale = 2f)
+    fun 十二時間表記の文字200パーセントでも時刻は1行で点に重ならない() = assertTwelveHourTimeColumnReadable()
+
+    private fun showNext(title: String) = show {
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            NextAlarmBanner(title, AgendaBoardItems.at(22, 44), "Ready to ring")
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h740dp-notnight-mdpi")
+    fun 十二時間表記でも次のアラームの題は切れない() {
+        useHours("12")
+        showNext("Weekly team meeting")
+        assertNotCut("Weekly team meeting")
+        assertNotCut("10:44 PM")
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h740dp-notnight-mdpi")
+    fun 次のアラームの長い題は省略の印で終わる() {
+        useHours("12")
+        val title = "Quarterly planning with the whole design team"
+        showNext(title)
+        assertTrue("省略の印が無い", textLayout(title).isLineEllipsized(0))
+    }
+
+    @Test
+    fun 二十四時間表記の次のアラームの時刻は36のまま() {
+        useHours("24")
+        showNext("定例ミーティング")
+        assertEquals(36.sp, textLayout("22:44").layoutInput.style.fontSize)
+    }
+
+    private fun stripLayout(title: String): TextLayoutResult {
+        show {
+            Column(Modifier.padding(horizontal = 16.dp)) { NextAlarmStrip(AgendaBoardItems.at(22, 44), title) }
+        }
+        val results = mutableListOf<TextLayoutResult>()
+        compose.onNode(hasText(title, substring = true), useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+        return results.single()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h740dp-notnight-mdpi")
+    fun 十二時間表記の次のアラームの帯は2行で名前まで読める() {
+        useHours("12")
+        val layout = stripLayout("Morning workout")
+        assertEquals(2, layout.lineCount)
+        assertTrue("名前が切れた", !layout.didOverflowHeight && !layout.isLineEllipsized(1))
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h740dp-notnight-mdpi")
+    fun 二十四時間表記の次のアラームの帯は1行のままで長い名前は省略の印で終わる() {
+        useHours("24")
+        val layout = stripLayout("Morning workout with the whole team")
+        assertEquals(1, layout.lineCount)
+        assertTrue("省略の印が無い", layout.isLineEllipsized(0))
+    }
+
+    /** アプリが動いている間に端末の時間帯が変わった形にする。渡す予定は、変わった後の時間帯の20時から1時間 */
+    private fun afterZoneChange(check: (AlarmRepository.AgendaItem) -> Unit) {
+        val before = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Tokyo"))
+            eventDateOf(AgendaBoardItems.meeting)
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Los_Angeles"))
+            check(AgendaBoardItems.timed("夕会", AgendaBoardItems.at(20), 60))
+        } finally {
+            java.util.TimeZone.setDefault(before)
+        }
+    }
+
+    @Test
+    fun 時間帯が変わっても時間軸の時刻の文字と置く高さがそろう() = afterZoneChange { evening ->
+        show { DayTimelineView(date = AgendaBoardItems.DAY, items = listOf(evening), onSelectEvent = {}) }
+        textBounds("20:00〜21:00")
+        val axis = textBounds("20:00")
+        assertEquals("20時の線の高さ", (axis.top + axis.bottom).value / 2, buttonBounds("夕会").top.value, 1f)
+    }
+
+    @Test
+    fun 時間帯が変わっても3日表示の予定は時刻の文字と同じ日の列に入る() = afterZoneChange { evening ->
+        show { ThreeDayView(startDate = AgendaBoardItems.DAY, items = listOf(evening), onSelectDay = {}, onSelectEvent = {}) }
+        textBounds("20:00")
+        val titleLeft = textBounds("夕会").left.value
+        assertDp("最初の日の列", textBounds("29(火)").left.value + 9f, titleLeft)
+    }
+
     @Test
     fun 日付の見出しは左6で面との間8() {
         showList()
@@ -291,6 +416,16 @@ class AgendaShapeTest {
     @Test
     @Config(fontScale = 2f)
     fun 文字200パーセントでも時間軸の目盛りは切れず予定に重ならない() = assertAxisReadable()
+
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h740dp-notnight-mdpi")
+    fun 十二時間表記でも時間軸の目盛りは切れず予定に重ならない() {
+        useHours("12")
+        show { DayTimelineView(date = AgendaBoardItems.DAY, items = listOf(AgendaBoardItems.dentist), onSelectEvent = {}) }
+        for (half in listOf("AM", "PM")) for (h in 1..12) assertNotCut("$h:00 $half")
+        val block = compose.onNode(hasText("歯医者") and hasClickAction()).performScrollTo().bounds()
+        assertDp("目盛りと予定の間", 10f, (block.left - textBounds("12:00 PM").right).value)
+    }
 
     @Test
     fun 今の時刻の線は時刻の高さで文字が切れない() = assertNowLine()
@@ -415,6 +550,8 @@ class AgendaShapeTest {
     @Test
     @Config(qualifiers = "en-w360dp-h740dp-notnight-mdpi")
     fun 英語の終日は語の間で折れて切れない() {
+        // WHY: 時刻の列が狭い (50) のは24時間表記の時
+        useHours("24")
         showList(listOf(AgendaBoardItems.trip))
         val layout = textLayout("All day")
         val lines = (0 until layout.lineCount).map { "All day".substring(layout.getLineStart(it), layout.getLineEnd(it, true)) }

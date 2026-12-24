@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -138,9 +139,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.time.Clock
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.datetime.isoDayNumber
 
 /**
@@ -223,12 +221,15 @@ fun SettingsScreen(
                         PreviewLine(
                             stringResource(
                                 R.string.settings_preview_sample_event,
-                                SettingsPreview.clock(SettingsPreview.SAMPLE_EVENT_MINUTE),
+                                DateTimeText.clock(LocalContext.current, SettingsPreview.SAMPLE_EVENT_MINUTE),
                             ),
                             stringResource(
                                 R.string.settings_ring_timing_follow_preview,
-                                SettingsPreview.ringClock(
-                                    SettingsPreview.SAMPLE_EVENT_MINUTE, SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES,
+                                DateTimeText.clock(
+                                    LocalContext.current,
+                                    SettingsPreview.ringMinute(
+                                        SettingsPreview.SAMPLE_EVENT_MINUTE, SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES,
+                                    ),
                                 ),
                             ),
                             null,
@@ -238,11 +239,14 @@ fun SettingsScreen(
                         PreviewLine(
                             stringResource(
                                 R.string.settings_preview_sample_event,
-                                SettingsPreview.clock(SettingsPreview.SAMPLE_EVENT_MINUTE),
+                                DateTimeText.clock(LocalContext.current, SettingsPreview.SAMPLE_EVENT_MINUTE),
                             ),
                             stringResource(
                                 R.string.settings_preview_rings_at,
-                                SettingsPreview.ringClock(SettingsPreview.SAMPLE_EVENT_MINUTE, prefs?.defaultMinutesBefore ?: 0),
+                                DateTimeText.clock(
+                                    LocalContext.current,
+                                    SettingsPreview.ringMinute(SettingsPreview.SAMPLE_EVENT_MINUTE, prefs?.defaultMinutesBefore ?: 0),
+                                ),
                             ),
                             // 「カレンダーの通知設定を使う」を切ると通知の時刻では鳴らないので、注記も出さない
                             stringResource(R.string.settings_preview_plus_calendar)
@@ -264,11 +268,14 @@ fun SettingsScreen(
                     PreviewLine(
                         stringResource(
                             R.string.settings_preview_sample_snooze,
-                            SettingsPreview.clock(SettingsPreview.SAMPLE_ALARM_MINUTE),
+                            DateTimeText.clock(LocalContext.current, SettingsPreview.SAMPLE_ALARM_MINUTE),
                         ),
                         stringResource(
                             R.string.settings_preview_again_at,
-                            SettingsPreview.snoozeClock(SettingsPreview.SAMPLE_ALARM_MINUTE, prefs?.defaultSnoozeMinutes ?: 10),
+                            DateTimeText.clock(
+                                LocalContext.current,
+                                SettingsPreview.snoozeMinute(SettingsPreview.SAMPLE_ALARM_MINUTE, prefs?.defaultSnoozeMinutes ?: 10),
+                            ),
                         ),
                         null,
                     )
@@ -880,10 +887,11 @@ internal fun RingLogHead(log: AuditLogEntity) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            SimpleDateFormat("M/d H:mm", Locale.JAPAN).format(Date(log.triggerAtMillis ?: log.atMillis)),
+            DateTimeText.dateTime(LocalContext.current, DatePattern.SHORT_DATE, log.triggerAtMillis ?: log.atMillis),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(88.dp),
+            // WHY: 12時間表記の「12/16 10:44 PM」は 88 に入らない
+            modifier = Modifier.widthIn(min = 88.dp).padding(end = 4.dp),
         )
         Text(
             label,
@@ -997,7 +1005,7 @@ internal fun CalendarRow(
                             append(
                                 stringResource(
                                     R.string.settings_calendar_row_all_day,
-                                    if (allDay < 0) muteLabel else "%d:%02d".format(allDay / 60, allDay % 60),
+                                    if (allDay < 0) muteLabel else DateTimeText.clock(LocalContext.current, allDay),
                                 ),
                             )
                         }
@@ -1045,11 +1053,11 @@ internal fun CalendarRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(end = 8.dp),
                     )
-                    listOf(-1 to muteLabel, 480 to "8:00", 540 to "9:00", 720 to "12:00").forEach { (v, label) ->
+                    listOf(-1, 480, 540, 720).forEach { v ->
                         FilterChip(
                             selected = allDay == v,
                             onClick = { onChange(true, chosenMinutes, v, null, null) },
-                            label = { Text(label, maxLines = 1) },
+                            label = { Text(if (v < 0) muteLabel else DateTimeText.clock(LocalContext.current, v), maxLines = 1) },
                             modifier = Modifier.padding(end = 4.dp),
                         )
                     }
@@ -1438,7 +1446,7 @@ private fun AuditRow(log: AuditLogEntity) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            SimpleDateFormat("M/d HH:mm:ss", Locale.getDefault()).format(Date(log.atMillis)),
+            DateTimeText.dateTime(LocalContext.current, DatePattern.SHORT_DATE, log.atMillis, DatePattern.TIME_SECONDS),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(end = 8.dp),
@@ -1917,39 +1925,51 @@ private fun RingTimesCard(appMinutesBefore: Int, useCalendarReminders: Boolean, 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
             )
-            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val example: @Composable () -> Unit = {
                 Text(
                     stringResource(
                         R.string.settings_preview_sample_event,
-                        SettingsPreview.clock(SettingsPreview.SAMPLE_EVENT_MINUTE),
+                        DateTimeText.clock(LocalContext.current, SettingsPreview.SAMPLE_EVENT_MINUTE),
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 6.dp).size(14.dp),
-                )
-                Text(
-                    if (followCalendarReminders) {
-                        SettingsPreview.ringClock(
-                            SettingsPreview.SAMPLE_EVENT_MINUTE, SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES,
-                        )
-                    } else {
-                        ringTimesText(
-                            SettingsPreview.ringTimes(
-                                SettingsPreview.SAMPLE_EVENT_MINUTE,
-                                appMinutesBefore,
-                                SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES.takeIf { useCalendarReminders },
-                            ),
-                        )
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp).size(14.dp),
+                    )
+                    Text(
+                        if (followCalendarReminders) {
+                            DateTimeText.clock(
+                                LocalContext.current,
+                                SettingsPreview.ringMinute(
+                                    SettingsPreview.SAMPLE_EVENT_MINUTE, SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES,
+                                ),
+                            )
+                        } else {
+                            ringTimesText(
+                                SettingsPreview.ringTimes(
+                                    SettingsPreview.SAMPLE_EVENT_MINUTE,
+                                    appMinutesBefore,
+                                    SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES.takeIf { useCalendarReminders },
+                                ),
+                            )
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            val exampleModifier = Modifier.padding(top = 8.dp)
+            // WHY: 12時間表記は長く、大きい文字だと例の時刻が1文字ずつ折れるので、入らない時は次の行へ送る
+            if (DateTimeText.is24Hour(LocalContext.current)) {
+                Row(exampleModifier, verticalAlignment = Alignment.CenterVertically) { example() }
+            } else {
+                FlowRow(exampleModifier, itemVerticalAlignment = Alignment.CenterVertically) { example() }
             }
             if (useCalendarReminders || followCalendarReminders) {
                 Text(
@@ -2382,11 +2402,11 @@ private fun ThemePreview() {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.settings_next_alarm_sample_label), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                Text(SettingsPreview.clock(SettingsPreview.SAMPLE_ALARM_MINUTE), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                Text(DateTimeText.clock(LocalContext.current, SettingsPreview.SAMPLE_ALARM_MINUTE), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text(
                     stringResource(
                         R.string.settings_next_alarm_sample_event,
-                        SettingsPreview.clock(SettingsPreview.SAMPLE_NEXT_EVENT_MINUTE),
+                        DateTimeText.clock(LocalContext.current, SettingsPreview.SAMPLE_NEXT_EVENT_MINUTE),
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

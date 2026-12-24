@@ -93,6 +93,6 @@ class AgendaSwitchDescriptionTest {
     @Config(qualifiers = "en-w360dp-h740dp-notnight-mdpi")
     fun 英語の天気カードに場所と予報の時刻が入る() {
         showWeather()
-        compose.onNodeWithText("東京 · forecast at 08:05").assertExists()
+        compose.onNodeWithText("東京 · forecast at 8:05 AM").assertExists()
     }
 }

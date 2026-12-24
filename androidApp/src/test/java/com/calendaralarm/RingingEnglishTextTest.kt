@@ -60,13 +60,11 @@ class RingingEnglishTextTest {
     private var scenario: ActivityScenario<RingingActivity>? = null
     private var controller: ServiceController<AlarmService>? = null
 
-    // NOTE: 日付の「M月d日 (E)」は #293 で直すので、ここでは見ない
     private val japanese = Regex("[\\u3000-\\u30ff\\u4e00-\\u9fff\\uff00-\\uffef]")
-    private val date = Regex("\\d+月\\d+日 \\(.\\)")
 
     private fun assertEnglish(texts: List<String>) {
         assertTrue("文字が 1 つも取れていない", texts.isNotEmpty())
-        assertEquals(emptyList<String>(), texts.filter { japanese.containsMatchIn(it) && !date.matches(it) })
+        assertEquals(emptyList<String>(), texts.filter { japanese.containsMatchIn(it) })
     }
 
     @Before

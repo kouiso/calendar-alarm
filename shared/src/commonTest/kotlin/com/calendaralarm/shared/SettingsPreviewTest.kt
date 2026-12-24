@@ -57,4 +57,11 @@ class SettingsPreviewTest {
             SettingsPreview.ringTimes(30, 60, 5),
         )
     }
+
+    @Test
+    fun 例の時刻は分の数でも返す() {
+        assertEquals(530, SettingsPreview.ringMinute(540, 10))
+        assertEquals(1380, SettingsPreview.ringMinute(60, 120))
+        assertEquals(10, SettingsPreview.snoozeMinute(1430, 20))
+    }
 }

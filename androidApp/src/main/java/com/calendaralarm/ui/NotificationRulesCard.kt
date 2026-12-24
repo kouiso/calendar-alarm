@@ -4,6 +4,7 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,11 +42,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.calendaralarm.R
 import kotlinx.datetime.DayOfWeek
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.app.NotificationManagerCompat
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.engine.NotificationRuleTemplates
@@ -264,18 +273,9 @@ private fun RuleEditDialog(
     var any by remember { mutableStateOf(initial.anyKeywords.joinToString(",")) }
     var exc by remember { mutableStateOf(initial.excludeKeywords.joinToString(",")) }
     var days by remember { mutableStateOf(initial.daysOfWeek.toSet()) }
-    // 時間帯は "HH:mm" テキスト (空=終日)。開始=終了でも終日扱いなので空推奨
-    var startText by remember {
-        mutableStateOf(initial.startMinuteOfDay?.let { "%02d:%02d".format(it / 60, it % 60) } ?: "")
-    }
-    var endText by remember {
-        mutableStateOf(initial.endMinuteOfDay?.let { "%02d:%02d".format(it / 60, it % 60) } ?: "")
-    }
-
-    fun parseHm(s: String): Int? = s.trim().takeIf { it.isNotEmpty() }?.let {
-        "^([01]?[0-9]|2[0-3]):([0-5][0-9])$".toRegex().matchEntire(it)
-            ?.let { m -> m.groupValues[1].toInt() * 60 + m.groupValues[2].toInt() }
-    }
+    // 時間帯は0時からの分 (null=終日)。開始=終了でも終日扱い
+    var startMinute by remember { mutableStateOf(initial.startMinuteOfDay) }
+    var endMinute by remember { mutableStateOf(initial.endMinuteOfDay) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -303,17 +303,11 @@ private fun RuleEditDialog(
                     modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = startText,
-                        onValueChange = { startText = it.take(5) },
-                        label = { Text(stringResource(R.string.rules_start_time)) }, singleLine = true,
-                        modifier = Modifier.weight(1f),
+                    RuleTimeField(
+                        stringResource(R.string.rules_start_time), startMinute, { startMinute = it }, Modifier.weight(1f),
                     )
-                    OutlinedTextField(
-                        value = endText,
-                        onValueChange = { endText = it.take(5) },
-                        label = { Text(stringResource(R.string.rules_end_time)) }, singleLine = true,
-                        modifier = Modifier.weight(1f),
+                    RuleTimeField(
+                        stringResource(R.string.rules_end_time), endMinute, { endMinute = it }, Modifier.weight(1f),
                     )
                 }
                 Spacer(Modifier.height(8.dp))
@@ -348,8 +342,8 @@ private fun RuleEditDialog(
                             anyKeywords = any.split(',').map { it.trim() }.filter { it.isNotEmpty() },
                             excludeKeywords = exc.split(',').map { it.trim() }.filter { it.isNotEmpty() },
                             daysOfWeek = days.sorted(),
-                            startMinuteOfDay = parseHm(startText),
-                            endMinuteOfDay = parseHm(endText),
+                            startMinuteOfDay = startMinute,
+                            endMinuteOfDay = endMinute,
                         ),
                     )
                 },
@@ -369,4 +363,58 @@ private fun RuleEditDialog(
             }
         },
     )
+}
+
+/** 時計を初めて開いた時の時刻 (9:00) */
+private const val RULE_TIME_INITIAL_MINUTE = 9 * 60
+
+/** 時間帯の開始・終了の欄。押すとアラームの編集と同じ時計が開き、「終日」で空 (null) に戻す (#293) */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RuleTimeField(label: String, minuteOfDay: Int?, onChange: (Int?) -> Unit, modifier: Modifier) {
+    val context = LocalContext.current
+    var picking by remember { mutableStateOf(false) }
+    val value = minuteOfDay?.let { DateTimeText.clock(context, it) }.orEmpty()
+    // WHY: 空の欄は見た目では空のままにするが、読み上げでは値が無い理由が伝わらない
+    val spokenValue = value.ifEmpty { stringResource(R.string.rules_time_all_day) }
+    Box(modifier) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().focusProperties { canFocus = false }.clearAndSetSemantics {},
+        )
+        // WHY: 入力欄は自分で指の操作を受け取り、押した事を外へ渡さない
+        Box(
+            Modifier.matchParentSize()
+                .clickable(role = Role.Button) { picking = true }
+                .semantics { contentDescription = "$label $spokenValue" },
+        )
+    }
+    if (picking) {
+        val initial = minuteOfDay ?: RULE_TIME_INITIAL_MINUTE
+        val state = rememberTimePickerState(initial / 60, initial % 60, is24Hour = DateTimeText.is24Hour(context))
+        AlertDialog(
+            onDismissRequest = { picking = false },
+            // WHY: 既定の幅は画面より狭く、午前・午後の付いた時計が入りきらない
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            title = { Text(label) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) { DeviceTimePicker(state = state) }
+            },
+            confirmButton = {
+                TextButton(onClick = { onChange(state.hour * 60 + state.minute); picking = false }) {
+                    Text(stringResource(R.string.common_ok))
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { onChange(null); picking = false }) { Text(stringResource(R.string.rules_time_all_day)) }
+                    TextButton(onClick = { picking = false }) { Text(stringResource(R.string.common_cancel)) }
+                }
+            },
+        )
+    }
 }

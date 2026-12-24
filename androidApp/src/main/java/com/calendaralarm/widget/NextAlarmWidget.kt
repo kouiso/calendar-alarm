@@ -20,10 +20,9 @@ import androidx.glance.unit.ColorProvider
 import com.calendaralarm.CalendarAlarmApp
 import com.calendaralarm.R
 import com.calendaralarm.engine.alarmTitle
+import com.calendaralarm.ui.DatePattern
+import com.calendaralarm.ui.DateTimeText
 import kotlinx.coroutines.flow.first
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /** 次に鳴るアラームを表示するだけの小ウィジェット。 */
 class NextAlarmWidget : GlanceAppWidget() {
@@ -37,7 +36,7 @@ class NextAlarmWidget : GlanceAppWidget() {
                 empty = context.getString(R.string.widget_none),
                 title = next?.let { alarmTitle(context.resources, it) },
                 time = next?.triggerAtMillis?.let {
-                    SimpleDateFormat("M/d(E) H:mm", Locale.getDefault()).format(Date(it))
+                    DateTimeText.dateTime(context, DatePattern.SHORT_DATE_WEEKDAY, it)
                 },
             )
         }

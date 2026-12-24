@@ -15,10 +15,10 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class SettingsPreviewTextTest {
 
-    private val res get() = ApplicationProvider.getApplicationContext<Context>().resources
+    private val context get() = ApplicationProvider.getApplicationContext<Context>()
 
     private fun texts() = listOf(30 to 5, 5 to 5, 10 to null).map { (app, google) ->
-        ringTimesText(res, SettingsPreview.ringTimes(SettingsPreview.SAMPLE_EVENT_MINUTE, app, google))
+        ringTimesText(context, SettingsPreview.ringTimes(SettingsPreview.SAMPLE_EVENT_MINUTE, app, google))
     }
 
     @Test
@@ -28,8 +28,8 @@ class SettingsPreviewTextTest {
     }
 
     @Test
-    @Config(qualifiers = "en")
+    @Config(qualifiers = "en-rUS")
     fun englishText() {
-        assertEquals(listOf("8:30 (App) · 8:55 (Google)", "8:55 (App, Google)", "8:50 (App)"), texts())
+        assertEquals(listOf("8:30 AM (App) · 8:55 AM (Google)", "8:55 AM (App, Google)", "8:50 AM (App)"), texts())
     }
 }

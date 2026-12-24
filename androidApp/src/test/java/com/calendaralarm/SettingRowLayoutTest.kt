@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import com.calendaralarm.data.db.AuditLogEntity
 import com.calendaralarm.shared.model.CalendarSource
 import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.InviteStatus
@@ -32,6 +34,7 @@ import androidx.compose.material3.Text
 import com.calendaralarm.ui.IconChipRow
 import com.calendaralarm.ui.CalendarRow
 import com.calendaralarm.ui.InviteFilterRow
+import com.calendaralarm.ui.RingLogHead
 import com.calendaralarm.ui.SettingsScreen
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
@@ -42,6 +45,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -143,6 +147,23 @@ class SettingRowLayoutTest {
         }
     }
 
+    /** 12時間表記のために列を伸ばせるようにしても、日本語の24時間表記は一番長い日時まで 88 のまま */
+    @Test
+    fun `鳴動ログの日時の列は日本語の24時間表記で88のまま`() {
+        // WHY: @Config の fontScale = 1f は既定の値なので、クラスの 1.3 を上書きしない
+        RuntimeEnvironment.setFontScale(1f)
+        val at = java.time.LocalDateTime.of(2026, 12, 24, 23, 58).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent {
+            MaterialTheme { RingLogHead(AuditLogEntity(atMillis = at, action = "MISS", detail = "", instanceId = "ev:k:b0", title = "会議")) }
+        }
+        compose.waitForIdle()
+        assertEquals(1, layoutOf(compose.onNodeWithText("12/24 23:58")).lineCount)
+        // 札の中の余白 8
+        val label = compose.onNodeWithText(activity.getString(R.string.settings_ring_log_missed)).getUnclippedBoundsInRoot()
+        assertEquals(88f + 8f, label.left.value, 0.5f)
+    }
+
     private fun layoutOf(node: SemanticsNodeInteraction): TextLayoutResult {
         val results = mutableListOf<TextLayoutResult>()
         node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
@@ -165,8 +186,8 @@ class SettingRowLayoutTest {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent { MaterialTheme { SettingsScreen(app.container.repository, app.container.settings) } }
         val texts = listOf(
-            "Event at 9:00", "Rings at 9:00", "+ calendar reminders (once if they overlap)",
-            "Rings at 6:30, then snooze", "Again at 6:40", "5 min", "10 min", "15 min",
+            "Event at 9:00 AM", "Rings at 9:00 AM", "+ calendar reminders (once if they overlap)",
+            "Rings at 6:30 AM, then snooze", "Again at 6:40 AM", "8:55 AM (Google) · 9:00 AM (App)", "5 min", "10 min", "15 min",
         )
         compose.waitUntil(timeoutMillis = 5_000) {
             texts.all { compose.onAllNodesWithText(it, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }

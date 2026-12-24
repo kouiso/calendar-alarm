@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.calendaralarm.ui.DateTimeText.refresh(this)
         // オンボーディングやアプリ設定で後からカレンダー権限が付いた場合に備え、
         // 画面に戻る度に Observer 登録を試す (登録済みなら即リターン)。
         app.ensureCalendarObserver()
