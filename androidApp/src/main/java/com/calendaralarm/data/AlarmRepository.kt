@@ -1346,6 +1346,8 @@ class AlarmRepository(
                     // 持ち越されて、ミュートしたのに鳴る (タイマーと通知は親を持たないので変わらない)
                     standalone = if (appSettings.muteAll) standalones.map { it.copy(enabled = false) } else standalones,
                     keepEventRows = keepPendingEvents,
+                    // WHY: 断られた過ぎた回を予約済みと見ると、取り消しに変わって見逃しの記録が残らない
+                    unarmedPendingIds = standaloneAccepted.value.filterValues { !it }.keys,
                     liveEventKeys = liveEventKeys,
                     // 一度も予約していない予定の過ぎた鳴動は鳴らさず SKIPPED にする (iOS は今すぐ鳴らす)
                     skipUnarmedPastEvents = true,
@@ -1566,13 +1568,15 @@ class AlarmRepository(
         // WHY: 復元した別の端末の行を、下で見逃しと数えない (#269)
         restoreGate?.await()
         val entity = alarm.toEntity()
+        val muteAll = ScheduleSettings.of(settings.flow.first()).muteAll
         val (id, missed) = ringTransitionLock.withLock {
             val now = nowMillis()
             var dropped = emptyList<String>()
+            var upcoming = emptyList<AlarmInstance>()
             val saved = db.withTransaction {
                 // WHY: 過ぎた回が残っていると、後の整理が保存したばかりの1回のみのアラームを使い切ったと見て OFF にする
                 val missed = writeMissed(overduePending(now), now, savingId = entity.id)
-                // WHY: 下の予約を待つ間に、変える前の時刻で鳴る・期限切れになるのを防ぐ。時刻が同じ回は下で予約し直す。
+                // WHY: 下の再同期を待つ間に、変える前の時刻で鳴る・期限切れになるのを防ぐ
                 // スヌーズの子は、残すかどうかを再同期の判断に任せる
                 dropped = db.scheduledInstances().pending()
                     .filter { it.standaloneAlarmId == entity.id && it.snoozeSeq == 0 }.map { it.id }
@@ -1584,14 +1588,23 @@ class AlarmRepository(
                     // 消費判定 (終端行の有無) に引っかからないようにする
                     db.scheduledInstances().deleteTerminalByAlarmId(id)
                 }
+                // WHY: この後すぐプロセスが終わっても、鳴る行を DB に残す。再起動の張り直しは PENDING の行だけを見る
+                if (!muteAll) upcoming = upcomingOf(alarm.copy(id = id), now)
+                db.scheduledInstances().upsert(upcoming.map { ScheduledInstanceEntity.of(it) })
                 id to missed
             }
-            dropped.forEach { scheduler.cancel(it) }
+            // WHY: 前の保存で鳴り始めた回を、今回の保存で鳴る回と取り違えない (#280)
+            standaloneAccepted.update { all -> all.filterKeys { !it.startsWith("sa:${saved.first}:") } }
+            upcoming.forEach {
+                // WHY: ここで投げると、残りの予約も下の再同期も行われない
+                val accepted = runCatching { scheduler.schedule(it) }.getOrDefault(false)
+                noteAccepted(it, accepted)
+                if (!accepted) audit("EXACT_DENIED", it.id)
+            }
+            (dropped - upcoming.map { it.id }.toSet()).forEach { scheduler.cancel(it) }
             saved
         }
         announceMissed(missed)
-        // WHY: 前の保存で鳴り始めた回を、今回の保存で鳴る回と取り違えない (#280)
-        standaloneAccepted.update { all -> all.filterKeys { !it.startsWith("sa:$id:") } }
         val reason = "alarm:$id updated"
         try {
             rebook(reason, googleTypes = null)
@@ -1600,6 +1613,24 @@ class AlarmRepository(
         }
         onScheduleChanged?.let { appScope.launch(Dispatchers.IO) { it() } }
         return id
+    }
+
+    /**
+     * 保存する [alarm] の、これから鳴る回。止めた回・飛ばす日などの決まりは再同期と同じ関数に任せる。
+     * 時刻を過ぎた猶予内の回は入れない (今すぐ鳴らすかは、続く再同期がその時の時計で決める)
+     */
+    private suspend fun upcomingOf(alarm: StandaloneAlarm, now: Long): List<AlarmInstance> {
+        val at = Instant.fromEpochMilliseconds(now)
+        val rows = db.scheduledInstances().all().filter { it.standaloneAlarmId == alarm.id }.mapNotNull { it.toRowOrNull() }
+        return ScheduleReconciler.reconcile(
+            ScheduleReconciler.Input(
+                nowMillis = now,
+                rowsAtRead = rows,
+                rowsNow = rows,
+                expanded = AlarmExpander.expandStandalone(alarm, now = at, days = 14),
+                standalone = listOf(alarm),
+            ),
+        ).arm.filter { it.snoozeSeq == 0 }
     }
 
     /** カレンダーも含めた再同期を、待たずに頼む。失敗は鳴動ログに残す */

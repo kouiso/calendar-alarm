@@ -220,8 +220,11 @@ class ScheduleDefaultsResyncTest {
         repository.resync("start")
         settings.addGoogleAccount("work@example.com")
         repository.fetchEventTypes = { _, _, _ -> throw SecurityException("アカウントを読めない") }
+        // 作り直せば 15 分前に動く変更。予定を作り直さず、前の予約のまま残した事を見分ける
+        settings.setDefaultMinutesBefore(15)
         repository.resync("denied")
-        assertEquals(1, pending().size)
+        assertEquals(listOf(start), pending().map { it.triggerAtMillis })
+        assertTrue(db.auditLog().latestByAction("ERROR") != null)
     }
 
     @Test
