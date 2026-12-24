@@ -2,11 +2,13 @@ package com.calendaralarm.engine
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -24,12 +26,16 @@ import android.widget.TextView
 import androidx.annotation.VisibleForTesting
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.widget.TextViewCompat
 import com.calendaralarm.R
 import com.calendaralarm.shared.logic.SlideToStopRule
 import com.calendaralarm.ui.theme.AppPalette
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import com.calendaralarm.shared.logic.RingRecord
 import com.calendaralarm.ui.DatePattern
@@ -192,26 +198,27 @@ object RingingOverlay {
             setTypeface(semiBold(typeface))
             background = GradientDrawable().apply {
                 cornerRadius = dp(
-                    if (largeButtons) RingingSlideSpec.LARGE_BUTTON_CORNER_DP else RingingSlideSpec.TRACK_CORNER_DP,
+                    if (largeButtons) RingingSlideSpec.LARGE_BUTTON_CORNER_DP else RingingSlideSpec.SNOOZE_CORNER_DP,
                 ).toFloat()
                 setColor(bg)
             }
         }
 
         val padH = dp(RingingSlideSpec.SCREEN_PAD_H_DP)
-        val padV = dp(RingingSlideSpec.SCREEN_PAD_V_DP)
+        val padTop = dp(RingingSlideSpec.SCREEN_PAD_TOP_DP)
+        val padBottom = dp(RingingSlideSpec.SCREEN_PAD_BOTTOM_DP)
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             // 鳴動画面と同じ不透明の背景: 透けると別のアプリの画面が見えて同じに見えない
             setBackgroundColor(RingingSlideSpec.BACKGROUND_ARGB)
-            setPadding(padH, padV, padH, padV)
+            setPadding(padH, padTop, padH, padBottom)
             // 鳴動画面は WindowInsets.safeDrawing で端を避けている。同じく、システムバーと画面の切り欠きの幅を足す
             ViewCompat.setOnApplyWindowInsetsListener(this) { v, insets ->
                 val bars = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
                 )
-                v.setPadding(padH + bars.left, padV + bars.top, padH + bars.right, padV + bars.bottom)
+                v.setPadding(padH + bars.left, padTop + bars.top, padH + bars.right, padBottom + bars.bottom)
                 insets
             }
         }
@@ -364,19 +371,12 @@ object RingingOverlay {
         ))
 
         // 別分数スヌーズは開閉式: 鳴動画面 (RingingActivity) と同じく
-        // 「スヌーズ時間を選ぶ ▾」を押した時だけプリセットチップを出す。
+        // 「スヌーズ時間を選ぶ」を押した時だけプリセットチップを出す。
         // サービスへの ACTION_SNOOZE は EXTRA_SNOOZE_MINUTES で分数を渡す。
         // 大きいボタンモード (#154) では盤 p154 の 2 列目どおり出さない
         if (snoozePresets.isNotEmpty() && !largeButtons) {
             // プリセットが多くても横スクロールで分数を読めるようにする (1行詰め込みで潰れない)
-            val chipRow = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-            }
-            val chipScroll = HorizontalScrollView(context).apply {
-                isHorizontalScrollBarEnabled = false
-                visibility = View.GONE
-                addView(chipRow)
-            }
+            val chipScroll = SnoozeChipScroll(context).apply { visibility = View.GONE }
             fun sendSnooze(minutes: Int) {
                 runCatching {
                     context.startService(
@@ -394,44 +394,63 @@ object RingingOverlay {
                 val chip = TextView(context).apply {
                     text = context.getString(R.string.ring_snooze_chip, m)
                     textSize = RingingSlideSpec.CHIP_TEXT_SP.toFloat()
+                    // 鳴動画面と同じ書体と字間にする。文字の幅が違うと、同じ分数でも片方だけ札の端まで詰まる
+                    setTypeface(planRegular(context) ?: typeface)
+                    letterSpacing = RingingSlideSpec.CHIP_LETTER_SPACING_SP / RingingSlideSpec.CHIP_TEXT_SP
                     maxLines = 1
-                    minWidth = dp(RingingSlideSpec.CHIP_MIN_WIDTH_OVERLAY_DP)
-                    setPadding(dp(RingingSlideSpec.CHIP_PAD_H_DP), 0, dp(RingingSlideSpec.CHIP_PAD_H_DP), 0)
                     setTextColor(buttonFg)
                     gravity = Gravity.CENTER
                     background = GradientDrawable().apply {
-                        cornerRadius = dp(14).toFloat()
+                        cornerRadius = dp(RingingSlideSpec.CHIP_CORNER_DP).toFloat()
                         setColor(RingingSlideSpec.BUTTON_FILL_ARGB)
                     }
                     setOnClickListener { sendSnooze(m) }
                 }
-                chipRow.addView(chip, LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(RingingSlideSpec.CHIP_HEIGHT_DP),
-                ).apply { marginStart = dp(4); marginEnd = dp(4) })
+                chipScroll.addChip(chip)
             }
             val toggle = TextView(context).apply {
+                fun showIcon(open: Boolean) = setCompoundDrawablesRelativeWithIntrinsicBounds(
+                    0, 0, if (open) R.drawable.ic_ring_chevron_up else R.drawable.ic_ring_chevron_down, 0,
+                )
                 tag = SNOOZE_CHOOSE_TAG
-                text = context.getString(R.string.ring_snooze_choose_closed)
+                text = context.getString(R.string.ring_snooze_choose)
+                setTypeface(planMedium(context) ?: medium(typeface))
+                setPadding(dp(RingingSlideSpec.SNOOZE_CHOOSE_PAD_H_DP), 0, dp(RingingSlideSpec.SNOOZE_CHOOSE_PAD_H_DP), 0)
+                compoundDrawablePadding = dp(RingingSlideSpec.SNOOZE_CHOOSE_ICON_GAP_DP)
+                compoundDrawableTintList = ColorStateList.valueOf(sub)
+                showIcon(open = false)
                 textSize = RingingSlideSpec.SNOOZE_CHOOSE_TEXT_SP.toFloat()
                 setTextColor(sub)
                 gravity = Gravity.CENTER
                 setOnClickListener {
                     val open = chipScroll.visibility != View.VISIBLE
                     chipScroll.visibility = if (open) View.VISIBLE else View.GONE
-                    text = context.getString(
-                        if (open) R.string.ring_snooze_choose_open else R.string.ring_snooze_choose_closed,
-                    )
+                    showIcon(open)
+                    isActivated = open
                 }
+                ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
+                    private fun toggleAction() =
+                        if (isActivated) AccessibilityActionCompat.ACTION_COLLAPSE else AccessibilityActionCompat.ACTION_EXPAND
+
+                    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.addAction(toggleAction())
+                    }
+
+                    override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean =
+                        if (action == toggleAction().id) host.performClick() else super.performAccessibilityAction(host, action, args)
+                })
             }
             // 高さは鳴動画面と同じ固定値 (文字の行の高さに任せると位置がズレる)
+            // 幅は中身なり: 画面の幅いっぱいにすると、印が文字の隣ではなく右端に離れる
             root.addView(toggle, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
                 dp(RingingSlideSpec.SNOOZE_CHOOSE_HEIGHT_DP),
-            ))
+            ).apply { topMargin = dp(RingingSlideSpec.ACTS_GAP_DP) })
             root.addView(chipScroll, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-            ))
+            ).apply { topMargin = dp(RingingSlideSpec.ACTS_GAP_DP) })
         }
 
         // 停止はスライド式: 誤タップで止まらないよう左端の丸を右へ80%ドラッグ。
@@ -457,7 +476,7 @@ object RingingOverlay {
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 dp(if (largeButtons) RingingSlideSpec.LARGE_BUTTON_HEIGHT_DP else RingingSlideSpec.TRACK_HEIGHT_DP),
-            ).apply { topMargin = dp(RingingSlideSpec.STOP_GAP_DP) })
+            ).apply { topMargin = dp(if (largeButtons) RingingSlideSpec.LARGE_BUTTON_GAP_DP else RingingSlideSpec.STOP_GAP_DP) })
 
         // 最後の子のままにする (RingingOverlayLargeLayoutTest が最後の子の上の余白を見る)
         root.addView(TextView(context).apply {
@@ -489,6 +508,22 @@ object RingingOverlay {
     /** 鳴動画面の AppFontFamily (IBM Plex Sans JP SemiBold)。読めなければ null */
     private fun planSemiBold(context: Context): android.graphics.Typeface? =
         runCatching { ResourcesCompat.getFont(context, R.font.plex_sans_jp_semibold) }.getOrNull()
+
+    /** 盤の太さ 500。API 28 未満は太さ指定が無く、太字で代えると盤より太くなるので通常の太さのままにする */
+    private fun medium(base: android.graphics.Typeface?): android.graphics.Typeface =
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            android.graphics.Typeface.create(base, 500, false)
+        } else {
+            base ?: android.graphics.Typeface.DEFAULT
+        }
+
+    /** 鳴動画面の AppFontFamily (IBM Plex Sans JP Medium)。読めなければ null */
+    private fun planMedium(context: Context): android.graphics.Typeface? =
+        runCatching { ResourcesCompat.getFont(context, R.font.plex_sans_jp_medium) }.getOrNull()
+
+    /** 鳴動画面の AppFontFamily (IBM Plex Sans JP Regular)。読めなければ null */
+    private fun planRegular(context: Context): android.graphics.Typeface? =
+        runCatching { ResourcesCompat.getFont(context, R.font.plex_sans_jp_regular) }.getOrNull()
 
     private fun dismiss(context: Context, instanceId: String) {
         audit(context.applicationContext, "STOP_TAP", "オーバーレイ: $instanceId")
@@ -526,7 +561,7 @@ object RingingOverlay {
             background = GradientDrawable().apply {
                 cornerRadius = dp(RingingSlideSpec.TRACK_CORNER_DP).toFloat()
                 setColor(RingingSlideSpec.BUTTON_FILL_ARGB)
-                // アクセントの35%枠: RingingActivity のスライダーと同じ視認性
+                // RingingActivity のスライダーと同じ濃さの枠
                 setStroke(
                     dp(1),
                     Color.argb(
@@ -538,16 +573,17 @@ object RingingOverlay {
         }
 
         val label = TextView(context).apply {
-            text = context.getString(R.string.ring_slide_to_stop_hint)
+            text = context.getString(R.string.ring_slide_to_stop)
             textSize = RingingSlideSpec.SLIDE_LABEL_SP.toFloat()
             setTextColor(fg)
             setTypeface(planSemiBold(context) ?: semiBold(typeface))
             gravity = Gravity.CENTER
         }
+        // つまみは RTL でも左なので、文字の左の余白も左右を反転させない
         slider.addView(label, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT,
-        ))
+        ).apply { leftMargin = dp(RingingSlideSpec.TRACK_LABEL_START_DP) })
 
         // 丸の中は停止の■ (デザイン正本: 矢印ではなく停止アイコン)
         val thumb = FrameLayout(context).apply {
@@ -703,10 +739,42 @@ private class RingDialArea(
             val timeRatio = RingingSlideSpec.dialTimeRatio(largeButtons)
             val timePx = outerPx * timeRatio * timeFit
             if (timeView.textSize != timePx) timeView.setTextSize(TypedValue.COMPLEX_UNIT_PX, timePx)
-            // View の字の間は文字の大きさに対する割合。Compose の「外の輪 × -4/290」と同じ長さにする
+            // View の字の間は文字の大きさに対する割合。Compose の「外の輪 × DIAL_TIME_LETTER_SPACING_PER_DIAL」と同じ長さにする
             val spacing = RingingSlideSpec.DIAL_TIME_LETTER_SPACING_PER_DIAL / timeRatio
             if (timeView.letterSpacing != spacing) timeView.letterSpacing = spacing
         }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+}
+
+/** 分数のボタンの行。幅は鳴動画面と同じ [RingingSlideSpec.chipWidths] で決め、入りきらない時だけ横に送れる */
+private class SnoozeChipScroll(context: Context) : HorizontalScrollView(context) {
+    private val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+    private val chips = mutableListOf<TextView>()
+
+    init {
+        isHorizontalScrollBarEnabled = false
+        addView(row)
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    fun addChip(chip: TextView) {
+        row.addView(chip, LinearLayout.LayoutParams(0, dp(RingingSlideSpec.CHIP_HEIGHT_DP)).apply {
+            marginStart = if (chips.isEmpty()) 0 else dp(RingingSlideSpec.CHIP_GAP_DP)
+        })
+        chips += chip
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val widths = RingingSlideSpec.chipWidths(
+            rowPx = MeasureSpec.getSize(widthMeasureSpec),
+            gapPx = dp(RingingSlideSpec.CHIP_GAP_DP),
+            padPx = dp(RingingSlideSpec.CHIP_PAD_H_DP),
+            textPx = chips.map { ceil(it.paint.measureText(it.text.toString())).toInt() },
+        )
+        // LayoutParams の値を直に書き換える (測る最中に requestLayout を呼ばない)
+        chips.forEachIndexed { i, chip -> chip.layoutParams.width = widths[i] }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 }

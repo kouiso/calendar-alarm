@@ -31,8 +31,7 @@ class RingingOverlaySnoozeChipsTest {
 
     private companion object {
         const val ID = "tm:overlay-snooze"
-        const val TOGGLE_CLOSED = "スヌーズ時間を選ぶ ▾"
-        const val TOGGLE_OPEN = "スヌーズ時間を選ぶ ▴"
+        const val TOGGLE = "スヌーズ時間を選ぶ"
     }
 
     private fun build(presets: List<Int>): View {
@@ -88,20 +87,22 @@ class RingingOverlaySnoozeChipsTest {
         val chipRowScroll = generateSequence(chip.parent as? View) { it.parent as? View }.first { it.visibility == View.GONE }
         assertEquals("最初は閉じている", View.GONE, chipRowScroll.visibility)
 
-        only(root, TOGGLE_CLOSED).performClick()
-        assertEquals(View.VISIBLE, chipRowScroll.visibility)
-        assertEquals("開いたら見出しが開いた形になる", 1, texts(root, TOGGLE_OPEN).size)
-        assertTrue("開いたら閉じた形の見出しは残らない", texts(root, TOGGLE_CLOSED).isEmpty())
+        val toggle = only(root, TOGGLE)
+        assertFalse("最初は見出しも閉じた形", toggle.isActivated)
 
-        only(root, TOGGLE_OPEN).performClick()
+        toggle.performClick()
+        assertEquals(View.VISIBLE, chipRowScroll.visibility)
+        assertTrue("開いたら見出しが開いた形になる", only(root, TOGGLE).isActivated)
+
+        toggle.performClick()
         assertEquals(View.GONE, chipRowScroll.visibility)
-        assertEquals(1, texts(root, TOGGLE_CLOSED).size)
+        assertFalse("閉じたら見出しも閉じた形に戻る", only(root, TOGGLE).isActivated)
     }
 
     @Test
     fun `チップを押すとその分数でスヌーズを送る`() {
         val root = build(listOf(5, 15, 30))
-        only(root, TOGGLE_CLOSED).performClick()
+        only(root, TOGGLE).performClick()
 
         only(root, "+30分").performClick()
 
@@ -126,7 +127,7 @@ class RingingOverlaySnoozeChipsTest {
     fun `プリセットが空なら見出しもチップも出さない`() {
         val root = build(emptyList())
 
-        assertTrue(texts(root, TOGGLE_CLOSED).isEmpty())
+        assertTrue(texts(root, TOGGLE).isEmpty())
         assertNull("チップが無いのに +N分 がある", (1..60).firstOrNull { texts(root, "+${it}分").isNotEmpty() })
         assertEquals("既定のスヌーズボタンは残る", 1, texts(root, "スヌーズ 10分").size)
     }

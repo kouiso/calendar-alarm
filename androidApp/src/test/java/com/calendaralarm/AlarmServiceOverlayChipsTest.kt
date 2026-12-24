@@ -14,6 +14,7 @@ import com.calendaralarm.shared.model.AlarmKind
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -109,12 +110,14 @@ class AlarmServiceOverlayChipsTest {
     fun `サービスが出すオーバーレイに設定のスヌーズ分数が開閉式チップとして載る`() {
         val view = ringWithOverlay("ov-chips", listOf(7, 25))
 
-        assertEquals("見出しが 1 つ出ること (閉じた形)", 1, texts(view, "スヌーズ時間を選ぶ ▾").size)
+        assertEquals("見出しが 1 つ出ること (閉じた形)", 1, texts(view, "スヌーズ時間を選ぶ").size)
         assertEquals("設定した 7 分のチップ", 1, texts(view, "+7分").size)
         assertEquals("設定した 25 分のチップ", 1, texts(view, "+25分").size)
         assertTrue("設定に無い分数は出ない", texts(view, "+5分").isEmpty() && texts(view, "+30分").isEmpty())
 
-        texts(view, "スヌーズ時間を選ぶ ▾").single().performClick()
-        assertEquals("押すと開いた形になること", 1, texts(view, "スヌーズ時間を選ぶ ▴").size)
+        val choose = texts(view, "スヌーズ時間を選ぶ").single()
+        assertFalse(choose.isActivated)
+        choose.performClick()
+        assertTrue("押すと開いた形になること", choose.isActivated)
     }
 }

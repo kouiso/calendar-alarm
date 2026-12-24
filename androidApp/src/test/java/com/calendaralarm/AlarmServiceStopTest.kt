@@ -630,6 +630,18 @@ class AlarmServiceStopTest {
 
     // ---- WARN audit for degraded states ----
 
+    /** 板 d68/ring.dc.html の列3 (#346)。面の形は OS が描くので、中身だけを固定する */
+    @Test
+    fun `鳴動の通知は題と説明の1行と停止のボタン1つだけ`() {
+        seed("nt-board", title = "定例ミーティング")
+        startService("nt-board")
+        assertTrue(waitUntil { ringingNotification()?.actions?.isNotEmpty() == true })
+        val n = ringingNotification()!!
+        assertEquals("定例ミーティング", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals("「停止」でそのまま止められます", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals(listOf("停止"), n.actions.map { it.title.toString() })
+    }
+
     @Test
     fun `オーバーレイ未許可で鳴るとWARN監査が残る (FSI許可でも)`() {
         grant(notifications = true, fsi = true, overlay = false)

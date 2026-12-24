@@ -80,8 +80,10 @@ private fun kindOf(code: Int): Kind = when (code) {
 }
 
 /** 天気ごとの下地グラデ (常時ダーク前提)。 */
-private fun baseGradient(code: Int, isDay: Boolean): Brush {
-    val colors = when (kindOf(code)) {
+private fun baseGradient(code: Int, isDay: Boolean): Brush = Brush.verticalGradient(weatherGradientColors(code, isDay))
+
+internal fun weatherGradientColors(code: Int, isDay: Boolean): List<Color> =
+    when (kindOf(code)) {
         Kind.CLEAR -> if (isDay)
             listOf(Color(0xFF2B4A8C), Color(0xFF0E1633))
         else
@@ -93,8 +95,6 @@ private fun baseGradient(code: Int, isDay: Boolean): Brush {
         Kind.THUNDER -> listOf(Color(0xFF232338), Color(0xFF08080F))
         Kind.NONE -> listOf(Color(0xFF1B1B3A), Color(0xFF0B0B12))
     }
-    return Brush.verticalGradient(colors)
-}
 
 private class RainDrop(val x: Float, val speed: Float, val size: Float)
 

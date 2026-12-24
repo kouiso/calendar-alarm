@@ -203,10 +203,8 @@
     <string name="ring_notification_body">「停止」でそのまま止められます</string>
     <string name="ring_open_source">通知元を開く</string>
     <string name="ring_slide_to_stop">スライドして停止</string>
-    <string name="ring_slide_to_stop_hint">スライドして停止 ›</string>
     <string name="ring_snooze_chip">+%1$d分</string>
-    <string name="ring_snooze_choose_closed">スヌーズ時間を選ぶ ▾</string>
-    <string name="ring_snooze_choose_open">スヌーズ時間を選ぶ ▴</string>
+    <string name="ring_snooze_choose">スヌーズ時間を選ぶ</string>
     <string name="ring_snooze_minutes">スヌーズ %1$d分</string>
     <plurals name="ring_starts_in_minutes">
         <item quantity="other">%1$d分後に開始</item>

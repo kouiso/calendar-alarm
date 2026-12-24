@@ -252,11 +252,11 @@ class RingingOverlayMatchesScreenTest {
         val date = screenBounds(RING_DATE_TAG)
         val snooze = screenBounds(SNOOZE_BUTTON_TAG)
         val stop = screenBounds(stopTag)
-        val top = (date.top - RingingSlideSpec.SCREEN_PAD_V_DP).roundToInt()
+        val top = (date.top - RingingSlideSpec.SCREEN_PAD_TOP_DP).roundToInt()
         val left = (snooze.left - RingingSlideSpec.SCREEN_PAD_H_DP).roundToInt()
         val right = (WIDTH - snooze.right - RingingSlideSpec.SCREEN_PAD_H_DP).roundToInt()
         val bottom = (
-            HEIGHT - RingingSlideSpec.SCREEN_PAD_V_DP - RingingSlideSpec.FOOT_HEIGHT_DP - footGapDp - stop.bottom
+            HEIGHT - RingingSlideSpec.SCREEN_PAD_BOTTOM_DP - RingingSlideSpec.FOOT_HEIGHT_DP - footGapDp - stop.bottom
             ).roundToInt()
         val insets = Insets.of(left.coerceAtLeast(0), top.coerceAtLeast(0), right.coerceAtLeast(0), bottom.coerceAtLeast(0))
         notes += "鳴動画面の大きさ: ${size.width}x${size.height}"
@@ -407,13 +407,13 @@ class RingingOverlayMatchesScreenTest {
         launchScreen("default", large = false, triggerAt = now, eventStart = now + 15 * 60_000L)
         // トラックが子の意味情報をまとめるので、まとめる前の木から文字を探す
         val layouts = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText("スライドして停止 ›", useUnmergedTree = true)
+        compose.onNodeWithText("スライドして停止", useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         val expected = checkNotNull(layouts.single().layoutInput.style.fontWeight) { "鳴動画面の文字に太さの指定が無い" }
 
         val track = overlay().findViewWithTag<ViewGroup>(SLIDE_TRACK_TAG)
         val label = track.getChildAt(0) as TextView
-        assertEquals("スライドして停止 ›", label.text.toString())
+        assertEquals("スライドして停止", label.text.toString())
         // 書体の指定が無い TextView は typeface が null になり、既定の太さで描かれる
         assertEquals(expected.weight, (label.typeface ?: Typeface.DEFAULT).weight)
     }

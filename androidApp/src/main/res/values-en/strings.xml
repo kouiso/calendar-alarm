@@ -206,10 +206,8 @@
     <string name="ring_notification_body">Tap “Stop” to stop it right here</string>
     <string name="ring_open_source">Open source app</string>
     <string name="ring_slide_to_stop">Slide to stop</string>
-    <string name="ring_slide_to_stop_hint">Slide to stop ›</string>
     <string name="ring_snooze_chip">+%1$d min</string>
-    <string name="ring_snooze_choose_closed">Choose snooze time ▾</string>
-    <string name="ring_snooze_choose_open">Choose snooze time ▴</string>
+    <string name="ring_snooze_choose">Choose snooze time</string>
     <string name="ring_snooze_minutes">Snooze %1$d min</string>
     <plurals name="ring_starts_in_minutes">
         <item quantity="one">Starts in %1$d minute</item>
