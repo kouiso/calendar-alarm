@@ -167,7 +167,7 @@ struct AlarmsView: View {
     /// 次に鳴る行。OS に予約できなかった行 (予約 id が空) は鳴らないので出さない
     private func nextInstance(_ a: StandaloneAlarmDTO) -> AlarmInstanceDTO? {
         store.state.scheduled.values
-            .filter { $0.instance.standaloneAlarmId == a.id && $0.state == .pending && $0.alarmKitId != nil && $0.instance.triggerAtMillis > Engine.nowMillis }
+            .filter { $0.instance.standaloneAlarmId == a.id && $0.isBooked(after: Engine.nowMillis) }
             .map { $0.instance }
             .sorted { $0.triggerAtMillis < $1.triggerAtMillis }
             .first

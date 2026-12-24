@@ -550,7 +550,7 @@ struct SettingsView: View {
         let status = RingStatusSummary(
             missingPermissions: missingCount,
             recentMissed: store.recentMissedCount(nowMillis: now),
-            hasNextAlarm: store.state.scheduled.values.contains { $0.state == .pending && $0.instance.triggerAtMillis > now },
+            hasNextAlarm: store.state.nextBooked(after: now) != nil,
             allMuted: store.state.muteAll)
         let statusColor: Color = missingCount == 0 && status.recentMissed == 0 && !status.allMuted
             ? (status.hasNextAlarm ? NightTheme.statusOk : .secondary)

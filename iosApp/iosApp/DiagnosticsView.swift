@@ -100,7 +100,7 @@ enum DiagnosisPlan {
     static func nextAlarm(_ scheduled: [ScheduledRecord], audit: [AuditEntry] = [],
                           countdownIds: Set<String> = [], nowMillis: Int64) -> AlarmInstanceDTO? {
         var candidates = scheduled
-            .filter { $0.state == .pending && $0.alarmKitId != nil && $0.instance.triggerAtMillis > nowMillis }
+            .filter { $0.isBooked(after: nowMillis) }
             .map { $0.instance }
         for rec in scheduled where rec.state == .snoozed && countdownIds.contains(rec.instance.id) {
             let snoozedAt = audit

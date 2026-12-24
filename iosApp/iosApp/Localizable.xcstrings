@@ -480,12 +480,12 @@
         }
       }
     },
-    "すべてのアラームをミュート中です。通知とタイマーは届きます": {
+    "すべてのアラームをミュート中です。通知・タイマー・スヌーズ中のアラームは届きます": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "All alarms are muted. Notifications and timers still arrive"
+            "value": "All alarms are muted. Notifications, timers and snoozed alarms still arrive"
           }
         }
       }

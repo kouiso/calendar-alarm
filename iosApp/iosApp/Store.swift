@@ -508,15 +508,27 @@ final class Store: ObservableObject {
     /// ウィジェットが読む「次のアラーム」スナップショットを共有コンテナに書く。
     func writeWidgetSnapshot() {
         guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.calendaralarm.ios") else { return }
-        let next = state.scheduled.values
-            .filter { $0.state == .pending && $0.instance.triggerAtMillis > Int64(Date().timeIntervalSince1970 * 1000) }
-            .sorted { $0.instance.triggerAtMillis < $1.instance.triggerAtMillis }
-            .first
+        let next = state.nextBooked(after: Int64(Date().timeIntervalSince1970 * 1000))
         let payload: [String: Any] = next.map {
-            ["title": $0.instance.title, "triggerAtMillis": $0.instance.triggerAtMillis]
+            ["title": $0.title, "triggerAtMillis": $0.triggerAtMillis]
         } ?? [:]
         let url = container.appendingPathComponent("next_alarm.json")
         try? JSONSerialization.data(withJSONObject: payload).write(to: url, options: .atomic)
+    }
+}
+
+extension ScheduledRecord {
+    /// NOTE: OS に断られた行も待機中のまま残るが、予約 id が無いので鳴らない
+    func isBooked(after nowMillis: Int64) -> Bool {
+        state == .pending && alarmKitId != nil && instance.triggerAtMillis > nowMillis
+    }
+}
+
+extension Store.Persisted {
+    /// 次に鳴る予約。設定・予定の画面とウィジェットで同じ判定を使う
+    func nextBooked(after nowMillis: Int64) -> AlarmInstanceDTO? {
+        scheduled.values.filter { $0.isBooked(after: nowMillis) }.map { $0.instance }
+            .min { $0.triggerAtMillis < $1.triggerAtMillis }
     }
 }
 

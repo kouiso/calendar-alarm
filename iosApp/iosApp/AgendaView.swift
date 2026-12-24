@@ -146,11 +146,7 @@ struct AgendaView: View {
     }
 
     private var nextAlarm: AlarmInstanceDTO? {
-        store.state.scheduled.values
-            .filter { $0.state == .pending && $0.instance.triggerAtMillis > Engine.nowMillis }
-            .map { $0.instance }
-            .sorted { $0.triggerAtMillis < $1.triggerAtMillis }
-            .first
+        store.state.nextBooked(after: Engine.nowMillis)
     }
 
     private func calColor(_ ev: DisplayEvent) -> Color { Color(argb: ev.calendarColor) }
@@ -406,7 +402,8 @@ struct RingStatusSummary {
 
     var line: String {
         if missingPermissions > 0 { return String(localized: "許可が\(missingPermissions)つ足りません。このままだと鳴らないことがあります") }
-        if allMuted { return String(localized: "すべてのアラームをミュート中です。通知とタイマーは届きます") }
+        // NOTE: iOS の resync は、スヌーズ中の回を全ミュートの間も持ち越して鳴らす
+        if allMuted { return String(localized: "すべてのアラームをミュート中です。通知・タイマー・スヌーズ中のアラームは届きます") }
         if recentMissed > 0 { return String(localized: "直近24時間に鳴らせなかったアラームが\(recentMissed)件あります") }
         if !hasNextAlarm { return String(localized: "予約中のアラームはありません") }
         return String(localized: "鳴る準備ができています")
