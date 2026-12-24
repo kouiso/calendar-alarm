@@ -3,6 +3,7 @@
 実行: python3 scripts/emulator/test_emu_check.py
 """
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -131,6 +132,47 @@ class StartState(unittest.TestCase):
         self.assertEqual(start_state("err", "err", "err"), "unknown")
         self.assertEqual(start_state("0", "1", "1"), "dirty")
         self.assertEqual(start_state("1", "1", "1"), "dirty")
+
+
+class BootRearm(unittest.TestCase):
+    """#356: 再起動の後の予約が、BootReceiver の張り直しで戻ったか"""
+
+    def run_check(self, rows, since=1000):
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "a.db")
+            con = sqlite3.connect(db)
+            if rows is not None:
+                con.execute("CREATE TABLE audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, atMillis INTEGER, action TEXT, detail TEXT)")
+                con.executemany("INSERT INTO audit_log (atMillis, action, detail) VALUES (?, ?, ?)", rows)
+            con.commit()
+            con.close()
+            r = subprocess.run(
+                [sys.executable, os.path.join(HERE, "emu_check.py"), "boot-rearm", db, str(since)],
+                capture_output=True, text=True,
+            )
+            return r.returncode, r.stdout.strip()
+
+    def test_rearm_before_resync(self):
+        rows = [(2000, "BOOT_REARM", "reason=boot armed=1"), (2000, "RESYNC", "via=boot"), (2100, "FIRE", "x")]
+        self.assertEqual(self.run_check(rows), (0, "BOOT_REARM armed=1 before the first RESYNC"))
+
+    def test_resync_first(self):
+        rows = [(2000, "RESYNC", "via=boot"), (2100, "BOOT_REARM", "reason=boot armed=1")]
+        rc, out = self.run_check(rows)
+        self.assertEqual(rc, 1)
+        self.assertIn("via=boot", out)
+
+    def test_nothing_armed(self):
+        self.assertEqual(self.run_check([(2000, "BOOT_REARM", "reason=boot armed=0")])[0], 1)
+        self.assertEqual(self.run_check([(2000, "FIRE", "x")])[0], 1)
+
+    def test_rows_before_reboot_are_ignored(self):
+        self.assertEqual(self.run_check([(900, "BOOT_REARM", "reason=boot armed=1")])[0], 1)
+        rows = [(900, "RESYNC", "via=app"), (2000, "BOOT_REARM", "reason=boot armed=2")]
+        self.assertEqual(self.run_check(rows)[0], 0)
+
+    def test_unreadable_log(self):
+        self.assertEqual(self.run_check(None)[0], 3)
 
 
 if __name__ == "__main__":

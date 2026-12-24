@@ -142,13 +142,17 @@ if (cd "$fixture"; FAKE_NO_MAPPING=true E2E_MINIFIED=true bash scripts/ci.sh emu
 grep -q 'R8 did not run' "$fixture/output"
 mkdir -p "$fixture/results"
 printf 'fixture-only\n' > "$fixture/app.apk"
-export SCENARIOS='unlocked race locked locked_screen_on'
+export SCENARIOS='unlocked race locked locked_screen_on snooze reboot'
 (cd "$fixture"; bash scripts/ci.sh emulator-run app.apk results)
-test "$(tail -1 "$COMMAND_LOG")" = "run-scenarios $fixture/app.apk $fixture/results unlocked race locked locked_screen_on"
+test "$(tail -1 "$COMMAND_LOG")" = "run-scenarios $fixture/app.apk $fixture/results unlocked race locked locked_screen_on snooze reboot"
+# NOTE: 指定が無い時の並びも同じ。既定だけ短いと、手元の緑がスヌーズと再起動を見ていない緑になる
+: > "$COMMAND_LOG"
+(cd "$fixture"; unset SCENARIOS; bash scripts/ci.sh emulator-run app.apk results)
+test "$(tail -1 "$COMMAND_LOG")" = "run-scenarios $fixture/app.apk $fixture/results unlocked race locked locked_screen_on snooze reboot"
 : > "$COMMAND_LOG"
 if (cd "$fixture"; SCENARIOS=$'unlocked\ninvalid' bash scripts/ci.sh emulator-run app.apk results) > "$fixture/output" 2>&1; then expected_failure; fi
 test ! -s "$COMMAND_LOG"
-for scenario in unlocked race locked locked_screen_on; do printf '%s\tPASS\tOK\n' "$scenario"; done > "$fixture/results/results.tsv"
+for scenario in unlocked race locked locked_screen_on snooze reboot; do printf '%s\tPASS\tOK\n' "$scenario"; done > "$fixture/results/results.tsv"
 (cd "$fixture"; SCENARIO_OUTCOME=success bash scripts/ci.sh emulator-evaluate results pass fix) > "$fixture/output" 2>&1
 if (cd "$fixture"; SCENARIO_OUTCOME=failure bash scripts/ci.sh emulator-evaluate results pass fix) > "$fixture/output" 2>&1; then expected_failure; fi
 printf 'unlocked\tPASS\tOK\n' > "$fixture/results/results.tsv"
@@ -160,7 +164,7 @@ if (cd "$fixture"; SCENARIOS=unlocked SCENARIO_OUTCOME=failure bash scripts/ci.s
 printf 'unlocked\tFAIL\tOTHER_ERROR\n' > "$fixture/results/results.tsv"
 if (cd "$fixture"; SCENARIOS=unlocked SCENARIO_OUTCOME=failure bash scripts/ci.sh emulator-evaluate results stop-ui-missing control) > "$fixture/output" 2>&1; then expected_failure; fi
 if (cd "$fixture"; bash scripts/ci.sh unknown) > "$fixture/output" 2>&1; then expected_failure; fi
-for scenario in unlocked race locked locked_screen_on; do printf '%s\tPASS\tOK\n' "$scenario"; done > "$fixture/device-report.tsv"
+for scenario in unlocked race locked locked_screen_on snooze reboot; do printf '%s\tPASS\tOK\n' "$scenario"; done > "$fixture/device-report.tsv"
 export CI_EMULATOR_APK="$fixture/app.apk" CI_EMULATOR_OUT="$fixture/results" DEVICE_REPORT="$fixture/device-report.tsv"
 (cd "$fixture"; task ci:emulator) > "$fixture/output" 2>&1
 if (cd "$fixture"; DEVICE_RC=42 task ci:emulator) > "$fixture/output" 2>&1; then expected_failure; fi
