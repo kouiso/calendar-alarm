@@ -829,8 +829,9 @@ class AlarmService : Service() {
         val steps = 20
         return scope.launch {
             repeat(steps) { i ->
-                kotlinx.coroutines.delay(CRESCENDO_MS / steps)
-                if (mediaPlayer !== player || !player.isPlaying) return@launch
+                kotlinx.coroutines.delay(crescendoMs / steps)
+                // WHY: 再生が一瞬止まっただけで抜けると、小さい音のまま上がらなくなる。やめるのは鳴動が入れ替わった時だけ
+                if (mediaPlayer !== player) return@launch
                 val v = from + (target - from) * (i + 1) / steps
                 runCatching { player.setVolume(v, v) }
             }
@@ -1120,6 +1121,8 @@ class AlarmService : Service() {
         private val VIBRATION_PATTERN = longArrayOf(0, 800, 400, 800, 400)
         /** クレッシェンドの立ち上がり時間。 */
         private const val CRESCENDO_MS = 30_000L
+        /** 試験用: 30 秒待たずに上がり切る所まで見る */
+        @Volatile internal var crescendoMs = CRESCENDO_MS
         // AlarmReceiver が DISMISS 受信時に通知を直接畳むため公開
         const val NOTIFICATION_ID = 1
         /** 停止後に遅れて着弾した鳴動通知を掃除するまでの待ち。NMS の投稿遅延 (~200ms) より十分長く。 */

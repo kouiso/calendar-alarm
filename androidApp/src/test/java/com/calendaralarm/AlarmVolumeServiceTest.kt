@@ -47,6 +47,7 @@ class AlarmVolumeServiceTest {
     @After
     fun tearDown() {
         controllers.forEach { runCatching { it.destroy() } }
+        AlarmService.crescendoMs = 30_000L
         shadowOf(Looper.getMainLooper()).idle()
         StopUiPermissions.probeOverride = null
         AlarmService.ringingInstanceId.value = null
@@ -165,6 +166,36 @@ class AlarmVolumeServiceTest {
         )
         assertEquals("左右が同じ音量", shadow.leftVolume, shadow.rightVolume, 0.001f)
         assertEquals("端末のアラーム音量は変えない", deviceVolume, audio.getStreamVolume(AudioManager.STREAM_ALARM))
+    }
+
+    @Test
+    fun `端末の音量に従う時、徐々に大きくは最後に端末の音量いっぱいまで届く`() {
+        assertRampReachesFull("vol-dev-full")
+    }
+
+    @Test
+    fun `途中で再生が一瞬止まっても、徐々に大きくは最後まで上がる`() {
+        assertRampReachesFull("vol-dev-pause") { player, volume ->
+            player.pause()
+            assertTrue("止まっている間も次の段へ進むこと", waitUntil(5_000) { shadowOf(player).leftVolume > volume })
+            player.start()
+        }
+    }
+
+    private fun assertRampReachesFull(id: String, midway: (MediaPlayer, Float) -> Unit = { _, _ -> }) {
+        AlarmService.crescendoMs = 4_000L
+        runBlocking {
+            app.container.settings.setAlarmVolumePercent(0)
+            app.container.settings.setVolumeCrescendo(true)
+        }
+        seed(id)
+        val c = start(id)
+        assertTrue(waitUntil(5_000) { c.get().playingPlayer() != null })
+        val player = checkNotNull(c.get().player())
+        val shadow = shadowOf(player)
+        midway(player, shadow.leftVolume)
+        assertTrue("最後は 1.0 に届くこと: ${shadow.leftVolume}", waitUntil(15_000) { shadow.leftVolume > 0.999f })
+        assertEquals(1f, shadow.rightVolume, 0.001f)
     }
 
     @Test
