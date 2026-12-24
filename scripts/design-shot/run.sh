@@ -1272,9 +1272,14 @@ phase_337() {
 
 # weather_shots <言語> <天気の言葉> <降水> <タイマーのタブ> <ゆで卵の札> <紅茶の札>
 weather_shots() {
-  local lang=$1 word=$2 rain=$3 tab=$4 egg=$5 tea=$6 name=strings367-emu id summary failed="" ring=()
+  local lang=$1 word=$2 rain=$3 tab=$4 egg=$5 tea=$6 name=strings367-emu id="" summary failed="" ring=() try started
   summary="re:$word -?\d+°/-?\d+°( $rain\d+%)?"
-  launch
+  # WHY: 画面は開いた時に1回だけ天気を取りに行く。出なければ開き直して取り直す (鳴る画面も同じ)
+  for try in 1 2 3; do
+    launch
+    wait_for "re:$word" 15 && break
+    log "$name-$lang-header: weather did not load (try $try)"
+  done
   # NOTE: 英語の端末でも、時間ごとの予報の「H時」は #293 まで日本語のまま出る
   shot "$name-$lang-header" 40 --expect 定例 --expect "re:$word" || failed=yes
   open_weather_event "$summary"
@@ -1284,15 +1289,28 @@ weather_shots() {
   tap "$tab"
   shot "$name-$lang-timer" 20 --expect "$egg" --expect "$tea"
 
-  sh_ am force-stop "$PKG" >/dev/null
-  sh_ input keyevent KEYCODE_HOME >/dev/null
-  if ! id=$(harness SCHEDULE --ei seconds 20 --es label weather); then
-    fail_shot "$name-$lang-ringing" "could not schedule the ring"
-  elif ! wait_fire 100; then
-    fail_shot "$name-$lang-ringing" "alarm service did not start"
-  else
+  for try in 1 2 3; do
+    if [ -n "$id" ]; then
+      harness DISMISS --es id "$id" >/dev/null
+      sleep 3
+    fi
+    started=""
+    sh_ am force-stop "$PKG" >/dev/null
+    sh_ input keyevent KEYCODE_HOME >/dev/null
+    if ! id=$(harness SCHEDULE --ei seconds 20 --es label weather); then
+      fail_shot "$name-$lang-ringing" "could not schedule the ring"
+      break
+    elif ! wait_fire 100; then
+      fail_shot "$name-$lang-ringing" "alarm service did not start"
+      break
+    fi
+    started=yes
     sleep 5
     sh_ am start -n "$PKG/.engine.RingingActivity" --es instance_id "$id" >/dev/null
+    wait_for "re:$word -?\d+°" 20 && break
+    log "$name-$lang-ringing: weather did not load (try $try)"
+  done
+  if [ -n "$started" ]; then
     PRECHECK=want_activity
     # NOTE: 日付の「M月d日 (E)」は #293 まで日本語のまま出る
     [ "$lang" = en ] && ring=(--expect "Slide to stop" --expect 're:Snooze \d+ min' --expect "Choose snooze time ▾"
