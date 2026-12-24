@@ -387,14 +387,38 @@ class DeviceStorageTest {
     @Test
     fun `本体が移行の残りのままでも、WAL だけ変わっていれば退避する`() {
         writeWithPendingWal(ceDb, "x")
-        val main = ceDb.readBytes()
+        val unchanged = listOf(ceDb, side(ceDb, "-shm")).map { it to it.readBytes() }
         DeviceStorage.databaseContext(launch())
         writeWithPendingWal(ceDb, "by old version")
-        ceDb.writeBytes(main)
+        unchanged.forEach { (file, bytes) -> file.writeBytes(bytes) }
         assertOpensDevice(DeviceStorage.databaseContext(launch()))
         assertEquals(listOf("x"), read(deDb))
         assertTrue(File(kept, "1/$NAME-wal").length() > 0)
         assertNoOldFiles()
+    }
+
+    @Test
+    fun `残った DB を読めない時は消さず、読めるようになった起動で退避する`() {
+        migrateWithRow("x")
+        write(ceDb, "by old version")
+        side(ceDb, "-wal").mkdirs()
+        assertOpensDevice(DeviceStorage.databaseContext(launch()))
+        assertTrue(ceDb.exists())
+        assertEquals(listOf("x"), read(deDb))
+
+        side(ceDb, "-wal").delete()
+        assertOpensDevice(DeviceStorage.databaseContext(launch()))
+        assertEquals(listOf(listOf("by old version")), keptRows())
+        assertNoOldFiles()
+    }
+
+    @Test
+    fun `元を読めない時は落ちずに元の DB を使い続ける`() {
+        write(ceDb, "x")
+        side(ceDb, "-wal").mkdirs()
+        assertOpensOld(DeviceStorage.databaseContext(launch()))
+        assertFalse(DeviceStorage.isReady(launch()))
+        assertTrue(ceDb.exists())
     }
 
     @Test
