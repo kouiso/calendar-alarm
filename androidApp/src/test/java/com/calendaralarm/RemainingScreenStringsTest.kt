@@ -1,5 +1,6 @@
 package com.calendaralarm
 
+import android.content.ComponentName
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.SettingsRepository
@@ -10,6 +11,7 @@ import com.calendaralarm.ui.labelRes
 import com.calendaralarm.ui.theme.AppPalette
 import com.calendaralarm.ui.weatherDailySummary
 import com.calendaralarm.ui.weatherWord
+import com.calendaralarm.widget.NextAlarmWidgetReceiver
 import kotlinx.datetime.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -134,5 +136,23 @@ class RemainingScreenStringsTest {
     @Config(qualifiers = "en")
     fun weatherWordFollowsTheLanguage_en() {
         assertEquals(listOf("Clear", "Thunderstorm with hail", "Unknown"), weatherWords())
+    }
+
+    /** ホーム画面でウィジェットを選ぶ時に出る名前 */
+    private fun widgetLabel(): String {
+        val widget = ComponentName(context, NextAlarmWidgetReceiver::class.java)
+        return context.packageManager.getReceiverInfo(widget, 0).loadLabel(context.packageManager).toString()
+    }
+
+    @Test
+    @Config(qualifiers = "ja")
+    fun widgetNameFollowsTheLanguage_ja() {
+        assertEquals("次のアラーム", widgetLabel())
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun widgetNameFollowsTheLanguage_en() {
+        assertEquals("Next alarm", widgetLabel())
     }
 }

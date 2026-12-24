@@ -139,7 +139,7 @@
         <receiver
             android:name=".widget.NextAlarmWidgetReceiver"
             android:exported="false"
-            android:label="次のアラーム">
+            android:label="@string/widget_next_alarm">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
