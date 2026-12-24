@@ -45,6 +45,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.flatMapLatest
@@ -159,6 +161,11 @@ class AlarmRepository(
     private fun noteAccepted(instance: AlarmInstance, accepted: Boolean) {
         if (instance.standaloneAlarmId != null) standaloneAccepted.update { it + (instance.id to accepted) }
     }
+
+    private val resyncs = MutableStateFlow(0)
+
+    /** 再同期が終わるたびに変わる。開いたままの画面が、動いた予定を読み直すのに使う */
+    val resyncCount: StateFlow<Int> = resyncs.asStateFlow()
 
     /** これから鳴る行。今すぐ鳴らす予約が断られた時刻のアラームは、鳴らないので入れない */
     fun pendingFlow(): Flow<List<AlarmInstance>> =
@@ -1149,6 +1156,7 @@ class AlarmRepository(
         currentCoroutineContext().ensureActive()
         val announcing = rebook(reason, googleTypes)
         listOfNotNull(early, announcing).joinAll()
+        resyncs.update { it + 1 }
         onScheduleChanged?.invoke()
     }
 
@@ -1654,6 +1662,10 @@ class AlarmRepository(
             if (it.state == AlarmState.FIRED.name) accepted[it.id] == true else accepted[it.id] != false
         }?.triggerAtMillis
     }
+
+    /** 保存した直後の [alarmId] に、これから鳴る回があるか。予約できたかは問わない */
+    fun hasStandaloneOccurrence(alarmId: Long): Boolean =
+        standaloneAccepted.value.keys.any { it.startsWith("sa:$alarmId:") }
 
     suspend fun deleteStandaloneAlarm(id: Long) {
         db.standaloneAlarms().delete(id)

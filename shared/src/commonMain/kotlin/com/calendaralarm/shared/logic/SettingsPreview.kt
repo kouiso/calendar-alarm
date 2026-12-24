@@ -1,5 +1,11 @@
 package com.calendaralarm.shared.logic
 
+/** 設定の例の予定が鳴る時刻の出どころ */
+enum class RingSource { APP, GOOGLE }
+
+/** 設定の例の予定が鳴る時刻1つ。[minuteOfDay] は 0〜1439 で、日をまたいだ時刻は前日の時刻に直してある */
+data class RingTime(val minuteOfDay: Int, val sources: List<RingSource>)
+
 /**
  * 設定の選択肢を「文字だけ」にせず、選んだ結果の時刻で見せるための計算
  * (局長決定 2026-10-17 の5)。例の予定・例のアラームに当てはめた時刻を返す。
@@ -29,24 +35,23 @@ object SettingsPreview {
      * 設定の先頭カードに出す、例の予定で鳴る時刻の並び (決定8, #121)。
      * アプリで選んだ時刻と Google の通知の時刻の両方で鳴り、同じ時刻は1回にまとめる (#75 の鳴らし方と同じ)。
      * [googleMinutesBefore] が null なら Google の通知では鳴らさない (「カレンダーの通知設定を使う」がオフ)。
-     * 例: "8:30（アプリ）・8:55（Google）"、同じ時刻なら "8:55（アプリ・Google）"
      */
-    fun ringTimesLabel(eventMinuteOfDay: Int, appMinutesBefore: Int, googleMinutesBefore: Int?): String {
-        val times = buildList {
-            add(eventMinuteOfDay - appMinutesBefore to "アプリ")
-            if (googleMinutesBefore != null) add(eventMinuteOfDay - googleMinutesBefore to "Google")
+    fun ringTimes(eventMinuteOfDay: Int, appMinutesBefore: Int, googleMinutesBefore: Int?): List<RingTime> =
+        buildList {
+            add(eventMinuteOfDay - appMinutesBefore to RingSource.APP)
+            if (googleMinutesBefore != null) add(eventMinuteOfDay - googleMinutesBefore to RingSource.GOOGLE)
         }
-        return times
             .groupBy({ it.first }, { it.second })
             .entries
             .sortedBy { it.key }
-            .joinToString("・") { (minute, sources) -> "${clock(minute)}（${sources.joinToString("・")}）" }
-    }
+            .map { (minute, sources) -> RingTime(wrapToDay(minute), sources) }
 
     fun clock(minuteOfDay: Int): String {
-        val m = ((minuteOfDay % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY
+        val m = wrapToDay(minuteOfDay)
         return "${m / 60}:${(m % 60).toString().padStart(2, '0')}"
     }
+
+    private fun wrapToDay(minute: Int): Int = minute.mod(MINUTES_PER_DAY)
 
     private const val MINUTES_PER_DAY = 24 * 60
 }

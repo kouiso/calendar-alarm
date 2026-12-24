@@ -4,7 +4,6 @@ import android.content.res.Resources
 import androidx.annotation.StringRes
 import com.calendaralarm.R
 import com.calendaralarm.shared.logic.NextRingDay
-import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.TimeZone
 
 /** アラームを保存した直後に知らせる中身 (#280) */
@@ -12,6 +11,7 @@ internal sealed interface AlarmSavedNotice {
     data class Rings(val label: NextRingDay.Label) : AlarmSavedNotice
     data object Off : AlarmSavedNotice
     data object AllMuted : AlarmSavedNotice
+    data object NotBooked : AlarmSavedNotice
     data object NoUpcoming : AlarmSavedNotice
 
     companion object {
@@ -20,26 +20,16 @@ internal sealed interface AlarmSavedNotice {
             enabled: Boolean,
             muteAll: Boolean,
             nextTriggerAtMillis: Long?,
+            hasOccurrence: Boolean,
             nowMillis: Long,
             zone: TimeZone = TimeZone.currentSystemDefault(),
         ): AlarmSavedNotice = when {
             !enabled -> Off
             muteAll -> AllMuted
-            nextTriggerAtMillis == null -> NoUpcoming
+            nextTriggerAtMillis == null -> if (hasOccurrence) NotBooked else NoUpcoming
             else -> Rings(NextRingDay.of(nextTriggerAtMillis, nowMillis, zone))
         }
     }
-}
-
-@StringRes
-internal fun weekdayShortRes(day: DayOfWeek): Int = when (day) {
-    DayOfWeek.MONDAY -> R.string.weekday_short_monday
-    DayOfWeek.TUESDAY -> R.string.weekday_short_tuesday
-    DayOfWeek.WEDNESDAY -> R.string.weekday_short_wednesday
-    DayOfWeek.THURSDAY -> R.string.weekday_short_thursday
-    DayOfWeek.FRIDAY -> R.string.weekday_short_friday
-    DayOfWeek.SATURDAY -> R.string.weekday_short_saturday
-    else -> R.string.weekday_short_sunday
 }
 
 internal fun nextRingClock(label: NextRingDay.Label): String = "%d:%02d".format(label.hour, label.minute)
@@ -53,6 +43,7 @@ internal fun alarmSavedNoticeText(res: Resources, notice: AlarmSavedNotice): Str
         ringDayText(res, notice.label, R.string.alarm_saved_today, R.string.alarm_saved_tomorrow, R.string.alarm_saved_date)
     AlarmSavedNotice.Off -> res.getString(R.string.alarm_saved_off)
     AlarmSavedNotice.AllMuted -> res.getString(R.string.alarm_saved_all_muted)
+    AlarmSavedNotice.NotBooked -> res.getString(R.string.alarm_saved_not_booked)
     AlarmSavedNotice.NoUpcoming -> res.getString(R.string.alarm_saved_no_upcoming)
 }
 

@@ -1,5 +1,6 @@
 package com.calendaralarm
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
@@ -16,14 +17,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.shared.model.CalendarEvent
 import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.ui.AgendaEmptyState
 import com.calendaralarm.ui.AgendaList
-import com.calendaralarm.ui.jaShort
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import com.calendaralarm.ui.theme.OutfitFontFamily
+import com.calendaralarm.ui.weekdayShortRes
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlin.time.Clock
 import kotlinx.datetime.DatePeriod
@@ -145,7 +147,8 @@ class AgendaDayHeaderAndEmptyTest {
     fun dateIsOutfit16Medium() {
         val d = today + DatePeriod(days = 2)
         showList(false, "会議" to d)
-        val s = styleOf("${d.monthNumber}/${d.dayOfMonth}(${d.dayOfWeek.jaShort()})")
+        val weekday = ApplicationProvider.getApplicationContext<Context>().getString(weekdayShortRes(d.dayOfWeek))
+        val s = styleOf("${d.monthNumber}/${d.dayOfMonth}($weekday)")
         assertEquals(16f, s.fontSize.value, 0f)
         assertEquals(FontWeight.Medium, s.fontWeight)
         assertEquals(OutfitFontFamily, s.fontFamily)

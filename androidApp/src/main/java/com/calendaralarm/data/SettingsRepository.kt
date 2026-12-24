@@ -109,12 +109,6 @@ class SettingsRepository(private val context: Context) {
     /** タイマープリセット。90秒のような分未満の長さも表せるよう秒で持つ。 */
     data class TimerPreset(val label: String, val seconds: Int) {
         val minutes: Int get() = seconds / 60
-        /** 表示用: 60の倍数なら「5分」、端数ありなら「1分30秒」/「90秒」。 */
-        fun durationLabel(): String = when {
-            seconds % 60 == 0 -> "${seconds / 60}分"
-            seconds >= 60 -> "${seconds / 60}分${seconds % 60}秒"
-            else -> "${seconds}秒"
-        }
     }
 
     data class Settings(

@@ -6,12 +6,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -93,15 +95,22 @@ fun MonthView(
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         // 曜日ヘッダ (日曜=nowLine の赤, 土曜=板の --gg の青。日付の数字は色分けしない)
-        Row(Modifier.height(22.dp)) {
-            WeekCalendar.weekdayOrder(firstWeekday).forEach { day ->
-                Text(
-                    day.jaShort(),
-                    Modifier.weight(1f),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
-                    color = weekdayTint(day, MaterialTheme.colorScheme.onSurfaceVariant),
-                )
+        BoxWithConstraints {
+            // WHY: 文字を大きくした英語の「Wed」は7等分の列に入らないので、列の幅の 0.45 倍で頭打ちにする
+            val daySize = with(LocalDensity.current) { minOf(12.sp.toDp(), maxWidth / 7 * 0.45f).toSp() }
+            Row(Modifier.heightIn(min = 22.dp)) {
+                WeekCalendar.weekdayOrder(firstWeekday).forEach { day ->
+                    Text(
+                        weekdayShort(day),
+                        Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelSmall
+                            .copy(fontSize = daySize, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
+                        color = weekdayTint(day, MaterialTheme.colorScheme.onSurfaceVariant),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
         }
         repeat(6) { w ->
@@ -174,7 +183,7 @@ fun MonthView(
             val dayItems = byDay[day].orEmpty()
             Spacer(Modifier.height(12.dp))
             Text(
-                "${day.monthNumber}/${day.dayOfMonth}(${day.dayOfWeek.jaShort()})",
+                "${day.monthNumber}/${day.dayOfMonth}(${weekdayShort(day.dayOfWeek)})",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 8.dp),
@@ -221,7 +230,7 @@ fun ThreeDayView(
             ) {
                 // 日ヘッダカード: 今日は板の --bd (outline)。テーマ色は「鳴る/オン」専用なので使わない (#51 PR3)
                 Text(
-                    "${date.dayOfMonth}(${date.dayOfWeek.jaShort()})",
+                    "${date.dayOfMonth}(${weekdayShort(date.dayOfWeek)})",
                     Modifier.fillMaxWidth()
                         .background(
                             if (date == today) MaterialTheme.colorScheme.outline else Color.Transparent,

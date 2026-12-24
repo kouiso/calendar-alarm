@@ -3,9 +3,11 @@ package com.calendaralarm
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -28,6 +30,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
@@ -122,6 +125,48 @@ class AgendaShapeTest {
         val eye = textBounds("次のアラーム")
         assertDp("欄の左 16 と中の余白 18", 34f, eye.left.value)
         assertEquals("見出し 78・上 6・欄の中 14", 98f, eye.top.value, 1.5f)
+    }
+
+    private fun assertViewModesNotBroken(labels: List<String>) {
+        val app = ApplicationProvider.getApplicationContext<CalendarAlarmApp>()
+        show { AgendaScreen(app.container.repository) }
+        labels.forEach(::assertNotCut)
+        val bounds = labels.map(::buttonBounds)
+        for (b in bounds) assertTrue("押せる高さ ${b.height}", b.height.value >= 39.5f)
+        bounds.zipWithNext { a, b -> assertDp("ボタンの間", 2f, (b.left - a.right).value) }
+        assertTrue("押せる幅 ${bounds.map { it.width }}", bounds.all { it.width.value >= 44f })
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h740dp-notnight-mdpi", fontScale = 1.3f)
+    fun 英語の大きい文字でも表示の切り替えは途中で折れない() =
+        assertViewModesNotBroken(listOf("List", "3 days", "Month", "Day"))
+
+    @Test
+    fun 日本語の表示の切り替えは等幅のまま() {
+        val labels = listOf("一覧", "3日", "月", "時間軸")
+        assertViewModesNotBroken(labels)
+        val widths = labels.map { buttonBounds(it).width.value }
+        assertEquals("$widths", widths.min(), widths.max(), 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h740dp-notnight-mdpi", fontScale = 2f)
+    fun 英語の文字200パーセントでも月の曜日は切れない() {
+        show {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                MonthView(
+                    month = AgendaBoardItems.DAY, items = emptyList(), focusDate = null,
+                    onSelectDay = {}, onSelectEvent = {}, firstWeekday = 7,
+                )
+            }
+        }
+        for (day in listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")) {
+            assertNotCut(day)
+            val layout = textLayout(day)
+            val needed = layout.multiParagraph.height
+            assertTrue("$day の下が切れた。要る高さ $needed 箱 ${layout.size.height}", needed <= layout.size.height + 0.5f)
+        }
     }
 
     @Test
@@ -347,5 +392,31 @@ class AgendaShapeTest {
 
     private companion object {
         val NOW = Regex("今 (\\d\\d):(\\d\\d)")
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h740dp-notnight-mdpi")
+    fun 英語でも表示の切り替えは1行() {
+        val app = ApplicationProvider.getApplicationContext<CalendarAlarmApp>()
+        show { AgendaScreen(app.container.repository) }
+        for (label in listOf("List", "3 days", "Month", "Day")) assertNotCut(label)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h740dp-notnight-mdpi")
+    fun 英語の終日は語の間で折れて切れない() {
+        showList(listOf(AgendaBoardItems.trip))
+        val layout = textLayout("All day")
+        val lines = (0 until layout.lineCount).map { "All day".substring(layout.getLineStart(it), layout.getLineEnd(it, true)) }
+        assertEquals("All day", lines.joinToString(" "))
+        assertTrue("$lines が切れた", !layout.didOverflowWidth && !layout.didOverflowHeight)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h740dp-notnight-mdpi")
+    fun 英語でも詳細の切り替えは1行() {
+        showDetail(AgendaBoardItems.meeting)
+        val labels = listOf("Alarm", "Notify only", "Don't ring", "At start", "10 min before", "30 min before", "1 h before")
+        for (label in labels) assertNotCut(label)
     }
 }
