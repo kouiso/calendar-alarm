@@ -10,6 +10,8 @@
   notif <dumpsys_notification.txt> <pkg> <id>  pkg/id の通知レコード数を出す
   anr-wait <ui.xml> <app_label>...   他アプリの「応答なし」ダイアログの「待機」中心座標を "x y" で出す (無い・自アプリのものなら exit 1)
   audit <db> [since_millis]          audit_log を時刻順に TSV で出す
+  boot-rearm <db> <since_millis>     since より後で、再起動直後の張り直し (BOOT_REARM, armed=1 以上) が最初の RESYNC より前にあるか。
+                                     理由を 1 行で出す (ある 0 / 無い 1 / 記録を読めない 3)
 """
 import re
 import sqlite3
@@ -199,6 +201,29 @@ def audit(db, since=0):
     return 0
 
 
+def boot_rearm(db, since):
+    """予約が戻ったのが BootReceiver の張り直しか、後から走った再同期かを見分ける (#356)"""
+    try:
+        con = sqlite3.connect(db)
+        rows = con.execute(
+            "SELECT action, detail FROM audit_log WHERE atMillis >= ? AND action IN ('BOOT_REARM', 'RESYNC') ORDER BY id",
+            (int(since),),
+        ).fetchall()
+    except sqlite3.Error as e:
+        print(f"audit log unreadable: {e}")
+        return 3
+    for action, detail in rows:
+        if action == "RESYNC":
+            print(f"RESYNC came before any BOOT_REARM with armed>=1: {detail}")
+            return 1
+        m = re.search(r"\barmed=(\d+)", detail)
+        if m and int(m.group(1)) >= 1:
+            print(f"BOOT_REARM armed={m.group(1)} before the first RESYNC")
+            return 0
+    print("no BOOT_REARM with armed>=1 after reboot")
+    return 1
+
+
 def start_state(players="", service="", notif="", *extra):
     """シナリオ開始前の状態を判定する (#193)。stop_state の 3 値を受け取り
     clean (全部 0) / unknown (採取失敗の err を含む・値が欠けている) / dirty (何か残っている) を出す。
@@ -234,6 +259,8 @@ def main(argv):
         return anr_wait(*args)
     if cmd == "audit":
         return audit(*args)
+    if cmd == "boot-rearm":
+        return boot_rearm(*args)
     if cmd == "start-state":
         return start_state(*args)
     print(f"unknown command: {cmd}", file=sys.stderr)

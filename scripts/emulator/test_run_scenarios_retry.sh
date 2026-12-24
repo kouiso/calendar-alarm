@@ -193,13 +193,30 @@ check_gate "端末の API が期待と同じなら、アプリを入れる" 36 0
 
 # ---------- snooze / reboot (#356) ----------
 # NOTE: 時計と端末を差し替えて、シナリオを最初から最後まで流す。時計は sleep でだけ進む
-for fn in schedule harness_dismiss harness_snooze boot_id wait_boot wait_fire wait_stopped record \
-  probes_ringing cleanup_ring confirm_ringing apply_device_setup scenario_snooze scenario_reboot; do
+SCENARIO_FNS=(schedule harness_dismiss harness_snooze boot_id wait_boot wait_user_unlocked wait_fire wait_stopped record
+  probes_ringing cleanup_ring confirm_ringing apply_device_setup boot_rearm_check pull_audit_db scenario_snooze scenario_reboot)
+for fn in "${SCENARIO_FNS[@]}"; do
   extract "$fn" > "$work/$fn.sh"
   # NOTE: 1 行で書いた関数は extract が拾えない
   [ "$fn" != boot_id ] && [ "$fn" != probes_ringing ] || grep "^$fn() {.*}\$" "$SRC" > "$work/$fn.sh"
   if [ ! -s "$work/$fn.sh" ]; then echo "FAIL: $fn が $SRC に見つからない" >&2; exit 1; fi
 done
+
+grep -E '^(REBOOT_LATE_S|REBOOT_MARGIN_S|SNOOZE_LATE_MS)=' "$SRC" > "$work/limits.sh"
+
+# NOTE: 端末の時計は 1000 秒から始まり、再起動は約 1012 秒。再起動の後の記録を 1100 秒に置く
+python3 - "$work" <<'PY'
+import sqlite3, sys
+rearm, resync = ("BOOT_REARM", "reason=boot armed=1"), ("RESYNC", "via=boot")
+for name, rows in {
+    "first": [rearm, resync], "after_resync": [resync, rearm], "missing": [], "zero": [("BOOT_REARM", "reason=boot armed=0"), resync],
+}.items():
+    con = sqlite3.connect(f"{sys.argv[1]}/audit.{name}.db")
+    con.execute("CREATE TABLE audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, atMillis INTEGER, action TEXT, detail TEXT)")
+    con.execute("INSERT INTO audit_log (atMillis, action, detail) VALUES (900000, 'BOOT_REARM', 'reason=old armed=1')")
+    con.executemany("INSERT INTO audit_log (atMillis, action, detail) VALUES (1100000, ?, ?)", rows)
+    con.commit()
+PY
 
 fake_now() { echo "$(<"$work/clock")"; }
 fake_set() { echo "$2" > "$work/dev.$1"; }
@@ -224,6 +241,10 @@ fake_adb() {
     *boot_id*) if [ -z "$(fake_get boot_done)" ]; then echo old; else echo new; fi ;;
     *sys.boot_completed*) if [ -z "$(fake_get boot_done)" ] || [ "$now" -ge "$(fake_get boot_done)" ]; then echo 1; fi ;;
     *"appops set"*) echo appops >> "$work/setup" ;;
+    *get-started-user-state*) echo "${USER_STATE_AFTER:-RUNNING_UNLOCKED}" ;;
+    "shell date +%s") [ -n "${CLOCK_UNREADABLE:-}" ] || echo "$now" ;;
+    *"run-as com.calendaralarm id"*) echo "${RUN_AS:-uid=10190(u0_a190) gid=10190(u0_a190)}" ;;
+    *databases/calendar-alarm.db) cat "$work/audit.${AUDIT:-first}.db" 2>/dev/null ;;
   esac
 }
 check_scenario() { # scenario want_result want_code want_detail [VAR=値 ...]
@@ -231,10 +252,12 @@ check_scenario() { # scenario want_result want_code want_detail [VAR=値 ...]
   shift 4
   echo 1000 > "$work/clock"
   : > "$work/dev.ring_at"; : > "$work/dev.boot_done"; : > "$work/results.tsv"; : > "$work/setup"
+  rm -rf "$work/reboot.db"
   (
     for v in "$@"; do declare "$v"; done
-    for f in schedule harness_dismiss harness_snooze boot_id wait_boot wait_fire wait_stopped record \
-      probes_ringing cleanup_ring confirm_ringing apply_device_setup scenario_snooze scenario_reboot; do
+    # shellcheck disable=SC1091
+    . "$work/limits.sh"
+    for f in "${SCENARIO_FNS[@]}"; do
       # shellcheck disable=SC1090
       . "$work/$f.sh"
     done
@@ -267,8 +290,11 @@ check_scenario snooze FAIL SNOOZE_SEND_FAILED "" SNOOZE_REFUSED=1
 check_scenario snooze FAIL SNOOZE_NOT_STOPPED "" SNOOZE_IGNORED=1
 check_scenario snooze FAIL SNOOZE_NO_REFIRE "" REFIRE_AFTER=
 check_scenario snooze FAIL SNOOZE_EARLY "" REFIRE_AFTER=30
+check_scenario snooze PASS OK "refired 85s after snooze" REFIRE_AFTER=85
+check_scenario snooze FAIL SNOOZE_LATE "limit 90000ms" REFIRE_AFTER=100
 check_scenario snooze FAIL NOT_STOPPED "" STOP_IGNORED=1
 
+check_scenario reboot PASS OK "BOOT_REARM armed=1 before the first RESYNC"
 check_scenario reboot PASS OK "fired 0s after due"
 if [ "$(wc -l < "$work/setup" | tr -d ' ')" = 3 ]; then
   echo "ok   reboot: 再起動の後に端末の設定を当て直す"
@@ -283,5 +309,17 @@ check_scenario reboot FAIL NOT_STOPPED "" STOP_IGNORED=1
 check_scenario reboot FAIL INFRA_ERROR REBOOT_TIMEOUT BOOT_SECS=9999
 check_scenario reboot FAIL INFRA_ERROR REBOOT_TIMEOUT REBOOT_IGNORED=1
 check_scenario reboot FAIL INFRA_ERROR BOOT_TOO_SLOW BOOT_SECS=235
+check_scenario reboot FAIL INFRA_ERROR BOOT_TOO_SLOW BOOT_SECS=210
+# NOTE: 予定は 1240 秒、再起動は 1012 秒。鳴る時刻は再起動からの秒数で指す
+check_scenario reboot PASS OK "fired 17s after due" RING_AFTER_REBOOT=245
+check_scenario reboot FAIL FIRED_LATE "limit 20s" RING_AFTER_REBOOT=255
+check_scenario reboot FAIL INFRA_ERROR "USER_LOCKED" USER_STATE_AFTER=RUNNING_LOCKED
+check_scenario reboot FAIL INFRA_ERROR DEVICE_CLOCK_UNREADABLE CLOCK_UNREADABLE=1
+check_scenario reboot FAIL REARM_NOT_PROVEN "RESYNC came before" AUDIT=after_resync
+check_scenario reboot FAIL REARM_NOT_PROVEN "no BOOT_REARM" AUDIT=missing
+check_scenario reboot FAIL REARM_NOT_PROVEN "RESYNC came before" AUDIT=zero
+check_scenario reboot PASS OK "BOOT_REARM NOT CHECKED" "RUN_AS=run-as: package not debuggable: com.calendaralarm"
+check_scenario reboot FAIL INFRA_ERROR "run-as failed: error: closed" "RUN_AS=error: closed"
+check_scenario reboot FAIL INFRA_ERROR "audit DB export failed" AUDIT=no_such_file
 
 exit "$fail"

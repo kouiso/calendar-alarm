@@ -29,6 +29,13 @@ screen_dpi() { adb shell wm density 2>/dev/null | grep -oE '[0-9]+' | tail -1; }
 SLIDE_DESC="スライドして停止"      # 鳴動画面/オーバーレイの停止スライダー (タップでは止まらずドラッグで止める)
 NOTIF_ID=1
 PIN=1111
+# WHY: 予定から鳴動の検出までには、予約の放送が届くまでの数秒と、起動直後の重い端末での採取 1 回分が乗る。
+# それより長く遅れたら、張り直しでなく後の再同期が今すぐ鳴らした疑いがある
+REBOOT_LATE_S=20
+# WHY: 差は鳴動の検出で測る。1 分の予約に、鳴動の開始と採取の遅れの分として 30 秒を足す
+SNOOZE_LATE_MS=90000
+# WHY: BOOT_COMPLETED は起動完了の印より遅れてアプリへ届く。残りが短いと、その遅れをアプリの遅れと取り違える
+REBOOT_MARGIN_S=30
 
 mkdir -p "$OUT"
 : > "$OUT/results.tsv"
@@ -212,6 +219,17 @@ wait_boot() {
     sleep 2
   done
   return 1
+}
+
+# NOTE: $1 = 秒。利用者のロックが解けるまで待つ。解けなければ最後の状態を USER_STATE に入れて 1
+wait_user_unlocked() {
+  local deadline=$(( $(date +%s) + $1 ))
+  while :; do
+    USER_STATE=$(timeout 10 adb shell am get-started-user-state 0 2>&1 | tr -d '\r')
+    [ "$USER_STATE" = RUNNING_UNLOCKED ] && return 0
+    [ "$(date +%s)" -lt "$deadline" ] || return 1
+    sleep 2
+  done
 }
 
 wait_fire() {
@@ -674,6 +692,10 @@ scenario_snooze() {
     capture "$p.early"; cleanup_ring; stop_recording "$name"
     record "$name" FAIL SNOOZE_EARLY "rang again ${gap}ms after a 1-minute snooze"; return
   fi
+  if [ "$gap" -gt "$SNOOZE_LATE_MS" ]; then
+    capture "$p.late"; cleanup_ring; stop_recording "$name"
+    record "$name" FAIL SNOOZE_LATE "rang again ${gap}ms after a 1-minute snooze (limit ${SNOOZE_LATE_MS}ms)"; return
+  fi
   if ! confirm_ringing "$name" "$p.refire"; then
     cleanup_ring; stop_recording "$name"; return
   fi
@@ -690,7 +712,7 @@ scenario_snooze() {
 
 # NOTE: 予約してから再起動し、ロックを解除した後に時刻どおり鳴るか。ロック解除の前に鳴るかは見ない (#236)
 scenario_reboot() {
-  local name=reboot p="$OUT/reboot" id t_due t_fire t_stop
+  local name=reboot p="$OUT/reboot" id t_due t_fire t_stop since rearm
   unlock_screen
   t_due=$(( $(date +%s) + 240 ))
   id=$(schedule 240 EmuReboot)
@@ -705,15 +727,25 @@ scenario_reboot() {
     harness_dismiss "$id"
     record "$name" FAIL INFRA_ERROR "BOOT_ID_UNREADABLE: cannot tell a finished reboot from the old boot"; return
   fi
-  adb reboot
+  since=$(sh_ date +%s)
+  if ! [[ "$since" =~ ^[0-9]+$ ]]; then
+    harness_dismiss "$id"
+    record "$name" FAIL INFRA_ERROR "DEVICE_CLOCK_UNREADABLE: cannot tell audit rows written after the reboot"; return
+  fi
+  timeout 30 adb reboot
   if ! wait_boot 240; then
     record "$name" FAIL INFRA_ERROR "REBOOT_TIMEOUT: device did not boot within 240s"; return
   fi
   apply_device_setup
   unlock_screen
-  if [ "$(date +%s)" -ge "$t_due" ]; then
+  # NOTE: PIN が残っていると BOOT_COMPLETED がアプリへ届かず、アプリの不具合に見える
+  if ! wait_user_unlocked 30; then
+    capture "$p.user_locked"
+    record "$name" FAIL INFRA_ERROR "USER_LOCKED: user 0 is not unlocked after reboot (state=$USER_STATE); BOOT_COMPLETED is not delivered"; return
+  fi
+  if [ $(( t_due - $(date +%s) )) -lt "$REBOOT_MARGIN_S" ]; then
     capture "$p.too_slow"; cleanup_ring "$id"
-    record "$name" FAIL INFRA_ERROR "BOOT_TOO_SLOW: due time passed before the device was ready"; return
+    record "$name" FAIL INFRA_ERROR "BOOT_TOO_SLOW: device was ready less than ${REBOOT_MARGIN_S}s before due"; return
   fi
   if ! wait_fire $(( t_due - $(date +%s) + 60 )); then
     capture "$p.no_fire"
@@ -723,6 +755,10 @@ scenario_reboot() {
   if [ $(( t_due - t_fire )) -ge 5 ]; then
     capture "$p.early"; cleanup_ring "$id"
     record "$name" FAIL FIRED_EARLY "fired $(( t_due - t_fire ))s before due"; return
+  fi
+  if [ $(( t_fire - t_due )) -gt "$REBOOT_LATE_S" ]; then
+    capture "$p.late"; cleanup_ring "$id"
+    record "$name" FAIL FIRED_LATE "fired $(( t_fire - t_due ))s after due (limit ${REBOOT_LATE_S}s)"; return
   fi
   if ! confirm_ringing "$name" "$p.fire"; then
     cleanup_ring "$id"; return
@@ -734,15 +770,58 @@ scenario_reboot() {
     capture "$p.after"; cleanup_ring "$id"
     record "$name" FAIL NOT_STOPPED "state after stop=${LAST_STATE}"; return
   fi
-  record "$name" PASS OK "fired $(( t_fire - t_due ))s after due following reboot; stopped ${STOPPED_AFTER_MS}ms"
+  # NOTE: 時刻どおり鳴っても、予約を戻したのが後から走った再同期なら張り直しの証拠にならない
+  rearm=$(boot_rearm_check "$(( since * 1000 ))")
+  case $? in
+    0) ;;
+    1) record "$name" FAIL REARM_NOT_PROVEN "fired on time but not proven to be re-armed at boot: $rearm"; return ;;
+    2) log "WARN $name: $rearm" ;;
+    *) record "$name" FAIL INFRA_ERROR "could not read the audit log: $rearm"; return ;;
+  esac
+  record "$name" PASS OK "fired $(( t_fire - t_due ))s after due following reboot; stopped ${STOPPED_AFTER_MS}ms; $rearm"
 }
 
-export_audit() {
-  local d="$OUT/db"
+# NOTE: $1 = 再起動の前の端末の時刻 (ミリ秒)。理由を 1 行で出す。
+# 張り直しの証拠あり 0 / 無し 1 / debuggable でない APK なので見られない 2 / 読めるはずなのに読めない 3
+boot_rearm_check() {
+  local who="" out="" rc=3 _
+  for _ in 1 2 3; do
+    who=$(adb shell run-as "$PKG" id 2>&1 | tr -d '\r')
+    case "$who" in
+      *uid=*)
+        pull_audit_db "$OUT/reboot.db"
+        if [ -s "$OUT/reboot.db/calendar-alarm.db" ]; then
+          out=$("${CHECK[@]}" boot-rearm "$OUT/reboot.db/calendar-alarm.db" "$1")
+          rc=$?
+          [ "$rc" != 0 ] || break
+        else
+          out="audit DB export failed"
+          rc=3
+        fi ;;
+      *"not debuggable"*)
+        echo "BOOT_REARM NOT CHECKED (APK is not debuggable, run-as refused)"; return 2 ;;
+      *)
+        out="run-as failed: $(tr '\n' ' ' <<<"$who")"
+        rc=3 ;;
+    esac
+    # NOTE: アプリが書いている間に写すと欠けた DB になりうるので、証拠が無い時も写し直して確かめる
+    sleep 2
+  done
+  echo "$out"
+  return "$rc"
+}
+
+pull_audit_db() {
+  local d=$1 f
   mkdir -p "$d"
   for f in calendar-alarm.db calendar-alarm.db-wal calendar-alarm.db-shm; do
     adb exec-out run-as "$PKG" cat "databases/$f" > "$d/$f" 2>/dev/null || rm -f "$d/$f"
   done
+}
+
+export_audit() {
+  local d="$OUT/db"
+  pull_audit_db "$d"
   if [ -s "$d/calendar-alarm.db" ]; then
     "${CHECK[@]}" audit "$d/calendar-alarm.db" > "$OUT/audit_log.tsv" 2>&1 || true
   else
