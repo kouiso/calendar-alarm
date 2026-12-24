@@ -20,6 +20,9 @@ final class Engine: ObservableObject {
     /// 展開ホライズン (Android と同じ 14 日)
     private let horizonDays = 14
 
+    /// NOTE: 直近の resync で、鳴る回が1つ以上あったアラームの id。予約できたかは問わない
+    private(set) var alarmIdsWithOccurrence: Set<Int64> = []
+
     /// 端末の最終起動時刻。書き残しが無くても、起動し続けたまま消えた予約を止めた扱いにする判定に使う (#118)。
     /// テストが差し替える
     var bootMillis: Int64? = SystemBoot.millis
@@ -337,6 +340,7 @@ final class Engine: ObservableObject {
         // した未配信分 (dropped 側) は後段の notify 照合で「残す予約」に含める必要がある。
         let dropped = desired.filter { terminalIds.contains($0.id) }
         desired.removeAll { terminalIds.contains($0.id) }
+        alarmIdsWithOccurrence = Set(desired.compactMap { $0.standaloneAlarmId })
 
         // スヌーズ中インスタンスの親がまだ「鳴らすべき」かの判定に使う。
         // 読み取り失敗時は空のまま (EVENT 温存経路で保護される)。
@@ -489,6 +493,7 @@ final class Engine: ObservableObject {
             .filter { !fireNowIds.contains($0.id) && $0.triggerAtMillis > now }
             .sorted { ($0.snoozeSeq > 0 ? Int64.min : $0.triggerAtMillis) < ($1.snoozeSeq > 0 ? Int64.min : $1.triggerAtMillis) }
         var waiting: [AlarmInstanceDTO] = []
+        var failedMillis: [Int64] = []
         for inst in future {
             if inst.delivery == EventAction.notify.rawValue {
                 // NOTIFY は AlarmKit 枠を消費せず UN 通知として時刻指定で予約する。
@@ -508,6 +513,7 @@ final class Engine: ObservableObject {
                 store.putScheduled(ScheduledRecord(instance: inst, state: .pending, alarmKitId: r.id, soundFile: r.sound), reserved: true)
                 scheduledCount += 1
             } catch {
+                failedMillis.append(inst.triggerAtMillis)
                 store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
             }
         }
@@ -524,8 +530,11 @@ final class Engine: ObservableObject {
                         && $0.instance.delivery != EventAction.notify.rawValue && $0.instance.triggerAtMillis > now
                 }
                 .map { $0.instance.triggerAtMillis }
-            let through = CapacityWait.reservedThrough(reserved: reserved, waiting: waiting.map { $0.triggerAtMillis })
-            store.setCapacityWait(CapacityWait(count: waiting.count, reservedThroughMillis: through))
+            let waitingMillis = waiting.map { $0.triggerAtMillis }
+            store.setCapacityWait(CapacityWait(
+                count: waiting.count,
+                reservedThroughMillis: CapacityWait.reservedThrough(reserved: reserved, waiting: waitingMillis + failedMillis),
+                nearerIsWaiting: CapacityWait.isNearerWaiting(reserved: reserved, waiting: waitingMillis)))
         }
 
         store.pruneOldInstances(nowMillis: now)

@@ -61,18 +61,10 @@ struct AlarmsView: View {
             .onReceive(Self.minuteTimer) { clockTick = $0 }
             .overlay(alignment: .bottom) {
                 if let savedNotice {
-                    Button {
+                    SavedNoticeCapsule(text: savedNotice) {
                         noticeTask?.cancel()
                         self.savedNotice = nil
-                    } label: {
-                        Text(savedNotice)
-                            .font(NightTheme.font(13))
-                            .foregroundStyle(NightTheme.nightBg)
-                            .padding(.horizontal, 18).padding(.vertical, 12)
-                            .background(NightTheme.onNight, in: Capsule())
                     }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 16).padding(.bottom, 12)
                 }
             }
         }
@@ -194,10 +186,29 @@ struct AlarmsView: View {
             let next = engine.schedulerAuthorized
                 ? AlarmSavedNotice.nextTriggerAt(alarmId: alarmId, in: store.state.scheduled, savedAtMillis: savedAt) : nil
             savedNotice = AlarmSavedNotice.of(enabled: enabled, muteAll: store.state.muteAll,
-                                              nextTriggerAtMillis: next, nowMillis: Engine.nowMillis).text
+                                              nextTriggerAtMillis: next,
+                                              hasOccurrence: engine.alarmIdsWithOccurrence.contains(alarmId),
+                                              nowMillis: Engine.nowMillis).text
             try? await Task.sleep(for: .seconds(3))
             if !Task.isCancelled { savedNotice = nil }
         }
+    }
+}
+
+struct SavedNoticeCapsule: View {
+    let text: String
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            Text(text)
+                .font(NightTheme.font(13))
+                .foregroundStyle(NightTheme.nightBg)
+                .padding(.horizontal, 18).padding(.vertical, 12)
+                .background(NightTheme.onNight, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16).padding(.bottom, 12)
     }
 }
 

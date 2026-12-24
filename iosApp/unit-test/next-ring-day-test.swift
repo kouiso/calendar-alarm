@@ -30,16 +30,24 @@ final class NextRingDayTests: XCTestCase {
         XCTAssertEqual(try label("2026-11-15T00:10:00+09:00", now: "2026-11-14T23:30:00+09:00").kind, .tomorrow)
     }
 
+    func testMonthAndDayAreGregorianByDefault() throws {
+        let at = try millis("2026-11-15T12:00:00Z")
+        let label = NextRingDay.of(triggerAtMillis: at, nowMillis: at)
+        XCTAssertEqual(label, NextRingDay.of(triggerAtMillis: at, nowMillis: at, calendar: Calendar(identifier: .gregorian)))
+        XCTAssertEqual(label.month, 11)
+    }
+
     func testPastWithinGraceIsToday() throws {
         XCTAssertEqual(try label("2026-11-14T23:59:00+09:00", now: "2026-11-15T00:05:00+09:00").kind, .today)
     }
 
     func testNoticeOrder() {
         let now: Int64 = 1_800_000_000_000
-        XCTAssertEqual(AlarmSavedNotice.of(enabled: false, muteAll: true, nextTriggerAtMillis: nil, nowMillis: now), .off)
-        XCTAssertEqual(AlarmSavedNotice.of(enabled: true, muteAll: true, nextTriggerAtMillis: now, nowMillis: now), .allMuted)
-        XCTAssertEqual(AlarmSavedNotice.of(enabled: true, muteAll: false, nextTriggerAtMillis: nil, nowMillis: now), .noUpcoming)
-        XCTAssertEqual(AlarmSavedNotice.of(enabled: true, muteAll: false, nextTriggerAtMillis: now, nowMillis: now),
+        XCTAssertEqual(AlarmSavedNotice.of(enabled: false, muteAll: true, nextTriggerAtMillis: nil, hasOccurrence: true, nowMillis: now), .off)
+        XCTAssertEqual(AlarmSavedNotice.of(enabled: true, muteAll: true, nextTriggerAtMillis: now, hasOccurrence: true, nowMillis: now), .allMuted)
+        XCTAssertEqual(AlarmSavedNotice.of(enabled: true, muteAll: false, nextTriggerAtMillis: nil, hasOccurrence: false, nowMillis: now), .noUpcoming)
+        XCTAssertEqual(AlarmSavedNotice.of(enabled: true, muteAll: false, nextTriggerAtMillis: nil, hasOccurrence: true, nowMillis: now), .notBooked)
+        XCTAssertEqual(AlarmSavedNotice.of(enabled: true, muteAll: false, nextTriggerAtMillis: now, hasOccurrence: true, nowMillis: now),
                        .rings(NextRingDay.of(triggerAtMillis: now, nowMillis: now)))
     }
 
@@ -107,6 +115,7 @@ final class AlarmSavedNoticeEngineTests: XCTestCase {
         let off = await save(try alarm(id: saved.id, at: at, enabled: false))
         XCTAssertEqual(off.id, saved.id)
         XCTAssertNil(off.next)
+        XCTAssertFalse(engine.alarmIdsWithOccurrence.contains(off.id))
     }
 
     func testRefusedBookingIsNotReported() async throws {
@@ -114,6 +123,7 @@ final class AlarmSavedNoticeEngineTests: XCTestCase {
         let at = Date().addingTimeInterval(2 * 3600)
         let refused = await save(try alarm(at: at))
         XCTAssertNil(refused.next)
+        XCTAssertTrue(engine.alarmIdsWithOccurrence.contains(refused.id))
 
         fake.failures = 0
         let booked = await save(try alarm(id: refused.id, at: at))
@@ -129,8 +139,8 @@ final class AlarmSavedNoticeEngineTests: XCTestCase {
 
     /// 60分以内の過去は猶予で今すぐ鳴る。Android と同じく、その時刻を返す
     func testJustPassedTimeIsReported() async throws {
-        let at = Date().addingTimeInterval(-5 * 60)
-        try XCTSkipUnless(Calendar.current.isDateInToday(at), "0時の直後は5分前が昨日になる")
+        // NOTE: 今の分の0秒は必ず今日で、もう過ぎている。数分前にすると0時の直後だけ昨日になる
+        let at = Date()
         let saved = await save(try alarm(at: at))
         XCTAssertEqual(try XCTUnwrap(saved.next) / 60_000, Int64(at.timeIntervalSince1970) / 60)
     }
@@ -156,6 +166,7 @@ final class NextRingDayLocalizationTests: XCTestCase {
         XCTAssertEqual(try english("保存しました。このアラームはオフです"), "Saved. This alarm is off")
         XCTAssertEqual(try english("保存しました。すべてのアラームをミュート中なので鳴りません"),
                        "Saved. All alarms are muted, so it will not ring")
+        XCTAssertEqual(try english("保存しました。まだ予約できていません"), "Saved. It is not scheduled yet")
         XCTAssertEqual(try english("保存しました。この先に鳴る日がありません"), "Saved. There is no upcoming ring")
     }
 
@@ -173,6 +184,7 @@ final class NextRingDayLocalizationTests: XCTestCase {
         XCTAssertEqual(AlarmSavedNotice.rings(label(.tomorrow)).text, String(localized: "明日 \(clock) に鳴ります", bundle: app))
         XCTAssertEqual(AlarmSavedNotice.rings(label(.later)).text,
                        String(localized: "\(11)/\(15)(\(sunday)) \(clock) に鳴ります", bundle: app))
+        XCTAssertEqual(AlarmSavedNotice.notBooked.text, String(localized: "保存しました。まだ予約できていません", bundle: app))
         XCTAssertEqual(AlarmSavedNotice.off.text, String(localized: "保存しました。このアラームはオフです", bundle: app))
     }
 }

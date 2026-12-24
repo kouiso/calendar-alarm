@@ -18,7 +18,8 @@ enum NextRingDay {
 
     private static let weekdays = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]
 
-    static func of(triggerAtMillis: Int64, nowMillis: Int64, calendar: Calendar = .current) -> Label {
+    /// NOTE: 端末の暦が和暦やイスラム暦でも、月日は Android と同じ西暦で出す。時間帯は端末のまま
+    static func of(triggerAtMillis: Int64, nowMillis: Int64, calendar: Calendar = Calendar(identifier: .gregorian)) -> Label {
         let trigger = Date(timeIntervalSince1970: TimeInterval(triggerAtMillis) / 1000)
         let now = Date(timeIntervalSince1970: TimeInterval(nowMillis) / 1000)
         let today = calendar.startOfDay(for: now)
@@ -44,13 +45,14 @@ enum NextRingDay {
 
 /// アラームを保存した直後に知らせる中身 (#281)
 enum AlarmSavedNotice: Equatable {
-    case rings(NextRingDay.Label), off, allMuted, noUpcoming
+    case rings(NextRingDay.Label), off, allMuted, notBooked, noUpcoming
 
     /// 鳴らない理由が重なる時は、利用者がこの画面で決めたスイッチを先に知らせる
-    static func of(enabled: Bool, muteAll: Bool, nextTriggerAtMillis: Int64?, nowMillis: Int64) -> AlarmSavedNotice {
+    static func of(enabled: Bool, muteAll: Bool, nextTriggerAtMillis: Int64?, hasOccurrence: Bool,
+                   nowMillis: Int64) -> AlarmSavedNotice {
         if !enabled { return .off }
         if muteAll { return .allMuted }
-        guard let next = nextTriggerAtMillis else { return .noUpcoming }
+        guard let next = nextTriggerAtMillis else { return hasOccurrence ? .notBooked : .noUpcoming }
         return .rings(NextRingDay.of(triggerAtMillis: next, nowMillis: nowMillis))
     }
 
@@ -75,6 +77,7 @@ enum AlarmSavedNotice: Equatable {
             }
         case .off: return String(localized: "保存しました。このアラームはオフです")
         case .allMuted: return String(localized: "保存しました。すべてのアラームをミュート中なので鳴りません")
+        case .notBooked: return String(localized: "保存しました。まだ予約できていません")
         case .noUpcoming: return String(localized: "保存しました。この先に鳴る日がありません")
         }
     }

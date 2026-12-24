@@ -245,6 +245,27 @@ final class DiagnosisPlanTests: XCTestCase {
         XCTAssertEqual(items.first { $0.id == "failures" }?.state, .ok)
     }
 
+    func testCapacityItemWarnsWhenANearerAlarmIsWaiting() {
+        var input = baseInput(usesRealAlarms: true)
+        input.capacityWaitCount = 3
+        input.reservedThroughMillis = now
+        input.nearerIsWaiting = true
+        let item = DiagnosisPlan.items(input).first { $0.id == "capacity" }
+        XCTAssertEqual(item?.state, .ng)
+        XCTAssertEqual(item?.title, String(localized: "近いアラームが予約できていません"))
+        XCTAssertEqual(item?.detail, String(localized: "先の日のアラームで予約の枠が埋まっています。使わないアラームをオフにすると、空いた分だけ近いものから予約します。"))
+    }
+
+    func testCapacityItemIsHiddenWithoutThePermission() {
+        var input = baseInput(usesRealAlarms: true)
+        input.capacityWaitCount = 3
+        input.reservedThroughMillis = now
+        input.alarm = .denied
+        let items = DiagnosisPlan.items(input)
+        XCTAssertNil(items.first { $0.id == "capacity" })
+        XCTAssertEqual(items.first { $0.id == "alarm" }?.state, .ng)
+    }
+
     func testCapacityDetailShowsTheLastReservedTime() throws {
         let tokyo = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
         // NOTE: 値は 2026-11-30T00:00:00Z

@@ -45,6 +45,7 @@ struct DiagnosisInput {
     var unreservedCount: Int = 0
     var capacityWaitCount: Int = 0
     var reservedThroughMillis: Int64? = nil
+    var nearerIsWaiting: Bool = false
     var lastFired: AuditEntry?
     /// 直近24時間で、届いたか確かめられなかった通知の件数 (通知で鳴らす iOS だけ)
     var unconfirmedCount: Int = 0
@@ -187,12 +188,19 @@ enum DiagnosisPlan {
                 detail: "このままでは鳴りません。上の許可を直してアプリを開き直すと、入れ直します。",
                 fix: nil))
         }
-        if i.capacityWaitCount > 0 {
-            out.append(DiagnosisItem(
-                id: "capacity", state: .info,
-                title: "予約待ちのアラームが\(i.capacityWaitCount)件あります",
-                detail: capacityDetail(reservedThroughMillis: i.reservedThroughMillis),
-                fix: nil))
+        // NOTE: 許可が無い間は予約済みの分も鳴らないので、許可の項目だけを出す
+        if i.capacityWaitCount > 0 && i.alarm == .granted {
+            out.append(i.nearerIsWaiting
+                ? DiagnosisItem(
+                    id: "capacity", state: .ng,
+                    title: String(localized: "近いアラームが予約できていません"),
+                    detail: String(localized: "先の日のアラームで予約の枠が埋まっています。使わないアラームをオフにすると、空いた分だけ近いものから予約します。"),
+                    fix: nil)
+                : DiagnosisItem(
+                    id: "capacity", state: .info,
+                    title: "予約待ちのアラームが\(i.capacityWaitCount)件あります",
+                    detail: capacityDetail(reservedThroughMillis: i.reservedThroughMillis),
+                    fix: nil))
         }
         if let next = i.nextAlarm {
             out.append(DiagnosisItem(
@@ -378,6 +386,7 @@ struct DiagnosticsView: View {
             unreservedCount: DiagnosisPlan.unreservedCount(rows, nowMillis: now),
             capacityWaitCount: store.state.capacityWait?.count ?? 0,
             reservedThroughMillis: store.state.capacityWait?.reservedThroughMillis,
+            nearerIsWaiting: store.state.capacityWait?.nearerIsWaiting ?? false,
             lastFired: DiagnosisPlan.lastFired(store.state.audit),
             unconfirmedCount: DiagnosisPlan.unconfirmedCount(store.state.audit, nowMillis: now),
             auditCount: store.state.audit.count,

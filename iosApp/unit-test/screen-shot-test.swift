@@ -16,8 +16,12 @@ final class ScreenShotTests: XCTestCase {
         }
         outDir = dir
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        engine = Engine(
-            scheduler: FakeScheduler(),
+        engine = makeEngine(FakeScheduler())
+    }
+
+    private func makeEngine(_ scheduler: AlarmScheduler) -> Engine {
+        Engine(
+            scheduler: scheduler,
             store: Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("store-\(UUID().uuidString).json"))
         )
     }
@@ -62,22 +66,28 @@ final class ScreenShotTests: XCTestCase {
     }
 
     func testDiagnosticsCapacityWait() async throws {
-        try await shoot("diagnostics-no-wait", NavigationStack { DiagnosticsView() })
+        engine = makeEngine(CapacityFakeScheduler())
+        try await shoot("diagnostics-no-wait", NavigationStack { DiagnosticsView() }, height: 1300)
         let through = Int64(Date().addingTimeInterval(6 * 86_400).timeIntervalSince1970 * 1000)
         engine.store.setCapacityWait(CapacityWait(count: 3, reservedThroughMillis: through))
-        try await shoot("diagnostics-wait-light", NavigationStack { DiagnosticsView() })
-        try await shoot("diagnostics-wait-dark", NavigationStack { DiagnosticsView() }, style: .dark)
+        try await shoot("diagnostics-wait-light", NavigationStack { DiagnosticsView() }, height: 1300)
+        try await shoot("diagnostics-wait-dark", NavigationStack { DiagnosticsView() }, height: 1300, style: .dark)
         engine.store.setCapacityWait(CapacityWait(count: 3, reservedThroughMillis: nil))
-        try await shoot("diagnostics-wait-unknown", NavigationStack { DiagnosticsView() })
+        try await shoot("diagnostics-wait-unknown", NavigationStack { DiagnosticsView() }, height: 1300)
+        engine.store.setCapacityWait(CapacityWait(count: 3, reservedThroughMillis: nil, nearerIsWaiting: true))
+        try await shoot("diagnostics-wait-nearer", NavigationStack { DiagnosticsView() }, height: 1300)
     }
 
     func testMuteAllBannerAndNextRingDay() async throws {
         let calendar = Calendar.current
         let past = calendar.dateComponents([.hour, .minute], from: Date().addingTimeInterval(-2 * 3600))
         let names = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]
+        let tomorrow = names[calendar.component(.weekday, from: Date()) % 7]
         let inThreeDays = names[(calendar.component(.weekday, from: Date()) + 2) % 7]
         _ = engine.store.upsertAlarm(StandaloneAlarmDTO(
-            hour: try XCTUnwrap(past.hour), minute: try XCTUnwrap(past.minute), label: "明日の朝", repeatMode: "ONCE"))
+            hour: try XCTUnwrap(past.hour), minute: try XCTUnwrap(past.minute), label: "1回だけ", repeatMode: "ONCE"))
+        _ = engine.store.upsertAlarm(StandaloneAlarmDTO(
+            hour: 6, minute: 30, daysOfWeek: [tomorrow], label: "明日", repeatMode: "WEEKLY"))
         _ = engine.store.upsertAlarm(StandaloneAlarmDTO(
             hour: 7, minute: 0, daysOfWeek: [inThreeDays], label: "3日後", repeatMode: "WEEKLY"))
         _ = engine.store.upsertAlarm(StandaloneAlarmDTO(
@@ -85,6 +95,15 @@ final class ScreenShotTests: XCTestCase {
         await engine.resync(reason: "screen shot")
         try await shoot("alarms-next-day-light", AlarmsView())
         try await shoot("alarms-next-day-dark", AlarmsView(), style: .dark)
+        let next = try XCTUnwrap(engine.store.state.scheduled.values.map { $0.instance.triggerAtMillis }.min())
+        for (name, notice) in [
+            ("rings", AlarmSavedNotice.rings(NextRingDay.of(triggerAtMillis: next, nowMillis: Engine.nowMillis))),
+            ("not-booked", AlarmSavedNotice.notBooked),
+        ] {
+            try await shoot("alarms-saved-\(name)", AlarmsView().overlay(alignment: .bottom) {
+                SavedNoticeCapsule(text: notice.text) {}
+            })
+        }
         engine.store.setMuteAll(true)
         await engine.resync(reason: "screen shot")
         for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {

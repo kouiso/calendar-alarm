@@ -1,15 +1,19 @@
 import XCTest
 @testable import iosApp
 
-private final class CapacityFakeScheduler: AlarmScheduler {
+final class CapacityFakeScheduler: AlarmScheduler {
     var usesRealAlarms: Bool { true }
     var authorizationGranted: Bool { true }
     var authorizationUndetermined: Bool { false }
     func requestAuthorization() async {}
 
     var booked: Set<String> = []
+    var refusedMillis: Int64?
+
+    struct Refused: Error {}
 
     func schedule(_ inst: AlarmInstanceDTO, sound: String?) async throws -> String? {
+        if inst.triggerAtMillis == refusedMillis { throw Refused() }
         booked.insert(inst.id)
         return ReservationUUID.from(inst.id).uuidString
     }
@@ -62,6 +66,14 @@ final class CapacityWaitTests: XCTestCase {
         let state = try JSONDecoder().decode(Store.Persisted.self, from: Data(#"{"capacityWait":{"count":3}}"#.utf8))
         XCTAssertEqual(state.capacityWait?.count, 3)
         XCTAssertNil(state.capacityWait?.reservedThroughMillis)
+        XCTAssertNil(state.capacityWait?.nearerIsWaiting)
+    }
+
+    func testNearerIsWaitingOnlyWhenAReservationIsLater() {
+        XCTAssertFalse(CapacityWait.isNearerWaiting(reserved: [10, 20], waiting: [20, 30]))
+        XCTAssertTrue(CapacityWait.isNearerWaiting(reserved: [10, 40], waiting: [30, 50]))
+        XCTAssertFalse(CapacityWait.isNearerWaiting(reserved: [], waiting: [30]))
+        XCTAssertFalse(CapacityWait.isNearerWaiting(reserved: [10], waiting: []))
     }
 }
 
@@ -131,6 +143,46 @@ final class EngineCapacityTests: XCTestCase {
             .filter { $0.state == .pending && $0.alarmKitId != nil }
             .map { $0.instance.triggerAtMillis }.max())
         XCTAssertEqual(engine.store.state.capacityWait?.reservedThroughMillis, last)
+    }
+
+    /// NOTE: 枠が埋まった後に足したアラームは近い回も待つ。診断の案内どおり1つオフにすると、近い回から入る
+    func testAlarmAddedAfterTheLimitIsReportedAsNearerWaiting() async throws {
+        let ids = addSixDailyAlarms()
+        await engine.resync(reason: "test")
+        XCTAssertEqual(engine.store.state.capacityWait?.nearerIsWaiting, false)
+
+        // NOTE: 過ぎて1時間以内の時刻は枠に関係なく今すぐ予約されるので、必ず先の時刻にする
+        let hour = Calendar.current.component(.hour, from: Date().addingTimeInterval(3 * 3600))
+        let added = engine.store.upsertAlarm(StandaloneAlarmDTO(
+            hour: hour, minute: 30,
+            daysOfWeek: ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]))
+        await engine.resync(reason: "test")
+
+        XCTAssertEqual(engine.store.state.capacityWait?.nearerIsWaiting, true)
+        XCTAssertNil(AlarmSavedNotice.nextTriggerAt(alarmId: added, in: engine.store.state.scheduled, savedAtMillis: 0))
+        XCTAssertTrue(engine.alarmIdsWithOccurrence.contains(added))
+
+        engine.store.setAlarmEnabled(id: try XCTUnwrap(ids.first), false)
+        await engine.resync(reason: "test")
+
+        let next = try XCTUnwrap(AlarmSavedNotice.nextTriggerAt(
+            alarmId: added, in: engine.store.state.scheduled, savedAtMillis: 0))
+        XCTAssertLessThan(next, Engine.nowMillis + 25 * 3_600_000)
+    }
+
+    func testReservedThroughStopsBeforeARefusedBooking() async throws {
+        _ = addSixDailyAlarms()
+        await engine.resync(reason: "test")
+        let booked = engine.store.state.scheduled.values.map { $0.instance.triggerAtMillis }.sorted()
+        let refused = booked[10]
+
+        fake.booked = []
+        engine.store.mutate { $0.scheduled = [:] }
+        fake.refusedMillis = refused
+        await engine.resync(reason: "test")
+
+        XCTAssertEqual(engine.store.state.capacityWait?.reservedThroughMillis, booked[9])
+        XCTAssertEqual(engine.store.state.capacityWait?.nearerIsWaiting, false)
     }
 
     func testWaitClearsWhenEverythingFits() async {

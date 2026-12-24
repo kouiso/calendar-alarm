@@ -1120,12 +1120,32 @@
         }
       }
     },
+    "保存しました。まだ予約できていません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. It is not scheduled yet"
+          }
+        }
+      }
+    },
     "停止": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Stop"
+          }
+        }
+      }
+    },
+    "先の日のアラームで予約の枠が埋まっています。使わないアラームをオフにすると、空いた分だけ近いものから予約します。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarms on later days are using all the available slots. Turn off alarms you do not need, and the freed slots go to the nearest alarms first."
           }
         }
       }
@@ -1630,6 +1650,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Declined"
+          }
+        }
+      }
+    },
+    "近いアラームが予約できていません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some upcoming alarms are not scheduled"
           }
         }
       }
