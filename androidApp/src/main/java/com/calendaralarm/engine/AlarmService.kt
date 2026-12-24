@@ -617,7 +617,7 @@ class AlarmService : Service() {
             runCatching { repo.audit("DEFER", "${instance.id}: ロック解除まで鳴動を遅延") }
             return null
         }
-        val ringSettings = app.container.settings.flow.first()
+        val ringSettings = app.container.settings.forRing()
         // PENDING→FIRED のみ遷移 (DISMISSED を FIRED に戻さない atomic 制限)。
         // 座席を取る前に FIRED にしておくと、この後に押し出されても行は FIRED のまま残り、
         // 鳴動が片付いた後の鳴らし直しが確実に拾える
@@ -996,7 +996,7 @@ class AlarmService : Service() {
     private suspend fun readRingChannelSettings(instanceId: String): Boolean {
         val st = try {
             withTimeoutOrNull(settingsReadTimeoutMs) {
-                app.container.settings.flow.first()
+                app.container.settings.forRing()
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

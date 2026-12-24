@@ -114,7 +114,7 @@ class RingingActivity : ComponentActivity() {
         RingingOverlay.hide(this)
 
         setContent {
-            val settings by app.container.settings.flow.collectAsState(initial = null)
+            val settings by app.container.settings.ringFlow.collectAsState(initial = null)
             // 鳴動画面は端末設定に依らず常時ダーク固定 (半睡状態で眩しくしないため)
             CalendarAlarmTheme(themeId = settings?.themeId ?: "default", darkTheme = true) {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -146,10 +146,10 @@ class RingingActivity : ComponentActivity() {
                             finish()
                         }
                     }
-                    val presets by app.container.settings.flow
+                    val presets by app.container.settings.ringFlow
                         .map { it.snoozePresets }
                         .collectAsState(initial = listOf(instance?.snoozeMinutes ?: 10))
-                    val largeButtons by app.container.settings.flow
+                    val largeButtons by app.container.settings.ringFlow
                         .map { it.largeButtons }
                         .collectAsState(initial = false)
                     // 鳴動画面の天気演出: 地点設定がある時だけ引く。

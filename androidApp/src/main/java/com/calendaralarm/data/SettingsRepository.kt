@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.core.DataMigration
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
+import com.calendaralarm.CrashReporter.retryAfterRecording
 import com.calendaralarm.R
 import com.calendaralarm.shared.logic.WeekCalendar
 import com.calendaralarm.shared.model.EventAction
@@ -18,8 +19,18 @@ import com.calendaralarm.shared.model.EventType
 import com.calendaralarm.shared.model.EventTypeFilter
 import com.calendaralarm.shared.model.InviteStatus
 import com.calendaralarm.shared.model.TitleCodeSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 
 // テストから旧キーの残存を確かめるため internal にしている
 internal val Context.settingsDataStore by preferencesDataStore(
@@ -281,6 +292,26 @@ class SettingsRepository(private val context: Context) {
                 lastGoodRules ?: emptyList()
             },
         )
+    }
+
+    private val ringSnapshot by lazy { RingSettingsSnapshot(context) }
+
+    /** 鳴動の経路用。ロック解除済みなら [flow] の今の値、最初のロック解除の前は写し (#266) */
+    suspend fun forRing(): Settings =
+        if (DeviceStorage.isUserUnlocked(context)) flow.first() else ringSnapshot.read()
+
+    /** 鳴動画面用。ロック解除済みなら [flow] と同じ。最初のロック解除の前は写しを 1 回だけ流す */
+    val ringFlow: Flow<Settings> = flow {
+        if (DeviceStorage.isUserUnlocked(context)) emitAll(this@SettingsRepository.flow) else emit(ringSnapshot.read())
+    }
+
+    /** 鳴動に要る欄が変わるたびに写しを書く。最初の値も書く。読み取りに失敗したら記録して読み直す */
+    fun watchRingSnapshot(scope: CoroutineScope): Job = scope.launch(Dispatchers.IO) {
+        flow.map { RingSettingsSnapshot.Fields.of(it) }
+            .distinctUntilChanged()
+            .onEach { check(ringSnapshot.write(it)) { "ring settings snapshot was not written" } }
+            .retryAfterRecording("SettingsRepository.watchRingSnapshot")
+            .collect()
     }
 
     /** アプリの「何分前」を選ぶ。選んだら「カレンダーの通知どおり」は外す (同じ行の選択肢なので, #482) */
