@@ -475,7 +475,7 @@ final class Engine: ObservableObject {
         // 終端行は先に読む。同 id の蘇生防止と単発アラームの消費判定の両方で使う
         // (Android AlarmRepository.resync と同じ意味論)。
         let terminalIds = Set(s.scheduled.values
-            .filter { [.fired, .dismissed, .snoozed, .missed].contains($0.state) }
+            .filter { Self.settledStates.contains($0.state) }
             .map { $0.instance.id })
         // 単発 (daysOfWeek 空) は一度終端に達したら二度と発行しない。
         // 展開は毎回「次の in-window 日付」へ同 id/新 id を発行するので、終端行が
@@ -645,6 +645,7 @@ final class Engine: ObservableObject {
         if #available(iOS 26.0, *), let ak = scheduler as? AlarmKitScheduler {
             alertingUuids = Set(ak.alertingAlarms.map { $0.id })
         }
+        var cancelledCount = 0
         for id in plan.toCancel where plannedIds.contains(id) {
             var alertingOnOS = alertingIds.contains(id)
             if #available(iOS 26.0, *) {
@@ -657,6 +658,7 @@ final class Engine: ObservableObject {
             if settledMeanwhile(id) { continue }
             await scheduler.cancel(instanceId: id, reservationId: store.state.scheduled[id]?.alarmKitId)
             store.removeScheduled(id)
+            cancelledCount += 1
         }
 
         // toFireNow (過去だがグレース内): AlarmKit は過去日時を予約できないので、
@@ -762,7 +764,7 @@ final class Engine: ObservableObject {
         removeUnusedSounds()
         store.writeWidgetSnapshot()
         WidgetCenter.shared.reloadAllTimelines()
-        store.audit("RESYNC", "\(reason): desired=\(desired.count) sched=\(plan.toSchedule.count) cancel=\(plan.toCancel.count)")
+        store.audit("RESYNC", "\(reason): desired=\(desired.count) sched=\(plan.toSchedule.count) cancel=\(cancelledCount)")
         let unbooked = (refusedNow + waiting + refused).compactMap { inst in
             inst.standaloneAlarmId.map { ($0, inst.triggerAtMillis) }
         }
@@ -770,9 +772,12 @@ final class Engine: ObservableObject {
                                   calendarRead: calendarsOk, refusedCount: refusedNow.count + refused.count))
     }
 
+    /// 決着した行の状態。展開が同じ回をまた出しても鳴らさない
+    private static let settledStates: Set<InstanceState> = [.fired, .dismissed, .snoozed, .missed]
+
     /// resync の計画に入れた行が、その後の待ちの間に鳴った・止めた・スヌーズしたか (計画には終わった行を入れていない)
     private func settledMeanwhile(_ id: String) -> Bool {
-        store.state.scheduled[id].map { $0.state != .pending } ?? false
+        store.state.scheduled[id].map { Self.settledStates.contains($0.state) } ?? false
     }
 
     /// 前の日の遅い時刻に鳴るはずで、まだ決着していないアラームの回 (猶予の内)。
