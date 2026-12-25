@@ -22,8 +22,8 @@ Android と iOS の配布物で、何を・どこまで・どう守るかの表�
 
 | 経路 | 署名 | R8 | debuggable | 配布先 |
 |---|---|---|---|---|
-| Android の配布テスト（`.github/workflows/fad.yml`） | debug 鍵 | なし | はい | 持ち主1人に固定 |
-| iOS の配布テスト（`fad.yml` と `fastlane/Fastfile` の `fad`） | ad-hoc | 対象外（Release 構成） | いいえ（未確認。#220 の子 G4 で IPA を見る） | 持ち主1人に固定 |
+| Android の配布テスト（`.github/workflows/fad.yml`） | debug 鍵 | なし | はい | Firebase App Distribution。受け取る人は持ち主1人 |
+| iOS の配布テスト（`fad.yml` と `fastlane/Fastfile` の `fad`） | ad-hoc | 対象外（Release 構成） | いいえ（未確認。#220 の子 G4 で IPA を見る） | Firebase App Distribution。受け取る人は持ち主1人 |
 | iOS の TestFlight（`fastlane/Fastfile` の `testflight_upload`。手元の Mac） | App Store | 対象外（Release 構成） | いいえ（未確認。同上） | App Store Connect。テスターへの配布と審査への送信はしない |
 | Android の Play（`scripts/ci.sh android-release`。手元） | アップロード鍵。4つの環境変数がそろった時だけ | あり | いいえ | 持ち主が Play Console へ上げる。上げる workflow はまだ無い |
 
