@@ -667,7 +667,7 @@ final class Engine: ObservableObject {
         let fireNowIds = Set(plan.toFireNow.map { $0.id })
         // 予約カウントは既存の AlarmKit 予約 (toCancel 消化後) から始める。
         // 新規分だけ数えると温存分と合算で上限を超えて SCHEDULE_ERR になる。
-        var scheduledCount = scheduler.reservedCountIfKnown ?? 0
+        var scheduledCount = reservedAlarmCount ?? 0
         var refusedNow: [AlarmInstanceDTO] = []
         var bookedIds: Set<String> = []
         for inst in plan.toFireNow where !settledMeanwhile(inst.id) {
@@ -700,7 +700,7 @@ final class Engine: ObservableObject {
                 store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
                 await clearLostReservation(inst.id)
                 // NOTE: 入れ直しを断られると前の予約も消え、枠が1つ空く
-                scheduledCount = scheduler.reservedCountIfKnown ?? scheduledCount
+                scheduledCount = reservedAlarmCount ?? scheduledCount
             }
         }
 
@@ -735,7 +735,7 @@ final class Engine: ObservableObject {
                 refused.append(inst)
                 store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
                 await clearLostReservation(inst.id)
-                scheduledCount = scheduler.reservedCountIfKnown ?? scheduledCount
+                scheduledCount = reservedAlarmCount ?? scheduledCount
             }
         }
 
@@ -914,6 +914,13 @@ final class Engine: ObservableObject {
         guard store.state.scheduled[id]?.alarmKitId != nil, await !scheduler.hasReservation(instanceId: id),
               let rec = store.state.scheduled[id], rec.state == .pending else { return }
         store.putScheduled(ScheduledRecord(instance: rec.instance, state: .pending, alarmKitId: nil, soundFile: rec.soundFile))
+    }
+
+    /// 枠に数える予約の件数。数えられない時は nil。
+    /// WHY: 見張り (#136) まで数えると、枠いっぱいの端末で一番遠い本物のアラームが1件予約されない。
+    /// capacity は OS の上限より小さく取ってあるので、見張りの1件は外に置ける
+    private var reservedAlarmCount: Int? {
+        scheduler.reservedCountIfKnown.map { scheduler.reservationWatchState == .present ? $0 - 1 : $0 }
     }
 
     private var capacity: Int {
