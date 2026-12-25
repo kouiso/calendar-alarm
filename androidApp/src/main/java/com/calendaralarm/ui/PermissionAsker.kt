@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,7 +33,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.calendaralarm.data.AlarmRepository
-import com.calendaralarm.shared.logic.AlarmExpander
 import com.calendaralarm.ui.theme.NightButton
 import com.calendaralarm.ui.theme.NightIconRings
 import com.calendaralarm.ui.theme.NightLinkButton
@@ -40,7 +40,6 @@ import com.calendaralarm.ui.theme.NightModalSheet
 import com.calendaralarm.ui.theme.NightTokens
 import com.calendaralarm.ui.theme.StatusColors
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
 
 /**
  * アプリを開いた時に、足りない許可を1つずつ自動で頼む (局長決定 2026-10-17 の1)。
@@ -49,7 +48,7 @@ import kotlin.time.Clock
  * 断られた後は設定の「権限」画面 ([PermissionsScreen]) から全部許可・個別に直せる。
  */
 @Composable
-fun PermissionAsker(repository: AlarmRepository, onGranted: (AppPermission) -> Unit = {}) {
+fun PermissionAsker(repository: AlarmRepository, snackbar: SnackbarHostState, onGranted: (AppPermission) -> Unit = {}) {
     val context = LocalContext.current
     val tick = rememberResumeTick()
     var granted by remember { mutableStateOf(probePermissions(context)) }
@@ -62,7 +61,6 @@ fun PermissionAsker(repository: AlarmRepository, onGranted: (AppPermission) -> U
     var askedAny by rememberSaveable { mutableStateOf(false) }
     var readyClosed by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val testRingLabel = stringResource(R.string.ask_test_ring_label)
 
     // 新たに付いた許可の通知は ON_RESUME の差分だけで出す (ダイアログ結果と二重に出さない)
     var seen by remember { mutableStateOf(granted) }
@@ -106,11 +104,7 @@ fun PermissionAsker(repository: AlarmRepository, onGranted: (AppPermission) -> U
                     tone = askIconTone(retry = false, ready = true),
                     onCta = {
                         readyClosed = true
-                        scope.launch {
-                            repository.scheduleAdhoc(
-                                AlarmExpander.timerInstance(10_000L, Clock.System.now(), label = testRingLabel),
-                            )
-                        }
+                        scope.launch { scheduleTestRing(repository, context, snackbar) }
                     },
                     onLater = { readyClosed = true },
                 )

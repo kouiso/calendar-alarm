@@ -10,6 +10,8 @@ import android.os.Bundle
 import android.provider.CalendarContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
@@ -24,6 +26,7 @@ import com.calendaralarm.data.db.AppDatabase
 import com.calendaralarm.data.settingsDataStore
 import com.calendaralarm.engine.AlarmScheduler
 import com.calendaralarm.shared.model.AlarmInstance
+import com.calendaralarm.ui.PermissionAsker
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -105,6 +108,9 @@ abstract class MainScaffoldTestBase {
     /** true = OS がアラームの予約を断る */
     protected var refuseAlarms = false
 
+    /** true = 許可を頼むシートも一緒に出す */
+    protected var askPermissions = false
+
     /** 再同期を途中で待たせる門 */
     protected val gate = CompletableDeferred<Unit>()
 
@@ -152,8 +158,19 @@ abstract class MainScaffoldTestBase {
         val shown = Robolectric.buildActivity(ComponentActivity::class.java).let { if (state == null) it.setup() else it.setup(state) }
         controller = shown
         activity = shown.get()
-        activity.setContent { CalendarAlarmTheme(darkTheme = dark) { MainScaffold(repository, settings) } }
+        activity.setContent {
+            CalendarAlarmTheme(darkTheme = dark) {
+                val snackbar = remember { SnackbarHostState() }
+                MainScaffold(repository, settings, snackbar)
+                if (askPermissions) PermissionAsker(repository, snackbar)
+            }
+        }
         waitFor(hasContentDescription(activity.getString(R.string.sync_now)))
+    }
+
+    /** 設定の画面へ行って戻った時と同じ */
+    protected fun leaveAndReturn() {
+        checkNotNull(controller).pause().resume()
     }
 
     protected fun count(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().size

@@ -6,6 +6,8 @@ data class ResyncResult(
     /** 新しく予約した数と、時刻を変えて予約し直した数。OS に断られた分は入れない */
     val added: Int,
     val cancelled: Int,
+    /** OS に予約を断られた回の id */
+    val refusedIds: Set<String> = emptySet(),
 ) {
     enum class CalendarRead { OK, NO_PERMISSION, FAILED }
 
@@ -23,6 +25,8 @@ data class ManualSyncStatus(
         IDLE, RUNNING, DONE, NO_CALENDAR_PERMISSION,
         /** カレンダーを読めなかった。前の予約は残っている */
         CALENDAR_UNREADABLE,
+        /** 予定は読めたが、OS に予約を断られたアラームがある */
+        REFUSED,
         /** 途中で落ちた。どこまで予約し直したかは分からない */
         FAILED,
     }

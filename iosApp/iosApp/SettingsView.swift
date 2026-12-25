@@ -456,7 +456,7 @@ struct SettingsView: View {
                     Card {
                         VStack(spacing: 0) {
                             CalendarActionRows(status: manualSync.status, onResync: {
-                                manualSync.request { await engine.resync(reason: "manual") }
+                                manualSync.request { await engine.resyncOutcome(reason: "manual") }
                             }, onAbout: { showImportHelp = true })
                             #if DEBUG
                             // 検証用: デモ予定を端末カレンダーへ投入して即 resync
@@ -602,7 +602,7 @@ struct SettingsView: View {
                 TestRingButton {
                     await engine.scheduleTimer(durationMillis: TestRingButton.delayMillis, label: "テスト鳴動")
                 } onRefused: {
-                    toast.show("テストを予約できませんでした。許可を確かめてから、もう一度押してください。")
+                    toast.show(TestRingButton.refusedMessage)
                 }
                 Divider().padding(.vertical, 8)
                 HStack {
@@ -1003,6 +1003,7 @@ struct CalendarActionRows: View {
         switch status.phase {
         case .idle, .running: return nil
         case .noCalendarPermission: return "カレンダーの許可が無いので、予定を取り込めません。"
+        case .refused: return "予約できなかったアラームがあります。許可を確かめてください。"
         case .failed: return "取り込み直せませんでした。もう一度押してください。"
         case .done:
             guard let at = status.finishedAt else { return nil }

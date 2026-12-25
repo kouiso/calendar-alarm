@@ -1288,12 +1288,32 @@
         }
       }
     },
-    "取り込み直しました。": {
+    "取り込み直しました。アラームを更新しました。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Imported again."
+            "value": "Imported again. Alarms were updated."
+          }
+        }
+      }
+    },
+    "取り込み直しました。変更はありません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported again. Nothing changed."
+          }
+        }
+      }
+    },
+    "予約できなかったアラームがあります。許可を確かめてください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some alarms could not be scheduled. Check the permissions."
           }
         }
       }

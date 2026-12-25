@@ -389,6 +389,7 @@
     <string name="sync_no_permission">Calendar permission is missing, so events cannot be imported.</string>
     <string name="sync_no_permission_action">Fix</string>
     <string name="sync_unreadable">Could not read the calendar. Existing alarms were kept.</string>
+    <string name="sync_refused">Some alarms could not be scheduled. Check the permissions.</string>
     <string name="sync_failed">Could not import. Tap again.</string>
     <string name="sync_failed_action">Retry</string>
     <string name="sync_slow">Importing is taking a while. You will be told when it finishes.</string>

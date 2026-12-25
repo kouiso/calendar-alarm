@@ -292,6 +292,8 @@ final class Engine: ObservableObject {
         var calendarRead = true
         /// OS に予約を断られた件数。枠待ちは入れない
         var refusedCount = 0
+        /// 予約を入れた・入れ直した・取り消した回が1つでもあった
+        var changed = false
     }
 
     private func runExclusively(_ body: @escaping @MainActor () async -> Void) async {
@@ -670,10 +672,12 @@ final class Engine: ObservableObject {
         var scheduledCount = reservedAlarmCount ?? 0
         var refusedNow: [AlarmInstanceDTO] = []
         var bookedIds: Set<String> = []
+        var notifyChanged = !staleReqIds.isEmpty
         for inst in plan.toFireNow where !settledMeanwhile(inst.id) {
             // NOTIFY 配信はアラーム予約ではなく即時通知に倒す
             if inst.delivery == EventAction.notify.rawValue {
                 deliverNotifyNow(inst)
+                notifyChanged = true
                 continue
             }
             let shifted = AlarmInstanceDTO(
@@ -718,6 +722,7 @@ final class Engine: ObservableObject {
                 scheduleEventNotification(inst, atMillis: inst.triggerAtMillis)
                 store.putScheduled(ScheduledRecord(instance: inst, state: .fired))
                 store.audit("NOTIFY_SCHED", "\(inst.title) @\(Self.hm(inst.triggerAtMillis))")
+                notifyChanged = true
                 continue
             }
             // NOTE: 時刻だけ変わった予約は OS の中で置き換わり、枠は増えない。待たせると前の時刻で鳴る
@@ -769,7 +774,8 @@ final class Engine: ObservableObject {
             inst.standaloneAlarmId.map { ($0, inst.triggerAtMillis) }
         }
         return .done(ResyncResult(bookedIds: bookedIds, firstUnbookedMillis: Dictionary(unbooked, uniquingKeysWith: min),
-                                  calendarRead: calendarsOk, refusedCount: refusedNow.count + refused.count))
+                                  calendarRead: calendarsOk, refusedCount: refusedNow.count + refused.count,
+                                  changed: cancelledCount > 0 || !bookedIds.isEmpty || notifyChanged))
     }
 
     /// 決着した行の状態。展開が同じ回をまた出しても鳴らさない

@@ -69,7 +69,7 @@ struct AgendaView: View {
                                     .foregroundStyle(searchOpen ? accent : .secondary)
                             }
                             SyncButton(status: manualSync.status) {
-                                manualSync.request { await engine.resync(reason: "manual") }
+                                manualSync.request { await engine.resyncOutcome(reason: "manual") }
                             }
                         }
                         switch viewMode {

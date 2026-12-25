@@ -79,6 +79,19 @@ class ManualSyncScreenTest : MainScaffoldTestBase() {
     }
 
     @Test
+    fun `予約を断られた時は、できたとも変更が無いとも言わず、許可の画面へ行ける`() {
+        refuseAlarms = true
+        gate.complete(Unit)
+        show()
+        press()
+        waitFor(hasText("予約できなかったアラームがあります。許可を確かめてください。"))
+        assertEquals(0, count(hasText("取り込み直しました", substring = true)))
+        val fixes = compose.onAllNodes(hasText("直す") and hasClickAction())
+        fixes[fixes.fetchSemanticsNodes().size - 1].performClick()
+        waitFor(hasText(activity.getString(R.string.perm_screen_title)))
+    }
+
+    @Test
     fun `例外で終わった時は、前の予約がそのままとは言わない`() {
         gate.complete(Unit)
         show()
@@ -154,6 +167,9 @@ class ManualSyncScreenTest : MainScaffoldTestBase() {
         MeetingProvider.broken = false
         permission = false
         result("no-permission", R.string.sync_no_permission)
+        permission = true
+        refuseAlarms = true
+        result("refused", R.string.sync_refused)
     }
 
     @Test

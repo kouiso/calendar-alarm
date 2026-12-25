@@ -38,6 +38,7 @@ import com.calendaralarm.shared.model.StandaloneAlarm
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
@@ -199,7 +200,8 @@ class AlarmRepository(
             delay(MANUAL_SYNC_MIN_RUNNING - began.elapsedNow())
             manualSyncState.value = ManualSyncStatus(
                 phase = when (result.getOrNull()?.calendar) {
-                    ResyncResult.CalendarRead.OK -> ManualSyncStatus.Phase.DONE
+                    ResyncResult.CalendarRead.OK ->
+                        if (result.getOrNull()?.refusedIds.isNullOrEmpty()) ManualSyncStatus.Phase.DONE else ManualSyncStatus.Phase.REFUSED
                     ResyncResult.CalendarRead.NO_PERMISSION -> ManualSyncStatus.Phase.NO_CALENDAR_PERMISSION
                     ResyncResult.CalendarRead.FAILED -> ManualSyncStatus.Phase.CALENDAR_UNREADABLE
                     null -> ManualSyncStatus.Phase.FAILED
@@ -234,21 +236,43 @@ class AlarmRepository(
 
     /** 行のスイッチの保存と再同期を始める。同じ予定の前の回が走っている間は何もしない */
     fun requestEventSwitch(item: AgendaItem, on: Boolean) {
+        if (eventSwitchState.value.rows[item.event.instanceKey]?.saving == true) return
+        launchEventChange(item, on) { setEventSwitch(item, on) }
+    }
+
+    /** 詳細で選んだ値の保存と再同期を始める。前の回が走っていても受け付け、後に選んだ値が残る */
+    fun requestEventOverride(item: AgendaItem, action: EventAction, minutesBefore: Int?, extraOffsets: List<Int>?) =
+        launchEventChange(item, on = if (item.switchLocked) !item.muted else action != EventAction.MUTE) {
+            setEventOverride(item.event.instanceKey, action, minutesBefore, extraOffsets)
+        }
+
+    /** 詳細の「既定に戻す」の保存と再同期を始める */
+    fun requestEventOverrideRemoval(item: AgendaItem) =
+        launchEventChange(item, on = if (item.switchLocked) !item.muted else !item.defaultSilenced) {
+            removeEventOverride(item.event.instanceKey)
+        }
+
+    /** @param on 済むまで行のスイッチに見せる値 */
+    private fun launchEventChange(item: AgendaItem, on: Boolean, change: suspend () -> EventSwitchTrouble?) {
         val key = item.event.instanceKey
-        do {
-            val before = eventSwitchState.value
-            if (before.rows[key]?.saving == true) return
-        } while (!eventSwitchState.compareAndSet(before, before.copy(rows = before.rows + (key to EventSwitch(on, saving = true)))))
-        // WHY: 画面のスコープで走らせると、押してすぐタブを替えた時に、保存だけ済んで予約が前のまま止まる
-        appScope.launch {
-            val trouble = setEventSwitch(item, on)
+        val mine = EventSwitch(on, saving = true)
+        eventSwitchState.update { it.copy(rows = it.rows + (key to mine)) }
+        // WHY: 画面のスコープで走らせると、押してすぐタブを替えた時に、保存だけ済んで予約が前のまま止まる。
+        // UNDISPATCHED は、続けて選んだ時に保存の順番待ちへ押した順で並べるため
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val trouble = change()
+            var latest = false
             eventSwitchState.update {
-                it.copy(
-                    rows = if (trouble == EventSwitchTrouble.NOT_SAVED) it.rows - key else it.rows + (key to EventSwitch(on, saving = false)),
-                    finished = it.finished + 1,
-                )
+                latest = it.rows[key] === mine
+                val rows = when {
+                    !latest -> it.rows
+                    trouble == EventSwitchTrouble.NOT_SAVED -> it.rows - key
+                    else -> it.rows + (key to EventSwitch(on, saving = false))
+                }
+                it.copy(rows = rows, finished = it.finished + 1)
             }
-            trouble?.let { eventSwitchTroubleQueue.trySend(it) }
+            // NOTE: 選び直した後の、前の回の失敗は知らせない。今の値の話ではないため
+            if (latest && trouble != null) eventSwitchTroubleQueue.trySend(trouble)
         }
     }
 
@@ -1467,7 +1491,7 @@ class AlarmRepository(
         // 読んだ時にもう取り消し (CANCELLED) だった行は今までどおり、理想状態にあれば予約し直す (スイッチを ON に戻した時など)。
         // 読み取りの後にできた PENDING の行 (スヌーズの子など) は、この再同期では触らない (次の再同期で扱う)。
         // 再同期の全体はロックに入れない: カレンダーを読む間に停止ボタンが待たされるため
-        val (added, cancelled) = ringTransitionLock.withLock {
+        val applied = ringTransitionLock.withLock {
             val decision = ScheduleReconciler.reconcile(
                 ScheduleReconciler.Input(
                     nowMillis = now.toEpochMilliseconds(),
@@ -1490,7 +1514,7 @@ class AlarmRepository(
             // WHY: RESYNC で書くと、診断の「最後の同期」がカレンダーを見ていない予約を指す
             applyDecision(decision, reason, action = if (googleTypes == null) "SAVE_REARM" else "RESYNC")
         }
-        return Rebooked(announcing, ResyncResult(calendarRead, added, cancelled))
+        return Rebooked(announcing, ResyncResult(calendarRead, applied.added, applied.cancelled, applied.refusedIds))
     }
 
     /** 試験用の差込口: 再同期が全行を読んだ直後に呼ぶ (#232 の競合の再現) */
@@ -1499,13 +1523,16 @@ class AlarmRepository(
     /** 試験用の差込口: resync で readBoundCalendarPrefs() を呼んだ直後に呼ぶ (#268)。afterResyncReadForTest と同じ書き方 */
     @Volatile internal var afterPrefBindForTest: (suspend () -> Unit)? = null
 
+    private class Applied(val added: Int, val cancelled: Int, val refusedIds: Set<String>)
+
     /**
      * [ScheduleReconciler] の決定を DB と AlarmManager へ適用する。
      * 順番は 取り消し → 予約 → SKIPPED → 今すぐ鳴らす。
-     * @return 新しく予約した数と、取り消した数
+     * 返すのは、新しく予約した数・取り消した数・断られた回
      */
-    private suspend fun applyDecision(d: ScheduleReconciler.Decision, reason: String, action: String): Pair<Int, Int> {
+    private suspend fun applyDecision(d: ScheduleReconciler.Decision, reason: String, action: String): Applied {
         var added = 0
+        val refusedIds = mutableSetOf<String>()
         for (id in d.cancel) {
             scheduler.cancel(id)
             setState(id, AlarmState.CANCELLED)
@@ -1523,6 +1550,7 @@ class AlarmRepository(
                 // NOTE: arm には差分の無い予約も入るので、変わった物だけを数える
                 if (accepted && it.id in d.changedIds) added++
                 if (!accepted) {
+                    refusedIds += it.id
                     audit("EXACT_DENIED", it.id)
                     setState(it.id, AlarmState.CANCELLED)
                 }
@@ -1544,7 +1572,12 @@ class AlarmRepository(
         for (fire in d.fireNow) {
             db.scheduledInstances().upsert(listOf(ScheduledInstanceEntity.of(fire)))
             val accepted = scheduler.schedule(fire.copy(triggerAtMillis = Clock.System.now().toEpochMilliseconds()))
-            if (accepted) added++ else audit("EXACT_DENIED", fire.id)
+            if (accepted) {
+                added++
+            } else {
+                refusedIds += fire.id
+                audit("EXACT_DENIED", fire.id)
+            }
             noteAccepted(fire, accepted)
         }
         audit(
@@ -1552,7 +1585,7 @@ class AlarmRepository(
             "via=${ResyncRoute.of(reason)} reason=$reason +${d.changedIds.size + d.fireNow.size + d.skip.size} -${d.cancel.size} fire=${d.fireNow.size + d.skip.size}",
         )
         appScope.launch { pruneOldLogs() }
-        return added to d.cancel.size
+        return Applied(added, d.cancel.size, refusedIds)
     }
 
     /** 鳴動中にプロセスが殺された後の再起動用: 鳴動猶予内の最新 FIRED を返す。 */
@@ -1870,42 +1903,51 @@ class AlarmRepository(
         }
     }
 
+    private val eventChangeLock = Mutex()
+
+    /**
+     * 予定ごとの指定を [write] で保存して再同期する。保存した値は、再同期が落ちても戻さない。
+     * 次の再同期で予約が追いつく。最後まで済んだら null
+     */
+    private suspend fun changeEvent(instanceKey: String, reason: String, write: suspend () -> Unit): EventSwitchTrouble? {
+        val saved = runCatching { eventChangeLock.withLock { write() } }
+        currentCoroutineContext().ensureActive()
+        val booked = saved.mapCatching { resync(reason) }
+        currentCoroutineContext().ensureActive()
+        booked.exceptionOrNull()?.let { e ->
+            // WHY: 記録も同じ DB に書く。DB の失敗でここも投げると、行が押せないまま固まる
+            runCatching { audit("ERROR", "$reason: ${e.javaClass.simpleName}") }
+        }
+        val result = booked.getOrNull()
+        return when {
+            saved.isFailure -> EventSwitchTrouble.NOT_SAVED
+            // NOTE: カレンダーを読めなかった再同期は、予定の予約を前のまま残す
+            result == null || result.calendar == ResyncResult.CalendarRead.FAILED -> EventSwitchTrouble.NOT_BOOKED
+            result.refusedIds.any { it.startsWith("ev:$instanceKey:") } -> EventSwitchTrouble.NOT_BOOKED
+            else -> null
+        }
+    }
+
     suspend fun setEventOverride(
         instanceKey: String,
         action: EventAction?,
         minutesBefore: Int?,
         extraOffsets: List<Int>? = null,
-    ) {
+    ): EventSwitchTrouble? = changeEvent(instanceKey, "event override") {
         val current = db.eventOverrides().all().firstOrNull { it.instanceKey == instanceKey }
         val a = action?.name ?: current?.action
         val mb = minutesBefore ?: current?.minutesBefore
         val csv = extraOffsets?.toCsv() ?: current?.extraOffsetsCsv
         db.eventOverrides().upsert(EventOverrideEntity(instanceKey, a, mb, csv))
-        resync("event override")
     }
 
     /**
      * 一覧の行のスイッチ (#51 PR2)。OFF は「鳴らさない」を書く。
      * ON は、指定を外すとそのまま鳴る予定なら指定を外してカレンダーの既定に戻す (通知だけの予定は通知のまま)。
-     * 外すと鳴らない予定だけ「アラーム」を書く。何分前などの個別指定は残す。
-     * 保存した値は、再同期が落ちても戻さない。次の再同期で予約が追いつく。最後まで済んだら null
+     * 外すと鳴らない予定だけ「アラーム」を書く。何分前などの個別指定は残す
      */
-    suspend fun setEventSwitch(item: AgendaItem, on: Boolean): EventSwitchTrouble? {
-        val saved = runCatching { writeEventSwitch(item, on) }
-        currentCoroutineContext().ensureActive()
-        val booked = saved.mapCatching { resync("event switch") }
-        currentCoroutineContext().ensureActive()
-        booked.exceptionOrNull()?.let { e ->
-            // WHY: 記録も同じ DB に書く。DB の失敗でここも投げると、行が押せないまま固まる
-            runCatching { audit("ERROR", "event switch: ${e.javaClass.simpleName}") }
-        }
-        return when {
-            saved.isFailure -> EventSwitchTrouble.NOT_SAVED
-            // NOTE: カレンダーを読めなかった再同期は、予定の予約を前のまま残す
-            booked.isFailure || booked.getOrNull()?.calendar == ResyncResult.CalendarRead.FAILED -> EventSwitchTrouble.NOT_BOOKED
-            else -> null
-        }
-    }
+    suspend fun setEventSwitch(item: AgendaItem, on: Boolean): EventSwitchTrouble? =
+        changeEvent(item.event.instanceKey, "event switch") { writeEventSwitch(item, on) }
 
     private suspend fun writeEventSwitch(item: AgendaItem, on: Boolean) {
         val key = item.event.instanceKey
@@ -1922,10 +1964,8 @@ class AlarmRepository(
         }
     }
 
-    suspend fun removeEventOverride(instanceKey: String) {
-        db.eventOverrides().delete(instanceKey)
-        resync("event override cleared")
-    }
+    suspend fun removeEventOverride(instanceKey: String): EventSwitchTrouble? =
+        changeEvent(instanceKey, "event override cleared") { db.eventOverrides().delete(instanceKey) }
 
     /**
      * 終了済み (PENDING 以外) インスタンス行を7日で削除する。

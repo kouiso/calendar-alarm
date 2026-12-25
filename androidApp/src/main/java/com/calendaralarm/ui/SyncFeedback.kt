@@ -1,5 +1,6 @@
 package com.calendaralarm.ui
 
+import android.content.Context
 import android.view.HapticFeedbackConstants
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
@@ -26,7 +27,9 @@ import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.EventSwitchTrouble
 import com.calendaralarm.data.ManualSyncStatus
 import com.calendaralarm.data.ManualSyncStatus.Phase
+import com.calendaralarm.shared.logic.AlarmExpander
 import com.calendaralarm.ui.theme.NightIconButton
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 
@@ -72,6 +75,7 @@ internal fun manualSyncMessageRes(status: ManualSyncStatus): Int? = when (status
     Phase.DONE -> if (status.changed) R.string.sync_done_changed else R.string.sync_done_same
     Phase.NO_CALENDAR_PERMISSION -> R.string.sync_no_permission
     Phase.CALENDAR_UNREADABLE -> R.string.sync_unreadable
+    Phase.REFUSED -> R.string.sync_refused
     Phase.FAILED -> R.string.sync_failed
 }
 
@@ -104,7 +108,7 @@ internal fun ManualSyncSnackbarEffect(
             return@LaunchedEffect
         }
         val action = when (status.phase) {
-            Phase.NO_CALENDAR_PERMISSION -> R.string.sync_no_permission_action
+            Phase.NO_CALENDAR_PERMISSION, Phase.REFUSED -> R.string.sync_no_permission_action
             Phase.CALENDAR_UNREADABLE, Phase.FAILED -> R.string.sync_failed_action
             else -> null
         }
@@ -116,11 +120,29 @@ internal fun ManualSyncSnackbarEffect(
         )
         showingSince = 0L
         if (answer != SnackbarResult.ActionPerformed) return@LaunchedEffect
-        if (status.phase == Phase.NO_CALENDAR_PERMISSION) fixPermission() else repository.requestManualSync()
+        when (status.phase) {
+            Phase.NO_CALENDAR_PERMISSION, Phase.REFUSED -> fixPermission()
+            else -> repository.requestManualSync()
+        }
     }
 }
 
-/** 予定の行のスイッチが最後まで済まなかった時に知らせる。保存できたのに予約が前のままなら、その場で取り込み直せる */
+/** 10秒後に鳴るテストを予約する。OS に断られたら [onRefused] を呼んでから知らせる */
+internal suspend fun scheduleTestRing(
+    repository: AlarmRepository,
+    context: Context,
+    snackbar: SnackbarHostState?,
+    onRefused: () -> Unit = {},
+) {
+    val booked = repository.scheduleAdhoc(
+        AlarmExpander.timerInstance(TEST_RING_DELAY_MS, Clock.System.now(), label = context.getString(R.string.ask_test_ring_label)),
+    )
+    if (booked) return
+    onRefused()
+    snackbar?.showSnackbar(context.getString(R.string.settings_test_ring_refused))
+}
+
+/** 予定ごとの変更が最後まで済まなかった時に知らせる。保存できたのに予約が前のままなら、その場で取り込み直せる */
 @Composable
 internal fun EventSwitchSnackbarEffect(repository: AlarmRepository, host: SnackbarHostState) {
     val context = LocalContext.current

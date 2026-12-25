@@ -383,6 +383,7 @@
     <string name="sync_no_permission">カレンダーの許可が無いので、予定を取り込めません。</string>
     <string name="sync_no_permission_action">直す</string>
     <string name="sync_unreadable">カレンダーを読めませんでした。前の予約はそのままです。</string>
+    <string name="sync_refused">予約できなかったアラームがあります。許可を確かめてください。</string>
     <string name="sync_failed">取り込み直せませんでした。もう一度押してください。</string>
     <string name="sync_failed_action">もう一度</string>
     <string name="sync_slow">取り込みに時間がかかっています。終わったら知らせます。</string>

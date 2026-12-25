@@ -1,21 +1,36 @@
-import EventKit
 import SwiftUI
 
 /// 手動の取り込み直しの状態。自動の再同期は入れない
 struct ManualSyncStatus: Equatable {
-    enum Phase { case idle, running, done, noCalendarPermission, failed }
+    enum Phase { case idle, running, done, noCalendarPermission, refused, failed }
     var phase: Phase = .idle
     /// 最後にできた時刻。できなかった回では変えない
     var finishedAt: Date?
+    /// 最後にできた回で、予約が変わったか
+    var changed = false
 
     /// 終わった時に画面の下へ出す言葉。idle と running は nil
     var message: LocalizedStringResource? {
         switch phase {
         case .idle, .running: return nil
-        case .done: return "取り込み直しました。"
+        case .done: return changed ? "取り込み直しました。アラームを更新しました。" : "取り込み直しました。変更はありません。"
         case .noCalendarPermission: return "カレンダーの許可が無いので、予定を取り込めません。"
+        case .refused: return "予約できなかったアラームがあります。許可を確かめてください。"
         case .failed: return "取り込み直せませんでした。もう一度押してください。"
         }
+    }
+
+    /// [outcome] で終わった後の状態。BackgroundResync.failureReason と同じ順に見る
+    func finished(_ outcome: Engine.ResyncOutcome, at now: Date) -> ManualSyncStatus {
+        var next = self
+        switch outcome {
+        case .failed: next.phase = .failed
+        // WHY: 許可が無い時の再同期は、予定を読まずに単発アラームだけを予約し直して終わる
+        case .done(let result) where !result.calendarRead: next.phase = .noCalendarPermission
+        case .done(let result) where result.refusedCount > 0: next.phase = .refused
+        case .done(let result): next = ManualSyncStatus(phase: .done, finishedAt: now, changed: result.changed)
+        }
+        return next
     }
 }
 
@@ -24,36 +39,23 @@ struct ManualSyncStatus: Equatable {
 @MainActor
 final class ManualSync: ObservableObject {
     @Published private(set) var status = ManualSyncStatus()
-    private let calendarReadable: () -> Bool
     private let minimumRunning: Duration
 
     /// 引数は試験の差し替え口。アプリは渡さない
-    init(calendarReadable: @escaping () -> Bool = { EKEventStore.authorizationStatus(for: .event) == .fullAccess },
-         minimumRunning: Duration = .milliseconds(400)) {
-        self.calendarReadable = calendarReadable
-        self.minimumRunning = minimumRunning
-    }
+    init(minimumRunning: Duration = .milliseconds(400)) { self.minimumRunning = minimumRunning }
 
-    /// 走っている最中なら何もせず false を返す。resync の nil は「できなかった」
+    /// 走っている最中なら何もせず false を返す
     @discardableResult
-    func request(_ resync: @escaping @MainActor () async -> Engine.ResyncResult?) -> Bool {
+    func request(_ resync: @escaping @MainActor () async -> Engine.ResyncOutcome) -> Bool {
         // WHY: Task の中で印を立てると、始まる前の2度目の押しが通る
         guard status.phase != .running else { return false }
         status.phase = .running
         Task {
             // WHY: すぐ終わった時に、走っている印がちらついて見えないようにする
             let shownUntil = ContinuousClock.now + minimumRunning
-            // WHY: 予約を直せなかった時は nil が返る。そのまま「取り込み直しました」と出すと嘘になる
-            let done = await resync() != nil
+            let outcome = await resync()
             try? await Task.sleep(until: shownUntil)
-            // WHY: 許可が無い時の再同期は、予定を読まずに単発アラームだけを予約し直して終わる
-            if !calendarReadable() {
-                status.phase = .noCalendarPermission
-            } else if done {
-                status = ManualSyncStatus(phase: .done, finishedAt: Date())
-            } else {
-                status.phase = .failed
-            }
+            status = status.finished(outcome, at: Date())
         }
         return true
     }
@@ -131,6 +133,7 @@ struct ToastView: View {
 /// 「テストで鳴らす」。押してから鳴るまでの10秒は押せず、待っている事を言葉で出す
 struct TestRingButton: View {
     static let delayMillis: Int64 = 10_000
+    static let refusedMessage: LocalizedStringResource = "テストを予約できませんでした。許可を確かめてから、もう一度押してください。"
     /// 予約できたかを返す
     let onRing: @MainActor () async -> Bool
     let onRefused: () -> Void

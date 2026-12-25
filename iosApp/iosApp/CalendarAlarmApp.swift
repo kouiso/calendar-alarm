@@ -250,7 +250,10 @@ struct RootView: View {
         )) {
             ReadySheet {
                 asker.showReady = false
-                Task { await engine.scheduleTimer(durationMillis: 10_000, label: "テスト鳴動") }
+                Task {
+                    let booked = await engine.scheduleTimer(durationMillis: TestRingButton.delayMillis, label: "テスト鳴動")
+                    if !booked { toast.show(TestRingButton.refusedMessage) }
+                }
             } onClose: {
                 asker.showReady = false
             }

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.calendaralarm.shared.model.AlarmState
@@ -149,6 +150,75 @@ class AgendaSwitchOptimisticTest : MainScaffoldTestBase() {
         waitFor(isToggleable() and isEnabled())
         row().assertIsOff()
         assertEquals(EventAction.MUTE.name, savedAction())
+    }
+
+    @Test
+    fun `鳴らすに変えた予定の予約を断られた時は、反映できていないと知らせる`() {
+        showRow()
+        row().performClick()
+        compose.waitUntil(5_000) { pending() == 0 }
+        waitFor(isToggleable() and isEnabled() and isOff())
+        refuseAlarms = true
+        row().performClick()
+        waitFor(hasText(notBooked))
+        row().assertIsOn()
+        assertEquals(0, pending())
+    }
+
+    /** 行を押して詳細を開き、[choice] を選ぶ */
+    private fun choose(choice: String) {
+        // NOTE: 次のアラームの欄にも同じ題があるので、後に描かれる行の方を押す
+        val titles = compose.onAllNodesWithText("会議")
+        titles[titles.fetchSemanticsNodes().size - 1].performClick()
+        waitFor(hasText(choice))
+        compose.onNodeWithText(choice).performClick()
+    }
+
+    @Test
+    fun `詳細で鳴らさないを選んですぐ画面を閉じても、保存と予約が最後まで済む`() {
+        showRow()
+        val hold = CompletableDeferred<Unit>()
+        val reached = CompletableDeferred<Unit>()
+        repository.afterResyncReadForTest = {
+            reached.complete(Unit)
+            hold.await()
+        }
+        choose("鳴らさない")
+        compose.waitUntil(5_000) { reached.isCompleted }
+        reopen()
+        hold.complete(Unit)
+        compose.waitUntil(5_000) { pending() == 0 }
+        assertEquals(EventAction.MUTE.name, savedAction())
+        waitFor(isToggleable() and isEnabled() and isOff())
+    }
+
+    @Test
+    fun `詳細で選んだ値を保存できて予約だけ直せない時は、落ちずに知らせて保存した値を見せる`() {
+        showRow()
+        repository.afterResyncReadForTest = { error("database is down") }
+        choose("鳴らさない")
+        waitFor(hasText(notBooked))
+        waitFor(isToggleable() and isEnabled())
+        row().assertIsOff()
+        assertEquals(EventAction.MUTE.name, savedAction())
+        assertEquals(1, pending())
+    }
+
+    @Test
+    fun `詳細で既定に戻すを保存できない時は、画面も DB も予約も元のままで知らせる`() {
+        showRow()
+        choose("鳴らさない")
+        waitFor(isToggleable() and isEnabled() and isOff())
+        compose.waitUntil(5_000) { pending() == 0 }
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER refuse BEFORE DELETE ON event_overrides BEGIN SELECT RAISE(ABORT, 'disk is full'); END",
+        )
+        choose("既定に戻す")
+        waitFor(hasText("変更できませんでした。もう一度押してください。"))
+        waitFor(isToggleable() and isEnabled())
+        row().assertIsOff()
+        assertEquals(EventAction.MUTE.name, savedAction())
+        assertEquals(0, pending())
     }
 
     /** BOARD_SHOT_DIR がある時だけ PNG を書き出す */

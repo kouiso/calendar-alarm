@@ -5,7 +5,7 @@ import SwiftUI
 /// 手動の取り込み直しの、2度押しと結果の出し方 (#218, #222)
 @MainActor
 final class ManualSyncTests: XCTestCase {
-    private let booked = Engine.ResyncResult(bookedIds: [], firstUnbookedMillis: [:])
+    private let done = Engine.ResyncOutcome.done(Engine.ResyncResult(bookedIds: [], firstUnbookedMillis: [:]))
     private let failedNote: LocalizedStringKey = "取り込み直せませんでした。もう一度押してください。"
 
     private func note(_ sync: ManualSync) -> LocalizedStringKey? {
@@ -18,13 +18,13 @@ final class ManualSyncTests: XCTestCase {
     }
 
     func testSecondRequestIsIgnoredWhileRunning() async throws {
-        let sync = ManualSync(calendarReadable: { true }, minimumRunning: .zero)
+        let sync = ManualSync(minimumRunning: .zero)
         var runs = 0
         var release: CheckedContinuation<Void, Never>?
-        let resync: @MainActor () async -> Engine.ResyncResult? = {
+        let resync: @MainActor () async -> Engine.ResyncOutcome = {
             runs += 1
             await withCheckedContinuation { release = $0 }
-            return self.booked
+            return self.done
         }
         XCTAssertTrue(sync.request(resync))
         // NOTE: 1回目の中身がまだ始まっていない時の2度押し
@@ -39,31 +39,53 @@ final class ManualSyncTests: XCTestCase {
         XCTAssertNotNil(sync.status.finishedAt)
     }
 
-    func testNilResultShowsFailureAndCanBePressedAgain() async throws {
-        let sync = ManualSync(calendarReadable: { true }, minimumRunning: .zero)
-        sync.request { nil }
+    func testFailedOutcomeShowsFailureAndCanBePressedAgain() async throws {
+        let sync = ManualSync(minimumRunning: .zero)
+        sync.request { .failed(.expand) }
         try await waitUntilFinished(sync)
         XCTAssertEqual(sync.status.phase, .failed)
         XCTAssertEqual(note(sync), failedNote)
-        XCTAssertTrue(sync.request { self.booked })
+        XCTAssertTrue(sync.request { self.done })
         try await waitUntilFinished(sync)
         XCTAssertEqual(sync.status.phase, .done)
         XCTAssertNotEqual(note(sync), failedNote)
     }
 
     func testMissingPermissionIsNotReportedAsImported() async throws {
-        let sync = ManualSync(calendarReadable: { false }, minimumRunning: .zero)
-        sync.request { self.booked }
+        let sync = ManualSync(minimumRunning: .zero)
+        sync.request { .done(Engine.ResyncResult(bookedIds: [], firstUnbookedMillis: [:], calendarRead: false, refusedCount: 1)) }
         try await waitUntilFinished(sync)
         XCTAssertEqual(sync.status.phase, .noCalendarPermission)
         XCTAssertNil(sync.status.finishedAt)
         XCTAssertEqual(note(sync), "カレンダーの許可が無いので、予定を取り込めません。")
     }
 
+    func testRefusedBookingIsNeverReportedAsImported() async throws {
+        let sync = ManualSync(minimumRunning: .zero)
+        sync.request { .done(Engine.ResyncResult(bookedIds: ["ev:1"], firstUnbookedMillis: [:], refusedCount: 1, changed: true)) }
+        try await waitUntilFinished(sync)
+        XCTAssertEqual(sync.status.phase, .refused)
+        XCTAssertNil(sync.status.finishedAt)
+        XCTAssertEqual(note(sync), "予約できなかったアラームがあります。許可を確かめてください。")
+        let message = String(localized: try XCTUnwrap(sync.status.message))
+        XCTAssertFalse(message.contains("取り込み直しました"))
+    }
+
+    func testDoneSaysWhetherAlarmsChanged() async throws {
+        let sync = ManualSync(minimumRunning: .zero)
+        for (changed, expected) in [(true, "取り込み直しました。アラームを更新しました。"), (false, "取り込み直しました。変更はありません。")]
+            as [(Bool, LocalizedStringResource)] {
+            sync.request { .done(Engine.ResyncResult(bookedIds: [], firstUnbookedMillis: [:], changed: changed)) }
+            try await waitUntilFinished(sync)
+            XCTAssertEqual(sync.status.phase, .done)
+            XCTAssertEqual(sync.status.message.map { String(localized: $0) }, String(localized: expected))
+        }
+    }
+
     func testRunningMarkStaysForAtLeastTheMinimum() async throws {
-        let sync = ManualSync(calendarReadable: { true })
+        let sync = ManualSync()
         let began = ContinuousClock.now
-        sync.request { self.booked }
+        sync.request { self.done }
         try await waitUntilFinished(sync)
         XCTAssertGreaterThanOrEqual(ContinuousClock.now - began, .milliseconds(400))
     }
@@ -71,9 +93,9 @@ final class ManualSyncTests: XCTestCase {
     func testEachFinishHasItsOwnMessage() {
         XCTAssertNil(ManualSyncStatus(phase: .idle).message)
         XCTAssertNil(ManualSyncStatus(phase: .running).message)
-        let texts = [ManualSyncStatus.Phase.done, .noCalendarPermission, .failed]
+        let texts = [ManualSyncStatus.Phase.done, .noCalendarPermission, .refused, .failed]
             .compactMap { ManualSyncStatus(phase: $0).message.map { String(localized: $0) } }
-        XCTAssertEqual(Set(texts).count, 3)
+        XCTAssertEqual(Set(texts).count, 4)
     }
 
     func testNoteShowsTheDateOnceTheDayHasChanged() throws {
@@ -90,7 +112,7 @@ final class ManualSyncTests: XCTestCase {
 
     func testSavedAlarmNoticeReplacesTheSyncResult() {
         let toast = ToastCenter()
-        toast.show("取り込み直しました。")
+        toast.show("取り込み直しました。変更はありません。")
         toast.show(text: "明日 7:00 に鳴ります")
         XCTAssertEqual(toast.text, "明日 7:00 に鳴ります")
     }
@@ -99,9 +121,9 @@ final class ManualSyncTests: XCTestCase {
         let toast = ToastCenter(visible: .milliseconds(400))
         toast.show("地点を保存しました")
         try await Task.sleep(for: .milliseconds(250))
-        toast.show("取り込み直しました。")
+        toast.show("取り込み直しました。変更はありません。")
         try await Task.sleep(for: .milliseconds(250))
-        XCTAssertEqual(toast.text, String(localized: "取り込み直しました。"))
+        XCTAssertEqual(toast.text, String(localized: "取り込み直しました。変更はありません。"))
         try await Task.sleep(for: .milliseconds(400))
         XCTAssertNil(toast.text)
     }

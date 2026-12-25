@@ -198,8 +198,9 @@ class MainActivity : ComponentActivity() {
                     androidx.compose.runtime.LaunchedEffect(Unit) {
                         app.container.repository.resync("app start")
                     }
-                    MainScaffold(app.container.repository, app.container.settings)
-                    com.calendaralarm.ui.PermissionAsker(app.container.repository) { granted ->
+                    val snackbar = remember { SnackbarHostState() }
+                    MainScaffold(app.container.repository, app.container.settings, snackbar)
+                    com.calendaralarm.ui.PermissionAsker(app.container.repository, snackbar) { granted ->
                         if (granted == com.calendaralarm.ui.AppPermission.CALENDAR) {
                             app.ensureCalendarObserver()
                             lifecycleScope.launch { app.container.repository.resync("calendar granted") }
@@ -309,12 +310,12 @@ private val tabs = listOf(
 internal fun MainScaffold(
     repository: com.calendaralarm.data.AlarmRepository,
     settings: com.calendaralarm.data.SettingsRepository,
+    // WHY: 画面ごとに置くと、タブを替えた時に結果の知らせが消える。許可を頼むシートも同じ所へ出す
+    snackbar: SnackbarHostState,
 ) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
-    // WHY: 画面ごとに置くと、タブを替えた時に結果の知らせが消える
-    val snackbar = remember { SnackbarHostState() }
     ManualSyncSnackbarEffect(repository, snackbar, onFixPermission = { nav.navigate("permissions") { launchSingleTop = true } })
     com.calendaralarm.ui.EventSwitchSnackbarEffect(repository, snackbar)
 

@@ -236,6 +236,27 @@ final class BackgroundResyncRunTests: XCTestCase {
         XCTAssertEqual(log.entries.map { $0.failure }, ["unread"])
     }
 
+    /// 手動の取り込み直しが、本物の再同期の結果から正しい言葉を選ぶ (#222)
+    func testManualSyncStatusFollowsTheRealOutcome() async {
+        func status() async -> ManualSyncStatus {
+            ManualSyncStatus().finished(await engine.resyncOutcome(reason: "manual"), at: Date())
+        }
+        addTimer("tm:manual")
+        fake.refusesBooking = true
+        let refused = await status()
+        XCTAssertEqual(refused.phase, .refused)
+        fake.refusesBooking = false
+        let booked = await status()
+        XCTAssertEqual(booked.phase, .done)
+        XCTAssertTrue(booked.changed)
+        let same = await status()
+        XCTAssertEqual(same.phase, .done)
+        XCTAssertFalse(same.changed)
+        calendar.authorizationGranted = false
+        let denied = await status()
+        XCTAssertEqual(denied.phase, .noCalendarPermission)
+    }
+
     /// 予定を読めない・予約を断られた・保存を書けなかった回を成功と記録すると、診断の「最後に裏で取り込んだ」が嘘になる。
     /// OS には、保存を書けなかった回だけを失敗と返す
     func testRunThatDidNotTakeEffectIsNotRecordedAsFinished() async throws {

@@ -359,18 +359,12 @@ fun AgendaScreen(
                 item = item,
                 weatherEnabled = settings?.weatherEnabled ?: true,
                 onOverride = { action, minutes, extraOffsets ->
-                    scope.launch {
-                        repository.setEventOverride(item.event.instanceKey, action, minutes, extraOffsets)
-                        selected = null
-                        refreshKey++
-                    }
+                    repository.requestEventOverride(item, action, minutes, extraOffsets)
+                    selected = null
                 },
                 onClearOverride = {
-                    scope.launch {
-                        repository.removeEventOverride(item.event.instanceKey)
-                        selected = null
-                        refreshKey++
-                    }
+                    repository.requestEventOverrideRemoval(item)
+                    selected = null
                 },
                 weatherLoader = { loc ->
                     runCatching { app.container.weather.forecastForLocation(loc) }.getOrNull()

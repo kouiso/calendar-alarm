@@ -21,6 +21,8 @@ import com.calendaralarm.engine.AlarmScheduler
 import com.calendaralarm.shared.model.AccountSetting
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmState
+import com.calendaralarm.shared.model.EventAction
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Clock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -243,6 +245,26 @@ class ManualSyncTest {
     }
 
     @Test
+    fun `詳細で続けて選んだ時は、後の値が保存され、前の回の終わりで待ちが解けない`() = runBlocking {
+        val item = repository.upcomingEvents().first()
+        val holds = List(2) { CompletableDeferred<Unit>() }
+        val turn = AtomicInteger()
+        repository.afterResyncReadForTest = { holds[turn.getAndIncrement()].await() }
+        repository.requestEventOverride(item, EventAction.MUTE, null, null)
+        // NOTE: 前の回が先に再同期の順番を取ってから選び直す
+        withTimeout(10_000) { while (turn.get() == 0) delay(10) }
+        repository.requestEventOverride(item, EventAction.NOTIFY, 10, null)
+        holds[0].complete(Unit)
+        val half = withTimeout(10_000) { repository.eventSwitches.first { it.finished == 1 } }
+        assertEquals("後の回はまだ走っている", true, half.rows.values.single().saving)
+        assertEquals(true, half.rows.values.single().on)
+        holds[1].complete(Unit)
+        withTimeout(10_000) { repository.eventSwitches.first { it.finished == 2 } }
+        assertEquals("NOTIFY", db.eventOverrides().all().single().action)
+        assertFalse(repository.eventSwitches.value.rows.values.single().saving)
+    }
+
+    @Test
     fun `一覧を読んでいる間に押し直した行は、読み終わっても忘れない`() = runBlocking {
         val item = repository.upcomingEvents().first()
         repository.requestEventSwitch(item, on = false)
@@ -274,6 +296,7 @@ class ManualSyncTest {
         }
         val denied = repository(scheduler = refusing).resync("denied")
         assertEquals(0, denied.added)
+        assertEquals(1, denied.refusedIds.size)
         assertFalse(denied.changed)
     }
 }

@@ -1,19 +1,31 @@
 package com.calendaralarm
 
+import android.Manifest
+import android.app.Application
+import android.app.NotificationManager
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.shared.model.AlarmState
+import com.calendaralarm.ui.ASK_CTA_TAG
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowAlarmManager
+import org.robolectric.shadows.ShadowNotificationManager
 
 /** 「テストで鳴らす」は、鳴るまでの10秒間、押せずに言葉が変わる (#222) */
 @RunWith(RobolectricTestRunner::class)
@@ -55,6 +67,33 @@ class TestRingButtonTest : MainScaffoldTestBase() {
         waitFor(hasText("テストを予約できませんでした。許可を確かめてから、もう一度押してください。"))
         assertEquals("鳴ると言わない", 0, count(hasText(waiting)))
         compose.onNode(hasText(idle) and hasClickAction()).assertIsEnabled()
+        assertEquals(0, timers())
+    }
+
+    /** Robolectric は全画面の許可を付けられないので、付いている端末にする */
+    @Implements(NotificationManager::class)
+    class FullScreenAllowed : ShadowNotificationManager() {
+        @Implementation(minSdk = 34)
+        protected fun canUseFullScreenIntent(): Boolean = true
+    }
+
+    @Test
+    @Config(shadows = [FullScreenAllowed::class])
+    fun `許可を頼み終えた後のテストも、断られたら同じ文で知らせる`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR, Manifest.permission.POST_NOTIFICATIONS)
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        refuseAlarms = true
+        askPermissions = true
+        gate.complete(Unit)
+        show()
+        waitFor(hasTestTag(ASK_CTA_TAG))
+        compose.onNodeWithTag(ASK_CTA_TAG).performClick()
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        leaveAndReturn()
+        waitFor(hasText(activity.getString(R.string.ask_ready_test)))
+        compose.onNodeWithTag(ASK_CTA_TAG).performClick()
+        waitFor(hasText("テストを予約できませんでした。許可を確かめてから、もう一度押してください。"))
         assertEquals(0, timers())
     }
 

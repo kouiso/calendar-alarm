@@ -120,7 +120,6 @@ import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.db.CalendarPrefEntity
 import com.calendaralarm.data.db.AuditLogEntity
 import com.calendaralarm.engine.alarmTitle
-import com.calendaralarm.shared.logic.AlarmExpander
 import com.calendaralarm.shared.logic.DefaultTitle
 import com.calendaralarm.shared.logic.NoticeCheck
 import com.calendaralarm.shared.logic.RingRecord
@@ -144,7 +143,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.time.Clock
 import kotlinx.datetime.isoDayNumber
 
 /**
@@ -713,21 +711,10 @@ private fun RingStatusCard(
             ) { Text(stringResource(R.string.settings_health_open_permissions)) }
             // 鳴らない時の最終確認: 実際に10秒後に鳴らして経路全体を確かめる。全部 OK の時も出す
             val testScope = rememberCoroutineScope()
-            val testTitle = stringResource(R.string.ask_test_ring_label)
             val snackbar = LocalAppSnackbar.current
             TestRingButton(
                 onRing = { onRefused ->
-                    testScope.launch {
-                        val booked = repository.scheduleAdhoc(
-                            AlarmExpander.timerInstance(
-                                durationMillis = TEST_RING_DELAY_MS,
-                                now = Clock.System.now(),
-                            ).copy(title = testTitle),
-                        )
-                        if (booked) return@launch
-                        onRefused()
-                        snackbar?.showSnackbar(context.getString(R.string.settings_test_ring_refused))
-                    }
+                    testScope.launch { scheduleTestRing(repository, context, snackbar, onRefused) }
                 },
                 modifier = Modifier.padding(horizontal = 6.dp),
             )
@@ -1721,7 +1708,7 @@ internal fun ThemeSwatchRow(
     }
 }
 
-private const val TEST_RING_DELAY_MS = 10_000L
+internal const val TEST_RING_DELAY_MS = 10_000L
 
 /** 「テストで鳴らす」。押してから鳴るまでの10秒は押せず、待っている事を言葉で出す (#222) */
 @Composable

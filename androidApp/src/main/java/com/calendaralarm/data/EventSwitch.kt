@@ -1,13 +1,13 @@
 package com.calendaralarm.data
 
-/** 予定の行のスイッチを押した後の値。同じ予定をもう一度押したら別の物になるので、比べる時は同じ物かで見る (#222) */
+/** 予定の行のスイッチか詳細で、鳴らすかを変えた後の値。同じ予定をもう一度変えたら別の物になるので、比べる時は同じ物かで見る (#222) */
 class EventSwitch(
     val on: Boolean,
     /** 保存と再同期が終わるまで true */
     val saving: Boolean,
 )
 
-/** 押した行のスイッチの集まり。キーは予定のキー */
+/** 変えた行の集まり。キーは予定のキー */
 data class EventSwitches(
     /** 保存が済んだ行は、画面が一覧を読み直すまで残す */
     val rows: Map<String, EventSwitch> = emptyMap(),
@@ -15,7 +15,7 @@ data class EventSwitches(
     val finished: Int = 0,
 )
 
-/** 行のスイッチが最後まで済まなかった時の、済んでいない所 */
+/** 鳴らすかの変更が最後まで済まなかった時の、済んでいない所 */
 enum class EventSwitchTrouble {
     /** 保存できず、前の値のまま */
     NOT_SAVED,

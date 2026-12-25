@@ -6,7 +6,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -76,7 +78,9 @@ class PressFeedbackTest : MainScaffoldTestBase() {
         openSettings()
         activity.setContent {
             CalendarAlarmTheme(darkTheme = false) {
-                CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) { MainScaffold(repository, settings) }
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                    MainScaffold(repository, settings, remember { SnackbarHostState() })
+                }
             }
         }
         compose.onNodeWithText("設定").performClick()

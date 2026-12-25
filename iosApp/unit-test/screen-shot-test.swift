@@ -159,6 +159,7 @@ final class ScreenShotTests: XCTestCase {
             ("idle", ManualSyncStatus()), ("running", ManualSyncStatus(phase: .running, finishedAt: at)),
             ("done", ManualSyncStatus(phase: .done, finishedAt: at)), ("failed", ManualSyncStatus(phase: .failed, finishedAt: at)),
             ("no-permission", ManualSyncStatus(phase: .noCalendarPermission, finishedAt: at)),
+            ("refused", ManualSyncStatus(phase: .refused, finishedAt: at)),
             ("done-today", ManualSyncStatus(phase: .done, finishedAt: Date())),
         ]
         for language in ["ja", "en"] {
@@ -188,9 +189,10 @@ final class ScreenShotTests: XCTestCase {
     /// 予定の画面の ↻ と下の知らせ (#222)
     func testManualSyncFeedback() async throws {
         let messages: [(String, LocalizedStringResource)] = [
-            ("done", "取り込み直しました。"), ("no-permission", "カレンダーの許可が無いので、予定を取り込めません。"),
+            ("done", "取り込み直しました。アラームを更新しました。"), ("same", "取り込み直しました。変更はありません。"),
+            ("refused", "予約できなかったアラームがあります。許可を確かめてください。"), ("no-permission", "カレンダーの許可が無いので、予定を取り込めません。"),
             ("slow", "取り込みに時間がかかっています。終わったら知らせます。"),
-            ("test-ring-refused", "テストを予約できませんでした。許可を確かめてから、もう一度押してください。"),
+            ("test-ring-refused", TestRingButton.refusedMessage),
         ]
         for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
             try await shoot("agenda-sync-idle-\(suffix)", AgendaView(), width: 320, style: style)
