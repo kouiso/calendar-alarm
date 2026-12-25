@@ -182,6 +182,9 @@ final class Store: ObservableObject {
         return try? JSONDecoder().decode(Persisted.self, from: data)
     }
 
+    /// 保存の列を書き切るまで待つ
+    func flush() { saveQueue.sync {} }
+
     /// 書き出しは直列キューで原子的に (tmp → rename)。呼び出し順=書き込み順なので最後の保存が常に最新。
     func save() {
         if isUnread {
