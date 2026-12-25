@@ -95,7 +95,8 @@ enum BackgroundResync {
         if state.finishOnce() { complete(succeeded) }
     }
 
-    /// 予定を取り込み、予約と保存まで済んだら true。どれかが欠けた回を成功と OS に返さない
+    /// 再同期を最後まで走らせて保存できたら true (OS に返す値)。許可が無い回と予約を断られた回は記録では失敗だが、true を返す。
+    /// WHY: どちらも利用者が設定を変えるまで毎回続き、すぐ走らせ直しても直らない。失敗と返し続ける理由が無い
     @MainActor
     @discardableResult
     static func resyncAndRecord(kind: Kind, engine: Engine, log: BackgroundRunLog = BackgroundRunLog(),
@@ -107,10 +108,11 @@ enum BackgroundResync {
         let saved = engine.store.flush()
         if let reason = failureReason(outcome, saved: saved) {
             log.fail(atMillis: startedAt, reason: reason)
-            return false
+        } else if !isExpired() {
+            log.finish(atMillis: startedAt)
         }
-        if !isExpired() { log.finish(atMillis: startedAt) }
-        return true
+        guard case .done = outcome else { return false }
+        return saved
     }
 
     /// 取り込めなかった理由。取り込めていれば nil
@@ -118,9 +120,9 @@ enum BackgroundResync {
         switch outcome {
         case .failed(let failure): return failure.rawValue
         case .done(let result):
+            if !saved { return "save" }
             if !result.calendarRead { return "calendar" }
-            if result.refusedCount > 0 { return "refused" }
-            return saved ? nil : "save"
+            return result.refusedCount > 0 ? "refused" : nil
         }
     }
 }

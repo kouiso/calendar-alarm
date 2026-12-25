@@ -236,19 +236,23 @@ final class BackgroundResyncRunTests: XCTestCase {
         XCTAssertEqual(log.entries.map { $0.failure }, ["unread"])
     }
 
-    /// 予定を読めない・予約を断られた・保存を書けなかった回を成功と記録すると、診断の「最後に裏で取り込んだ」が嘘になる
+    /// 予定を読めない・予約を断られた・保存を書けなかった回を成功と記録すると、診断の「最後に裏で取り込んだ」が嘘になる。
+    /// OS には、保存を書けなかった回だけを失敗と返す
     func testRunThatDidNotTakeEffectIsNotRecordedAsFinished() async throws {
         calendar.authorizationGranted = false
-        await expectFailedRun("calendar")
+        await expectFailedRun("calendar", reportedToOS: true)
         calendar.authorizationGranted = true
 
         addTimer("tm:bg-refused")
         fake.refusesBooking = true
-        await expectFailedRun("refused")
+        await expectFailedRun("refused", reportedToOS: true)
         fake.refusesBooking = false
 
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
-        await expectFailedRun("save")
+        await expectFailedRun("save", reportedToOS: false)
+        calendar.authorizationGranted = false
+        await expectFailedRun("save", reportedToOS: false)
+        calendar.authorizationGranted = true
         XCTAssertNil(DiagnosisPlan.lastBackgroundRun(log.entries))
 
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
@@ -257,9 +261,9 @@ final class BackgroundResyncRunTests: XCTestCase {
         XCTAssertEqual(log.entries.last?.finished, true)
     }
 
-    private func expectFailedRun(_ reason: String, file: StaticString = #filePath, line: UInt = #line) async {
+    private func expectFailedRun(_ reason: String, reportedToOS expected: Bool, file: StaticString = #filePath, line: UInt = #line) async {
         let succeeded = await BackgroundResync.resyncAndRecord(kind: .refresh, engine: engine, log: log, isExpired: { false })
-        XCTAssertFalse(succeeded, reason, file: file, line: line)
+        XCTAssertEqual(succeeded, expected, reason, file: file, line: line)
         XCTAssertEqual(log.entries.last?.failure, reason, file: file, line: line)
         XCTAssertEqual(log.entries.last?.finished, false, file: file, line: line)
     }
