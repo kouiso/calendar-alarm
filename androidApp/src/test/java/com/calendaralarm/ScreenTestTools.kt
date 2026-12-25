@@ -29,7 +29,7 @@ internal fun ComposeTestRule.settle() {
 internal fun ComposeTestRule.scrollIntoView(target: SemanticsMatcher): SemanticsNodeInteraction {
     settle()
     var down = true
-    repeat(MAX_SCROLLS) {
+    repeat(MAX_SCROLLS + 1) { scrolled ->
         val found = onAllNodes(target).fetchSemanticsNodes()
         // WHY: 1つ目を黙って選ぶと、別の部品を測ったまま試験が通る
         if (found.size > 1) throw AssertionError("当てはまる物が2つ以上ある: ${target.description}")
@@ -49,6 +49,8 @@ internal fun ComposeTestRule.scrollIntoView(target: SemanticsMatcher): Semantics
             top < view.top - 1f -> top - view.top
             else -> return onNode(target)
         }
+        // WHY: 最後に送った後も、見えたかは確かめる
+        if (scrolled == MAX_SCROLLS) return@repeat
         pane.performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy -> scrollBy(0f, delta) }
         mainClock.advanceTimeBy(1_000)
         waitForIdle()
