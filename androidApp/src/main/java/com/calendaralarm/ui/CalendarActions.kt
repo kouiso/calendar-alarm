@@ -1,8 +1,10 @@
 package com.calendaralarm.ui
 
+import android.accounts.AccountManager
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import android.util.Log
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -141,19 +143,28 @@ internal fun AboutImportDialog(onDismiss: () -> Unit) {
 
 internal val ADD_ACCOUNT_TYPES: Array<String> = arrayOf(
     "com.microsoft.exchange",
+    // NOTE: ここから3つは AOSP の連絡先アプリの ExchangeAccountType と同じ。Gmail アプリの Exchange は最後の型を名乗る
     "com.android.exchange",
+    "com.google.android.exchange",
+    "com.google.android.gm.exchange",
     "com.exchange",
     "com.google",
+    // NOTE: 端末の dumpsys account に出る Outlook アプリの型。カレンダーの account_type も同じ
+    "com.microsoft.office.outlook.USER_ACCOUNT",
     "com.microsoft.office.outlook.account",
 )
 
-/** 端末の「アカウントを追加」を、Exchange 3種・Google・Outlook に絞って開く intent */
+/** 端末の「アカウントを追加」を、Exchange・Google・Outlook に絞って開く intent */
 internal fun addAccountIntent(): Intent = Intent(Settings.ACTION_ADD_ACCOUNT)
     .putExtra(Settings.EXTRA_ACCOUNT_TYPES, ADD_ACCOUNT_TYPES)
     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-/** アカウントを足す画面が無い端末では、端末の設定のトップを開く */
+/** アカウントを足す画面が無いか、足せる種類が1つも無い端末では、端末の設定のトップを開く */
 internal fun openAddAccount(context: Context) {
-    runCatching { context.startActivity(addAccountIntent()) }
-        .onFailure { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    // WHY: 合う種類が無くても Settings の画面は開き、空のまま残る。startActivity は成功するので、開く前に数える
+    val addable = AccountManager.get(context).authenticatorTypes.any { it.type in ADD_ACCOUNT_TYPES }
+    if (addable && runCatching { context.startActivity(addAccountIntent()) }.isSuccess) return
+    runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        // WHY: 設定を閉じた端末 (管理された端末など) では、これも開けない。押しただけでアプリを落とさない
+        .onFailure { Log.w("CalendarActions", "端末の設定を開けない: ${it.javaClass.simpleName}") }
 }

@@ -1,5 +1,6 @@
 package com.calendaralarm
 
+import android.accounts.AccountManager
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
@@ -25,6 +26,7 @@ import com.calendaralarm.ui.addAccountIntent
 import com.calendaralarm.ui.openAddAccount
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -107,33 +109,55 @@ class CalendarActionsCardTest {
     }
 
     @Test
-    fun `addAccountIntent は5種類に絞り、新しいタスクで開く`() {
+    fun `addAccountIntent は Exchange と Google と Outlook に絞り、新しいタスクで開く`() {
         val intent = addAccountIntent()
         assertEquals(Settings.ACTION_ADD_ACCOUNT, intent.action)
         assertEquals(
             listOf(
-                "com.microsoft.exchange", "com.android.exchange", "com.exchange", "com.google",
-                "com.microsoft.office.outlook.account",
+                "com.microsoft.exchange", "com.android.exchange", "com.google.android.exchange", "com.google.android.gm.exchange",
+                "com.exchange", "com.google", "com.microsoft.office.outlook.USER_ACCOUNT", "com.microsoft.office.outlook.account",
             ),
             intent.getStringArrayExtra(Settings.EXTRA_ACCOUNT_TYPES)?.toList(),
         )
         assertTrue(intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
     }
 
-    @Test
-    fun `アカウントを足す画面が無い端末では、端末の設定のトップを開く`() {
+    /** 種類 [types] のアカウントを足せて、[screens] の画面だけがある端末で押し、開いた画面を返す */
+    private fun openedOn(types: List<String>, screens: List<String>): String? {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val app = shadowOf(activity.application)
         app.checkActivities(true)
-        val settingsTop = ComponentName("com.android.settings", "Top")
-        shadowOf(activity.packageManager).run {
-            addActivityIfNotPresent(settingsTop)
-            addIntentFilterForActivity(
-                settingsTop,
-                IntentFilter(Settings.ACTION_SETTINGS).apply { addCategory(Intent.CATEGORY_DEFAULT) },
-            )
+        types.forEach { shadowOf(AccountManager.get(activity)).addAuthenticator(it) }
+        screens.forEachIndexed { i, action ->
+            val screen = ComponentName("com.android.settings", "Screen$i")
+            shadowOf(activity.packageManager).run {
+                addActivityIfNotPresent(screen)
+                addIntentFilterForActivity(screen, IntentFilter(action).apply { addCategory(Intent.CATEGORY_DEFAULT) })
+            }
         }
         openAddAccount(activity)
-        assertEquals(Settings.ACTION_SETTINGS, app.nextStartedActivity?.action)
+        return app.nextStartedActivity?.action
+    }
+
+    private val both = listOf(Settings.ACTION_ADD_ACCOUNT, Settings.ACTION_SETTINGS)
+
+    @Test
+    fun `足せる種類がある端末では、アカウントを足す画面を開く`() {
+        assertEquals(Settings.ACTION_ADD_ACCOUNT, openedOn(listOf("com.microsoft.office.outlook.USER_ACCOUNT"), both))
+    }
+
+    @Test
+    fun `足せる種類が1つも無い端末では、空の画面ではなく端末の設定のトップを開く`() {
+        assertEquals(Settings.ACTION_SETTINGS, openedOn(listOf("com.whatsapp"), both))
+    }
+
+    @Test
+    fun `アカウントを足す画面が無い端末では、端末の設定のトップを開く`() {
+        assertEquals(Settings.ACTION_SETTINGS, openedOn(listOf("com.google"), listOf(Settings.ACTION_SETTINGS)))
+    }
+
+    @Test
+    fun `端末の設定も開けない時は、落ちずに何も開かない`() {
+        assertNull(openedOn(listOf("com.google"), emptyList()))
     }
 }

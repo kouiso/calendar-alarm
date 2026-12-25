@@ -26,8 +26,12 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -199,9 +203,26 @@ class ManualSyncTest {
         repository.afterResyncReadForTest = { error("database is down") }
         repository.requestManualSync()
         assertEquals(Phase.FAILED, finished().phase)
+        assertEquals("理由が記録に残る", "manual resync: IllegalStateException", db.auditLog().latestByAction("ERROR")?.detail)
         repository.afterResyncReadForTest = null
         assertTrue(repository.requestManualSync())
         assertEquals(Phase.DONE, withTimeout(10_000) { repository.manualSync.first { it.phase == Phase.DONE } }.phase)
+    }
+
+    @Test
+    fun `途中で打ち切られた回は、失敗と知らせず記録にも残さない`() = runBlocking {
+        val held = CompletableDeferred<Unit>()
+        repository.afterResyncReadForTest = {
+            held.complete(Unit)
+            awaitCancellation()
+        }
+        repository.requestManualSync()
+        held.await()
+        // NOTE: 印を出しておく400ミリ秒を過ぎてから打ち切る。前だと、その待ちが打ち切りを拾って違いが出ない
+        delay(500)
+        scope.coroutineContext.job.cancelAndJoin()
+        assertEquals(Phase.RUNNING, repository.manualSync.value.phase)
+        assertNull(db.auditLog().latestByAction("ERROR"))
     }
 
     @Test

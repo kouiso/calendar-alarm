@@ -278,12 +278,12 @@
         }
       }
     },
-    "iPhone に登録したアカウントのカレンダーを全部読みます。予定の変更は、アプリを開いた時と、iPhone が許した時に裏で取り込みます。すぐ反映したい時は「今すぐ取り込み直す」を押してください。iCloud や Microsoft（Outlook・Exchange）のアカウントは、iPhone の「設定」のカレンダーのアカウントから足します。": {
+    "iPhone に登録したアカウントのカレンダーを全部読みます。予定の変更は、アプリを開いた時と開いている間に取り込みます。使っていない間は、iPhone が許した時に裏で取り込みます。すぐ反映したい時は「今すぐ取り込み直す」を押してください。iCloud や Microsoft（Outlook・Exchange）のアカウントは、iPhone の「設定」のカレンダーのアカウントから足します。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "All calendars of the accounts registered on your iPhone are read. Changes to events are imported when you open the app, and in the background when your iPhone allows it. To apply a change right away, tap “Import again now”. Add iCloud or Microsoft (Outlook / Exchange) accounts from the calendar accounts in the iPhone Settings."
+            "value": "All calendars of the accounts registered on your iPhone are read. Changes to events are imported when you open the app and while it is open. When you are not using it, they are imported in the background when your iPhone allows it. To apply a change right away, tap “Import again now”. Add iCloud or Microsoft (Outlook / Exchange) accounts from the calendar accounts in the iPhone Settings."
           }
         }
       }

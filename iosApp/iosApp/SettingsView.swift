@@ -17,10 +17,7 @@ struct SettingsView: View {
     @State private var clockTick = Date()
     private static let minuteTimer = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
     @State private var showImportHelp = false
-    @State private var resyncing = false
-    /// nil = この画面を開いてから、まだ取り込み直していない
-    @State private var lastResyncAt: Date?
-    @State private var resyncFailed = false
+    @StateObject private var manualSync = ManualSync()
     @State private var showCodes = false
     @State private var photoItem: PhotosPickerItem? = nil
     @State private var weatherLocDraft = ""
@@ -455,8 +452,9 @@ struct SettingsView: View {
                     // カレンダーの操作 (#218)。#205・#206 でカードが分かれても、カレンダーの欄の最後に置く
                     Card {
                         VStack(spacing: 0) {
-                            CalendarActionRows(resyncing: resyncing, lastResyncAt: lastResyncAt, resyncFailed: resyncFailed,
-                                               onResync: { importAgain() }, onAbout: { showImportHelp = true })
+                            CalendarActionRows(status: manualSync.status, onResync: {
+                                manualSync.request { await engine.resync(reason: "manual") }
+                            }, onAbout: { showImportHelp = true })
                             #if DEBUG
                             // 検証用: デモ予定を端末カレンダーへ投入して即 resync
                             ActionRow(icon: "ladybug", title: "見本の予定を入れる（開発用）") {
@@ -505,7 +503,7 @@ struct SettingsView: View {
             .alert("取り込みについて", isPresented: $showImportHelp) {
                 Button("OK") {}
             } message: {
-                Text("iPhone に登録したアカウントのカレンダーを全部読みます。予定の変更は、アプリを開いた時と、iPhone が許した時に裏で取り込みます。すぐ反映したい時は「今すぐ取り込み直す」を押してください。iCloud や Microsoft（Outlook・Exchange）のアカウントは、iPhone の「設定」のカレンダーのアカウントから足します。")
+                Text("iPhone に登録したアカウントのカレンダーを全部読みます。予定の変更は、アプリを開いた時と開いている間に取り込みます。使っていない間は、iPhone が許した時に裏で取り込みます。すぐ反映したい時は「今すぐ取り込み直す」を押してください。iCloud や Microsoft（Outlook・Exchange）のアカウントは、iPhone の「設定」のカレンダーのアカウントから足します。")
             }
         }
     }
@@ -778,25 +776,6 @@ struct SettingsView: View {
             }
         }
     }
-
-    private func importAgain() {
-        // WHY: Task の中で印を立てると、始まる前の2度目の押しが通る
-        guard !resyncing else { return }
-        resyncing = true
-        resyncFailed = false
-        Task {
-            // WHY: 予約を直せなかった時は nil が返る。そのまま「取り込み直しました」と出すと嘘になる
-            let done = await engine.resync(reason: "manual") != nil
-            let now = Date()
-            if done { lastResyncAt = now }
-            resyncFailed = !done
-            resyncing = false
-            // WHY: 結果は押した後に遅れて出る。読み上げを使う人には、行の言葉が変わった事を知らせないと伝わらない
-            UIAccessibility.post(notification: .announcement, argument: done
-                ? String(localized: "取り込み直しました（\(now.formatted(date: .omitted, time: .shortened))）")
-                : String(localized: "取り込み直せませんでした。もう一度押してください。"))
-        }
-    }
 }
 
 /// アラーム音の画面 (#147, デザイン p147 の列2)。「iPhone の標準」→ 同梱の音の順のラジオの一覧と、
@@ -1013,24 +992,25 @@ struct IconRow<Content: View>: View {
 
 /// カレンダーの欄の最後の操作 (#218)
 struct CalendarActionRows: View {
-    let resyncing: Bool
-    let lastResyncAt: Date?
-    let resyncFailed: Bool
+    let status: ManualSyncStatus
     let onResync: () -> Void
     let onAbout: () -> Void
 
     /// WHY: 走っている間に前の回の結果が残っていると、もう終わったように見える
-    private var note: LocalizedStringKey? {
-        if resyncing { return nil }
-        if resyncFailed { return "取り込み直せませんでした。もう一度押してください。" }
-        guard let lastResyncAt else { return nil }
-        return "取り込み直しました（\(lastResyncAt, format: .dateTime.hour().minute())）"
+    var note: LocalizedStringKey? {
+        switch status.phase {
+        case .idle, .running: return nil
+        case .failed: return "取り込み直せませんでした。もう一度押してください。"
+        case .done:
+            guard let at = status.finishedAt else { return nil }
+            return "取り込み直しました（\(at, format: .dateTime.hour().minute())）"
+        }
     }
 
     var body: some View {
-        ActionRow(icon: "arrow.clockwise", title: resyncing ? "取り込み直しています…" : "今すぐ取り込み直す",
-                  note: note, noteColor: resyncFailed ? NightTheme.statusWarn : .secondary,
-                  running: resyncing, action: onResync)
+        ActionRow(icon: "arrow.clockwise", title: status.phase == .running ? "取り込み直しています…" : "今すぐ取り込み直す",
+                  note: note, noteColor: status.phase == .failed ? NightTheme.statusWarn : .secondary,
+                  running: status.phase == .running, action: onResync)
         ActionRow(icon: "info.circle", title: "取り込みについて", action: onAbout)
     }
 }

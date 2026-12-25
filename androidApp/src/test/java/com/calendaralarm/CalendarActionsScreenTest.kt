@@ -63,12 +63,14 @@ class CalendarActionsScreenTest {
     private class CalendarsProvider : ContentProvider() {
         companion object {
             var names: List<String> = emptyList()
+            var broken = false
         }
         override fun onCreate() = true
         override fun query(
             uri: Uri, projection: Array<out String>?, selection: String?,
             selectionArgs: Array<out String>?, sortOrder: String?,
         ): Cursor {
+            if (broken) throw IllegalStateException("provider is down")
             val columns = projection.orEmpty()
             val cursor = MatrixCursor(columns)
             if (uri.path.orEmpty().contains("calendars")) names.forEachIndexed { i, name ->
@@ -106,6 +108,7 @@ class CalendarActionsScreenTest {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         settings = SettingsRepository(context)
         CalendarsProvider.names = listOf("仕事")
+        CalendarsProvider.broken = false
         Robolectric.buildContentProvider(CalendarsProvider::class.java).create(CalendarContract.AUTHORITY)
     }
 
@@ -171,6 +174,23 @@ class CalendarActionsScreenTest {
         waitFor("取り込み直せませんでした。もう一度押してください。")
         assertEquals(1, count("今すぐ取り込み直す"))
         assertEquals(0, count("取り込み直しました"))
+    }
+
+    @Test
+    fun `カレンダーを読めなくなっても画面は落ちず、一覧を残して失敗を出す`() {
+        gate.complete(Unit)
+        showSettings()
+        waitFor("仕事")
+        CalendarsProvider.broken = true
+        compose.onNodeWithText("今すぐ取り込み直す").performClick()
+        waitFor("取り込み直せませんでした。もう一度押してください。")
+        // NOTE: 一覧の読み直しは失敗の表示より後に裏で終わる。落ちるならここで落ちる
+        repeat(20) {
+            Thread.sleep(25)
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+        assertTrue(count("仕事") > 0)
     }
 
     @Test

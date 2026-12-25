@@ -153,15 +153,16 @@ final class ScreenShotTests: XCTestCase {
     func testCalendarActionRows() async throws {
         engine.store.setCalendars([CalendarSource(id: "work", name: "仕事", accountName: "work@example.com", color: 0)])
         let at = Date(timeIntervalSince1970: 1_766_640_000)
-        let states: [(String, Bool, Date?, Bool)] = [
-            ("idle", false, nil, false), ("running", true, at, false), ("done", false, at, false), ("failed", false, at, true),
+        let states: [(String, ManualSyncStatus)] = [
+            ("idle", ManualSyncStatus()), ("running", ManualSyncStatus(phase: .running, finishedAt: at)),
+            ("done", ManualSyncStatus(phase: .done, finishedAt: at)), ("failed", ManualSyncStatus(phase: .failed, finishedAt: at)),
         ]
         for language in ["ja", "en"] {
             let locale = Locale(identifier: language)
-            for (state, resyncing, last, failed) in states {
+            for (state, status) in states {
                 let rows = Card {
                     VStack(spacing: 0) {
-                        CalendarActionRows(resyncing: resyncing, lastResyncAt: last, resyncFailed: failed, onResync: {}, onAbout: {})
+                        CalendarActionRows(status: status, onResync: {}, onAbout: {})
                     }
                 }
                 .padding(16)
