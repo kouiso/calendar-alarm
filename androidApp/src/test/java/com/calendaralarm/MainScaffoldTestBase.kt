@@ -17,7 +17,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.datastore.preferences.core.edit
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
@@ -97,7 +96,8 @@ abstract class MainScaffoldTestBase {
 
 
     protected lateinit var context: Context
-    protected lateinit var db: AppDatabase
+    private lateinit var testDb: ScreenTestDb
+    protected val db: AppDatabase get() = testDb.db
     protected lateinit var settings: SettingsRepository
     protected lateinit var scope: CoroutineScope
     protected lateinit var repository: AlarmRepository
@@ -118,7 +118,7 @@ abstract class MainScaffoldTestBase {
     fun setup() {
         context = ApplicationProvider.getApplicationContext()
         runBlocking { context.settingsDataStore.edit { it.clear() } }
-        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        testDb = ScreenTestDb(context)
         settings = SettingsRepository(context)
         MeetingProvider.eventStart = System.currentTimeMillis() + 3 * 3_600_000L
         MeetingProvider.broken = false
@@ -128,10 +128,9 @@ abstract class MainScaffoldTestBase {
 
     @After
     fun tearDown() {
-        // WHY: 画面が記録を読んでいる途中で DB を閉じると、その読み取りが落ちて、関係の無い試験が失敗する
         controller?.pause()?.stop()?.destroy()
         runBlocking { scope.coroutineContext.job.cancelAndJoin() }
-        db.close()
+        testDb.close()
         runBlocking { context.settingsDataStore.edit { it.clear() } }
     }
 

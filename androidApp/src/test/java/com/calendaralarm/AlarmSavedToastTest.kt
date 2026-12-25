@@ -8,11 +8,9 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.calendar.CalendarContractReader
-import com.calendaralarm.data.db.AppDatabase
 import com.calendaralarm.engine.AlarmScheduler
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.StandaloneAlarm
@@ -126,10 +124,10 @@ class AlarmSavedToastTest {
     /** 保存は済んでいて鳴る回もあるので、「鳴る日がない」とは言わない */
     @Test
     fun 予約を断られた時はまだ予約できていないと知らせる() {
-        val db = Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).build()
+        val testDb = ScreenTestDb(app)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val denied = AlarmRepository(
-            db = db,
+            db = testDb.db,
             scheduler = object : AlarmScheduler(app) {
                 override fun schedule(instance: AlarmInstance) = false
             },
@@ -145,7 +143,7 @@ class AlarmSavedToastTest {
             )
         } finally {
             runBlocking { scope.coroutineContext.job.cancelAndJoin() }
-            db.close()
+            testDb.close()
         }
     }
 

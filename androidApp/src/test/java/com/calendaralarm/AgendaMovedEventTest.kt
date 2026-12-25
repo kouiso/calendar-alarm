@@ -18,12 +18,10 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.datastore.preferences.core.edit
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.calendar.CalendarContractReader
-import com.calendaralarm.data.db.AppDatabase
 import com.calendaralarm.data.settingsDataStore
 import com.calendaralarm.engine.AlarmScheduler
 import com.calendaralarm.shared.model.AlarmState
@@ -60,7 +58,7 @@ class AgendaMovedEventTest {
     val compose = createEmptyComposeRule(effectContext = StandardTestDispatcher())
 
     private lateinit var context: Context
-    private lateinit var db: AppDatabase
+    private lateinit var testDb: ScreenTestDb
     private lateinit var repository: AlarmRepository
     private lateinit var scope: CoroutineScope
     private lateinit var controller: ActivityController<ComponentActivity>
@@ -118,13 +116,13 @@ class AgendaMovedEventTest {
     fun setup() {
         context = ApplicationProvider.getApplicationContext()
         runBlocking { context.settingsDataStore.edit { it.clear() } }
-        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        testDb = ScreenTestDb(context)
         WeeklyEventProvider.eventStart = start
         WeeklyEventProvider.broken = false
         Robolectric.buildContentProvider(WeeklyEventProvider::class.java).create(CalendarContract.AUTHORITY)
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         repository = AlarmRepository(
-            db = db,
+            db = testDb.db,
             scheduler = AlarmScheduler(context),
             calendarReader = CalendarContractReader(context),
             settings = SettingsRepository(context),
@@ -139,10 +137,9 @@ class AgendaMovedEventTest {
 
     @After
     fun tearDown() {
-        // WHY: 画面が記録を読んでいる途中で DB を閉じると、その読み取りが落ちて、関係の無い試験が失敗する
         controller.pause().stop().destroy()
         runBlocking { scope.coroutineContext.job.cancelAndJoin() }
-        db.close()
+        testDb.close()
         runBlocking { context.settingsDataStore.edit { it.clear() } }
     }
 
@@ -173,7 +170,7 @@ class AgendaMovedEventTest {
     }
 
     private fun ringingStarts(): List<Long> = runBlocking {
-        db.scheduledInstances().all().filter { it.state == AlarmState.PENDING.name }.map { it.triggerAtMillis }
+        testDb.db.scheduledInstances().all().filter { it.state == AlarmState.PENDING.name }.map { it.triggerAtMillis }
     }
 
     @Test

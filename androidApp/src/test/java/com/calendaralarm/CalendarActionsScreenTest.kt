@@ -21,12 +21,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.datastore.preferences.core.edit
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.calendar.CalendarContractReader
-import com.calendaralarm.data.db.AppDatabase
 import com.calendaralarm.data.settingsDataStore
 import com.calendaralarm.engine.AlarmScheduler
 import com.calendaralarm.ui.SettingsScreen
@@ -99,7 +97,7 @@ class CalendarActionsScreenTest {
     }
 
     private lateinit var context: Context
-    private lateinit var db: AppDatabase
+    private lateinit var testDb: ScreenTestDb
     private lateinit var settings: SettingsRepository
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var controller: ActivityController<ComponentActivity>? = null
@@ -111,7 +109,7 @@ class CalendarActionsScreenTest {
     fun setup() {
         context = ApplicationProvider.getApplicationContext()
         runBlocking { context.settingsDataStore.edit { it.clear() } }
-        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        testDb = ScreenTestDb(context)
         settings = SettingsRepository(context)
         CalendarsProvider.names = listOf("仕事")
         CalendarsProvider.broken = false
@@ -120,10 +118,9 @@ class CalendarActionsScreenTest {
 
     @After
     fun tearDown() {
-        // WHY: 画面が記録を読んでいる途中で DB を閉じると、その読み取りが落ちて、関係の無い試験が失敗する
         controller?.pause()?.stop()?.destroy()
         runBlocking { scope.coroutineContext.job.cancelAndJoin() }
-        db.close()
+        testDb.close()
         runBlocking { context.settingsDataStore.edit { it.clear() } }
     }
 
@@ -133,7 +130,7 @@ class CalendarActionsScreenTest {
 
     private fun showSettings(dark: Boolean = false): ComponentActivity {
         val repository = AlarmRepository(
-            db = db, scheduler = AlarmScheduler(context), calendarReader = CalendarContractReader(context), settings = settings,
+            db = testDb.db, scheduler = AlarmScheduler(context), calendarReader = CalendarContractReader(context), settings = settings,
             hasCalendarPermission = { true }, appScope = scope, restoreGate = gate,
         )
         val shown = Robolectric.buildActivity(ComponentActivity::class.java).setup()

@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertTextContains
@@ -22,13 +23,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.assert
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.calendar.CalendarContractReader
-import com.calendaralarm.data.db.AppDatabase
 import com.calendaralarm.data.db.AuditLogEntity
 import com.calendaralarm.engine.AlarmScheduler
 import com.calendaralarm.ui.TroubleshootChecks
@@ -67,16 +65,15 @@ class TroubleshootingFlagTest {
     val compose = createEmptyComposeRule(effectContext = StandardTestDispatcher())
 
     private val app: Application = ApplicationProvider.getApplicationContext()
-    private var db: AppDatabase? = null
+    private var testDb: ScreenTestDb? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var controller: ActivityController<ComponentActivity>? = null
 
     @After
     fun tearDown() {
-        // WHY: 画面が記録を読んでいる途中で DB を閉じると、その読み取りが落ちて、関係の無い試験が失敗する
         controller?.pause()?.stop()?.destroy()
         runBlocking { scope.coroutineContext.job.cancelAndJoin() }
-        db?.close()
+        testDb?.close()
     }
 
     private fun show(rowTag: String) {
@@ -86,10 +83,10 @@ class TroubleshootingFlagTest {
         runBlocking { SettingsRepository(app).flow.first() }
         TroubleshootChecks.collect(app, vibrate = true)
 
-        val db = Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).build()
-        this.db = db
+        val testDb = ScreenTestDb(app)
+        this.testDb = testDb
         val repository = AlarmRepository(
-            db = db,
+            db = testDb.db,
             scheduler = AlarmScheduler(app),
             calendarReader = CalendarContractReader(app),
             settings = SettingsRepository(app),
@@ -205,7 +202,7 @@ class TroubleshootingFlagTest {
     fun shareLogRowOpensDialogWithMaskedBodyAndShareStartsChooser() {
         show("troubleshoot_calendar")
         runBlocking {
-            db!!.auditLog().insert(
+            testDb!!.db.auditLog().insert(
                 AuditLogEntity(atMillis = 1_000L, action = "ERROR", detail = "歯医者朝活 failed", title = "歯医者朝活"),
             )
         }
