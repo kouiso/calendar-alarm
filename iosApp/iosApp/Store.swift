@@ -93,8 +93,16 @@ final class Store: ObservableObject {
     /// (書き込み順序が呼び出し順と逆転する) のを防ぐため FIFO にする。
     private let saveQueue = DispatchQueue(label: "calendaralarm.store.save")
 
-    /// [fileURL] はテストで端末の保存データを上書きしないための差し替え口。アプリは渡さない
-    init(fileURL: URL? = nil) {
+    /// 保存データのファイルはあるのに、まだ1度も読めていない。再起動後の初めてのロック解除より前に、裏で起きた時など。
+    /// WHY: この間の state は空で、本物ではない。書き出すと、解除された後にアラームと設定が全部消える。なので save は何も書かない
+    private(set) var isUnread = false
+    /// isUnread の間に書かなかった保存の数。読めた時に監査へ残す
+    private(set) var skippedSaves = 0
+    private let read: (URL) throws -> Data
+
+    /// [fileURL] [read] はテストで端末の保存データを上書きしないためと、読めない状態を作るための差し替え口。アプリは渡さない
+    init(fileURL: URL? = nil, read: @escaping (URL) throws -> Data = { try Data(contentsOf: $0) }) {
+        self.read = read
         if let fileURL {
             self.fileURL = fileURL
         } else {
@@ -103,14 +111,10 @@ final class Store: ObservableObject {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             self.fileURL = dir.appendingPathComponent("store.json")
         }
-        loadedAt = Date()
         // 同梱プリセット (#147) を Library/Sounds へ先に置く。選択肢の表示と
         // AlertSound.named の参照が、音の有無を Library/Sounds で見るため
         let presetFailures = AlarmSoundLibrary.installBundledPresets()
-        if let data = try? Data(contentsOf: self.fileURL),
-           let loaded = try? JSONDecoder().decode(Persisted.self, from: data) {
-            state = loaded
-            AlarmSoundLibrary.currentDefault = loaded.alarmSoundFile
+        if let data = load(isFirst: true) {
             // 旧版で保存した AI のキーとモデルを端末から消す。読み込みでは落ちるだけで
             // ファイルに残るので、決定7のとおり起動時に書き直す
             if let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -130,12 +134,43 @@ final class Store: ObservableObject {
     /// 保存キューの未完了書き込みを先に flush してから読む。
     func reload() {
         saveQueue.sync {}
+        load(isFirst: false)
+    }
+
+    /// まだ読めていなければ読み直す。state が本物なら true
+    @discardableResult
+    func loadIfUnread() -> Bool {
+        if isUnread { load(isFirst: false) }
+        return !isUnread
+    }
+
+    /// 読めて state に入れた時だけ、その中身を返す
+    @discardableResult
+    private func load(isFirst: Bool) -> Data? {
         loadedAt = Date()
-        if let data = try? Data(contentsOf: fileURL),
-           let loaded = try? JSONDecoder().decode(Persisted.self, from: data) {
-            state = loaded
-            AlarmSoundLibrary.currentDefault = loaded.alarmSoundFile
+        let data: Data
+        do {
+            data = try read(fileURL)
+        } catch {
+            let code = (error as? CocoaError)?.code
+            if code == .fileReadNoSuchFile || code == .fileNoSuchFile {
+                // 初回の起動。守る保存データが無いので、空から始めて書いてよい
+                isUnread = false
+                skippedSaves = 0
+            } else if isFirst {
+                // NOTE: 1度読めた後に読めなくなっても、手元の state は本物なので印を付けない
+                isUnread = true
+            }
+            return nil
         }
+        isUnread = false
+        let skipped = skippedSaves
+        skippedSaves = 0
+        guard let loaded = try? JSONDecoder().decode(Persisted.self, from: data) else { return nil }
+        state = loaded
+        AlarmSoundLibrary.currentDefault = loaded.alarmSoundFile
+        if skipped > 0 { audit("STORE_UNREAD", "保存データを読めない間の保存 \(skipped)件を書かなかった") }
+        return data
     }
 
     /// ディスクに保存済みの状態。別の Store (バックグラウンドの Engine) が書いた分も入る。手元の state は変えない
@@ -143,12 +178,16 @@ final class Store: ObservableObject {
 
     func savedState() -> Persisted? {
         saveQueue.sync {}
-        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        guard let data = try? read(fileURL) else { return nil }
         return try? JSONDecoder().decode(Persisted.self, from: data)
     }
 
     /// 書き出しは直列キューで原子的に (tmp → rename)。呼び出し順=書き込み順なので最後の保存が常に最新。
     func save() {
+        if isUnread {
+            skippedSaves += 1
+            return
+        }
         let snapshot = state
         saveQueue.async { [fileURL] in
             guard let data = try? JSONEncoder().encode(snapshot) else { return }
@@ -159,6 +198,8 @@ final class Store: ObservableObject {
     }
 
     func mutate(_ f: (inout Persisted) -> Void) {
+        // WHY: 空の state に足すと、次に読めた時に上書きされて消える。読めるようになっていれば、本物に足す
+        loadIfUnread()
         f(&state)
         save()
     }
