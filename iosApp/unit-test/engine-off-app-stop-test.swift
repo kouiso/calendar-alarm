@@ -14,9 +14,14 @@ private final class OffAppStopFakeScheduler: AlarmScheduler {
     var scheduledIds: [String] = []
 
     var refusesBooking = false
+    /// 予約を渡している最中に起きる事
+    var whileBooking: (@MainActor (String) async -> Void)?
+    /// 取り消しが呼ばれた順の instanceId
+    var cancelledIds: [String] = []
 
     func schedule(_ inst: AlarmInstanceDTO, sound: String?) async throws -> String? {
         if refusesBooking { throw SchedulerError.notAuthorized }
+        await whileBooking?(inst.id)
         booked.insert(inst.id)
         scheduledIds.append(inst.id)
         return ReservationUUID.from(inst.id).uuidString
@@ -31,6 +36,7 @@ private final class OffAppStopFakeScheduler: AlarmScheduler {
             if !watchCancelRefused { watch = .missing }
         }
         booked.remove(instanceId)
+        cancelledIds.append(instanceId)
     }
 
     var liveReservationIdsIfReadable: Set<UUID>? { Set(booked.map(ReservationUUID.from)) }
@@ -39,9 +45,12 @@ private final class OffAppStopFakeScheduler: AlarmScheduler {
 
     /// 拾い直す行を調べている間に起きる事 (アプリが凍っている間に鳴って止められた) を再現する
     var whileListing: (() -> Void)?
+    /// whileListing と同じ。Engine の操作 (タイマーの開始・停止) を挟む時に使う
+    var whileListingAsync: (@MainActor () async -> Void)?
 
     func unreservedPendingIds(_ scheduled: [String: ScheduledRecord]) async -> Set<String>? {
         whileListing?()
+        await whileListingAsync?()
         return ReservationGap.unreserved(scheduled) { booked.contains($0) }
     }
 
@@ -262,6 +271,7 @@ final class EngineOffAppStopTests: XCTestCase {
         XCTAssertTrue(fake.scheduledIds.contains(id), "試験の前提: 入れ直しが OS の予約まで届いている")
         XCTAssertEqual(engine.store.state.scheduled[id]?.alarmKitId, uuid, "試験の前提: 同じ UUID での予約し直し")
         XCTAssertEqual(engine.store.state.scheduled[id]?.reservedAtMillis, now, "Engine の入れ直しで予約した時刻が前のまま")
+        XCTAssertNotNil(engine.store.state.reservationWatchRingsAtMillis, "入れ直した予約に見張りが付いていない")
     }
 
     /// 同じ行でも、予約を入れたあとに再起動していれば予約が OS に消された可能性があるので、従来どおり拾い直す (#118 の P2)。
@@ -1008,6 +1018,58 @@ final class EngineOffAppStopTests: XCTestCase {
 
         XCTAssertEqual(reloads, 1)
         XCTAssertTrue(fake.booked.contains(id), "計画を作った後に現れたタイマーを取り消した")
+    }
+
+    /// 再同期が計画を作った後に始めたタイマーとスヌーズを、計画に無い余りと見て取り消さない
+    func testTimerAndSnoozeStartedDuringResyncAreKept() async throws {
+        let rung = placeRungRow(minutesAgo: 0, timer: true)
+        engine.store.markState(rung, .fired)
+        let parent = try XCTUnwrap(engine.store.state.scheduled[rung]?.instance)
+        var started = false
+        var snoozing: Task<Void, Never>?
+        fake.whileListingAsync = { [unowned self] in
+            started = await self.engine.scheduleTimer(durationMillis: self.hour, label: "test")
+            snoozing = self.engine.snooze(parent, minutes: 5)
+        }
+
+        await engine.resync(reason: "test")
+        await snoozing?.value
+
+        XCTAssertTrue(started)
+        let timer = try XCTUnwrap(engine.store.state.scheduled.values.first {
+            $0.instance.kind == "TIMER" && $0.instance.id != rung && $0.instance.snoozeSeq == 0
+        }, "始めたタイマーの行が消えた")
+        XCTAssertEqual(timer.state, .pending)
+        XCTAssertTrue(fake.booked.contains(timer.instance.id), "始めたタイマーの予約が消えた")
+        XCTAssertEqual(engine.store.state.scheduled["\(rung):snz1"]?.state, .pending)
+        XCTAssertTrue(fake.booked.contains("\(rung):snz1"))
+        XCTAssertFalse(fake.cancelledIds.contains("\(rung):snz1"), "始めたスヌーズを取り消した")
+    }
+
+    /// 再同期が計画を作った後や、ほかの行を予約している間に止めたアラームを、予約の無い行と見て鳴らし直さない
+    func testAlarmStoppedDuringResyncIsNotRungAgain() async throws {
+        let id = placeFutureRow(booked: true)
+        fake.whileListingAsync = { [unowned self] in
+            self.fake.booked.remove(id)
+            if let inst = self.engine.store.state.scheduled[id]?.instance { self.engine.dismiss(inst) }
+        }
+        await engine.resync(reason: "test")
+        XCTAssertEqual(engine.store.state.scheduled[id]?.state, .dismissed, "計画の後に止めた行を戻した")
+        XCTAssertFalse(fake.scheduledIds.contains(id))
+        fake.whileListingAsync = nil
+
+        let lost = [placeFutureRow(booked: false), placeFutureRow(booked: false)]
+        var stopped: String?
+        fake.whileBooking = { [unowned self] booking in
+            guard stopped == nil, let other = lost.first(where: { $0 != booking }),
+                  let inst = self.engine.store.state.scheduled[other]?.instance else { return }
+            stopped = other
+            self.engine.dismiss(inst)
+        }
+        await engine.resync(reason: "test")
+        let other = try XCTUnwrap(stopped)
+        XCTAssertEqual(engine.store.state.scheduled[other]?.state, .dismissed, "予約の間に止めた行を戻した")
+        XCTAssertFalse(fake.scheduledIds.contains(other))
     }
 
     /// 待たせた読み直しは捨てず、再同期が終わった時に行う

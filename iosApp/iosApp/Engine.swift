@@ -608,6 +608,12 @@ final class Engine: ObservableObject {
             store.audit("RESYNC_STALE", "\(reason): 途中で時計が\(drift / 1000)秒ずれた")
             return .failed(.stale)
         }
+        // WHY: 上の待ちの間にも、タイマーの開始・スヌーズ・停止は記録を変える。計画は待つ前の写しから作ったので、そのまま
+        // 今の記録と比べると、始めたばかりのタイマーは余りに見えて消え、いま止めた行は予約の無い行に見えて鳴り直す。
+        // 取り消す・外すのは写しで待機中だった行だけにし、待ちの間に鳴った・止めた行は入れ直さない
+        let plannedIds = Set(s.scheduled.filter { $0.value.state == .pending }.keys)
+        desired.removeAll { settledMeanwhile($0.id) }
+        unreserved = unreserved.filter { plannedIds.contains($0) && !settledMeanwhile($0) }
         // 予約が無く、もう鳴らす理由も無い行 (予定を消した等) は、取り消す相手が居ないのでここで外す
         let desiredNow = Set(desired.map { $0.id })
         for id in unreserved where !desiredNow.contains(id) {
@@ -639,7 +645,7 @@ final class Engine: ObservableObject {
         if #available(iOS 26.0, *), let ak = scheduler as? AlarmKitScheduler {
             alertingUuids = Set(ak.alertingAlarms.map { $0.id })
         }
-        for id in plan.toCancel {
+        for id in plan.toCancel where plannedIds.contains(id) {
             var alertingOnOS = alertingIds.contains(id)
             if #available(iOS 26.0, *) {
                 alertingOnOS = alertingOnOS || alertingUuids.contains(AlarmKitScheduler.uuid(from: id))
@@ -648,6 +654,7 @@ final class Engine: ObservableObject {
                 store.audit("CANCEL_SKIP", "\(id): 鳴動中のため差分キャンセルを抑止")
                 continue
             }
+            if settledMeanwhile(id) { continue }
             await scheduler.cancel(instanceId: id, reservationId: store.state.scheduled[id]?.alarmKitId)
             store.removeScheduled(id)
         }
@@ -661,7 +668,7 @@ final class Engine: ObservableObject {
         var scheduledCount = scheduler.reservedCountIfKnown ?? 0
         var refusedNow: [AlarmInstanceDTO] = []
         var bookedIds: Set<String> = []
-        for inst in plan.toFireNow {
+        for inst in plan.toFireNow where !settledMeanwhile(inst.id) {
             // NOTIFY 配信はアラーム予約ではなく即時通知に倒す
             if inst.delivery == EventAction.notify.rawValue {
                 deliverNotifyNow(inst)
@@ -701,7 +708,7 @@ final class Engine: ObservableObject {
             .sorted { ($0.snoozeSeq > 0 ? Int64.min : $0.triggerAtMillis) < ($1.snoozeSeq > 0 ? Int64.min : $1.triggerAtMillis) }
         var waiting: [AlarmInstanceDTO] = []
         var refused: [AlarmInstanceDTO] = []
-        for inst in future {
+        for inst in future where !settledMeanwhile(inst.id) {
             if inst.delivery == EventAction.notify.rawValue {
                 // NOTIFY は AlarmKit 枠を消費せず UN 通知として時刻指定で予約する。
                 // 発火時にアプリ側のコールバックは要らない — 記録は発火済み扱いで残し、
@@ -761,6 +768,11 @@ final class Engine: ObservableObject {
         }
         return .done(ResyncResult(bookedIds: bookedIds, firstUnbookedMillis: Dictionary(unbooked, uniquingKeysWith: min),
                                   calendarRead: calendarsOk, refusedCount: refusedNow.count + refused.count))
+    }
+
+    /// resync の計画に入れた行が、その後の待ちの間に鳴った・止めた・スヌーズしたか (計画には終わった行を入れていない)
+    private func settledMeanwhile(_ id: String) -> Bool {
+        store.state.scheduled[id].map { $0.state != .pending } ?? false
     }
 
     /// 前の日の遅い時刻に鳴るはずで、まだ決着していないアラームの回 (猶予の内)。
