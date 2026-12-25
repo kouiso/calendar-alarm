@@ -505,6 +505,7 @@ struct DayCard: View {
 
 /// 予定行: Outfit 時刻列 + カレンダー色ドット + タイトル + ベル + オフセット (Night UI)
 struct EventRow: View {
+    @EnvironmentObject var store: Store
     let ev: DisplayEvent
     let accent: Color
     var onToggle: ((Bool) -> Void)? = nil
@@ -561,6 +562,7 @@ struct EventRow: View {
                 // カレンダーごと・アカウントごと・終日の予定を鳴らさない設定・すべてミュート中の鳴らない行は、スイッチを入れても鳴らないので押せなくする
                 // (すべてミュート中でも通知で鳴る行は切れる)
                 Toggle("", isOn: Binding(get: { !ev.muted }, set: { onToggle($0) }))
+                    .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
                     .labelsHidden()
                     .disabled(ev.switchLocked)
                     .accessibilityLabel(ev.calendarOff ? "カレンダーが鳴らさない設定です。設定のカレンダー欄で変えられます"

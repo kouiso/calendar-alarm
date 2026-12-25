@@ -129,6 +129,7 @@ struct AlarmsView: View {
                     store.setAlarmEnabled(id: a.id, on)
                     Task { await engine.resync(reason: "alarm toggle") }
                 })).labelsHidden()
+                    .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
                 Button { deleteTarget = a } label: {
                     Image(systemName: "trash").foregroundStyle(.secondary).font(.system(size: 14))
                 }

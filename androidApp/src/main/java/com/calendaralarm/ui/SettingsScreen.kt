@@ -82,7 +82,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -134,6 +133,7 @@ import com.calendaralarm.shared.model.InviteStatus
 import com.calendaralarm.shared.model.TitleCodeSettings
 import com.calendaralarm.ui.theme.AppPalette
 import com.calendaralarm.ui.theme.NightBanner
+import com.calendaralarm.ui.theme.NightSwitch
 import com.calendaralarm.ui.theme.StatusColors
 import com.google.android.gms.auth.api.identity.Identity
 import kotlinx.coroutines.Dispatchers
@@ -284,9 +284,10 @@ fun SettingsScreen(
                     IconSettingRow(Icons.Default.WbSunny) {
                         Text(stringResource(R.string.settings_weather_title), style = MaterialTheme.typography.bodyMedium)
                         Spacer(Modifier.weight(1f))
-                        Switch(
+                        NightSwitch(
                             checked = prefs?.weatherEnabled ?: true,
                             onCheckedChange = { scope.launch { settings.setWeatherEnabled(it) } },
+                            modifier = Modifier.minimumInteractiveComponentSize(),
                         )
                     }
                     // 天気の地点 (空ならヘッダー/鳴動の天気を出さない)
@@ -316,9 +317,10 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Switch(
+                        NightSwitch(
                             checked = prefs?.weatherHeaderEnabled ?: true,
                             onCheckedChange = { scope.launch { settings.setWeatherHeaderEnabled(it) } },
+                            modifier = Modifier.minimumInteractiveComponentSize(),
                         )
                     }
                     // 鳴動画面の天気
@@ -331,9 +333,10 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Switch(
+                        NightSwitch(
                             checked = prefs?.weatherOnAlarmScreen ?: true,
                             onCheckedChange = { scope.launch { settings.setWeatherOnAlarmScreen(it) } },
+                            modifier = Modifier.minimumInteractiveComponentSize(),
                         )
                     }
                     // Open-Meteo の利用条件（CC-BY 4.0）が求める出典の表示。天気を切っていても出す（#448）
@@ -1032,9 +1035,10 @@ internal fun CalendarRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(
+            NightSwitch(
                 checked = enabled,
                 onCheckedChange = { onChange(it, chosenMinutes, null, null, null) },
+                modifier = Modifier.minimumInteractiveComponentSize(),
             )
             Icon(
                 if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
@@ -1284,11 +1288,12 @@ private fun EventRulesCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Switch(
+                NightSwitch(
                     checked = prefs.importEventReminders,
                     onCheckedChange = {
                         scope.launch { settings.setImportEventReminders(it) }
                     },
+                    modifier = Modifier.minimumInteractiveComponentSize(),
                 )
             }
             // 全イベント共通の追加リマインダー (競合の Default Alarms, #143)。
@@ -1595,9 +1600,10 @@ private fun RingingCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                Switch(
+                NightSwitch(
                     checked = p.volumeCrescendo,
                     onCheckedChange = { scope.launch { settings.setVolumeCrescendo(it) } },
+                    modifier = Modifier.minimumInteractiveComponentSize(),
                 )
             }
             IconSettingRow(Icons.Default.Vibration) {
@@ -1607,9 +1613,10 @@ private fun RingingCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                Switch(
+                NightSwitch(
                     checked = p.vibrateWhileRinging,
                     onCheckedChange = { scope.launch { settings.setVibrateWhileRinging(it) } },
+                    modifier = Modifier.minimumInteractiveComponentSize(),
                 )
             }
             // 鳴動持続時間 (競合の Alarm Duration, #148)。時間切れで自動停止し
@@ -1652,9 +1659,10 @@ private fun RingingCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                Switch(
+                NightSwitch(
                     checked = p.autoSnooze,
                     onCheckedChange = { scope.launch { settings.setAutoSnooze(it) } },
+                    modifier = Modifier.minimumInteractiveComponentSize(),
                 )
             }
             // 自動スヌーズの回数上限。ON の時だけ出す。
@@ -1710,9 +1718,10 @@ private fun RingingCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                Switch(
+                NightSwitch(
                     checked = p.muteAll,
                     onCheckedChange = { scope.launch { settings.setMuteAll(it) } },
+                    modifier = Modifier.minimumInteractiveComponentSize(),
                 )
             }
         }
@@ -1871,7 +1880,7 @@ private fun WeekDisplaySettings(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        Switch(checked = showWeekNumbers, onCheckedChange = onShowWeekNumbers)
+        NightSwitch(checked = showWeekNumbers, onCheckedChange = onShowWeekNumbers, modifier = Modifier.minimumInteractiveComponentSize())
     }
     // 競合の「Show upcoming event」相当 (#151)
     Row(
@@ -1884,7 +1893,7 @@ private fun WeekDisplaySettings(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        Switch(checked = showNextEvent, onCheckedChange = onShowNextEvent)
+        NightSwitch(checked = showNextEvent, onCheckedChange = onShowNextEvent, modifier = Modifier.minimumInteractiveComponentSize())
     }
     Text(
         stringResource(R.string.settings_first_weekday),
@@ -2042,11 +2051,11 @@ internal fun IgnoreDndRow(
         }
         Spacer(Modifier.width(12.dp))
         val label = if (policyGranted) title else stringResource(R.string.settings_ignore_dnd_switch_needs_permission)
-        Switch(
+        NightSwitch(
             checked = checked && policyGranted,
             onCheckedChange = onCheckedChange,
             enabled = policyGranted,
-            modifier = Modifier.semantics { contentDescription = label },
+            modifier = Modifier.minimumInteractiveComponentSize().semantics { contentDescription = label },
         )
     }
     if (!policyGranted) {
@@ -2151,7 +2160,7 @@ internal fun LargeButtonsRow(checked: Boolean, onChange: (Boolean) -> Unit) {
         )
         // 切り替えは行が受ける。スイッチは状態を見せるだけ。
         // onCheckedChange が null だとスイッチは最小の押せる大きさ (48dp) を取らず行が低くなるので、明示して元の高さを保つ
-        Switch(checked = checked, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize())
+        NightSwitch(checked = checked, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize())
     }
 }
 
@@ -2185,7 +2194,7 @@ internal fun ConfirmAfterStopRow(checked: Boolean, onChange: (Boolean) -> Unit) 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(checked = checked, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize())
+        NightSwitch(checked = checked, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize())
     }
 }
 
@@ -2247,7 +2256,7 @@ private fun RingSwitchRow(label: String, on: Boolean, onToggle: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Switch(checked = on, onCheckedChange = { onToggle() })
+        NightSwitch(checked = on, onCheckedChange = { onToggle() }, modifier = Modifier.minimumInteractiveComponentSize())
     }
 }
 
@@ -2430,7 +2439,7 @@ private fun ThemePreview() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(checked = true, onCheckedChange = null)
+            NightSwitch(checked = true, onCheckedChange = null)
         }
     }
 }
@@ -2454,10 +2463,10 @@ internal fun AccountHeader(
                 modifier = Modifier.weight(1f),
             )
             Text(stringResource(R.string.settings_account_use), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Switch(
+            NightSwitch(
                 checked = setting.use,
                 onCheckedChange = { onChange(setting.copy(use = it)) },
-                modifier = Modifier.padding(start = 4.dp),
+                modifier = Modifier.padding(start = 4.dp).minimumInteractiveComponentSize(),
             )
         }
         if (!setting.use) {
@@ -2475,7 +2484,7 @@ internal fun AccountHeader(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            Switch(checked = setting.ring, onCheckedChange = { onChange(setting.copy(ring = it)) })
+            NightSwitch(checked = setting.ring, onCheckedChange = { onChange(setting.copy(ring = it)) }, modifier = Modifier.minimumInteractiveComponentSize())
         }
         if (setting.ring) {
             FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically) {

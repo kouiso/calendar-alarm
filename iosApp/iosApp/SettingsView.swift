@@ -116,6 +116,7 @@ struct SettingsView: View {
                                 Spacer()
                                 Toggle("", isOn: Binding(get: { store.state.weatherEnabled },
                                                          set: { store.setWeatherEnabled($0) })).labelsHidden()
+                                    .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
                             }
                             // 全アラームの一括ミュート (通知・タイマーは止まらない)
                             IconRow("bell.slash.fill") {
@@ -126,6 +127,7 @@ struct SettingsView: View {
                                     get: { store.state.muteAll },
                                     set: { store.setMuteAll($0) }
                                 )).labelsHidden()
+                                    .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
                             }
                             // 止めた後に予定を確認する (#483)。予定のアラームを止めると予定名と残りを出し、
                             // 「確認した」を押すまで2分おきに最大3回鳴り直す。切ると待っている鳴り直しも取り消す
@@ -145,6 +147,7 @@ struct SettingsView: View {
                                         if !on { Task { await engine.cancelStopConfirms() } }
                                     }
                                 )).labelsHidden()
+                                    .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
                             }
                             // アラーム音 (#101)。AlarmKit で指定できるのは音だけ。
                             // 選ぶのは別の画面 (デザイン p147 の列2, #147)。ここは今の音の名前とその入口だけ
@@ -236,6 +239,7 @@ struct SettingsView: View {
                                 Spacer()
                                 Toggle("", isOn: Binding(get: { store.state.showWeekNumbers },
                                                          set: { store.setShowWeekNumbers($0) })).labelsHidden()
+                                    .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
                             }
                             // 競合の「Show upcoming event」相当 (#151)
                             IconRow("calendar.badge.clock") {
@@ -244,6 +248,7 @@ struct SettingsView: View {
                                 Spacer()
                                 Toggle("", isOn: Binding(get: { store.state.showNextEvent },
                                                          set: { store.setShowNextEvent($0) })).labelsHidden()
+                                    .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
                             }
                             IconRow("calendar") {
                                 VStack(alignment: .leading, spacing: 6) {
@@ -286,6 +291,7 @@ struct SettingsView: View {
                                     Spacer()
                                     Toggle("", isOn: Binding(get: { store.state.weatherHeaderEnabled },
                                                               set: { store.setWeatherHeaderEnabled($0) })).labelsHidden()
+                                        .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
                                 }
                                 IconRow("alarm.fill") {
                                     VStack(alignment: .leading, spacing: 2) {
@@ -295,6 +301,7 @@ struct SettingsView: View {
                                     Spacer()
                                     Toggle("", isOn: Binding(get: { store.state.weatherOnAlarmScreen },
                                                               set: { store.setWeatherOnAlarmScreen($0) })).labelsHidden()
+                                        .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
                                 }
                             }
                             // Open-Meteo の利用条件（CC-BY 4.0）が求める出典の表示。地点が空でも天気を切っていても出す（#448）
@@ -385,12 +392,14 @@ struct SettingsView: View {
                                         get: { store.state.eventTypeFilter.allows(t) },
                                         set: { _ in store.toggleEventType(t) }
                                     ))
+                                    .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId), showsLabel: true))
                                     .font(NightTheme.font(13))
                                 }
                                 Toggle("「予定なし」にした予定", isOn: Binding(
                                     get: { store.state.eventTypeFilter.free },
                                     set: { v in store.setRingFree(v) }
                                 ))
+                                .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId), showsLabel: true))
                                 .font(NightTheme.font(13))
                             }
                             // 予定側リマインダー取込 (既定ON: 元カレンダー通知の「何分前」で鳴らす)
@@ -406,6 +415,7 @@ struct SettingsView: View {
                                     get: { store.state.importEventReminders },
                                     set: { store.setImportEventReminders($0) }
                                 )).labelsHidden()
+                                    .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
                             }
                             // 全イベント共通の追加リマインダー (競合の Default Alarms, #143)。
                             // 日:時:分のホイールで登録。個別予定の設定で上書き可能
@@ -696,6 +706,7 @@ struct SettingsView: View {
                 Spacer()
                 Text("使う").font(NightTheme.font(12)).foregroundStyle(.secondary)
                 Toggle("", isOn: Binding(get: { s.use }, set: { var n = s; n.use = $0; set(n) })).labelsHidden()
+                    .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
             }
             if !s.use {
                 Text("このアプリでは使っていません（iPhone からは消していません）")
@@ -705,6 +716,7 @@ struct SettingsView: View {
                     Text("このアカウントの予定で鳴らす").font(NightTheme.font(13)).foregroundStyle(.secondary)
                     Spacer()
                     Toggle("", isOn: Binding(get: { s.ring }, set: { var n = s; n.ring = $0; set(n) })).labelsHidden()
+                        .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
                 }
                 if s.ring {
                     Text("何分前に鳴らすか").font(NightTheme.font(12)).foregroundStyle(.secondary)
@@ -743,6 +755,7 @@ struct SettingsView: View {
                         var r = rule; r.enabled = on
                         store.setCalendarRule(cal.id, r)
                     })).labelsHidden()
+                        .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
                     Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 11)).foregroundStyle(.tertiary)
                 }
                 .padding(.vertical, 10)

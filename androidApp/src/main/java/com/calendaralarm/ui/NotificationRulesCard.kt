@@ -29,9 +29,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,6 +59,7 @@ import com.calendaralarm.engine.NotificationRuleTemplates
 import com.calendaralarm.shared.ai.NotificationRuleGenerator
 import com.calendaralarm.ai.AiConfig
 import com.calendaralarm.shared.model.NotificationRuleSpec
+import com.calendaralarm.ui.theme.NightSwitch
 import kotlinx.coroutines.launch
 
 /**
@@ -95,11 +96,12 @@ fun NotificationRulesCard(settings: SettingsRepository, prefs: SettingsRepositor
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.weight(1f),
                 )
-                Switch(
+                NightSwitch(
                     checked = prefs.notificationAlarmEnabled,
                     onCheckedChange = {
                         scope.launch { settings.setNotificationAlarmEnabled(it) }
                     },
+                    modifier = Modifier.minimumInteractiveComponentSize(),
                 )
             }
             if (!listenerGranted) {

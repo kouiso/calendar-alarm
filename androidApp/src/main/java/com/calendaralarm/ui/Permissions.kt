@@ -31,8 +31,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +58,7 @@ import com.calendaralarm.ui.theme.NightButton
 import com.calendaralarm.ui.theme.NightCard
 import com.calendaralarm.ui.theme.NightDivider
 import com.calendaralarm.ui.theme.NightListCard
+import com.calendaralarm.ui.theme.NightSwitch
 import com.calendaralarm.ui.theme.NightTopBar
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -363,7 +364,7 @@ fun PermissionsScreen(
                                 fontWeight = FontWeight.SemiBold, color = if (on) ok else warn,
                             )
                         }
-                        Switch(checked = on, onCheckedChange = { open() })
+                        NightSwitch(checked = on, onCheckedChange = { open() }, modifier = Modifier.minimumInteractiveComponentSize())
                     }
                 }
             }
