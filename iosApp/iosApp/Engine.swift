@@ -272,7 +272,9 @@ final class Engine: ObservableObject {
         let previous = reservationQueueTail
         let task = Task { @MainActor in
             await previous?.value
+            self.store.holdsReload = true
             await body()
+            self.store.holdsReload = false
         }
         reservationQueueTail = task
         await task.value

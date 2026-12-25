@@ -618,6 +618,49 @@ final class EngineOffAppStopTests: XCTestCase {
         XCTAssertNotNil(auditDetail("RESYNC_STALE"))
     }
 
+    /// 再同期の途中で画面が戻って読み直しが入っても、始めの計画に無い行を余りと見て取り消さない
+    func testReloadDuringResyncDoesNotCancelTimers() async throws {
+        engine.store.flush()
+        let other = Store(fileURL: storeURL)
+        let id = "tm:reload-test"
+        other.putScheduled(ScheduledRecord(
+            instance: AlarmInstanceDTO(id: id, triggerAtMillis: Engine.nowMillis + hour, title: id, kind: "TIMER"),
+            state: .pending, alarmKitId: ReservationUUID.from(id).uuidString))
+        other.flush()
+        fake.booked.insert(id)
+        // 途中の保存がディスクの行を消さないよう、読み直しの直前に置き直す
+        let saved = try Data(contentsOf: storeURL)
+        var reloads = 0
+        fake.whileListing = { [unowned self] in
+            guard reloads == 0 else { return }
+            reloads += 1
+            self.engine.store.flush()
+            try? saved.write(to: self.storeURL)
+            self.engine.store.reload()
+        }
+
+        await engine.resync(reason: "test")
+
+        XCTAssertEqual(reloads, 1)
+        XCTAssertTrue(fake.booked.contains(id), "計画を作った後に現れたタイマーを取り消した")
+    }
+
+    /// 待たせた読み直しは捨てず、再同期が終わった時に行う
+    func testReloadDuringResyncRunsAfterwards() async throws {
+        var loadedDuring: Date?
+        fake.whileListing = { [unowned self] in
+            self.engine.store.reload()
+            loadedDuring = self.engine.store.loadedAt
+        }
+        let before = engine.store.loadedAt
+
+        await engine.resync(reason: "test")
+
+        XCTAssertEqual(loadedDuring, before, "再同期の途中で読み直した")
+        XCTAssertGreaterThan(engine.store.loadedAt, before)
+        XCTAssertFalse(engine.store.holdsReload)
+    }
+
     /// 毎回ずれる端末でも終わり、古い時刻のまま予約を触らない
     func testResyncGivesUpAfterThreeStaleAttempts() async throws {
         _ = placeFutureRow(booked: false)

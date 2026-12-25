@@ -65,9 +65,8 @@ struct CalendarAlarmApp: App {
                 .environmentObject(permissions)
                 .nightFont()
                 .task {
-                    // WHY: 再起動後の初めてのロック解除より前に裏で起きると、保存データを読めず空の状態で Engine ができる。
-                    // 読み直さずに進むと、その空の状態を保存してアラームが全部消える
-                    engine.store.reload()
+                    // 初めてのロック解除より前に裏で作った Engine は、まだ空の状態のことがある。待っていた知らせを流す前に読み直す
+                    engine.store.loadIfUnread()
                     NotificationPresenter.shared.engine = engine
                     engine.startCalendarChangeWatch { UIApplication.shared.applicationState == .active }
                     // NOTE: simulator とバックグラウンド更新を切った端末では毎回失敗する。記録を埋めないよう、残すのは起動の時だけ
@@ -78,6 +77,7 @@ struct CalendarAlarmApp: App {
                     if phase == .active {
                         // 裏の再同期も同じ Engine なので中身は変わらない。読んだ時刻 (loadedAt) を進め、使わなくなった音を片付けられるようにする
                         engine.store.reload()
+                        NotificationPresenter.shared.flushWaiting()
                         Task { await engine.resync(reason: "foreground") }
                     } else if phase == .background {
                         BackgroundResync.submitAll()
@@ -104,13 +104,18 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
     @MainActor weak var engine: Engine? {
         didSet { flushWaiting() }
     }
-    /// engine が付く前 (通知を開いて起動した直後) に来た知らせ。付いた時に流す。
+    /// 知らせを渡せる Engine。保存データを読めていない間は、渡しても当てる行が無く知らせが消えるので nil
+    @MainActor private var readyEngine: Engine? {
+        guard let engine, engine.store.loadIfUnread() else { return nil }
+        return engine
+    }
+    /// engine が付く前 (通知を開いて起動した直後) と、保存データを読めない間に来た知らせ。使えるようになった時に流す。
     /// 捨てると、resync で拾えない時 (通知の許可が外れた等) に届いた分が見逃しになる
     @MainActor private var waiting: [(id: String, at: Int64)] = []
 
     /// 通知が届いた知らせの入口。テストからも呼ぶので internal
     @MainActor func deliver(_ id: String, at: Int64) {
-        guard let engine else { waiting.append((id, at)); return }
+        guard let engine = readyEngine else { waiting.append((id, at)); return }
         engine.markNotificationDelivered(id, deliveredAtMillis: at)
     }
 
@@ -118,12 +123,12 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
     @MainActor private var waitingConfirms: [String] = []
 
     @MainActor func confirmStop(_ root: String) async {
-        guard let engine else { waitingConfirms.append(root); return }
+        guard let engine = readyEngine else { waitingConfirms.append(root); return }
         await engine.confirmStop(root: root)
     }
 
-    @MainActor private func flushWaiting() {
-        guard let engine else { return }
+    @MainActor func flushWaiting() {
+        guard let engine = readyEngine else { return }
         if !waitingConfirms.isEmpty {
             let roots = waitingConfirms
             waitingConfirms = []

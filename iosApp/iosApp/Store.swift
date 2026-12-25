@@ -136,9 +136,25 @@ final class Store: ObservableObject {
     /// WHY: 音の片付けは loadedAt より後に置かれたファイルを残す。長く生きているアプリで読み直さないと、使わなくなった音が溜まり続ける。
     /// 保存キューの未完了書き込みを先に flush してから読む。
     func reload() {
+        if holdsReload, !isUnread {
+            reloadWaiting = true
+            return
+        }
         saveQueue.sync {}
         load(isFirst: false)
     }
+
+    /// true の間の reload は、false に戻した時まで待たせる。
+    /// WHY: 再同期は始めに読んだ状態で要る予約を決め、最後に手元の行と比べて余りを取り消す。途中で中身が入れ替わると、
+    /// 計画に無い行が全部余りに見える。タイマーとスヌーズの子は、取り消すと作り直せない
+    var holdsReload = false {
+        didSet {
+            guard !holdsReload, reloadWaiting else { return }
+            reloadWaiting = false
+            reload()
+        }
+    }
+    private var reloadWaiting = false
 
     /// まだ読めていなければ読み直す。state が本物なら true
     @discardableResult

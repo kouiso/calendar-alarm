@@ -654,6 +654,32 @@ final class NotificationWiringTests: XCTestCase {
         XCTAssertEqual(DiagnosisPlan.lastFired(engine.store.state.audit)?.atMillis, at + 500)
     }
 
+    /// 保存データを読めない間に来た知らせは、当てる行がまだ無い。捨てずに、読めるようになってから記録する
+    func testPresenterKeepsDeliveriesWhileTheSavedDataCannotBeRead() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("store-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let at = Engine.nowMillis - 60_000
+        pendingRow("sa:7:u", at: at)
+        let saved = Store(fileURL: url)
+        saved.putScheduled(try XCTUnwrap(engine.store.state.scheduled["sa:7:u"]))
+        saved.flush()
+        var locked = true
+        let store = Store(fileURL: url) { file in
+            if locked { throw CocoaError(.fileReadNoPermission) }
+            return try Data(contentsOf: file)
+        }
+        let waking = Engine(scheduler: NotificationScheduler(port: center), store: store, notifications: center)
+        let presenter = NotificationPresenter()
+        presenter.engine = waking
+        presenter.deliver("sa:7:u", at: at + 500)
+        XCTAssertNil(store.state.scheduled["sa:7:u"])
+
+        locked = false
+        presenter.flushWaiting()
+
+        XCTAssertEqual(store.state.scheduled["sa:7:u"]?.state, .fired)
+    }
+
     func testPresenterRecordsDeliveryDirectlyOnceAttached() {
         let at = Engine.nowMillis - 60_000
         pendingRow("sa:6:r", at: at)
