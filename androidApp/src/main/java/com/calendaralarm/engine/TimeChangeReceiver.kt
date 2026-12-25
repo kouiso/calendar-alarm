@@ -13,8 +13,22 @@ import com.calendaralarm.data.sync.SyncWorker
  */
 class TimeChangeReceiver : BroadcastReceiver() {
 
-    override fun onReceive(context: Context, intent: Intent) {
-        val action = intent.action ?: return
-        SyncWorker.enqueueNow(context, "time:$action")
+    override fun onReceive(context: Context, intent: Intent) = handle(context, intent.action)
+
+    companion object {
+        /** 時刻に関わる知らせの時だけ再同期を積む。対象外の知らせでは何もしない */
+        internal fun handle(
+            context: Context,
+            action: String?,
+            enqueueSync: (Context, String) -> Unit = SyncWorker::enqueueNow,
+        ) {
+            if (action !in setOf(
+                    Intent.ACTION_TIME_CHANGED,
+                    Intent.ACTION_TIMEZONE_CHANGED,
+                    Intent.ACTION_DATE_CHANGED,
+                )
+            ) return
+            enqueueSync(context, "time:$action")
+        }
     }
 }

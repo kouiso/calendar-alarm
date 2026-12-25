@@ -41,7 +41,7 @@
 |---|---|---|---|---|---|
 | 1 | `.engine.AlarmService`。`foregroundServiceType="systemExempted"`（2026-12 に型を変えた。#212 子 F） | `engine/AlarmReceiver.kt:52`、`:137-138`（`ACTION_START` で起動）<br>`engine/AlarmService.kt:522-543`（前面化） | アラームが鳴らない。アプリの中心機能が止まる | **要る。** 常駐サービスの型の申告（権限 #10 と #11）。`exported=false` なので他アプリからは呼ばれない | |
 | 2 | `.engine.NotificationAlarmService`（73-80）。`BIND_NOTIFICATION_LISTENER_SERVICE` を要求 | `engine/NotificationAlarmService.kt:32`（`onListenerConnected`）、`:49`（`onNotificationPosted`）。他アプリの通知の題と本文を読む。設定した規則に合えばアラームにする。自分の通知と進行中の通知とグループの要約は拾わない（`:50-55`） | 「通知アラーム」の機能が動かない。他の機能には影響しない。利用者がシステム設定で「通知へのアクセス」を許可した時だけ動く | 申告の項目なし。他アプリの通知を読むので審査で使い道の説明が要る可能性が高い。読む内容が説明の材料になる。利用者が許可した時だけ動くことも材料になる。この表は端末の外へ出さないかどうかを確かめていない | |
-| 3 | `.ai.MailPrintService`（83-93）。`BIND_PRINT_SERVICE` を要求。AI の鍵が無いビルドでは無効（`@bool/mail_print_service_enabled`。2026-12。#212 子 C）。`printservice.xml` の設定画面は `MainActivity` | `ai/MailPrintService.kt:53`（`onPrintJobQueued`）。メールの印刷で届いた PDF の文字を OpenRouter で予定に変換する。実際には印刷しない。AI の鍵が無い版は `:61` の分岐で「AI は使えません」と通知して終わる | 「印刷から予定」の機能が動かない。他の機能には影響しない。なお `onCreatePrinterDiscoverySession` は `null` を返す（`ai/MailPrintService.kt:46`）ので印刷先を 1 つも登録しない。この表は 2 点を確かめていない。印刷先の一覧に出るか。印刷ジョブが届いて `:53` に着くか。（#212 は出ると書いている） | 申告の項目なし。印刷サービスをプリンタではなくメールの取り込み口として使う点の説明が要る見込み。PDF の文字を外部の AI サービスへ送る点がデータの安全性の申告の材料になる | |
+| 3 | `.ai.MailPrintService`（83-93）。`BIND_PRINT_SERVICE` を要求。release では無効（鍵を渡しても無効。2026-12。#220）。debug は AI の鍵がある時だけ有効（`@bool/mail_print_service_enabled`。#212 子 C）。`printservice.xml` の設定画面は `MainActivity` | `ai/MailPrintService.kt:53`（`onPrintJobQueued`）。メールの印刷で届いた PDF の文字を OpenRouter で予定に変換する。実際には印刷しない。AI の鍵が無い版は `:61` の分岐で「AI は使えません」と通知して終わる | 「印刷から予定」の機能が動かない。他の機能には影響しない。なお `onCreatePrinterDiscoverySession` は `null` を返す（`ai/MailPrintService.kt:46`）ので印刷先を 1 つも登録しない。この表は 2 点を確かめていない。印刷先の一覧に出るか。印刷ジョブが届いて `:53` に着くか。（#212 は出ると書いている） | 申告の項目なし。印刷サービスをプリンタではなくメールの取り込み口として使う点の説明が要る見込み。2026-12 の時点の release では無効で、文字を外へ送らない。AI を配る時は、PDF の文字を外部の AI サービスへ送る点がデータの安全性の申告の材料になる | |
 
 ## 受信（4）
 
@@ -49,7 +49,7 @@
 |---|---|---|---|---|---|
 | 1 | `.engine.AlarmReceiver`（96-98）。`exported=false` | `engine/AlarmReceiver.kt:16`、`:20`（`ACTION_FIRE`）、`:52`（鳴動サービスの起動）。予約は `engine/AlarmScheduler.kt:34` の `setAlarmClock` | 予約の時刻になっても鳴動が始まらない。停止の放送も受けられない | 申告の項目なし。他アプリからは呼ばれない | |
 | 2 | `.engine.BootReceiver`（101-110）。`exported=true`。BOOT_COMPLETED と MY_PACKAGE_REPLACED と QUICKBOOT_POWERON | `engine/BootReceiver.kt` の `handle`（`AlarmRepository.rearmPending` で予約を張り直し、その後に `SyncWorker.enqueueNow`） | 再起動後と更新後にアラームが復元されない | 申告の項目なし。権限 #12 と対 | |
-| 3 | `.engine.TimeChangeReceiver`（113-121）。`exported=true`。TIME_SET と TIMEZONE_CHANGED と DATE_CHANGED | `engine/TimeChangeReceiver.kt:16-18`（`SyncWorker.enqueueNow`） | 時刻とタイムゾーンと日付を変えても予約が組み直されない。時刻のずれたアラームが残る | 申告の項目なし | |
+| 3 | `.engine.TimeChangeReceiver`（113-121）。`exported=true`。TIME_SET と TIMEZONE_CHANGED と DATE_CHANGED | `engine/TimeChangeReceiver.kt` の `handle`（`SyncWorker.enqueueNow`） | 時刻とタイムゾーンと日付を変えても予約が組み直されない。時刻のずれたアラームが残る | 申告の項目なし | |
 | 4 | `.widget.NextAlarmWidgetReceiver`（124-134）。`exported=false`。APPWIDGET_UPDATE | `widget/NextAlarmWidget.kt:87` | 「次のアラーム」のウィジェットが更新されない。または置けない。他の機能には影響しない | 申告の項目なし | |
 
 ## ライブラリが足す権限
@@ -59,6 +59,7 @@
 | 権限 | 使っている場所 | この行を消した時 | 審査で要る説明 | 持ち主の判断 |
 |---|---|---|---|---|
 | ACCESS_NETWORK_STATE | アプリのコードは直接使っていない（`ACCESS_NETWORK_STATE` と `ConnectivityManager` と `NetworkCapabilities` を `androidApp` と `shared` で検索して 0 件）。work-runtime がネットワーク条件つきの仕事の判定に使う | アプリの manifest に行が無いので消せない。合成後に入る | 申告の項目なし | |
+| com.calendaralarm.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION（2026-12-25 に release の APK で確かめて足した。#220） | アプリのコードは直接使っていない。androidx.core 1.17.0 が、アプリの中だけの受信を他アプリから守るために足す。定義するのもこのアプリ自身 | アプリの manifest に行が無いので消せない。合成後に入る | 申告の項目なし | |
 
 work-runtime 2.10.0 の manifest にある権限は WAKE_LOCK と ACCESS_NETWORK_STATE と RECEIVE_BOOT_COMPLETED と FOREGROUND_SERVICE の 4 つ。
 このうち 3 つ（WAKE_LOCK と RECEIVE_BOOT_COMPLETED と FOREGROUND_SERVICE）はアプリの manifest も宣言している（権限 #7 と #12 と #10）。
@@ -76,6 +77,6 @@ work-runtime 2.10.0 の manifest にある権限は WAKE_LOCK と ACCESS_NETWORK
 | 権限（`uses-permission`） | 14 | 14 | manifest の 6-28 行を数えた。#191 で足した分を含む。#212 子 B で REQUEST_IGNORE_BATTERY_OPTIMIZATIONS を消した後の数 |
 | サービス（`service`） | 3 | 3 | AlarmService と NotificationAlarmService と MailPrintService |
 | 受信（`receiver`） | 4 | 4 | AlarmReceiver と BootReceiver と TimeChangeReceiver と NextAlarmWidgetReceiver |
-| ライブラリが足す権限 | なし | 1 | ACCESS_NETWORK_STATE（上の節） |
+| ライブラリが足す権限 | なし | 2 | ACCESS_NETWORK_STATE と DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION（上の節） |
 
 アクティビティ（MainActivity と RingingActivity）は対象の外とした。#308 の範囲が権限とサービスの宣言のため。RingingActivity の `showWhenLocked` と `turnScreenOn`（60-61 行）は全画面の通知の申告で説明の材料になる。
