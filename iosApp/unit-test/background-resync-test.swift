@@ -185,17 +185,22 @@ final class BackgroundResyncRunTests: XCTestCase {
         XCTAssertTrue(engine.store.state.audit.contains { $0.type == "RESYNC" && $0.detail.hasPrefix("bg refresh:") })
     }
 
-    /// 画面の Engine が生きている間は、それをディスクの最新にして使う
-    func testRunUsesTheEngineOnScreen() {
+    /// 裏の受け口は、画面がまだ無くてもアプリで1つの Engine を、ディスクの最新にして使う。
+    /// 別に作ると、後から開いた画面の側が古い写しで保存を上書きする
+    func testRunUsesTheSharedEngineEvenWithoutAScreen() {
         engine.store.flush()
         let other = Store(fileURL: storeURL)
         other.setDefaultSnooze(45)
         other.flush()
-        NotificationPresenter.shared.engine = engine
-        defer { NotificationPresenter.shared.engine = nil }
+        Engine.sharedIfMade = engine
+        defer { Engine.sharedIfMade = nil }
+        XCTAssertNil(NotificationPresenter.shared.engine, "試験の前提: 画面は無い")
+        let made = Engine.appEngineCount
 
         XCTAssertTrue(BackgroundResync.engineForRun() === engine)
+        XCTAssertTrue(BackgroundResync.engineForRun() === Engine.shared)
         XCTAssertEqual(engine.store.state.defaultSnoozeMinutes, 45)
+        XCTAssertEqual(Engine.appEngineCount, made, "受け口が別の Engine を作った")
     }
 
     /// 次の回の投入が先、保存を書き切ってから完了

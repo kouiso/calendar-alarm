@@ -38,7 +38,7 @@ struct UnitTestHostApp: App {
 
 struct CalendarAlarmApp: App {
 
-    @StateObject private var engine = Engine()
+    @StateObject private var engine = Engine.shared
     @StateObject private var permissions = PermissionCenter()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -65,6 +65,9 @@ struct CalendarAlarmApp: App {
                 .environmentObject(permissions)
                 .nightFont()
                 .task {
+                    // WHY: 再起動後の初めてのロック解除より前に裏で起きると、保存データを読めず空の状態で Engine ができる。
+                    // 読み直さずに進むと、その空の状態を保存してアラームが全部消える
+                    engine.store.reload()
                     NotificationPresenter.shared.engine = engine
                     engine.startCalendarChangeWatch { UIApplication.shared.applicationState == .active }
                     // NOTE: simulator とバックグラウンド更新を切った端末では毎回失敗する。記録を埋めないよう、残すのは起動の時だけ
@@ -73,7 +76,7 @@ struct CalendarAlarmApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
-                        // BG resync は別 Store で保存済み → 先にディスクを読み直してから resync
+                        // 裏の再同期も同じ Engine なので中身は変わらない。読んだ時刻 (loadedAt) を進め、使わなくなった音を片付けられるようにする
                         engine.store.reload()
                         Task { await engine.resync(reason: "foreground") }
                     } else if phase == .background {

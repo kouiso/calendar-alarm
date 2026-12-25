@@ -132,8 +132,8 @@ final class Store: ObservableObject {
         }
     }
 
-    /// ディスクの最新状態を読み直す。BG タスクは別プロセス上の別 Store で動くため、
-    /// 前景復帰時にメモリのスナップショットが BG 側の保存を見落とすのを防ぐ。
+    /// ディスクの状態を読み直し、loadedAt を進める。
+    /// WHY: 音の片付けは loadedAt より後に置かれたファイルを残す。長く生きているアプリで読み直さないと、使わなくなった音が溜まり続ける。
     /// 保存キューの未完了書き込みを先に flush してから読む。
     func reload() {
         saveQueue.sync {}
@@ -173,9 +173,10 @@ final class Store: ObservableObject {
         return data
     }
 
-    /// ディスクに保存済みの状態。別の Store (バックグラウンドの Engine) が書いた分も入る。手元の state は変えない
+    /// 保存済みの状態のファイルがあるか
     var hasSavedFile: Bool { FileManager.default.fileExists(atPath: fileURL.path) }
 
+    /// ディスクに保存済みの状態。保存が失敗していれば手元の state と違う。手元の state は変えない
     func savedState() -> Persisted? {
         saveQueue.sync {}
         guard let data = try? read(fileURL) else { return nil }

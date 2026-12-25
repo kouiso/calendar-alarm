@@ -43,7 +43,7 @@ final class Engine: ObservableObject {
 
     /// OS へ予約を渡している最中の取り込み音 (名前 → 本数)。予約が記録に載る前に
     /// 音の片付けが走っても、これから鳴る音を消さないために数える。
-    /// バックグラウンドの resync は別の Engine で走るので、エンジンごとでなくアプリ全体で数える
+    /// 音の置き場は端末に1つで、どの Engine の片付けも同じ場所を消すので、エンジンごとでなくアプリ全体で数える
     private static var inFlightSounds: [String: Int] = [:]
 
     /// 予約を書き換える処理 (resync・音の入れ直し) を1本ずつ流すための列の末尾。
@@ -59,6 +59,18 @@ final class Engine: ObservableObject {
 
     /// アプリ自身が作った Engine の数 (差し替え口なしで作ったもの)。試験の母体が自分の Engine を動かしていないことの確認用
     private(set) static var appEngineCount = 0
+
+    /// アプリが使うただ1つの Engine。画面と裏の再同期 (BackgroundResync) の両方がこれを使う。
+    /// WHY: 別々に作ると、後から保存した側が古い写しで相手の分を上書きする。裏で入れて鳴り、止められた行が消え、
+    /// 次の resync で入り直して鳴り直す。画面より先に裏の受け口が動くこともあるので、先に使う側が作る
+    static var shared: Engine {
+        if let made = sharedIfMade { return made }
+        let engine = Engine()
+        sharedIfMade = engine
+        return engine
+    }
+    /// 試験が、端末の保存データと予約に触る本物を作らせずに差し替えるための口。アプリは触らない
+    static var sharedIfMade: Engine?
 
     /// [scheduler] [store] [notifications] [calendar] はテストで OS の予約失敗を再現し、端末の保存データと
     /// 通知の予約を触らないための差し替え口。アプリは渡さない
@@ -207,7 +219,7 @@ final class Engine: ObservableObject {
 
     /// WHY: EventKit は1回の同期で知らせを続けて出すので、最後の知らせから待って1回だけ再同期する。
     /// 知らせが途切れない間も予約が古いままにならないよう、最初の知らせから数えた上限を超えては待たない。
-    /// 前面にいない時の知らせは捨てる。前面に戻った時に再同期するのと、裏では BG の resync が別の Engine で同じ保存ファイルを書くため
+    /// 前面にいない時の知らせは捨てる。前面に戻った時に再同期するので、裏で走らせても同じ事を2度するだけになるため
     private func calendarChanged() {
         guard calendarChangeToken != nil, calendarChangeIsForeground() else { return }
         let now = DispatchTime.now().uptimeNanoseconds
@@ -1245,15 +1257,14 @@ final class Engine: ObservableObject {
     /// 取り込んだ音のうち、もう鳴らす予定の無いものを消す (#101)。
     /// 待機中・鳴動中・スヌーズ中の記録が指す音、予約を渡している最中の音、既定と個別指定の音は残す。
     /// 入れ直しに失敗して前の音で予約し直した記録も前の音を指すので残る。
-    /// バックグラウンドの resync は前景と別の Engine・Store で走り、手元の写しは古いことがある。
-    /// 写しだけで決めると前景で取り込んだばかりの音を消すので、保存済みの状態が指す音と、
-    /// 写しを読んだ後に置かれたファイルも残す
+    /// 取り込んだばかりの音は、選ぶまでどの記録も指していない。手元の状態だけで決めるとそれを消すので、
+    /// 保存済みの状態が指す音と、写しを読んだ後に置かれたファイルも残す
     func removeUnusedSounds() {
         var keep = Self.soundsInUse(store.state)
         if let saved = store.savedState() {
             keep.formUnion(Self.soundsInUse(saved))
         } else if store.hasSavedFile {
-            // 保存済みの状態があるのに読めない時は、別の Engine が書いた分を確かめられない。消さずに次の機会へ回す
+            // 保存済みの状態があるのに読めない時は、手元の状態が初期化されたものか確かめられない。消さずに次の機会へ回す
             return
         }
         keep.formUnion(Self.inFlightSounds.keys)

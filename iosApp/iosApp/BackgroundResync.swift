@@ -69,20 +69,11 @@ enum BackgroundResync {
             complete: { task.setTaskCompleted(success: $0) })
     }
 
-    /// 画面が無い間に作った Engine。2種類の受け口が重なった時に同じ物を使い、再同期を1本ずつ流す
-    @MainActor private static weak var offScreenEngine: Engine?
-
-    /// WHY: 画面の Engine が生きている時に別の Engine で書くと、画面の側が次に保存した時に古い写しで上書きする。
-    /// 裏で入れて鳴り、止められた行が消え、次の resync で入り直して鳴り直す
+    /// 画面と同じ Engine を、読み直してから使う (読み直す理由は Store.reload)
     @MainActor
     static func engineForRun() -> Engine {
-        if let shown = NotificationPresenter.shared.engine {
-            shown.store.reload()
-            return shown
-        }
-        if let running = offScreenEngine { return running }
-        let engine = Engine()
-        offScreenEngine = engine
+        let engine = Engine.shared
+        engine.store.reload()
         return engine
     }
 

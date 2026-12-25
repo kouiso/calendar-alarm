@@ -412,7 +412,7 @@ final class EngineSoundChangeTests: XCTestCase {
         return name
     }
 
-    /// 同じ保存先を使う2つ目の Engine (バックグラウンドの resync と同じ作り)
+    /// 同じ保存先を使う2つ目の Engine。手元の写しがディスクより古い状態を作るのに使う
     private func backgroundEngine() -> Engine {
         Engine(scheduler: FakeScheduler(), store: Store(fileURL: storeURL))
     }
@@ -509,7 +509,7 @@ final class EngineSoundChangeTests: XCTestCase {
         XCTAssertEqual(lost, ["\(id):lost", "\(id):lostPast"])
     }
 
-    /// 保存済みの状態があるのに読めない時は、別の Engine が書いた分を確かめられない。音を消さずに次の機会へ回す
+    /// 保存済みの状態があるのに読めない時は、手元の状態が初期化されたものか確かめられない。音を消さずに次の機会へ回す
     func testUnreadableSavedStateKeepsSounds() async throws {
         let older = placeSound()
         defer { AlarmSoundLibrary.remove(older); try? FileManager.default.removeItem(at: storeURL) }
