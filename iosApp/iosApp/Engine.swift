@@ -409,6 +409,12 @@ final class Engine: ObservableObject {
             store.audit("RESYNC_FAIL", "shared expand returned nil")
             return nil
         }
+        // WHY: 時刻が入る前の形の id の行がある回は、その行の id のまま扱う (#279)。止めた行なら下の判定で落ちて鳴り直さず、
+        // 待機中の行なら OS の予約をそのまま使う。新しい id にすると、更新の直後に鳴っている・スヌーズ中のアラームが
+        // もう1本鳴り、これから鳴る分は取り消しと予約の間でアプリが終わると鳴らない
+        for i in desired.indices {
+            if let legacyId = Self.legacyRowId(sameOccurrenceAs: desired[i], in: s.scheduled) { desired[i].id = legacyId }
+        }
         // 終了済み状態 (鳴動/停止/スヌーズ/見逃し) の同 id は蘇生させない。
         // 展開が同 id を再発行しても、ユーザーが「止めた」「スヌーズした」意味を守る。
         // ただし NOTIFY 配信の記録は予約時点で .fired 化されるため、展開が再発行
@@ -634,6 +640,17 @@ final class Engine: ObservableObject {
             inst.standaloneAlarmId.map { ($0, inst.triggerAtMillis) }
         }
         return ResyncResult(bookedIds: bookedIds, firstUnbookedMillis: Dictionary(unbooked, uniquingKeysWith: min))
+    }
+
+    /// 展開の [inst] (sa:<id>:<日付>:<HHmm>) と同じ回を指す、時刻が入る前の形の id (sa:<id>:<日付>) の行の id。
+    /// 同じ回とみなす条件は shared の ScheduleReconciler と同じで、鳴動時刻も同じ時だけ。
+    /// 時刻を変えたアラームは当たらず、新しい id で今日の後の時刻に鳴る
+    nonisolated static func legacyRowId(sameOccurrenceAs inst: AlarmInstanceDTO,
+                                        in scheduled: [String: ScheduledRecord]) -> String? {
+        guard inst.id.range(of: "^sa:[0-9]+:[0-9]{4}-[0-9]{2}-[0-9]{2}:[0-9]{4}$", options: .regularExpression) != nil
+        else { return nil }
+        let legacyId = String(inst.id.dropLast(5))
+        return scheduled[legacyId]?.instance.triggerAtMillis == inst.triggerAtMillis ? legacyId : nil
     }
 
     /// AlarmKit は予約の前に同じ id の予約を取り消すので、断られると前の予約も消えている。
@@ -962,7 +979,8 @@ final class Engine: ObservableObject {
     }
 
     /// 届いた時刻が今の予約の時刻より前なら、同じ id で前に予約した通知が届いたもの。
-    /// 「1回のみ」は同じ日に時刻を変えても id が同じなので、古い通知を今の予約の鳴動と数えると早すぎる OFF になる。
+    /// 時刻を変えると id が変わる (#241) ので、同じ id で予約し直すのはタイムゾーンの変更の時。
+    /// 古い通知を今の予約の鳴動と数えると、「1回のみ」が早すぎる OFF になる。
     /// 通知は秒単位で予約するので、予約時刻の秒の頭から届いた扱いにする
     nonisolated static func isDelivery(at deliveredAtMillis: Int64, of inst: AlarmInstanceDTO) -> Bool {
         deliveredAtMillis >= inst.triggerAtMillis / 1000 * 1000
