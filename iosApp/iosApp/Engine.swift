@@ -1,3 +1,4 @@
+import EventKit
 import Foundation
 import UserNotifications
 import WidgetKit
@@ -154,6 +155,53 @@ final class Engine: ObservableObject {
             default:
                 break
             }
+        }
+    }
+
+    // MARK: - カレンダーの変更の見張り (#259)
+
+    private var calendarChangeToken: NSObjectProtocol?
+    private var calendarChangeCenter: NotificationCenter?
+    /// 知らせをまとめるために待っている再同期。再同期を始める前に nil に戻す
+    private var calendarChangePending: Task<Void, Never>?
+    private var calendarChangeDelayNanos: UInt64 = 2_000_000_000
+    private var calendarChangeIsForeground: @MainActor () -> Bool = { true }
+
+    /// カレンダーの変更の知らせ (EKEventStoreChanged) の見張りを始める。もう始まっていれば何もしない。
+    /// [center] [delayNanos] は試験の差し替え口。アプリは [isForeground] だけを渡す
+    func startCalendarChangeWatch(center: NotificationCenter = .default, delayNanos: UInt64 = 2_000_000_000,
+                                  isForeground: @escaping @MainActor () -> Bool) {
+        guard calendarChangeToken == nil else { return }
+        calendarChangeCenter = center
+        calendarChangeDelayNanos = delayNanos
+        calendarChangeIsForeground = isForeground
+        calendarChangeToken = center.addObserver(forName: .EKEventStoreChanged, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.calendarChanged() }
+        }
+    }
+
+    /// 見張りをやめる。待っている再同期も取り消す
+    func stopCalendarChangeWatch() {
+        calendarChangePending?.cancel()
+        calendarChangePending = nil
+        if let token = calendarChangeToken { calendarChangeCenter?.removeObserver(token) }
+        calendarChangeToken = nil
+        calendarChangeCenter = nil
+    }
+
+    /// WHY: EventKit は1回の同期で知らせを続けて出すので、最後の知らせから待って1回だけ再同期する。
+    /// 前面にいない時の知らせは捨てる。前面に戻った時に再同期するのと、裏では BG の resync が別の Engine で同じ保存ファイルを書くため
+    private func calendarChanged() {
+        guard calendarChangeToken != nil, calendarChangeIsForeground() else { return }
+        calendarChangePending?.cancel()
+        let delay = calendarChangeDelayNanos
+        calendarChangePending = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: delay)
+            guard !Task.isCancelled, let self else { return }
+            // WHY: 再同期の途中に来た次の知らせがこの Task を取り消すと、OS への予約の await が取り消しで落ちる
+            self.calendarChangePending = nil
+            guard self.calendarChangeIsForeground() else { return }
+            await self.resync(reason: "calendar change")
         }
     }
 

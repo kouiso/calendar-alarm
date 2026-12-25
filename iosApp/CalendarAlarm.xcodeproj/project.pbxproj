@@ -53,6 +53,7 @@
 		88AD950DD0441ABF8DBADCAE /* AlarmsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4F003771A83A79DB1D7C14D /* AlarmsView.swift */; };
 		8BC62EA88163A9C19DEA60E3 /* ringing-localization-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = AECCA8E3197BA59E900D5152 /* ringing-localization-test.swift */; };
 		8DA98EC782D9732A40A26D31 /* outfit_regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9B5EFAB358775E656E932A66 /* outfit_regular.ttf */; };
+		8DCABA2F2920308B62ED83F2 /* engine-calendar-change-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FC45C6866584A2EEFC15281 /* engine-calendar-change-test.swift */; };
 		8F780525F00F3096C5364349 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE03925928578DE0F3DE47BB /* ShareViewController.swift */; };
 		94273BBCFE59C817C0255177 /* preset_beep.caf in Resources */ = {isa = PBXBuildFile; fileRef = BB616EF89213098FB6D00332 /* preset_beep.caf */; };
 		95C5226BC1A6DFEDB19A8904 /* invite-default-migration-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5278F07C10319A652C3E40B6 /* invite-default-migration-test.swift */; };
@@ -137,6 +138,7 @@
 		3906726812F9FD3E5895AD2A /* DiagnosticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsView.swift; sourceTree = "<group>"; };
 		3C4B1C1CFBE436D31467257B /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		3D96813287BF7E5853BA4E0C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		3FC45C6866584A2EEFC15281 /* engine-calendar-change-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "engine-calendar-change-test.swift"; sourceTree = "<group>"; };
 		4F470A49A1B03919D9490580 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		5278F07C10319A652C3E40B6 /* invite-default-migration-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "invite-default-migration-test.swift"; sourceTree = "<group>"; };
 		6314AE2E5588D2541B98964B /* screen-shot-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "screen-shot-test.swift"; sourceTree = "<group>"; };
@@ -236,6 +238,7 @@
 				A22FA71EC8E0871C65511A60 /* alarm-sound-import-test.swift */,
 				B25524C4E94C0B016A662710 /* bundled-sound-preset-test.swift */,
 				9DC0168732CA8F32750FBF0A /* diagnosis-test.swift */,
+				3FC45C6866584A2EEFC15281 /* engine-calendar-change-test.swift */,
 				8F807783AB9DBAED390B2C82 /* engine-capacity-test.swift */,
 				C3DB907D283B90CDEE0E5F06 /* engine-off-app-stop-test.swift */,
 				83912759CB85B62143B2AAB1 /* engine-override-carry-test.swift */,
@@ -586,6 +589,7 @@
 				86B15B16E50DEF7BDFC0FC23 /* alarm-sound-import-test.swift in Sources */,
 				A311D5B040AD840D15A4F059 /* bundled-sound-preset-test.swift in Sources */,
 				2C48431DBDA0DF45F9D75583 /* diagnosis-test.swift in Sources */,
+				8DCABA2F2920308B62ED83F2 /* engine-calendar-change-test.swift in Sources */,
 				A66BA027D43938C920DBCD7C /* engine-capacity-test.swift in Sources */,
 				E710C0FCC3752DD55B30D5BC /* engine-off-app-stop-test.swift in Sources */,
 				31AF8DF202994B492EC9300D /* engine-override-carry-test.swift in Sources */,

@@ -67,6 +67,7 @@ struct CalendarAlarmApp: App {
                 .nightFont()
                 .task {
                     NotificationPresenter.shared.engine = engine
+                    engine.startCalendarChangeWatch { UIApplication.shared.applicationState == .active }
                     await engine.resync(reason: "app start")
                 }
                 .onChange(of: scenePhase) { _, phase in
