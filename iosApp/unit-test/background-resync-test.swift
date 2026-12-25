@@ -297,9 +297,10 @@ final class BackgroundResyncRunTests: XCTestCase {
     }
 
     /// 3時間後の予定を1件だけ置き、その動作を決める。予定のキーを返す
+    /// NOTE: `recurring` は本物の読み取りと同じく必ず入れる。nil だと次の再同期が繰り返しをやめた予定と見て、指定を消す
     private func addEvent(_ action: EventAction) -> String {
         let start = Engine.nowMillis + 3 * 3_600_000
-        let event = CalendarEventDTO(id: "e1", calendarId: "c1", title: "会議", startMillis: start, endMillis: start + 3_600_000, allDay: false)
+        let event = CalendarEventDTO(id: "e1", calendarId: "c1", title: "会議", startMillis: start, endMillis: start + 3_600_000, allDay: false, recurring: false)
         calendar.eventsToReturn = [event]
         engine.store.updateOverride(instanceKey: event.instanceKey) { $0.action = action.rawValue }
         return event.instanceKey
@@ -344,7 +345,7 @@ final class BackgroundResyncRunTests: XCTestCase {
     private func changeAfterMove(refused: Bool) async -> Bool {
         let key = addEvent(.alarm)
         let start = Engine.nowMillis + 5 * 3_600_000
-        let moved = CalendarEventDTO(id: "e1", calendarId: "c1", title: "会議", startMillis: start, endMillis: start + 3_600_000, allDay: false)
+        let moved = CalendarEventDTO(id: "e1", calendarId: "c1", title: "会議", startMillis: start, endMillis: start + 3_600_000, allDay: false, recurring: false)
         calendar.eventsToReturn = [moved]
         fake.refusesBooking = refused
         let reflected = await change(key, to: .alarm)
@@ -375,7 +376,7 @@ final class BackgroundResyncRunTests: XCTestCase {
         fake.refusesBooking = true
         for start in starts {
             calendar.eventsToReturn = [CalendarEventDTO(id: "e1", calendarId: "c1", title: "会議", startMillis: start,
-                                                        endMillis: start + 3_600_000, allDay: false)]
+                                                        endMillis: start + 3_600_000, allDay: false, recurring: false)]
             _ = await engine.resync(reason: "event moved")
         }
         return await engine.resyncAfterEventChange(key, reason: "override")
@@ -579,7 +580,7 @@ final class BackgroundResyncRunTests: XCTestCase {
     func testWaitingForCancellationsIsLimitedPerResync() async {
         let start = Engine.nowMillis + 3 * 3_600_000
         calendar.eventsToReturn = (0..<20).map {
-            CalendarEventDTO(id: "e\($0)", calendarId: "c1", title: "会議", startMillis: start, endMillis: start + 3_600_000, allDay: false)
+            CalendarEventDTO(id: "e\($0)", calendarId: "c1", title: "会議", startMillis: start, endMillis: start + 3_600_000, allDay: false, recurring: false)
         }
         _ = await manualStatus()
         XCTAssertEqual(fake.booked.count, 20)
@@ -843,7 +844,7 @@ final class BackgroundResyncRunTests: XCTestCase {
     func testRefusedNotificationsLeaveOneRecordPerResync() async {
         let start = Engine.nowMillis + 3 * 3_600_000
         calendar.eventsToReturn = (0..<3).map {
-            CalendarEventDTO(id: "e\($0)", calendarId: "c1", title: "会議", startMillis: start, endMillis: start + 3_600_000, allDay: false)
+            CalendarEventDTO(id: "e\($0)", calendarId: "c1", title: "会議", startMillis: start, endMillis: start + 3_600_000, allDay: false, recurring: false)
         }
         for event in calendar.eventsToReturn {
             engine.store.updateOverride(instanceKey: event.instanceKey) { $0.action = EventAction.notify.rawValue }
