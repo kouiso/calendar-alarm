@@ -181,6 +181,9 @@ struct RootView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var permissions: PermissionCenter
     @StateObject private var asker = PermissionAsker()
+    // WHY: 画面ごとに持つと、タブを替えた時に走っている印と結果が消える
+    @StateObject private var manualSync = ManualSync()
+    @StateObject private var toast = ToastCenter()
     @Environment(\.scenePhase) private var scenePhase
 
     /// 共有拡張経由で届いたメール本文。非nilで確認シートを表示する。
@@ -216,6 +219,16 @@ struct RootView: View {
         ZStack {
             // 初回も専用画面を挟まず予定画面へ直行し、足りない許可は1つずつ頼む (局長決定 2026-10-17 の1)
             mainTabs
+                .environmentObject(manualSync)
+                .environmentObject(toast)
+                .onChange(of: manualSync.status.phase) { _, _ in
+                    if let message = manualSync.status.message { toast.show(message) }
+                }
+                .task(id: manualSync.status.phase) {
+                    guard manualSync.status.phase == .running,
+                          (try? await Task.sleep(for: .seconds(10))) != nil else { return }
+                    toast.show("取り込みに時間がかかっています。終わったら知らせます。")
+                }
             // 鳴動中は最前面にダーク画面
             if !engine.alertingIds.isEmpty {
                 RingingView()
@@ -304,6 +317,11 @@ struct RootView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 10)
             }
+            VStack {
+                Spacer()
+                ToastView(center: toast)
+            }
+            .padding(.bottom, 84)
         }
         .tint(AppPalette.byId(store.state.themeId).accent)
     }

@@ -5,6 +5,7 @@ struct AgendaView: View {
     @EnvironmentObject var engine: Engine
     @EnvironmentObject var store: Store
     @EnvironmentObject var center: PermissionCenter
+    @EnvironmentObject var manualSync: ManualSync
     @State private var selected: DisplayEvent?
     @State private var weatherByLoc: [String: [WeatherService.Forecast]] = [:]
     /// 予報を取った時刻 (予定詳細の「地点・HH:mm の予報」)
@@ -67,9 +68,8 @@ struct AgendaView: View {
                                 Image(systemName: "magnifyingglass")
                                     .foregroundStyle(searchOpen ? accent : .secondary)
                             }
-                            Button { Task { await engine.resync(reason: "manual") } } label: {
-                                Image(systemName: "arrow.clockwise")
-                                    .foregroundStyle(.secondary)
+                            SyncButton(status: manualSync.status) {
+                                manualSync.request { await engine.resync(reason: "manual") }
                             }
                         }
                         switch viewMode {

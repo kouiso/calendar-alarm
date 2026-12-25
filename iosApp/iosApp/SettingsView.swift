@@ -9,6 +9,8 @@ struct SettingsView: View {
     @EnvironmentObject var engine: Engine
     @EnvironmentObject var store: Store
     @EnvironmentObject var center: PermissionCenter
+    @EnvironmentObject var manualSync: ManualSync
+    @EnvironmentObject var toast: ToastCenter
     @State private var expandedCal: String?
     @State private var showPerms = false
     @State private var showLog = false
@@ -17,7 +19,6 @@ struct SettingsView: View {
     @State private var clockTick = Date()
     private static let minuteTimer = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
     @State private var showImportHelp = false
-    @StateObject private var manualSync = ManualSync()
     @State private var showCodes = false
     @State private var photoItem: PhotosPickerItem? = nil
     @State private var weatherLocDraft = ""
@@ -263,6 +264,8 @@ struct SettingsView: View {
                                     .textFieldStyle(.roundedBorder)
                                 Button {
                                     store.setWeatherLocation(weatherLocDraft)
+                                    let cleared = weatherLocDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                    toast.show(cleared ? "地点を消しました。天気は出しません。" : "地点を保存しました")
                                 } label: {
                                     Text("保存").font(NightTheme.font(13)).foregroundStyle(NightTheme.indigo)
                                 }
@@ -596,14 +599,8 @@ struct SettingsView: View {
                 }
                 Divider().padding(.vertical, 8)
                 // 鳴らない時の最終確認: 10秒後に実際に鳴らして経路全体を確かめる。全部 OK の時も出す
-                Button {
-                    Task { await engine.scheduleTimer(durationMillis: 10_000, label: "テスト鳴動") }
-                } label: {
-                    HStack {
-                        Image(systemName: "bell.and.waves.left.and.right").frame(width: 22).foregroundStyle(.secondary)
-                        Text("テストで鳴らす（10秒後）").font(NightTheme.font(13))
-                        Spacer()
-                    }
+                TestRingButton {
+                    Task { await engine.scheduleTimer(durationMillis: TestRingButton.delayMillis, label: "テスト鳴動") }
                 }
                 Divider().padding(.vertical, 8)
                 HStack {
@@ -995,11 +992,13 @@ struct CalendarActionRows: View {
     let status: ManualSyncStatus
     let onResync: () -> Void
     let onAbout: () -> Void
+    @State private var presses = 0
 
     /// WHY: 走っている間に前の回の結果が残っていると、もう終わったように見える
     var note: LocalizedStringKey? {
         switch status.phase {
         case .idle, .running: return nil
+        case .noCalendarPermission: return "カレンダーの許可が無いので、予定を取り込めません。"
         case .failed: return "取り込み直せませんでした。もう一度押してください。"
         case .done:
             guard let at = status.finishedAt else { return nil }
@@ -1009,8 +1008,12 @@ struct CalendarActionRows: View {
 
     var body: some View {
         ActionRow(icon: "arrow.clockwise", title: status.phase == .running ? "取り込み直しています…" : "今すぐ取り込み直す",
-                  note: note, noteColor: status.phase == .failed ? NightTheme.statusWarn : .secondary,
-                  running: status.phase == .running, action: onResync)
+                  note: note, noteColor: status.phase == .done ? .secondary : NightTheme.statusWarn,
+                  running: status.phase == .running) {
+            presses += 1
+            onResync()
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: presses)
         ActionRow(icon: "info.circle", title: "取り込みについて", action: onAbout)
     }
 }

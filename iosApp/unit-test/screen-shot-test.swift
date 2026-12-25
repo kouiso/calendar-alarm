@@ -41,6 +41,8 @@ final class ScreenShotTests: XCTestCase {
             .environmentObject(engine)
             .environmentObject(engine.store)
             .environmentObject(PermissionCenter())
+            .environmentObject(ManualSync())
+            .environmentObject(ToastCenter())
             .nightFont()
         // NOTE: 場面 (scene) に属さない窓は iOS 26 では何も描かれない
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -156,6 +158,7 @@ final class ScreenShotTests: XCTestCase {
         let states: [(String, ManualSyncStatus)] = [
             ("idle", ManualSyncStatus()), ("running", ManualSyncStatus(phase: .running, finishedAt: at)),
             ("done", ManualSyncStatus(phase: .done, finishedAt: at)), ("failed", ManualSyncStatus(phase: .failed, finishedAt: at)),
+            ("no-permission", ManualSyncStatus(phase: .noCalendarPermission, finishedAt: at)),
         ]
         for language in ["ja", "en"] {
             let locale = Locale(identifier: language)
@@ -178,6 +181,30 @@ final class ScreenShotTests: XCTestCase {
             try await shoot(
                 "settings-calendar-\(language)", SettingsView().environment(\.locale, locale),
                 width: 360, height: 2600, scrolledToEnd: true)
+        }
+    }
+
+    /// 予定の画面の ↻ と下の知らせ (#222)
+    func testManualSyncFeedback() async throws {
+        let messages: [(String, LocalizedStringResource)] = [
+            ("done", "取り込み直しました。"), ("no-permission", "カレンダーの許可が無いので、予定を取り込めません。"),
+            ("slow", "取り込みに時間がかかっています。終わったら知らせます。"),
+        ]
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("agenda-sync-idle-\(suffix)", AgendaView(), width: 320, style: style)
+            for (state, message) in messages {
+                let toast = ToastCenter(visible: .seconds(60))
+                toast.show(message)
+                try await shoot("toast-\(state)-\(suffix)", ToastView(center: toast), width: 320, height: 160, style: style)
+                try await shoot(
+                    "toast-\(state)-large-text-\(suffix)",
+                    ToastView(center: toast).dynamicTypeSize(.accessibility2), width: 320, height: 320, style: style)
+            }
+            for phase in [ManualSyncStatus.Phase.idle, .running] {
+                try await shoot(
+                    "sync-button-\(phase)-\(suffix)", SyncButton(status: ManualSyncStatus(phase: phase)) {},
+                    width: 120, height: 120, style: style)
+            }
         }
     }
 

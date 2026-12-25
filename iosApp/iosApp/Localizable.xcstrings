@@ -1288,6 +1288,86 @@
         }
       }
     },
+    "取り込み直しました。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported again."
+          }
+        }
+      }
+    },
+    "カレンダーの許可が無いので、予定を取り込めません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar permission is missing, so events cannot be imported."
+          }
+        }
+      }
+    },
+    "取り込みに時間がかかっています。終わったら知らせます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importing is taking a while. You will be told when it finishes."
+          }
+        }
+      }
+    },
+    "予定を取り込み直す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import events again"
+          }
+        }
+      }
+    },
+    "取り込み直しています": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importing"
+          }
+        }
+      }
+    },
+    "10秒後に鳴ります": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings in 10 seconds"
+          }
+        }
+      }
+    },
+    "地点を保存しました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Location saved"
+          }
+        }
+      }
+    },
+    "地点を消しました。天気は出しません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Location cleared. Weather is hidden."
+          }
+        }
+      }
+    },
     "取り込みについて": {
       "localizations": {
         "en": {

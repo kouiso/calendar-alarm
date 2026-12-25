@@ -1,18 +1,38 @@
+import EventKit
 import SwiftUI
 
-/// 手動の取り込み直しの状態
+/// 手動の取り込み直しの状態。自動の再同期は入れない
 struct ManualSyncStatus: Equatable {
-    enum Phase { case idle, running, done, failed }
+    enum Phase { case idle, running, done, noCalendarPermission, failed }
     var phase: Phase = .idle
     /// 最後にできた時刻。できなかった回では変えない
     var finishedAt: Date?
+
+    /// 終わった時に画面の下へ出す言葉。idle と running は nil
+    var message: LocalizedStringResource? {
+        switch phase {
+        case .idle, .running: return nil
+        case .done: return "取り込み直しました。"
+        case .noCalendarPermission: return "カレンダーの許可が無いので、予定を取り込めません。"
+        case .failed: return "取り込み直せませんでした。もう一度押してください。"
+        }
+    }
 }
 
-/// 手動の取り込み直しを1つずつ走らせ、結果を持つ。
+/// 手動の取り込み直しを1つずつ走らせ、結果を持つ。予定と設定の画面が同じ物を見る。
 /// NOTE: 再同期そのものは渡してもらう。Engine を作らずに、2度押しと失敗を試験で見るため
 @MainActor
 final class ManualSync: ObservableObject {
     @Published private(set) var status = ManualSyncStatus()
+    private let calendarReadable: () -> Bool
+    private let minimumRunning: Duration
+
+    /// 引数は試験の差し替え口。アプリは渡さない
+    init(calendarReadable: @escaping () -> Bool = { EKEventStore.authorizationStatus(for: .event) == .fullAccess },
+         minimumRunning: Duration = .milliseconds(400)) {
+        self.calendarReadable = calendarReadable
+        self.minimumRunning = minimumRunning
+    }
 
     /// 走っている最中なら何もせず false を返す。resync の nil は「できなかった」
     @discardableResult
@@ -21,15 +41,118 @@ final class ManualSync: ObservableObject {
         guard status.phase != .running else { return false }
         status.phase = .running
         Task {
+            // WHY: すぐ終わった時に、走っている印がちらついて見えないようにする
+            let shownUntil = ContinuousClock.now + minimumRunning
             // WHY: 予約を直せなかった時は nil が返る。そのまま「取り込み直しました」と出すと嘘になる
             let done = await resync() != nil
-            let now = Date()
-            status = ManualSyncStatus(phase: done ? .done : .failed, finishedAt: done ? now : status.finishedAt)
-            // WHY: 結果は押した後に遅れて出る。読み上げを使う人には、行の言葉が変わった事を知らせないと伝わらない
-            UIAccessibility.post(notification: .announcement, argument: done
-                ? String(localized: "取り込み直しました（\(now.formatted(date: .omitted, time: .shortened))）")
-                : String(localized: "取り込み直せませんでした。もう一度押してください。"))
+            try? await Task.sleep(until: shownUntil)
+            // WHY: 許可が無い時の再同期は、予定を読まずに単発アラームだけを予約し直して終わる
+            if !calendarReadable() {
+                status.phase = .noCalendarPermission
+            } else if done {
+                status = ManualSyncStatus(phase: .done, finishedAt: Date())
+            } else {
+                status.phase = .failed
+            }
         }
         return true
+    }
+}
+
+/// ↻ のボタン。走っている間は輪を出して押せない
+struct SyncButton: View {
+    let status: ManualSyncStatus
+    let action: () -> Void
+    @State private var presses = 0
+
+    var body: some View {
+        let running = status.phase == .running
+        Button {
+            presses += 1
+            action()
+        } label: {
+            Group {
+                if running {
+                    ProgressView()
+                } else {
+                    Image(systemName: "arrow.clockwise").foregroundStyle(.secondary)
+                }
+            }
+            // NOTE: 幅を 44 にすると、隣の切り替えの札が狭い画面で縮む
+            .frame(width: 32, height: 44)
+            .contentShape(Rectangle())
+        }
+        .disabled(running)
+        .accessibilityLabel(Text(running ? "取り込み直しています" : "予定を取り込み直す"))
+        .sensoryFeedback(.impact(weight: .light), trigger: presses)
+    }
+}
+
+/// 下タブの上に3秒出す短い帯。出す時に読み上げにも流す
+@MainActor
+final class ToastCenter: ObservableObject {
+    @Published private(set) var text: String?
+    private var hiding: Task<Void, Never>?
+    private let visible: Duration
+
+    /// 引数は試験の差し替え口。アプリは渡さない
+    init(visible: Duration = .seconds(3)) { self.visible = visible }
+
+    func show(_ message: LocalizedStringResource) {
+        let shown = String(localized: message)
+        text = shown
+        UIAccessibility.post(notification: .announcement, argument: shown)
+        hiding?.cancel()
+        hiding = Task {
+            // WHY: 次の知らせに替わった後、前の知らせの時間切れで消さない
+            guard (try? await Task.sleep(for: visible)) != nil else { return }
+            text = nil
+        }
+    }
+
+    func dismiss() {
+        hiding?.cancel()
+        text = nil
+    }
+}
+
+struct ToastView: View {
+    @ObservedObject var center: ToastCenter
+
+    var body: some View {
+        if let text = center.text {
+            SavedNoticeCapsule(text: text) { center.dismiss() }
+        }
+    }
+}
+
+/// 「テストで鳴らす」。押してから鳴るまでの10秒は押せず、待っている事を言葉で出す
+struct TestRingButton: View {
+    static let delayMillis: Int64 = 10_000
+    let onRing: () -> Void
+    // WHY: 別のタブへ移ると設定の画面は作り直される。@State だと、待っている間でも戻れば押せてしまう
+    @SceneStorage("testRingAtMillis") private var ringAtMillis = 0.0
+
+    var body: some View {
+        let waiting = ringAtMillis != 0
+        Button {
+            ringAtMillis = Double(Engine.nowMillis + Self.delayMillis)
+            onRing()
+        } label: {
+            HStack {
+                Image(systemName: "bell.and.waves.left.and.right").frame(width: 22).foregroundStyle(.secondary)
+                Text(waiting ? "10秒後に鳴ります" : "テストで鳴らす（10秒後）").font(NightTheme.font(13))
+                Spacer()
+            }
+        }
+        .disabled(waiting)
+        .task(id: ringAtMillis) {
+            guard waiting else { return }
+            // WHY: 端末の時計を戻された時に、10秒より長く押せないままにしない
+            let left = min(Int64(ringAtMillis) - Engine.nowMillis, Self.delayMillis)
+            // NOTE: 画面を離れて打ち切られた時は、残りの時間を戻った画面が待つ
+            guard (try? await Task.sleep(for: .milliseconds(max(left, 0)))) != nil else { return }
+            ringAtMillis = 0
+        }
     }
 }
