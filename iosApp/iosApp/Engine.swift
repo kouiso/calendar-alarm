@@ -296,8 +296,14 @@ final class Engine: ObservableObject {
     /// 予定ごとの指定を変えた後の再同期。その予定の予約まで直せたら true
     func resyncAfterEventChange(_ instanceKey: String, reason: String) async -> Bool {
         guard case .done(let result) = await resyncOutcome(reason: reason) else { return false }
-        return result.calendarRead && !result.refusedIds.union(result.waitingIds).contains { $0.hasPrefix("ev:\(instanceKey):") }
+        // WHY: 予定の時刻が動いていると、指定は動いた後のキーへ移り、断られた予約もそのキーで返る
+        let bookedKey = result.movedKeys[instanceKey] ?? instanceKey
+        return result.calendarRead && !result.refusedIds.union(result.waitingIds).contains { $0.hasPrefix("ev:\(bookedKey):") }
     }
+
+    /// 今の再同期で指定を付け替えた予定の、動く前のキー → 動いた後のキー。
+    /// WHY: 時計のずれでやり直すと、付け替えは前の試行で済んでいて、やり直しの試行からは分からない
+    private var movedKeys: [String: String] = [:]
 
     /// 再同期が OS の予約を入れた・取り消した回数
     private var bookingChanges = 0
@@ -315,6 +321,8 @@ final class Engine: ObservableObject {
         var refusedForPermission = false
         /// 予約の枠が空くのを待っている回の id
         var waitingIds: Set<String> = []
+        /// 指定を付け替えた予定の、動く前のキー → 動いた後のキー
+        var movedKeys: [String: String] = [:]
         /// 頼んでから終わるまでの間に、予約を入れた・入れ直した・取り消した回が1つでもあった
         var changed = false
     }
@@ -351,6 +359,7 @@ final class Engine: ObservableObject {
     /// 3回とも途中で時計がずれたら .stale。OS に入っている予約は残り、直すのは次の resync になる
     @discardableResult
     private func resyncNow(reason: String) async -> ResyncOutcome {
+        movedKeys = [:]
         for _ in 0..<Self.maxResyncAttempts {
             let outcome = await resyncOnce(reason: reason)
             if case .failed(.stale) = outcome { continue }
@@ -389,6 +398,7 @@ final class Engine: ObservableObject {
                 overrides: store.state.overrides, events: events, nowMillis: now, keepPastMillis: 86_400_000,
                 fromMillis: fromMillis, untilMillis: untilMillis, recurringSeries: recurringSeries)) {
                 store.applyOverrideCarry(carry)
+                movedKeys.merge(carry.moved) { _, new in new }
             } else {
                 store.audit("OVERRIDE_CARRY_FAIL", "shared carry returned nil")
             }
@@ -884,7 +894,8 @@ final class Engine: ObservableObject {
         return .done(ResyncResult(bookedIds: bookedIds, firstUnbookedMillis: Dictionary(unbooked, uniquingKeysWith: min),
                                   calendarRead: calendarsOk,
                                   refusedIds: refusedNotifyIds.union((refusedNow + refused).map { $0.id }),
-                                  refusedForPermission: refusedForPermission, waitingIds: waitingNotifyIds.union(waiting.map { $0.id })))
+                                  refusedForPermission: refusedForPermission, waitingIds: waitingNotifyIds.union(waiting.map { $0.id }),
+                                  movedKeys: movedKeys))
     }
 
     /// 前の回で取り消しきれなかったアラームが OS から消えていれば、一緒に入れた通知だけの行にする。

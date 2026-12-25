@@ -258,6 +258,7 @@ struct RootView: View {
             .presentationDetents([.medium])
         }
         .task { await asker.advance(center: permissions, engine: engine) }
+        .onChange(of: engine.alertingIds.isEmpty, initial: true) { _, idle in toast.covered = !idle }
         .onChange(of: engine.alertingIds.isEmpty) { _, idle in
             if idle { Task { await asker.advance(center: permissions, engine: engine) } }
         }

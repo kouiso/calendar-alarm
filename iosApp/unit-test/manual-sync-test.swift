@@ -143,6 +143,43 @@ final class ManualSyncTests: XCTestCase {
         XCTAssertNil(toast.text)
     }
 
+    /// 3秒が過ぎたのと同時に次の知らせへ替わると、待ちは取り消しで投げずに、ふつうに終わる
+    func testLaterToastIsNotHiddenByAWaitThatHadAlreadyEnded() async {
+        var timeouts: [CheckedContinuation<Void, Never>] = []
+        let toast = ToastCenter(wait: { _ in await withCheckedContinuation { timeouts.append($0) } })
+        toast.show("地点を保存しました")
+        let first = toast.hiding
+        while timeouts.isEmpty { await Task.yield() }
+        timeouts[0].resume()
+        toast.show("取り込み直しました。変更はありません。")
+        let second = toast.hiding
+        await first?.value
+        XCTAssertEqual(toast.text, String(localized: "取り込み直しました。変更はありません。"))
+        while timeouts.count < 2 { await Task.yield() }
+        timeouts[1].resume()
+        await second?.value
+        XCTAssertNil(toast.text)
+    }
+
+    /// 鳴動画面の裏で出すと、見えないまま3秒で消える
+    func testToastWaitsUntilTheRingingScreenCloses() async {
+        var waits = 0
+        let toast = ToastCenter(wait: { _ in waits += 1 })
+        toast.covered = true
+        toast.show("取り込みに時間がかかっています。終わったら知らせます。")
+        toast.show("取り込み直しました。変更はありません。")
+        XCTAssertNil(toast.text)
+        XCTAssertNil(toast.hiding)
+        toast.covered = false
+        XCTAssertEqual(toast.text, String(localized: "取り込み直しました。変更はありません。"))
+        await toast.hiding?.value
+        XCTAssertEqual(waits, 1)
+        XCTAssertNil(toast.text)
+        toast.covered = true
+        toast.covered = false
+        XCTAssertNil(toast.text, "1回だけ")
+    }
+
     /// 予約がとても遅い時は、押せるようになった後に前の回の答えが返る
     func testLateRefusalOfAnEarlierPressIsSilentAndKeepsTheLaterOneWaiting() async {
         var ringAt = 0.0

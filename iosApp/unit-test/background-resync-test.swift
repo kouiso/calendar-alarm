@@ -340,6 +340,41 @@ final class BackgroundResyncRunTests: XCTestCase {
         XCTAssertFalse(unread, "カレンダーを読めない回")
     }
 
+    /// 主催者が動かした予定を、動く前の一覧から変えた回の答え
+    private func changeAfterMove(refused: Bool) async -> Bool {
+        let key = addEvent(.alarm)
+        let start = Engine.nowMillis + 5 * 3_600_000
+        let moved = CalendarEventDTO(id: "e1", calendarId: "c1", title: "会議", startMillis: start, endMillis: start + 3_600_000, allDay: false)
+        calendar.eventsToReturn = [moved]
+        fake.refusesBooking = refused
+        let reflected = await change(key, to: .alarm)
+        XCTAssertEqual(Array(engine.store.state.overrides.keys), [moved.instanceKey])
+        return reflected
+    }
+
+    func testRefusalAfterTheEventMovedIsReported() async {
+        let reflected = await changeAfterMove(refused: true)
+        XCTAssertFalse(reflected)
+    }
+
+    /// 付け替えた回が時計のずれでやり直しになると、やり直しの回には付け替える物が残っていない
+    func testRefusalAfterTheEventMovedIsReportedEvenWhenTheResyncStartsOver() async {
+        let real = engine.clockMillis
+        var calls = 0
+        engine.clockMillis = {
+            calls += 1
+            return calls == 1 ? real() - 60_000 : real()
+        }
+        let reflected = await changeAfterMove(refused: true)
+        XCTAssertTrue(engine.store.state.audit.contains { $0.type == "RESYNC_STALE" })
+        XCTAssertFalse(reflected)
+    }
+
+    func testBookingAfterTheEventMovedIsReflected() async {
+        let reflected = await changeAfterMove(refused: false)
+        XCTAssertTrue(reflected)
+    }
+
     /// 予定の動作を変えて、その予定の予約まで直せたかを返す
     private func change(_ key: String, to action: EventAction) async -> Bool {
         engine.store.updateOverride(instanceKey: key) { $0.action = action.rawValue }

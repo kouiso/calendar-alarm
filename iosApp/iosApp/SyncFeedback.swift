@@ -104,6 +104,16 @@ struct SyncButton: View {
 final class ToastCenter: ObservableObject {
     @Published private(set) var text: String?
     private(set) var hiding: Task<Void, Never>?
+    /// 鳴動画面が上を覆っているか。
+    /// WHY: 覆われた帯は見えないまま3秒で消える。その間の知らせは最後の1つだけ持ち、閉じた時に出して読み上げる
+    var covered = false {
+        didSet {
+            guard !covered, let text = held else { return }
+            held = nil
+            show(text: text)
+        }
+    }
+    private var held: String?
     private let visible: Duration
     private let wait: (Duration) async throws -> Void
 
@@ -117,12 +127,13 @@ final class ToastCenter: ObservableObject {
 
     /// 訳し終えた言葉を出す。前の知らせが出ていれば替える
     func show(text shown: String) {
+        guard !covered else { return held = shown }
         text = shown
         UIAccessibility.post(notification: .announcement, argument: shown)
         hiding?.cancel()
         hiding = Task {
-            // WHY: 次の知らせに替わった後、前の知らせの時間切れで消さない
-            guard (try? await wait(visible)) != nil else { return }
+            // WHY: 次の知らせに替わった後、前の知らせの時間切れで消さない。待ち終わった直後に替わると、待ちは投げずに終わる
+            guard (try? await wait(visible)) != nil, !Task.isCancelled else { return }
             text = nil
         }
     }
