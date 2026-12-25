@@ -1,53 +1,20 @@
 package com.calendaralarm
 
-import android.content.ContentProvider
-import android.content.ContentValues
-import android.content.Context
-import android.database.Cursor
-import android.database.MatrixCursor
-import android.net.Uri
-import android.provider.CalendarContract
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.datastore.preferences.core.edit
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
-import com.calendaralarm.data.AlarmRepository
-import com.calendaralarm.data.SettingsRepository
-import com.calendaralarm.data.calendar.CalendarContractReader
-import com.calendaralarm.data.db.AppDatabase
-import com.calendaralarm.data.settingsDataStore
-import com.calendaralarm.engine.AlarmScheduler
-import com.calendaralarm.ui.theme.CalendarAlarmTheme
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -55,100 +22,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "ja-w360dp-h740dp-xhdpi")
-class ManualSyncScreenTest {
-    @OptIn(ExperimentalTestApi::class)
-    @get:Rule
-    val compose = createEmptyComposeRule(effectContext = StandardTestDispatcher())
-
-    /** 「会議」1件だけを返す端末カレンダー。broken なら予定を読めない */
-    private class MeetingProvider : ContentProvider() {
-        companion object {
-            var eventStart = 0L
-            var broken = false
-        }
-        override fun onCreate() = true
-        override fun query(
-            uri: Uri, projection: Array<out String>?, selection: String?,
-            selectionArgs: Array<out String>?, sortOrder: String?,
-        ): Cursor {
-            val path = uri.path.orEmpty()
-            if (broken && path.contains("instances")) throw IllegalStateException("provider is down")
-            val begin = eventStart
-            val row: Map<String, Any?>? = when {
-                path.contains("instances") -> mapOf(
-                    CalendarContract.Instances.EVENT_ID to 1L,
-                    CalendarContract.Instances.CALENDAR_ID to 1L,
-                    CalendarContract.Instances.TITLE to "会議",
-                    CalendarContract.Instances.BEGIN to begin,
-                    CalendarContract.Instances.END to begin + 3_600_000L,
-                    CalendarContract.Instances.ALL_DAY to 0,
-                    CalendarContract.Instances.SELF_ATTENDEE_STATUS to CalendarContract.Attendees.ATTENDEE_STATUS_NONE,
-                    CalendarContract.Instances.AVAILABILITY to CalendarContract.Events.AVAILABILITY_BUSY,
-                )
-                path.contains("calendars") -> mapOf(
-                    CalendarContract.Calendars._ID to 1L,
-                    CalendarContract.Calendars.CALENDAR_DISPLAY_NAME to "仕事",
-                    CalendarContract.Calendars.ACCOUNT_NAME to "work@example.com",
-                    CalendarContract.Calendars.CALENDAR_COLOR to 0,
-                    CalendarContract.Calendars.IS_PRIMARY to 1,
-                    CalendarContract.Calendars.VISIBLE to 1,
-                )
-                else -> null
-            }
-            val cols = (projection ?: emptyArray()).map { it }.toTypedArray()
-            val c = MatrixCursor(cols)
-            row?.let { r -> c.addRow(cols.map { r[it] }.toTypedArray()) }
-            return c
-        }
-        override fun getType(uri: Uri): String? = null
-        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
-        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
-        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
-    }
-
-
-    private lateinit var context: Context
-    private lateinit var db: AppDatabase
-    private lateinit var settings: SettingsRepository
-    private lateinit var scope: CoroutineScope
-    private lateinit var activity: ComponentActivity
-    private var permission = true
-
-    /** 再同期を途中で待たせる門 */
-    private val gate = CompletableDeferred<Unit>()
-
-    @Before
-    fun setup() {
-        context = ApplicationProvider.getApplicationContext()
-        runBlocking { context.settingsDataStore.edit { it.clear() } }
-        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
-        settings = SettingsRepository(context)
-        MeetingProvider.eventStart = System.currentTimeMillis() + 3 * 3_600_000L
-        MeetingProvider.broken = false
-        Robolectric.buildContentProvider(MeetingProvider::class.java).create(CalendarContract.AUTHORITY)
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    }
-
-    @After
-    fun tearDown() {
-        scope.cancel()
-        db.close()
-        runBlocking { context.settingsDataStore.edit { it.clear() } }
-    }
-
-    private fun show(dark: Boolean = false) {
-        RuntimeEnvironment.setQualifiers(if (dark) "+night" else "+notnight")
-        val repository = AlarmRepository(
-            db = db, scheduler = AlarmScheduler(context), calendarReader = CalendarContractReader(context), settings = settings,
-            hasCalendarPermission = { permission }, appScope = scope, restoreGate = gate,
-        )
-        activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        activity.setContent { CalendarAlarmTheme(darkTheme = dark) { MainScaffold(repository, settings) } }
-        waitFor(hasContentDescription(activity.getString(R.string.sync_now)))
-    }
-
-    private fun count(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().size
-    private fun waitFor(matcher: SemanticsMatcher) = compose.waitUntil(timeoutMillis = 15_000) { count(matcher) > 0 }
+class ManualSyncScreenTest : MainScaffoldTestBase() {
     private fun press() = compose.onNodeWithContentDescription(activity.getString(R.string.sync_now)).performClick()
 
     @Test

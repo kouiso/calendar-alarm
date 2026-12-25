@@ -31,6 +31,7 @@
     <string name="agenda_switch_all_muted">All alarms are muted. You can turn this off in Settings</string>
     <string name="agenda_switch_calendar_off">This calendar is set not to ring. Change it under Calendars in Settings</string>
     <string name="agenda_switch_event_fallback">event</string>
+    <string name="agenda_switch_failed">Could not change. Tap again.</string>
     <string name="agenda_switch_ring_for">Ring for %1$s</string>
     <string name="agenda_time_range">%1$s–%2$s</string>
     <string name="agenda_today">Today</string>
@@ -264,6 +265,7 @@
     <string name="settings_auto_snooze_count">%1$d×</string>
     <string name="settings_auto_snooze_limit">Auto-snooze limit</string>
     <string name="settings_background_image">Background image</string>
+    <string name="settings_background_failed">Could not load the image</string>
     <string name="settings_background_set">Background: set</string>
     <string name="settings_calendar_about">About importing</string>
     <string name="settings_calendar_about_body">Calendars of the accounts registered on this device are imported automatically, and so are changes to events. To apply a change right away, tap “Import again now”.\n\nFor Microsoft (Outlook / Exchange), turn on “Sync calendars” in the Outlook app, or add an Exchange account in the device settings.</string>
@@ -306,6 +308,7 @@
     <string name="settings_health_oem_note">On phones with their own power saving, also set this app to “Protected” in the maker\'s settings.</string>
     <string name="settings_health_open_permissions">Open permissions (allow all or one by one)</string>
     <string name="settings_health_test_ring">Test ring (in 10 seconds)</string>
+    <string name="settings_test_ring_pending">Rings in 10 seconds</string>
     <string name="settings_health_title">Ringing status</string>
     <string name="settings_ignore_dnd_hint_off">No ring during Do Not Disturb; only a notification is left</string>
     <string name="settings_ignore_dnd_preview_lead">If you turn it off</string>
@@ -458,6 +461,7 @@
     <string name="trouble_notif_ng">Notifications are off</string>
     <string name="trouble_notif_ok">Notifications are on</string>
     <string name="trouble_recheck">Check again</string>
+    <string name="trouble_rechecked">Checked again</string>
     <string name="trouble_state_info">Info</string>
     <string name="trouble_state_na">Not applicable</string>
     <string name="trouble_state_ng">Needs action</string>
@@ -540,6 +544,8 @@
     <string name="settings_ring_log_title">Alarm log</string>
     <string name="settings_weather_title">Show weather</string>
     <string name="settings_weather_location_title">Weather location</string>
+    <string name="settings_weather_saved">Location saved</string>
+    <string name="settings_weather_cleared">Location cleared. Weather is hidden.</string>
     <string name="settings_weather_header_hint">Shows today’s weather at the top of the events screen</string>
     <string name="settings_weather_alarm_screen_hint">Shows the weather on the ringing alarm screen</string>
     <!-- When each event rings and where the time comes from (#482) -->

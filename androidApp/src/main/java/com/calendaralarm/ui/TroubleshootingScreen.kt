@@ -254,6 +254,9 @@ fun TroubleshootingScreen(repository: AlarmRepository, settings: SettingsReposit
     val context = LocalContext.current
     var items by remember { mutableStateOf<List<TroubleshootItem>>(emptyList()) }
     var tick by remember { mutableStateOf(0) }
+    // ↻ を押した点検か。画面へ戻った時の点検では知らせない
+    var asked by remember { mutableStateOf(false) }
+    val snackbar = LocalAppSnackbar.current
     var showShare by remember { mutableStateOf(false) }
     LaunchedEffect(tick) {
         val st = runCatching { settings.flow.first() }.getOrNull()
@@ -262,6 +265,10 @@ fun TroubleshootingScreen(repository: AlarmRepository, settings: SettingsReposit
             vibrate = st?.vibrateWhileRinging ?: true,
             ignoreDnd = st?.ignoreDnd ?: true,
         )
+        if (!asked) return@LaunchedEffect
+        asked = false
+        // WHY: 状態が同じだと見た目が何も変わらず、押せたか分からない
+        snackbar?.showSnackbar(context.getString(R.string.trouble_rechecked))
     }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
@@ -273,7 +280,10 @@ fun TroubleshootingScreen(repository: AlarmRepository, settings: SettingsReposit
         items = items,
         settings = settings,
         onBack = onBack,
-        onRecheck = { tick++ },
+        onRecheck = {
+            asked = true
+            tick++
+        },
         onFix = { context.openSafely(it.fix) },
         onShare = { showShare = true },
     )

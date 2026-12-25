@@ -97,8 +97,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -139,6 +141,7 @@ import com.calendaralarm.ui.theme.StatusColors
 import com.google.android.gms.auth.api.identity.Identity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -158,6 +161,7 @@ fun SettingsScreen(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val snackbar = LocalAppSnackbar.current
     val prefs by settings.flow.collectAsState(initial = null)
 
     var calendars by androidx.compose.runtime.remember {
@@ -297,7 +301,16 @@ fun SettingsScreen(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(
-                            onClick = { scope.launch { settings.setWeatherLocation(loc) } },
+                            onClick = {
+                                scope.launch {
+                                    settings.setWeatherLocation(loc)
+                                    snackbar?.showSnackbar(
+                                        context.getString(
+                                            if (loc.isBlank()) R.string.settings_weather_cleared else R.string.settings_weather_saved,
+                                        ),
+                                    )
+                                }
+                            },
                         ) { Text(stringResource(R.string.common_save)) }
                     }
                     // ヘッダー予報。何が変わるかを一行で添える (#482)
@@ -704,23 +717,19 @@ private fun RingStatusCard(
             // 鳴らない時の最終確認: 実際に10秒後に鳴らして経路全体を確かめる。全部 OK の時も出す
             val testScope = rememberCoroutineScope()
             val testTitle = stringResource(R.string.ask_test_ring_label)
-            TextButton(
-                onClick = {
+            TestRingButton(
+                onRing = {
                     testScope.launch {
                         repository.scheduleAdhoc(
                             AlarmExpander.timerInstance(
-                                durationMillis = 10_000L,
+                                durationMillis = TEST_RING_DELAY_MS,
                                 now = Clock.System.now(),
                             ).copy(title = testTitle),
                         )
                     }
                 },
                 modifier = Modifier.padding(horizontal = 6.dp),
-            ) {
-                Icon(Icons.Default.Alarm, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.settings_health_test_ring))
-            }
+            )
             Row(
                 Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1711,6 +1720,33 @@ internal fun ThemeSwatchRow(
     }
 }
 
+private const val TEST_RING_DELAY_MS = 10_000L
+
+/** 「テストで鳴らす」。押してから鳴るまでの10秒は押せず、待っている事を言葉で出す (#222) */
+@Composable
+private fun TestRingButton(onRing: () -> Unit, modifier: Modifier = Modifier) {
+    // WHY: 設定は流せる一覧なので、remember だと行が外れて戻った時に、待っている間でも押せてしまう
+    var ringAtMillis by rememberSaveable { mutableStateOf(0L) }
+    androidx.compose.runtime.LaunchedEffect(ringAtMillis) {
+        // WHY: 端末の時計を戻された時に、10秒より長く押せないままにしない
+        delay((ringAtMillis - System.currentTimeMillis()).coerceAtMost(TEST_RING_DELAY_MS))
+        ringAtMillis = 0L
+    }
+    val waiting = ringAtMillis != 0L
+    TextButton(
+        onClick = {
+            ringAtMillis = System.currentTimeMillis() + TEST_RING_DELAY_MS
+            onRing()
+        },
+        enabled = !waiting,
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Icon(Icons.Default.Alarm, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(if (waiting) R.string.settings_test_ring_pending else R.string.settings_health_test_ring))
+    }
+}
+
 /** テーマ10種 + カスタム背景画像。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1720,6 +1756,7 @@ private fun AppearanceCard(
     scope: kotlinx.coroutines.CoroutineScope,
     context: Context,
 ) {
+    val snackbar = LocalAppSnackbar.current
     // 画像はアプリ領域にコピーして file:// で保持する (URI権限の寿命問題を避ける)
     val pickImage = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -1735,7 +1772,11 @@ private fun AppearanceCard(
                         } ?: false
                     }.getOrDefault(false)
                 }
-                if (ok) settings.setBackgroundImageUri("file://${dest.absolutePath}")
+                if (ok) {
+                    settings.setBackgroundImageUri("file://${dest.absolutePath}")
+                } else {
+                    snackbar?.showSnackbar(context.getString(R.string.settings_background_failed))
+                }
             }
         }
     }

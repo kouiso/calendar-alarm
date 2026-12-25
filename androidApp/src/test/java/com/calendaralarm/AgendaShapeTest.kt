@@ -120,7 +120,7 @@ class AgendaShapeTest {
         // 切り替えは外の余白 2 を持つので、ボタンの端は 2 内側に来る
         val list = buttonBounds("一覧")
         val search = compose.onNodeWithContentDescription("予定を検索").bounds()
-        val sync = compose.onNodeWithContentDescription("同期").bounds()
+        val sync = compose.onNodeWithContentDescription("予定を取り込み直す").bounds()
         assertDp("切り替えの左", 18f, list.left.value)
         assertDp("同期の右", 344f, sync.right.value)
         assertDp("印の幅", 44f, search.width.value)
