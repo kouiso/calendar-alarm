@@ -143,7 +143,8 @@ final class Store: ObservableObject {
             reloadWaiting = true
             return
         }
-        saveQueue.sync {}
+        // WHY: 保存に失敗した後のディスクは手元より古い。読み直すと、OS に予約したタイマーの行が消え、止める術が無いまま鳴る
+        guard flush() else { return }
         load(isFirst: false)
     }
 

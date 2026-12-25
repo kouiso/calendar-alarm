@@ -786,22 +786,26 @@ final class Engine: ObservableObject {
     /// 今の設定でもその回を鳴らすかは、その回の時刻を「今」として同じ展開に聞く。時刻を変えた・切った・消した回は出てこない
     private static func standaloneRowsFromEarlierDay(_ request: ExpandRequest, scheduled: [String: ScheduledRecord],
                                                      desiredIds: Set<String>) -> [AlarmInstanceDTO] {
-        scheduled.values.filter { $0.state == .pending }.map { $0.instance }.filter { inst in
+        scheduled.values.filter { $0.state == .pending }.map { $0.instance }.compactMap { inst in
             guard inst.kind == "STANDALONE", inst.snoozeSeq == 0, inst.triggerAtMillis <= request.nowMillis,
-                  !desiredIds.contains(inst.id) else { return false }
+                  !desiredIds.contains(inst.id) else { return nil }
             var then = request
             then.events = []
             then.nowMillis = inst.triggerAtMillis
-            return SharedDomain.expand(then)?.instances.contains {
+            // 0時を過ぎてから名前やスヌーズの間隔を変えていることがあるので、手元の行ではなく展開した方を使う
+            var current = SharedDomain.expand(then)?.instances.first {
                 $0.triggerAtMillis == inst.triggerAtMillis
                     && ($0.id == inst.id || legacyRowId(sameOccurrenceAs: $0, in: scheduled) == inst.id)
-            } ?? false
+            }
+            current?.id = inst.id
+            return current
         }
     }
 
     /// 見張りの予約 (#136) を、無い時と残りが少ない時に置き直す。守る予約が1件も無い時は外す。
     /// WHY: 拾い直しより前に置くと、途中でアプリが終わった時に、次の resync で「予約が消えた」証拠だけが無くなり、
-    /// 鳴っていない行が止めた扱いになる。なので resync の終わりに呼ぶ
+    /// 鳴っていない行が止めた扱いになる。なので resync の終わりに呼ぶ。
+    /// resync の途中で消えた見張りも、同じ理由でここでは置き直さない ([watch] は証拠を見た時の値)。次の resync が拾い直してから置く
     private func renewReservationWatch(_ watch: ReservationWatchState, nowMillis now: Int64) async {
         if watch == .unsupported || watch == .unreadable { return }
         // WHY: アラームを全部やめた人の端末に残すと、使っていないアプリの見張りが180日後に1回鳴る

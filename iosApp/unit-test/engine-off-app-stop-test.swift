@@ -782,6 +782,45 @@ final class EngineOffAppStopTests: XCTestCase {
         }
     }
 
+    /// 0時を過ぎてから名前とスヌーズの間隔を変えていたら、拾い直した回にも新しい方を使う
+    func testReservationLostBeforeMidnightRingsWithTheCurrentSettings() async throws {
+        let (alarmId, rowId) = try await bookLateEveningAlarm(repeatMode: "WEEKLY")
+        loseAllReservations()
+        setClock(minutesAfterMidnight: 5)
+        var alarm = try XCTUnwrap(engine.store.state.standaloneAlarms.first { $0.id == alarmId })
+        alarm.label = "renamed"
+        alarm.snoozeMinutes = 17
+        engine.store.upsertAlarm(alarm)
+
+        await engine.resync(reason: "test")
+
+        let row = try XCTUnwrap(engine.store.state.scheduled[rowId])
+        XCTAssertTrue(fake.scheduledIds.contains(rowId), "鳴らし直していない")
+        XCTAssertEqual(row.instance.title, "renamed")
+        XCTAssertEqual(row.instance.snoozeMinutes, 17)
+    }
+
+    /// 保存に失敗した後に読み直しても、OS に予約したタイマーの行を失わない
+    func testReloadKeepsTheTimerThatCouldNotBeSaved() async throws {
+        engine.store.mutate { _ in }
+        XCTAssertTrue(engine.store.flush())
+        let dir = storeURL.deletingLastPathComponent().path
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir)
+        let started = await engine.scheduleTimer(durationMillis: hour, label: "test")
+        XCTAssertTrue(started)
+        XCTAssertFalse(engine.store.flush(), "試験の前提: 保存は失敗している")
+
+        engine.store.reload()
+
+        XCTAssertEqual(engine.store.state.scheduled.values.filter { $0.instance.kind == "TIMER" }.count, 1, "タイマーの行を失った")
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir)
+        engine.store.mutate { _ in }
+        XCTAssertTrue(engine.store.flush(), "保存できるようになっても書けていない")
+        engine.store.reload()
+        XCTAssertEqual(engine.store.state.scheduled.values.filter { $0.instance.kind == "TIMER" }.count, 1)
+    }
+
     /// 0時前に鳴って止めた回は、0時を過ぎてから見つけても鳴らし直さない
     func testAlarmStoppedBeforeMidnightIsNotRungAgainAfterMidnight() async throws {
         for via in ["intent", "boot"] {
