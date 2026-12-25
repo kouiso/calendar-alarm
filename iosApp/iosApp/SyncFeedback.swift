@@ -163,11 +163,13 @@ struct TestRingButton: View {
     let onRefused: (LocalizedStringResource) -> Void
     // WHY: 別のタブへ移ると設定の画面は作り直される。@State だと、待っている間でも戻れば押せてしまう
     @SceneStorage("testRingAtMillis") private var ringAtMillis = 0.0
+    // WHY: 待ち終わった印は 0 に戻るので、それだけでは遅れて断られた回が最後の回か分からない
+    @SceneStorage("testRingLatestAtMillis") private var latestRingAtMillis = 0.0
 
     var body: some View {
         let waiting = ringAtMillis != 0
         Button {
-            Self.press($ringAtMillis, now: Engine.nowMillis, onRing: onRing, onRefused: onRefused)
+            Self.press($ringAtMillis, latest: $latestRingAtMillis, now: Engine.nowMillis, onRing: onRing, onRefused: onRefused)
         } label: {
             HStack {
                 Image(systemName: "bell.and.waves.left.and.right").frame(width: 22).foregroundStyle(.secondary)
@@ -195,18 +197,19 @@ struct TestRingButton: View {
         }
     }
 
-    /// 押した時の動き。[ringAt] は待っている回の鳴る時刻で、0 なら待っていない
+    /// 押した時の動き。[ringAt] は待っている回の鳴る時刻で、0 なら待っていない。[latest] は最後に押した回の鳴る時刻
     @MainActor @discardableResult
     static func press(
-        _ ringAt: Binding<Double>, now: Int64,
+        _ ringAt: Binding<Double>, latest: Binding<Double>, now: Int64,
         onRing: @escaping @MainActor () async -> Engine.TimerBooking, onRefused: @escaping (LocalizedStringResource) -> Void
     ) -> Task<Void, Never> {
         let mine = Double(now + delayMillis)
         ringAt.wrappedValue = mine
+        latest.wrappedValue = mine
         return Task {
             guard let message = message(for: await onRing()) else { return }
             // WHY: 遅れて断られた前の回が、押し直した後の回の待ちを消したり、失敗したように見せたりしない
-            guard ringAt.wrappedValue == mine || ringAt.wrappedValue == 0 else { return }
+            guard latest.wrappedValue == mine else { return }
             // WHY: 予約できないまま「10秒後に鳴ります」と出し続けると、鳴らない理由を探せない
             ringAt.wrappedValue = 0
             onRefused(message)

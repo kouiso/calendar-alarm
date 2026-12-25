@@ -158,6 +158,20 @@ class TestRingButtonTest : MainScaffoldTestBase() {
     }
 
     @Test
+    fun `後の回が待ち終わった後に前の回が断られても、知らせない`() {
+        val answers = showSlowlyRefusing(rounds = 2)
+        pressAndLetTimePass()
+        pressAndLetTimePass()
+        answers[0].complete(Unit)
+        compose.waitUntil(5_000) {
+            compose.settle()
+            refusals == 1
+        }
+        repeat(5) { compose.settle() }
+        assertEquals("後の回が失敗したように見える", 0, count(hasText(failed)))
+    }
+
+    @Test
     fun `遅れて断られても、押し直していなければ知らせる`() {
         val answers = showSlowlyRefusing(rounds = 1)
         pressAndLetTimePass()

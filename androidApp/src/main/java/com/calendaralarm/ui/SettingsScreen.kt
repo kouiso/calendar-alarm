@@ -1714,12 +1714,14 @@ internal const val TEST_RING_DELAY_MS = 10_000L
 
 /**
  * 「テストで鳴らす」。押してから鳴るまでの10秒は押せず、待っている事を言葉で出す (#222)。
- * [onRing] へ渡す関数は、断られた時に呼ぶ。もう次の回が始まっていて、知らせると紛らわしい時は false を返す
+ * [onRing] へ渡す関数は、断られた時に呼ぶ。次の回を押した後で、知らせると紛らわしい時は false を返す
  */
 @Composable
 internal fun TestRingButton(onRing: (onRefused: () -> Boolean) -> Unit, modifier: Modifier = Modifier) {
     // WHY: 設定は流せる一覧なので、remember だと行が外れて戻った時に、待っている間でも押せてしまう
     var ringAtMillis by rememberSaveable { mutableStateOf(0L) }
+    // WHY: 待ち終わった印は 0 に戻るので、それだけでは遅れて断られた回が最後の回か分からない
+    var latestRingAtMillis by rememberSaveable { mutableStateOf(0L) }
     androidx.compose.runtime.LaunchedEffect(ringAtMillis) {
         // WHY: 端末の時計を戻された時に、10秒より長く押せないままにしない
         delay((ringAtMillis - System.currentTimeMillis()).coerceAtMost(TEST_RING_DELAY_MS))
@@ -1730,12 +1732,13 @@ internal fun TestRingButton(onRing: (onRefused: () -> Boolean) -> Unit, modifier
         onClick = {
             val mine = System.currentTimeMillis() + TEST_RING_DELAY_MS
             ringAtMillis = mine
+            latestRingAtMillis = mine
             // WHY: 予約を断られたまま「10秒後に鳴ります」と出し続けると、鳴らない理由を探せない。
             // 遅れて断られた前の回は、押し直した後の回の待ちを消さず、失敗したようにも見せない
             onRing {
-                val replaced = ringAtMillis != mine && ringAtMillis != 0L
-                if (!replaced) ringAtMillis = 0L
-                !replaced
+                val latest = latestRingAtMillis == mine
+                if (latest) ringAtMillis = 0L
+                latest
             }
         },
         enabled = !waiting,

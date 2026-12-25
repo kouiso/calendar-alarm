@@ -147,10 +147,12 @@ final class ManualSyncTests: XCTestCase {
     func testLateRefusalOfAnEarlierPressIsSilentAndKeepsTheLaterOneWaiting() async {
         var ringAt = 0.0
         let mark = Binding(get: { ringAt }, set: { ringAt = $0 })
+        var latestAt = 0.0
+        let latest = Binding(get: { latestAt }, set: { latestAt = $0 })
         var answers: [CheckedContinuation<Engine.TimerBooking, Never>] = []
         var told: [String] = []
         func press(now: Int64) -> Task<Void, Never> {
-            TestRingButton.press(mark, now: now) {
+            TestRingButton.press(mark, latest: latest, now: now) {
                 await withCheckedContinuation { answers.append($0) }
             } onRefused: {
                 told.append(String(localized: $0))
@@ -172,10 +174,30 @@ final class ManualSyncTests: XCTestCase {
         XCTAssertEqual(told, [String(localized: TestRingButton.refusedMessage)])
     }
 
+    func testLateRefusalIsSilentAfterTheLaterPressFinishedWaiting() async {
+        var ringAt = 0.0
+        var latestAt = 0.0
+        var told: [String] = []
+        await TestRingButton.press(
+            Binding(get: { ringAt }, set: { ringAt = $0 }), latest: Binding(get: { latestAt }, set: { latestAt = $0 }), now: 0
+        ) {
+            // 答えを待つ間に、押し直した回が 10秒を待ち終えた
+            latestAt = 30_000
+            ringAt = 0
+            return .failed
+        } onRefused: {
+            told.append(String(localized: $0))
+        }.value
+        XCTAssertEqual(told, [], "後の回が失敗したように見える")
+    }
+
     func testLateRefusalIsToldWhenNotPressedAgain() async {
         var ringAt = 0.0
+        var latestAt = 0.0
         var told: [String] = []
-        await TestRingButton.press(Binding(get: { ringAt }, set: { ringAt = $0 }), now: 0) {
+        await TestRingButton.press(
+            Binding(get: { ringAt }, set: { ringAt = $0 }), latest: Binding(get: { latestAt }, set: { latestAt = $0 }), now: 0
+        ) {
             ringAt = 0
             return .failed
         } onRefused: {
