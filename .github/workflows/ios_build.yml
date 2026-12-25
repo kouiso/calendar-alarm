@@ -59,11 +59,15 @@ jobs:
         uses: actions/checkout@v7
 
       # WHY: Xcode のビルド手順が Gradle (:shared:embedAndSignAppleFrameworkForXcode) を呼ぶ
-      - name: Setup JDK
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
+      #      setup-java の temurin は runner に入っている JDK 17 を見つけられず毎回 api.adoptium.net へ聞くので、
+      #      その API が止まった日に HTTP 403 で落ちた。入っている物を直接使い、外へ取りに行かない
+      - name: Use the JDK 17 preinstalled on the runner
+        run: |
+          java_home="${JAVA_HOME_17_arm64:-$(/usr/libexec/java_home -F -v 17)}"
+          echo "Using: $java_home"
+          "$java_home/bin/java" -version 2>&1 | grep 'version "17\.'
+          echo "JAVA_HOME=$java_home" >> "$GITHUB_ENV"
+          echo "$java_home/bin" >> "$GITHUB_PATH"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
