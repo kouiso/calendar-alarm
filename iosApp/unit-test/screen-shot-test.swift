@@ -149,6 +149,37 @@ final class ScreenShotTests: XCTestCase {
         }
     }
 
+    /// カレンダーの操作の行 (#218)。押す前・取り込み中・終わった後・失敗した時と、設定の画面の中での並び
+    func testCalendarActionRows() async throws {
+        engine.store.setCalendars([CalendarSource(id: "work", name: "仕事", accountName: "work@example.com", color: 0)])
+        let at = Date(timeIntervalSince1970: 1_766_640_000)
+        let states: [(String, Bool, Date?, Bool)] = [
+            ("idle", false, nil, false), ("running", true, at, false), ("done", false, at, false), ("failed", false, at, true),
+        ]
+        for language in ["ja", "en"] {
+            let locale = Locale(identifier: language)
+            for (state, resyncing, last, failed) in states {
+                let rows = Card {
+                    VStack(spacing: 0) {
+                        CalendarActionRows(resyncing: resyncing, lastResyncAt: last, resyncFailed: failed, onResync: {}, onAbout: {})
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(Color(uiColor: .systemGroupedBackground))
+                .environment(\.locale, locale)
+                try await shoot("calendar-actions-\(language)-\(state)-light", rows, width: 320, height: 200)
+                try await shoot("calendar-actions-\(language)-\(state)-dark", rows, width: 320, height: 200, style: .dark)
+                try await shoot(
+                    "calendar-actions-\(language)-\(state)-large-text",
+                    rows.dynamicTypeSize(.accessibility2), width: 320, height: 420)
+            }
+            try await shoot(
+                "settings-calendar-\(language)", SettingsView().environment(\.locale, locale),
+                width: 360, height: 2600, scrolledToEnd: true)
+        }
+    }
+
     func testSettingsThemeMark() async throws {
         for theme in ["default", "indigo"] {
             engine.store.setThemeId(theme)

@@ -278,6 +278,16 @@
         }
       }
     },
+    "iPhone に登録したアカウントのカレンダーを全部読みます。予定の変更は、アプリを開いた時と、iPhone が許した時に裏で取り込みます。すぐ反映したい時は「今すぐ取り込み直す」を押してください。iCloud や Microsoft（Outlook・Exchange）のアカウントは、iPhone の「設定」のカレンダーのアカウントから足します。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All calendars of the accounts registered on your iPhone are read. Changes to events are imported when you open the app, and in the background when your iPhone allows it. To apply a change right away, tap “Import again now”. Add iCloud or Microsoft (Outlook / Exchange) accounts from the calendar accounts in the iPhone Settings."
+          }
+        }
+      }
+    },
     "iPhone のロックを解除してから、アプリを開き直してください。変わらない時は、iPhone を再起動してください。": {
       "localizations": {
         "en": {
@@ -594,16 +604,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gentle"
-          }
-        }
-      }
-    },
-    "アカウントを追加": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add an account"
           }
         }
       }
@@ -1098,12 +1098,12 @@
         }
       }
     },
-    "今すぐ再同期": {
+    "今すぐ取り込み直す": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sync now"
+            "value": "Import again now"
           }
         }
       }
@@ -1288,12 +1288,42 @@
         }
       }
     },
-    "取り込みの説明": {
+    "取り込みについて": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "About calendar import"
+            "value": "About importing"
+          }
+        }
+      }
+    },
+    "取り込み直しています…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importing…"
+          }
+        }
+      }
+    },
+    "取り込み直しました（%@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported again (%@)"
+          }
+        }
+      }
+    },
+    "取り込み直せませんでした。もう一度押してください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not import. Tap again."
           }
         }
       }
@@ -1676,6 +1706,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose a background image"
+          }
+        }
+      }
+    },
+    "見本の予定を入れる（開発用）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert sample events (debug)"
           }
         }
       }

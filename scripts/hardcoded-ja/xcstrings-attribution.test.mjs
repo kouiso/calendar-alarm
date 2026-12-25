@@ -54,3 +54,25 @@ test("設定の行の名前と説明は、画面の文字と同じ鍵で英語�
   });
   assert.deepEqual(untranslated, [], "英語の訳が無い名前");
 });
+
+test("カレンダーの操作は印だけにせず、言葉と英語の訳がある (#218)", () => {
+  const swift = readFileSync(join(root, "iosApp", "iosApp", "SettingsView.swift"), "utf8");
+  const keys = [
+    "今すぐ取り込み直す",
+    "取り込み直しています…",
+    "取り込み直しました（%@）",
+    "取り込み直せませんでした。もう一度押してください。",
+    "取り込みについて",
+    "iPhone に登録したアカウントのカレンダーを全部読みます。予定の変更は、アプリを開いた時と、iPhone が許した時に裏で取り込みます。すぐ反映したい時は「今すぐ取り込み直す」を押してください。iCloud や Microsoft（Outlook・Exchange）のアカウントは、iPhone の「設定」のカレンダーのアカウントから足します。",
+    "見本の予定を入れる（開発用）",
+  ];
+  // NOTE: 差し込みのある文は、Swift では %@ の所に式が入るので手前だけを見る
+  assert.deepEqual(keys.filter((key) => !swift.includes(`"${key.split("%@")[0]}`)), [], "SettingsView.swift に無い言葉");
+  const untranslated = keys.filter((key) => {
+    const en = xcstrings.strings[key]?.localizations?.en?.stringUnit;
+    return en?.state !== "translated" || !en.value || key.includes("%@") !== en.value.includes("%@");
+  });
+  assert.deepEqual(untranslated, [], "英語の訳が無い言葉");
+  // WHY: iPhone のアプリからはアカウントを足せない。押してもこのアプリの設定が開くだけの入口を戻さない
+  assert.ok(!swift.includes("person.badge.plus"), "アカウントを足す印が残っている");
+});

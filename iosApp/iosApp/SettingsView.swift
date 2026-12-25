@@ -16,7 +16,11 @@ struct SettingsView: View {
     /// 見逃しの24時間の窓を、設定を開いたままでも1分ごとに進める (予定画面と同じ)
     @State private var clockTick = Date()
     private static let minuteTimer = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
-    @State private var showAccountHelp = false
+    @State private var showImportHelp = false
+    @State private var resyncing = false
+    /// nil = この画面を開いてから、まだ取り込み直していない
+    @State private var lastResyncAt: Date?
+    @State private var resyncFailed = false
     @State private var showCodes = false
     @State private var photoItem: PhotosPickerItem? = nil
     @State private var weatherLocDraft = ""
@@ -448,23 +452,18 @@ struct SettingsView: View {
                         }
                     }
 
-                    // アカウント行 + 再同期
+                    // カレンダーの操作 (#218)。#205・#206 でカードが分かれても、カレンダーの欄の最後に置く
                     Card {
-                        HStack(spacing: 20) {
-                            IconBtn("person.badge.plus") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
-                                .accessibilityLabel("アカウントを追加")
-                            IconBtn("info.circle") { showAccountHelp = true }
-                                .accessibilityLabel("取り込みの説明")
-                            IconBtn("arrow.clockwise") { resync("manual") }
-                                .accessibilityLabel("今すぐ再同期")
+                        VStack(spacing: 0) {
+                            CalendarActionRows(resyncing: resyncing, lastResyncAt: lastResyncAt, resyncFailed: resyncFailed,
+                                               onResync: { importAgain() }, onAbout: { showImportHelp = true })
                             #if DEBUG
                             // 検証用: デモ予定を端末カレンダーへ投入して即 resync
-                            IconBtn("ladybug") {
+                            ActionRow(icon: "ladybug", title: "見本の予定を入れる（開発用）") {
                                 _ = engine.reader.seedDemoEvents()
-                                resync("debug-seed")
+                                Task { await engine.resync(reason: "debug-seed") }
                             }
                             #endif
-                            Spacer()
                         }
                     }
 
@@ -503,10 +502,10 @@ struct SettingsView: View {
             .sheet(isPresented: $showCodes) {
                 TitleCodesSheet()
             }
-            .alert("カレンダーの取り込み", isPresented: $showAccountHelp) {
+            .alert("取り込みについて", isPresented: $showImportHelp) {
                 Button("OK") {}
             } message: {
-                Text("アプリは端末に登録された全カレンダーを読みます。Microsoft (Outlook/Exchange) の予定は、iPhone の設定 → カレンダー → アカウント から追加すると自動で取り込まれます。")
+                Text("iPhone に登録したアカウントのカレンダーを全部読みます。予定の変更は、アプリを開いた時と、iPhone が許した時に裏で取り込みます。すぐ反映したい時は「今すぐ取り込み直す」を押してください。iCloud や Microsoft（Outlook・Exchange）のアカウントは、iPhone の「設定」のカレンダーのアカウントから足します。")
             }
         }
     }
@@ -780,7 +779,24 @@ struct SettingsView: View {
         }
     }
 
-    private func resync(_ reason: String) { Task { await engine.resync(reason: reason) } }
+    private func importAgain() {
+        // WHY: Task の中で印を立てると、始まる前の2度目の押しが通る
+        guard !resyncing else { return }
+        resyncing = true
+        resyncFailed = false
+        Task {
+            // WHY: 予約を直せなかった時は nil が返る。そのまま「取り込み直しました」と出すと嘘になる
+            let done = await engine.resync(reason: "manual") != nil
+            let now = Date()
+            if done { lastResyncAt = now }
+            resyncFailed = !done
+            resyncing = false
+            // WHY: 結果は押した後に遅れて出る。読み上げを使う人には、行の言葉が変わった事を知らせないと伝わらない
+            UIAccessibility.post(notification: .announcement, argument: done
+                ? String(localized: "取り込み直しました（\(now.formatted(date: .omitted, time: .shortened))）")
+                : String(localized: "取り込み直せませんでした。もう一度押してください。"))
+        }
+    }
 }
 
 /// アラーム音の画面 (#147, デザイン p147 の列2)。「iPhone の標準」→ 同梱の音の順のラジオの一覧と、
@@ -995,14 +1011,69 @@ struct IconRow<Content: View>: View {
     }
 }
 
-struct IconBtn: View {
+/// カレンダーの欄の最後の操作 (#218)
+struct CalendarActionRows: View {
+    let resyncing: Bool
+    let lastResyncAt: Date?
+    let resyncFailed: Bool
+    let onResync: () -> Void
+    let onAbout: () -> Void
+
+    /// WHY: 走っている間に前の回の結果が残っていると、もう終わったように見える
+    private var note: LocalizedStringKey? {
+        if resyncing { return nil }
+        if resyncFailed { return "取り込み直せませんでした。もう一度押してください。" }
+        guard let lastResyncAt else { return nil }
+        return "取り込み直しました（\(lastResyncAt, format: .dateTime.hour().minute())）"
+    }
+
+    var body: some View {
+        ActionRow(icon: "arrow.clockwise", title: resyncing ? "取り込み直しています…" : "今すぐ取り込み直す",
+                  note: note, noteColor: resyncFailed ? NightTheme.statusWarn : .secondary,
+                  running: resyncing, action: onResync)
+        ActionRow(icon: "info.circle", title: "取り込みについて", action: onAbout)
+    }
+}
+
+/// 印と言葉の1行の操作。running の間は印を回る輪に替え、押せなくする
+struct ActionRow: View {
     let icon: String
+    let title: LocalizedStringKey
+    var note: LocalizedStringKey?
+    var noteColor: Color = .secondary
+    var running = false
     let action: () -> Void
-    init(_ icon: String, action: @escaping () -> Void) { self.icon = icon; self.action = action }
+
     var body: some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 17)).foregroundStyle(NightTheme.indigo)
+            HStack(spacing: 12) {
+                Group {
+                    if running {
+                        ProgressView()
+                    } else {
+                        Image(systemName: icon).font(.system(size: 17)).foregroundStyle(NightTheme.indigo)
+                    }
+                }
+                .frame(width: 22)
+                // NOTE: 隣に同じ意味の言葉があるので、印は読み上げない
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(NightTheme.font(14)).foregroundStyle(.primary)
+                    if let note {
+                        Text(note).font(NightTheme.font(12)).foregroundStyle(noteColor)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            // WHY: 言葉の右の空いた所も押せるようにする
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .disabled(running)
     }
 }
 
