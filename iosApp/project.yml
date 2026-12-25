@@ -104,8 +104,10 @@ targets:
           - outfit_semibold.ttf
         BGTaskSchedulerPermittedIdentifiers:
           - com.calendaralarm.resync
+          - com.calendaralarm.refresh
         UIBackgroundModes:
           - processing
+          - fetch
         # 共有拡張から本体アプリを開くカスタムスキーム (メール→予定の受け渡し)
         CFBundleURLTypes:
           - CFBundleURLSchemes:

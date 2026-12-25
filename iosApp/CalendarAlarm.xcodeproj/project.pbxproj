@@ -47,6 +47,7 @@
 		6FD84B70A4880BED419DDD24 /* AgendaViewsIOS.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A431831DE81C49A75897127 /* AgendaViewsIOS.swift */; };
 		70C15B080DE1D75F672A4741 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = C59894E1200D6FB530B33BED /* Theme.swift */; };
 		7121EA4333EF57BBD17EF851 /* DiagnosticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3906726812F9FD3E5895AD2A /* DiagnosticsView.swift */; };
+		78280C4EB9D6C8A9516DAF66 /* BackgroundResync.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2ECA28A9688260ED04DE4F8 /* BackgroundResync.swift */; };
 		78335F051083F14CA2C916EE /* WeatherService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7384BC516B1FE4FB2F672E67 /* WeatherService.swift */; };
 		788880047F8040D8752FA52B /* preset_soft.caf in Resources */ = {isa = PBXBuildFile; fileRef = E7C5D66F21408C5AD19326EF /* preset_soft.caf */; };
 		7D6824287F17BB9DE8BEFE1C /* screen-shot-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6314AE2E5588D2541B98964B /* screen-shot-test.swift */; };
@@ -84,6 +85,7 @@
 		D2F71B9D368217654F47B9C9 /* preset_bell.caf in Resources */ = {isa = PBXBuildFile; fileRef = 2DD6E79FBFC46CEDCF7F7BF7 /* preset_bell.caf */; };
 		D5FE40480C851F233EFBA4B6 /* plex_sans_jp_light.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 93E52D4230819F38EC3DE33A /* plex_sans_jp_light.ttf */; };
 		E710C0FCC3752DD55B30D5BC /* engine-off-app-stop-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3DB907D283B90CDEE0E5F06 /* engine-off-app-stop-test.swift */; };
+		E77363658FD360E536AED5DB /* background-resync-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3F45D75F6AE1E5BF6EAB69B /* background-resync-test.swift */; };
 		F80482DAFCE18F31A2826D2E /* settings-chips-wrap-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91A7042FEAD9342E52818FED /* settings-chips-wrap-test.swift */; };
 		FD5F5F9529EEDE44FE18F446 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C4B1C1CFBE436D31467257B /* Models.swift */; };
 		FF30D6737C2B689164562259 /* repeat-anchor-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6464B22E89509B51558CFD5 /* repeat-anchor-test.swift */; };
@@ -194,6 +196,8 @@
 		CF4FE1923E95F87EA8A05028 /* outfit_extralight.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = outfit_extralight.ttf; sourceTree = "<group>"; };
 		D2AF8727D8A981996E1355D9 /* plex_sans_jp_regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = plex_sans_jp_regular.ttf; sourceTree = "<group>"; };
 		D2D9928A082C610D9B0A9D67 /* plex_sans_jp_semibold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = plex_sans_jp_semibold.ttf; sourceTree = "<group>"; };
+		D2ECA28A9688260ED04DE4F8 /* BackgroundResync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundResync.swift; sourceTree = "<group>"; };
+		D3F45D75F6AE1E5BF6EAB69B /* background-resync-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "background-resync-test.swift"; sourceTree = "<group>"; };
 		D6464B22E89509B51558CFD5 /* repeat-anchor-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "repeat-anchor-test.swift"; sourceTree = "<group>"; };
 		D8EB8DEF9DAD9CCF3FED35DE /* AlarmSoundLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmSoundLibrary.swift; sourceTree = "<group>"; };
 		D910DFCFDA9A98A380AC51E6 /* ring-history.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ring-history.swift"; sourceTree = "<group>"; };
@@ -246,6 +250,7 @@
 			isa = PBXGroup;
 			children = (
 				A22FA71EC8E0871C65511A60 /* alarm-sound-import-test.swift */,
+				D3F45D75F6AE1E5BF6EAB69B /* background-resync-test.swift */,
 				B25524C4E94C0B016A662710 /* bundled-sound-preset-test.swift */,
 				9DC0168732CA8F32750FBF0A /* diagnosis-test.swift */,
 				3FC45C6866584A2EEFC15281 /* engine-calendar-change-test.swift */,
@@ -318,6 +323,7 @@
 				718CE6D806B5B18E35707156 /* AlarmStopIntent.swift */,
 				E4F003771A83A79DB1D7C14D /* AlarmsView.swift */,
 				3D96813287BF7E5853BA4E0C /* Assets.xcassets */,
+				D2ECA28A9688260ED04DE4F8 /* BackgroundResync.swift */,
 				1664780F463A19E9DA0C56BA /* CalendarAlarmApp.swift */,
 				3906726812F9FD3E5895AD2A /* DiagnosticsView.swift */,
 				24F9472624F7ECEBFD26FF3E /* Engine.swift */,
@@ -602,6 +608,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				86B15B16E50DEF7BDFC0FC23 /* alarm-sound-import-test.swift in Sources */,
+				E77363658FD360E536AED5DB /* background-resync-test.swift in Sources */,
 				A311D5B040AD840D15A4F059 /* bundled-sound-preset-test.swift in Sources */,
 				2C48431DBDA0DF45F9D75583 /* diagnosis-test.swift in Sources */,
 				8DCABA2F2920308B62ED83F2 /* engine-calendar-change-test.swift in Sources */,
@@ -650,6 +657,7 @@
 				1FE6A64E84AB17C9C5EC1DEE /* AlarmSoundLibrary.swift in Sources */,
 				1CE003037AC626E59CCD42F8 /* AlarmStopIntent.swift in Sources */,
 				88AD950DD0441ABF8DBADCAE /* AlarmsView.swift in Sources */,
+				78280C4EB9D6C8A9516DAF66 /* BackgroundResync.swift in Sources */,
 				D00DDF3835BD77953502752A /* CalendarAlarmApp.swift in Sources */,
 				7121EA4333EF57BBD17EF851 /* DiagnosticsView.swift in Sources */,
 				4E39CD6EA7BC70A764AACD7A /* Engine.swift in Sources */,

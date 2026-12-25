@@ -302,6 +302,44 @@ final class DiagnosisPlanTests: XCTestCase {
         XCTAssertEqual(item?.title, "アプリの外で止めた扱いにした回数: 3")
     }
 
+    /// 裏の取り込み (#260) が動いているかを、最後の時刻と回数で見せる
+    func testBackgroundItemShowsTheLastRun() {
+        func detail(_ i: DiagnosisInput) -> String? { DiagnosisPlan.items(i).first { $0.id == "background" }?.detail }
+        var input = baseInput(usesRealAlarms: true)
+        XCTAssertEqual(detail(input), String(localized: "アプリを開いていなくても、予定の変更を定期的に取り込みます。裏で取り込んだ記録はまだありません。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。"))
+        input.lastBackgroundRunMillis = now - 3_600_000
+        input.backgroundRunsLastDay = 6
+        XCTAssertEqual(detail(input), String(localized: "アプリを開いていなくても、予定の変更を定期的に取り込みます。最後に裏で取り込んだのは \(DiagnosisPlan.hm(now - 3_600_000))（直近24時間で \(6) 回）。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。"))
+        XCTAssertEqual(DiagnosisPlan.items(input).first { $0.id == "background" }?.state, .ok)
+        input.backgroundRefreshAvailable = false
+        XCTAssertEqual(detail(input), "予定を変えた後は、一度アプリを開くとアラームが入り直します。")
+    }
+
+    func testBackgroundDetailHasEnglish() throws {
+        let path = try XCTUnwrap(Bundle(for: Engine.self).path(forResource: "en", ofType: "lproj"))
+        let en = try XCTUnwrap(Bundle(path: path))
+        for key in [
+            "アプリを開いていなくても、予定の変更を定期的に取り込みます。最後に裏で取り込んだのは %@（直近24時間で %lld 回）。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。",
+            "アプリを開いていなくても、予定の変更を定期的に取り込みます。裏で取り込んだ記録はまだありません。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。",
+        ] {
+            XCTAssertTrue(en.localizedString(forKey: key, value: "__missing__", table: nil).hasPrefix("Calendar changes are imported"), key)
+        }
+    }
+
+    /// 打ち切られた回は取り込めていないので、最後の時刻にも回数にも入れない
+    func testUnfinishedBackgroundRunsAreNotCounted() {
+        let day: Int64 = 24 * 60 * 60 * 1000
+        let runs = [
+            BackgroundRun(atMillis: now - day - 1, kind: "refresh", finished: true),
+            BackgroundRun(atMillis: now - day, kind: "processing", finished: true),
+            BackgroundRun(atMillis: now - 2_000, kind: "refresh", finished: true),
+            BackgroundRun(atMillis: now - 1_000, kind: "refresh", finished: false),
+        ]
+        XCTAssertEqual(DiagnosisPlan.lastBackgroundRun(runs), now - 2_000)
+        XCTAssertEqual(DiagnosisPlan.backgroundRunCount(runs, nowMillis: now), 2)
+        XCTAssertNil(DiagnosisPlan.lastBackgroundRun([runs[3]]))
+    }
+
     private func baseInput(usesRealAlarms: Bool) -> DiagnosisInput {
         DiagnosisInput(
             calendar: .granted, alarm: .granted, notify: .granted,

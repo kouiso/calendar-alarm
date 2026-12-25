@@ -1,5 +1,4 @@
 import SwiftUI
-import BackgroundTasks
 import UserNotifications
 import WidgetKit
 
@@ -55,7 +54,7 @@ struct CalendarAlarmApp: App {
                 options: []
             )
         ])
-        registerBackgroundTask()
+        BackgroundResync.register()
     }
 
     var body: some Scene {
@@ -68,6 +67,8 @@ struct CalendarAlarmApp: App {
                 .task {
                     NotificationPresenter.shared.engine = engine
                     engine.startCalendarChangeWatch { UIApplication.shared.applicationState == .active }
+                    // NOTE: simulator とバックグラウンド更新を切った端末では毎回失敗する。記録を埋めないよう、残すのは起動の時だけ
+                    for failure in BackgroundResync.submitAll() { engine.store.audit("BG_SUBMIT_ERR", failure) }
                     await engine.resync(reason: "app start")
                 }
                 .onChange(of: scenePhase) { _, phase in
@@ -75,6 +76,8 @@ struct CalendarAlarmApp: App {
                         // BG resync は別 Store で保存済み → 先にディスクを読み直してから resync
                         engine.store.reload()
                         Task { await engine.resync(reason: "foreground") }
+                    } else if phase == .background {
+                        BackgroundResync.submitAll()
                     }
                 }
                 // 時刻・タイムゾーンの手動変更を検知して予約を再展開する (#156)。
@@ -88,27 +91,6 @@ struct CalendarAlarmApp: App {
                     Task { await engine.resync(reason: "time change") }
                 }
         }
-    }
-
-    /// バックグラウンドでの定期リシンク (展開ホライズンの繰り上げ用)。
-    /// 登録だけでは実行されないので投入も行い、各実行の末尾で次回を再投入する。
-    private func registerBackgroundTask() {
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: "com.calendaralarm.resync", using: nil) { task in
-            guard let task = task as? BGProcessingTask else { return }
-            Task { @MainActor in
-                let engine = Engine()
-                await engine.resync(reason: "bg")
-                task.setTaskCompleted(success: true)
-                Self.scheduleNextBgTask()
-            }
-        }
-        Self.scheduleNextBgTask()
-    }
-
-    static func scheduleNextBgTask() {
-        let req = BGProcessingTaskRequest(identifier: "com.calendaralarm.resync")
-        req.earliestBeginDate = Date(timeIntervalSinceNow: 6 * 3600)
-        try? BGTaskScheduler.shared.submit(req)
     }
 }
 

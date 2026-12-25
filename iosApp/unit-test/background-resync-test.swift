@@ -1,0 +1,230 @@
+import XCTest
+import BackgroundTasks
+@testable import iosApp
+
+final class BackgroundResyncTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func testRefreshRequestUsesItsOwnIdentifierAndFifteenMinutes() {
+        let req = BackgroundResync.request(.refresh, now: now)
+        XCTAssertTrue(req is BGAppRefreshTaskRequest)
+        XCTAssertEqual(req.identifier, "com.calendaralarm.refresh")
+        XCTAssertEqual(req.earliestBeginDate, now.addingTimeInterval(900))
+    }
+
+    /// 識別子を変えると、端末に残っている投入済みの依頼と合わなくなる
+    func testProcessingRequestKeepsItsIdentifierAndSixHours() {
+        let req = BackgroundResync.request(.processing, now: now)
+        XCTAssertTrue(req is BGProcessingTaskRequest)
+        XCTAssertEqual(req.identifier, "com.calendaralarm.resync")
+        XCTAssertEqual(req.earliestBeginDate, now.addingTimeInterval(21_600))
+    }
+
+    /// 許した識別子に無い物を登録すると、OS が起動の所でアプリを落とす
+    func testInfoPlistPermitsBothIdentifiersAndModes() throws {
+        let bundle = Bundle(for: Engine.self)
+        let ids = try XCTUnwrap(bundle.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String])
+        XCTAssertEqual(Set(ids), Set(BackgroundResync.Kind.allCases.map(BackgroundResync.identifier)))
+        let modes = try XCTUnwrap(bundle.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String])
+        XCTAssertEqual(Set(modes), ["fetch", "processing"])
+    }
+}
+
+final class BackgroundRunStateTests: XCTestCase {
+    func testFinishOnceIsTrueOnlyTheFirstTime() {
+        let state = BackgroundRunState()
+        XCTAssertFalse(state.isFinished)
+        XCTAssertTrue(state.finishOnce())
+        XCTAssertTrue(state.isFinished)
+        XCTAssertFalse(state.finishOnce())
+    }
+}
+
+final class BackgroundRunLogTests: XCTestCase {
+    private var suite = ""
+    private var log: BackgroundRunLog!
+
+    override func setUpWithError() throws {
+        suite = "bg-run-test-\(UUID().uuidString)"
+        log = BackgroundRunLog(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+    }
+
+    override func tearDown() {
+        log.defaults.removePersistentDomain(forName: suite)
+    }
+
+    func testStartThenFinishMarksTheRun() {
+        XCTAssertEqual(log.entries, [])
+        log.start(kind: "refresh", atMillis: 100)
+        XCTAssertEqual(log.entries, [BackgroundRun(atMillis: 100, kind: "refresh", finished: false)])
+        log.finish(atMillis: 100)
+        XCTAssertEqual(log.entries, [BackgroundRun(atMillis: 100, kind: "refresh", finished: true)])
+    }
+
+    func testFinishWithUnknownTimeChangesNothing() {
+        log.start(kind: "refresh", atMillis: 100)
+        log.finish(atMillis: 999)
+        XCTAssertEqual(log.entries, [BackgroundRun(atMillis: 100, kind: "refresh", finished: false)])
+    }
+
+    func testLogKeepsTheNewestTwoHundred() {
+        for at in 1...205 { log.start(kind: "refresh", atMillis: Int64(at)) }
+        XCTAssertEqual(log.entries.count, 200)
+        XCTAssertEqual(log.entries.first?.atMillis, 6)
+        XCTAssertEqual(log.entries.last?.atMillis, 205)
+    }
+}
+
+private final class BackgroundResyncFakeScheduler: AlarmScheduler {
+    var usesRealAlarms: Bool { true }
+    var authorizationGranted: Bool { true }
+    var authorizationUndetermined: Bool { false }
+    func requestAuthorization() async {}
+
+    var booked: Set<String> = []
+    /// 予約を渡している最中に起きる事 (OS の打ち切り) を再現する
+    var whileBooking: (() -> Void)?
+
+    func schedule(_ inst: AlarmInstanceDTO, sound: String?) async throws -> String? {
+        whileBooking?()
+        // 取り消された Task の中では、本物の AlarmKit の予約も途中で落ちる
+        try Task.checkCancellation()
+        booked.insert(inst.id)
+        return ReservationUUID.from(inst.id).uuidString
+    }
+
+    func cancel(instanceId: String, reservationId: String?) async { booked.remove(instanceId) }
+
+    var liveReservationIdsIfReadable: Set<UUID>? { Set(booked.map(ReservationUUID.from)) }
+
+    func hasReservation(instanceId: String) async -> Bool { booked.contains(instanceId) }
+
+    func unreservedPendingIds(_ scheduled: [String: ScheduledRecord]) async -> Set<String>? {
+        ReservationGap.unreserved(scheduled) { booked.contains($0) }
+    }
+}
+
+/// 端末のカレンダーの予定が混ざると、予約の回数が変わる
+private final class BackgroundResyncNoCalendar: CalendarReading {
+    var authorizationGranted: Bool { true }
+    func calendars() -> [CalendarSource] { [] }
+    func events(from start: Date, to end: Date) -> [CalendarEventDTO] { [] }
+}
+
+/// 受け口が OS に返した物を、呼ばれた順に覚える
+private final class BackgroundTaskProbe: @unchecked Sendable {
+    private let lock = NSLock()
+    private var log: [String] = []
+    var expire: (@Sendable () -> Void)?
+
+    func add(_ event: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        log.append(event)
+    }
+
+    var events: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return log
+    }
+}
+
+/// 裏の再同期の流れ (#260)。BGTask は試験で作れないので、受け口の中身を直に呼ぶ
+@MainActor
+final class BackgroundResyncRunTests: XCTestCase {
+    private var suite = ""
+    private var log: BackgroundRunLog!
+    private var fake: BackgroundResyncFakeScheduler!
+    private var engine: Engine!
+    private var dir: URL!
+    private var storeURL: URL!
+
+    override func setUp() async throws {
+        suite = "bg-run-test-\(UUID().uuidString)"
+        log = BackgroundRunLog(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("bg-resync-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        storeURL = dir.appendingPathComponent("store.json")
+        fake = BackgroundResyncFakeScheduler()
+        engine = Engine(scheduler: fake, store: Store(fileURL: storeURL), notifications: FakeNotificationCenter(),
+                        calendar: BackgroundResyncNoCalendar())
+    }
+
+    override func tearDown() async throws {
+        log.defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    /// 予約が記録だけにある先のタイマー。再同期が拾い直して予約する
+    private func addTimer(_ id: String) {
+        engine.store.putScheduled(ScheduledRecord(
+            instance: AlarmInstanceDTO(id: id, triggerAtMillis: Engine.nowMillis + 3_600_000, title: id, kind: "TIMER"),
+            state: .pending))
+    }
+
+    private func handle(_ kind: BackgroundResync.Kind, _ probe: BackgroundTaskProbe) async {
+        let url = storeURL!
+        await BackgroundResync.handle(
+            kind: kind,
+            makeEngine: { self.engine },
+            log: log,
+            submitNext: { probe.add("submit \($0.rawValue)") },
+            onExpire: { probe.expire = $0 },
+            complete: { success in
+                let saved = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                probe.add("complete \(success) saved=\(saved.contains("\(BackgroundResync.resyncReason(kind)): desired="))")
+            })
+    }
+
+    func testRunRecordsAndResyncsWithItsReason() async {
+        await BackgroundResync.resyncAndRecord(kind: .refresh, engine: engine, log: log, isExpired: { false })
+
+        XCTAssertEqual(log.entries.map { $0.kind }, ["refresh"])
+        XCTAssertEqual(log.entries.map { $0.finished }, [true])
+        XCTAssertTrue(engine.store.state.audit.contains { $0.type == "RESYNC" && $0.detail.hasPrefix("bg refresh:") })
+    }
+
+    /// 画面の Engine が生きている間は、それをディスクの最新にして使う
+    func testRunUsesTheEngineOnScreen() {
+        engine.store.flush()
+        let other = Store(fileURL: storeURL)
+        other.setDefaultSnooze(45)
+        other.flush()
+        NotificationPresenter.shared.engine = engine
+        defer { NotificationPresenter.shared.engine = nil }
+
+        XCTAssertTrue(BackgroundResync.engineForRun() === engine)
+        XCTAssertEqual(engine.store.state.defaultSnoozeMinutes, 45)
+    }
+
+    /// 次の回の投入が先、保存を書き切ってから完了
+    func testNextRunIsSubmittedFirstAndCompletionComesAfterTheSave() async {
+        for kind in BackgroundResync.Kind.allCases {
+            let probe = BackgroundTaskProbe()
+            addTimer("tm:bg-\(kind.rawValue)")
+            fake.whileBooking = { probe.add("book") }
+
+            await handle(kind, probe)
+
+            XCTAssertEqual(probe.events, ["submit \(kind.rawValue)", "book", "complete true saved=true"])
+        }
+        XCTAssertEqual(log.entries.map { $0.finished }, [true, true])
+    }
+
+    /// 打ち切りは完了を1回だけ返し、途中の予約は最後まで入れる
+    func testExpirationCompletesOnceAndKeepsBookingTheRest() async {
+        let probe = BackgroundTaskProbe()
+        let ids: Set<String> = ["tm:bg-a", "tm:bg-b", "tm:bg-c"]
+        for id in ids { addTimer(id) }
+        fake.whileBooking = { probe.expire?() }
+
+        await handle(.refresh, probe)
+
+        XCTAssertEqual(probe.events, ["submit refresh", "complete false saved=false"])
+        XCTAssertEqual(fake.booked, ids)
+        XCTAssertTrue(ids.allSatisfy { engine.store.state.scheduled[$0]?.alarmKitId != nil })
+        XCTAssertEqual(log.entries.map { $0.finished }, [false])
+        XCTAssertEqual(engine.store.savedState()?.scheduled.count, 3)
+    }
+}
