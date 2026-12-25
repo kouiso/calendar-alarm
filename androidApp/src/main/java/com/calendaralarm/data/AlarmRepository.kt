@@ -1941,14 +1941,25 @@ class AlarmRepository(
             db.withTransaction {
                 // WHY: カレンダーを読む間に利用者が指定を変えていることがある。読んだ時の写しで書くと、その指定が消える (#222)
                 val current = db.eventOverrides().all().associateBy { it.instanceKey }
+                // WHY: 繰り返しは全部の回が同じだけずれた時に限り付け替える。変わった回だけを残すとその形が崩れ、
+                // 次の再同期でも移らない。予定ごと見送り、変えた後の再同期に新しい値でまとめて移させる。
+                // 消された指定は移す物が無いので、残りを見送る理由にしない
+                val changedSeries = carry.moved.keys
+                    .filter { old -> current[old].let { it != null && it != readRows[old] } }
+                    .map { it.substringBeforeLast(':') }.toSet()
                 carry.moved.forEach { (old, new) ->
-                    val row = current[old]
-                    // NOTE: 変わった指定は、変えた後の再同期が新しい値で付け替える
-                    if (row == null || row != readRows[old]) return@forEach
-                    if (new !in current) {
-                        db.eventOverrides().upsert(row.copy(instanceKey = new))
-                        moved++
-                    }
+                    val row = current[old] ?: return@forEach
+                    if (old.substringBeforeLast(':') in changedSeries) return@forEach
+                    // WHY: 動いた後の回に先に付いた指定は、触った項目だけを持つ。残りは前の指定で埋める。
+                    // 動作だけは埋めない。前の回の「鳴らさない」を写すと、いま触った回が黙って鳴らなくなる
+                    val newer = current[new]
+                    db.eventOverrides().upsert(
+                        newer?.copy(
+                            minutesBefore = newer.minutesBefore ?: row.minutesBefore,
+                            extraOffsetsCsv = newer.extraOffsetsCsv ?: row.extraOffsetsCsv,
+                        ) ?: row.copy(instanceKey = new),
+                    )
+                    moved++
                     db.eventOverrides().delete(old)
                 }
                 carry.dropped.forEach { db.eventOverrides().delete(it) }

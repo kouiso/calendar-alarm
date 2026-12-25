@@ -149,7 +149,11 @@ final class Engine: ObservableObject {
         for (id, rec) in store.state.scheduled {
             guard let state = live[ReservationUUID.from(id)] else {
                 // 通知のみの予定は、予約時に .fired で記録され、もともと AlarmKit に無い。止めたことにして履歴に載せない
-                if rec.instance.delivery == EventAction.notify.rawValue { continue }
+                if rec.instance.delivery == EventAction.notify.rawValue {
+                    // WHY: アラームだった時の「鳴動中」が残ると、この回の予約をもう取り消せない (#222)
+                    alertingIds.remove(id)
+                    continue
+                }
                 // AlarmKit から消えた = ユーザーがアラートUIで完全に止めた
                 if rec.state == .fired || rec.state == .snoozed {
                     let wasRinging = rec.state == .fired
@@ -701,25 +705,47 @@ final class Engine: ObservableObject {
         // 記録は元時刻のまま・OS予約だけ最速の未来時刻にずらして実際に鳴らす。
         // fired 済み扱いで UI だけ出すと、アプリ非前面では音も通知も出ず無言消費になる。
         let fireNowIds = Set(plan.toFireNow.map { $0.id })
+        var refusedForPermission = false
+        var refusedNotifyIds: Set<String> = []
+        var waitingNotifyIds: Set<String> = []
+        var uncancelledCount = 0
+        var notifyError: Error?
+        func bookNotification(_ inst: AlarmInstanceDTO, atMillis: Int64?) async {
+            do {
+                switch try await submitEventNotification(inst, atMillis: atMillis) {
+                case .booked:
+                    if let atMillis {
+                        store.audit("NOTIFY_SCHED", "\(inst.title) @\(Self.hm(atMillis))")
+                    } else {
+                        store.audit("NOTIFY", "\(inst.title)")
+                    }
+                case .alarmAlreadyRang: break
+                case .noRoom: waitingNotifyIds.insert(inst.id)
+                case .alarmRemains:
+                    refusedNotifyIds.insert(inst.id)
+                    uncancelledCount += 1
+                }
+            } catch {
+                refusedNotifyIds.insert(inst.id)
+                notifyError = error
+                refusedForPermission = refusedForPermission || Self.isMissingPermission(error)
+            }
+        }
+        // WHY: アラームから通知のみに変えた回は、枠を1つ空ける。時刻の順のままだと、それより早い枠待ちがこの回では入らない。
+        // ほかの通知は枠に関わらないので、過ぎた時刻のアラームより先には回さない
+        for inst in plan.toSchedule where silenced.contains(inst.id) && !settledMeanwhile(inst.id) {
+            await bookNotification(inst, atMillis: inst.triggerAtMillis)
+        }
+
         // 予約カウントは既存の AlarmKit 予約 (toCancel 消化後) から始める。
         // 新規分だけ数えると温存分と合算で上限を超えて SCHEDULE_ERR になる。
         var scheduledCount = reservedAlarmCount ?? 0
         var refusedNow: [AlarmInstanceDTO] = []
         var bookedIds: Set<String> = []
-        var refusedForPermission = false
-        var refusedNotifyIds: Set<String> = []
-        var notifyError: Error?
         for inst in plan.toFireNow where !settledMeanwhile(inst.id) {
             // NOTIFY 配信はアラーム予約ではなく即時通知に倒す
             if inst.delivery == EventAction.notify.rawValue {
-                do {
-                    try await submitEventNotification(inst, atMillis: nil)
-                    store.audit("NOTIFY", "\(inst.title)")
-                } catch {
-                    refusedNotifyIds.insert(inst.id)
-                    notifyError = error
-                    refusedForPermission = refusedForPermission || Self.isMissingPermission(error)
-                }
+                await bookNotification(inst, atMillis: nil)
                 continue
             }
             let shifted = AlarmInstanceDTO(
@@ -754,7 +780,7 @@ final class Engine: ObservableObject {
 
         // 未来分を時刻順に capacity まで予約 (スヌーズ子を最優先)
         let future = plan.toSchedule
-            .filter { !fireNowIds.contains($0.id) && $0.triggerAtMillis > now }
+            .filter { !fireNowIds.contains($0.id) && !silenced.contains($0.id) && $0.triggerAtMillis > now }
             .sorted { ($0.snoozeSeq > 0 ? Int64.min : $0.triggerAtMillis) < ($1.snoozeSeq > 0 ? Int64.min : $1.triggerAtMillis) }
         var waiting: [AlarmInstanceDTO] = []
         var refused: [AlarmInstanceDTO] = []
@@ -763,14 +789,7 @@ final class Engine: ObservableObject {
                 // NOTIFY は AlarmKit 枠を消費せず UN 通知として時刻指定で予約する。
                 // 発火時にアプリ側のコールバックは要らない — 記録は発火済み扱いで残し、
                 // 展開が同 id を再生しても terminalIds が蘇生を防ぐ。
-                do {
-                    try await submitEventNotification(inst, atMillis: inst.triggerAtMillis)
-                    store.audit("NOTIFY_SCHED", "\(inst.title) @\(Self.hm(inst.triggerAtMillis))")
-                } catch {
-                    refusedNotifyIds.insert(inst.id)
-                    notifyError = error
-                    refusedForPermission = refusedForPermission || Self.isMissingPermission(error)
-                }
+                await bookNotification(inst, atMillis: inst.triggerAtMillis)
                 continue
             }
             // NOTE: 時刻だけ変わった予約は OS の中で置き換わり、枠は増えない。待たせると前の時刻で鳴る
@@ -796,7 +815,13 @@ final class Engine: ObservableObject {
 
         // WHY: 通知の許可が無いと全部断られる。1件ずつ書くと、50件までの記録からほかの物が押し出される
         if let notifyError {
-            store.audit("SCHEDULE_ERR", "通知のみ \(refusedNotifyIds.count)件: \(notifyError.localizedDescription)")
+            store.audit("SCHEDULE_ERR", "通知のみ \(refusedNotifyIds.count - uncancelledCount)件: \(notifyError.localizedDescription)")
+        }
+        if uncancelledCount > 0 {
+            store.audit("SCHEDULE_ERR", "通知のみ \(uncancelledCount)件: 前のアラームを取り消せない")
+        }
+        if !waitingNotifyIds.isEmpty {
+            store.audit("CAPACITY_SKIP", "通知のみ \(waitingNotifyIds.count)件: 通知が予約の一覧に無いので、アラームを残した")
         }
 
         if let detail = CapacityWait.auditDetail(previous: store.state.capacityWait, waiting: waiting.count) {
@@ -831,7 +856,7 @@ final class Engine: ObservableObject {
         return .done(ResyncResult(bookedIds: bookedIds, firstUnbookedMillis: Dictionary(unbooked, uniquingKeysWith: min),
                                   calendarRead: calendarsOk,
                                   refusedIds: refusedNotifyIds.union((refusedNow + refused).map { $0.id }),
-                                  refusedForPermission: refusedForPermission, waitingIds: Set(waiting.map { $0.id })))
+                                  refusedForPermission: refusedForPermission, waitingIds: waitingNotifyIds.union(waiting.map { $0.id })))
     }
 
     /// 決着した行の状態。展開が同じ回をまた出しても鳴らさない
@@ -1563,8 +1588,25 @@ final class Engine: ObservableObject {
         return f.string(from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000))
     }
 
-    /// 予定の「通知のみ」アクションの通知を出す (atMillis=nil なら即時)。OS が受け付けなければ投げる
-    private func submitEventNotification(_ inst: AlarmInstanceDTO, atMillis: Int64?) async throws {
+    private enum EventNotificationResult {
+        case booked
+        /// 待つ間にアラームの方が鳴った (止めた後も含む)
+        case alarmAlreadyRang
+        /// 通知が OS の予約の一覧に載らなかった。アラームは残してある
+        case noRoom
+        /// OS がアラームを消さなかった
+        case alarmRemains
+    }
+
+    /// OS で今鳴っているか。
+    /// WHY: 鳴り始めの知らせが届くまでの間は、alertingIds にまだ載っていない
+    private func isRinging(_ id: String) -> Bool {
+        alertingIds.contains(id) || scheduler.observedStatesIfReadable?[ReservationUUID.from(id)] == .alerting
+    }
+
+    /// 予定の「通知のみ」アクションの通知を出す (atMillis=nil なら即時)。OS が受け付けなければ投げる。
+    /// 同じ回のアラームが入っていれば、通知が入ったのを確かめてから消す。消せない時は通知の方を下げ、二重に鳴らさない
+    private func submitEventNotification(_ inst: AlarmInstanceDTO, atMillis: Int64?) async throws -> EventNotificationResult {
         let content = UNMutableNotificationContent()
         content.title = inst.title
         content.body = inst.minutesBefore <= 0
@@ -1581,18 +1623,38 @@ final class Engine: ObservableObject {
             comps.timeZone = Calendar.current.timeZone
             trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
         }
-        let req = UNNotificationRequest(
-            identifier: "notify-\(inst.id)", content: content, trigger: trigger)
+        let requestId = "notify-\(inst.id)"
+        let req = UNNotificationRequest(identifier: requestId, content: content, trigger: trigger)
         // WHY: 断られた回を .fired で残すと使い切りに数えられ、許可を戻しても二度と予約されない。ここで投げて、行を書かずに終わる
         try await notifications.submit(req)
-        // WHY: アラームから通知のみに変えた回は、通知を受け付けてもらった後に消す。先に消すと、断られた時に両方無くなる。
-        // 待つ間に鳴り始めたアラームは止めず、行もそのまま残す
-        if settledMeanwhile(inst.id) || alertingIds.contains(inst.id) { return }
-        if let before = store.state.scheduled[inst.id], before.state == .pending, before.alarmKitId != nil {
-            await scheduler.cancel(instanceId: inst.id, reservationId: before.alarmKitId)
+        // WHY: アラームは、通知を受け付けてもらった後に消す。先に消すと、断られた時に両方無くなる。
+        // 受け付けた後でも、予約が64件を超えると OS は遠い物を黙って捨てるので、一覧に載ったかも見る。
+        // NOTE: 一覧を取れない時も空で返る。捨てられたのと見分けられないので、鳴る方 (アラーム) を残して次の再同期でやり直す
+        if hasAlarm(inst.id), atMillis != nil, await !notifications.pendingRequestIds().contains(requestId) {
+            notifications.removePending([requestId])
+            return .noRoom
+        }
+        if settledMeanwhile(inst.id) || isRinging(inst.id) {
+            notifications.removePending([requestId])
+            return .alarmAlreadyRang
+        }
+        if hasAlarm(inst.id) {
+            await scheduler.cancel(instanceId: inst.id, reservationId: store.state.scheduled[inst.id]?.alarmKitId)
+            // NOTE: 即時の通知はもう届いていて下げられない。行を残すと、再同期のたびにまた届く。
+            // 通知で鳴らす経路 (iOS 26 未満) の取り消しは OS の中で後から進み、直後の一覧にまだ残りうるので確かめない
+            if atMillis != nil, scheduler.usesRealAlarms, await scheduler.hasReservation(instanceId: inst.id) {
+                notifications.removePending([requestId])
+                return .alarmRemains
+            }
         }
         store.putScheduled(ScheduledRecord(instance: inst, state: .fired))
         bookingChanges += 1
+        return .booked
+    }
+
+    /// 鳴る前のアラームの予約が、記録の上であるか
+    private func hasAlarm(_ id: String) -> Bool {
+        store.state.scheduled[id].map { $0.state == .pending && $0.alarmKitId != nil } ?? false
     }
 
     /// MISSED になったアラームの通知 (通知権限がある時のみ実際に出る)。

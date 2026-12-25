@@ -115,7 +115,21 @@ private final class BackgroundResyncFakeScheduler: AlarmScheduler {
         return ReservationUUID.from(inst.id).uuidString
     }
 
-    func cancel(instanceId: String, reservationId: String?) async { booked.remove(instanceId) }
+    /// 本物と同じく、断っても呼び出し元には何も返さない
+    var refusesCancel = false
+
+    func cancel(instanceId: String, reservationId: String?) async {
+        if !refusesCancel { booked.remove(instanceId) }
+    }
+
+    /// OS で鳴っている予約
+    var ringing: Set<String> = []
+
+    var observedStatesIfReadable: [UUID: ObservedAlarmState]? {
+        Dictionary(uniqueKeysWithValues: booked.map { (ReservationUUID.from($0), ringing.contains($0) ? .alerting : .other) })
+    }
+
+    var reservedCountIfKnown: Int? { booked.count }
 
     var liveReservationIdsIfReadable: Set<UUID>? { Set(booked.map(ReservationUUID.from)) }
 
@@ -407,6 +421,89 @@ final class BackgroundResyncRunTests: XCTestCase {
         XCTAssertTrue(accepted)
         XCTAssertEqual(fake.booked, [])
         XCTAssertEqual(center.pending, ["notify-ev:\(key):b0"])
+    }
+
+    /// 消せたと数えると、記録に無いアラームが鳴り、通知も届く
+    func testAlarmThatTheSystemKeepsIsNotReportedAsReflected() async {
+        let key = addEvent(.alarm)
+        _ = await manualStatus()
+        fake.refusesCancel = true
+        for _ in 0..<2 {
+            let reflected = await change(key, to: .notify)
+            XCTAssertFalse(reflected)
+            XCTAssertEqual(rows(key).map { $0.state }, [.pending])
+            XCTAssertEqual(rows(key).map { $0.instance.delivery }, [EventAction.alarm.rawValue])
+            XCTAssertEqual(center.pending, [], "アラームと通知の両方が届く")
+        }
+        let refused = await manualStatus()
+        XCTAssertEqual(refused.phase, .refused)
+        XCTAssertFalse(refused.refusedForPermission, "許可のせいではない")
+        fake.refusesCancel = false
+        let reflected = await change(key, to: .notify)
+        XCTAssertTrue(reflected)
+        XCTAssertEqual(fake.booked, [])
+        XCTAssertEqual(center.pending, ["notify-ev:\(key):b0"])
+    }
+
+    /// 通知を渡している間に鳴り始めたアラームは、アプリへの知らせがまだ届いていなくても止めない
+    func testAlarmThatStartsRingingWhileSwitchingIsNotStopped() async {
+        let key = addEvent(.alarm)
+        _ = await manualStatus()
+        let id = "ev:\(key):b0"
+        center.whileListing = { [center, fake] in
+            if center?.pending.contains("notify-\(id)") == true { fake?.ringing = [id] }
+        }
+        _ = await change(key, to: .notify)
+        XCTAssertEqual(fake.ringing, [id])
+        XCTAssertEqual(fake.booked, [id])
+        XCTAssertEqual(rows(key).map { $0.instance.delivery }, [EventAction.alarm.rawValue])
+        XCTAssertEqual(center.pending, [], "鳴っているのに通知も届く")
+    }
+
+    /// OS の予約は64件まで。受け付けたと返した後に、遠い通知を黙って捨てる
+    func testAlarmStaysWhenTheSystemDropsTheNotification() async {
+        let key = addEvent(.alarm)
+        _ = await manualStatus()
+        center.whileListing = { [center] in center?.pending.removeAll { $0.hasPrefix("notify-") } }
+        let reflected = await change(key, to: .notify)
+        XCTAssertFalse(reflected)
+        XCTAssertEqual(fake.booked, ["ev:\(key):b0"])
+        XCTAssertEqual(rows(key).map { $0.state }, [.pending])
+        let waiting = await manualStatus()
+        XCTAssertEqual(waiting.phase, .done, "断られたのではなく、枠を待っている")
+        center.whileListing = nil
+        let accepted = await change(key, to: .notify)
+        XCTAssertTrue(accepted)
+        XCTAssertEqual(fake.booked, [])
+    }
+
+    /// 一覧を取れない時は、通知が入ったと確かめられない。鳴る方を残し、通知は下げる
+    func testAlarmStaysWhenTheListCannotBeRead() async {
+        let key = addEvent(.alarm)
+        _ = await manualStatus()
+        center.hidesPending = true
+        let reflected = await change(key, to: .notify)
+        XCTAssertFalse(reflected)
+        XCTAssertEqual(fake.booked, ["ev:\(key):b0"])
+        XCTAssertEqual(center.pending, [])
+    }
+
+    /// 通知のみに変えて空いた枠は、その予定より早い枠待ちが同じ回で使う
+    func testSlotFreedByANotificationIsUsedInTheSameResync() async {
+        let key = addEvent(.alarm)
+        for i in 1..<NotificationScheduler.maxCapacity { addTimer("tm:\(i)") }
+        _ = await manualStatus()
+        XCTAssertEqual(fake.booked.count, NotificationScheduler.maxCapacity)
+        addTimer("tm:late")
+        _ = await manualStatus()
+        XCTAssertFalse(fake.booked.contains("tm:late"))
+        XCTAssertEqual(engine.store.state.capacityWait?.count, 1)
+
+        let reflected = await change(key, to: .notify)
+        XCTAssertTrue(reflected)
+        XCTAssertTrue(fake.booked.contains("tm:late"))
+        XCTAssertEqual(fake.booked.count, NotificationScheduler.maxCapacity)
+        XCTAssertNil(engine.store.state.capacityWait)
     }
 
     /// iOS 26 未満はアラームも通知で鳴らす。識別子が違うので、片方を消してもう片方が残る

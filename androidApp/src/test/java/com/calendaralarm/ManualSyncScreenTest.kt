@@ -167,10 +167,17 @@ class ManualSyncScreenTest : MainScaffoldTestBase() {
         show(dark)
         waitFor(isToggleable())
         BoardShot.save(activity, "agenda-$tag-idle-$mode")
+        // WHY: 時計が自動で進む間は、試験の仕組みが終わらない動き (輪) を最初の1枚で止める
+        compose.mainClock.autoAdvance = false
         press()
-        waitFor(hasContentDescription(activity.getString(R.string.sync_in_progress)))
-        compose.waitForIdle()
+        compose.waitUntil(timeoutMillis = 15_000) {
+            compose.mainClock.advanceTimeByFrame()
+            count(hasContentDescription(activity.getString(R.string.sync_in_progress))) > 0
+        }
+        // NOTE: 輪は点から始まる。弧に伸びた所で写す
+        compose.mainClock.advanceTimeBy(600)
         BoardShot.save(activity, "agenda-$tag-running-$mode")
+        compose.mainClock.autoAdvance = true
         gate.complete(Unit)
         waitFor(hasText(activity.getString(R.string.sync_done_changed)))
         compose.mainClock.advanceTimeBy(500)

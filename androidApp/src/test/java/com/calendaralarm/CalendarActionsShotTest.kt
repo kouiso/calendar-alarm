@@ -42,6 +42,8 @@ class CalendarActionsShotTest {
         RuntimeEnvironment.setQualifiers(if (dark) "+night" else "+notnight")
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val activity = controller.get()
+        // WHY: 時計が自動で進む間は、試験の仕組みが終わらない動き (取り込み中の輪) を最初の1枚の点で止める
+        compose.mainClock.autoAdvance = false
         activity.setContent {
             CalendarAlarmTheme(darkTheme = dark) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -50,7 +52,9 @@ class CalendarActionsShotTest {
             }
         }
         compose.waitForIdle()
-        // NOTE: 試験の中では終わらない動きが止まるので、取り込み中の輪は描き始めの点で写る
+        // NOTE: 輪は点から始まる。弧に伸びた所で写す
+        compose.mainClock.advanceTimeBy(600)
+        compose.waitForIdle()
         val file = "$name-${if (dark) "dark" else "light"}"
         if (dialog) {
             val shown = ShadowDialog.getLatestDialog()?.window?.decorView
