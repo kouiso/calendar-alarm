@@ -212,6 +212,11 @@ final class ScreenShotTests: XCTestCase {
             }.dynamicTypeSize(type), width: 360)
             try await shoot("settings-top-\(suffix)", SettingsView().dynamicTypeSize(type), width: 360, height: 2600)
             try await shoot("settings-end-\(suffix)", SettingsView().dynamicTypeSize(type), width: 360, height: 2600, scrolledToEnd: true)
+            for mode in ["WEEKLY", "INTERVAL_DAYS"] {
+                let alarm = StandaloneAlarmDTO(hour: 6, minute: 30, daysOfWeek: ["MONDAY"], label: "起きる", repeatMode: mode)
+                // 320pt は、画面表示を拡大した iPhone の幅 (#204)
+                try await shoot("alarm-edit-\(mode)-\(suffix)", AlarmEditView(alarm: alarm, isNew: false).dynamicTypeSize(type), width: 320)
+            }
             try await shoot("settings-reminder-\(suffix)", ExtraReminderSheet(existing: [], onAdd: { _ in }).dynamicTypeSize(type), width: 360)
         }
     }

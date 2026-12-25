@@ -246,19 +246,17 @@ struct AlarmEditView: View {
                                 Text("月ごと").tag("INTERVAL_MONTHS")
                             }.pickerStyle(.menu).labelsHidden()
                             if alarm.effectiveRepeatMode == "WEEKLY" {
-                                HStack(spacing: 6) {
-                                    ForEach(Self.weekdays, id: \.self) { wd in
-                                        let on = alarm.daysOfWeek.contains(wd)
-                                        Button {
-                                            if on { alarm.daysOfWeek.remove(wd) } else { alarm.daysOfWeek.insert(wd) }
-                                        } label: {
-                                            Text(AlarmsView.weekdayShort(wd))
-                                                .font(NightTheme.font(13, weight: .medium))
-                                                .frame(width: 32, height: 32)
-                                                .background(on ? NightTheme.indigo : Color(uiColor: .tertiarySystemGroupedBackground), in: Circle())
-                                                .foregroundStyle(on ? .white : .secondary)
-                                        }.buttonStyle(.plain)
-                                    }
+                                FlowChips(items: Self.weekdays) { wd in
+                                    let on = alarm.daysOfWeek.contains(wd)
+                                    Button {
+                                        if on { alarm.daysOfWeek.remove(wd) } else { alarm.daysOfWeek.insert(wd) }
+                                    } label: {
+                                        Text(AlarmsView.weekdayShort(wd))
+                                            .font(NightTheme.font(13, weight: .medium))
+                                            .frame(minWidth: 32, minHeight: 32)
+                                            .background(on ? NightTheme.indigo : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
+                                            .foregroundStyle(on ? .white : .secondary)
+                                    }.buttonStyle(.plain)
                                 }
                             }
                             // 起点日: 毎月=この「日」、周期=この日から数える
@@ -271,17 +269,15 @@ struct AlarmEditView: View {
                             }
                             if ["INTERVAL_DAYS", "INTERVAL_WEEKS", "INTERVAL_MONTHS"]
                                 .contains(alarm.effectiveRepeatMode) {
-                                HStack(spacing: 8) {
-                                    ForEach([1, 2, 3, 5, 7, 10, 14, 30], id: \.self) { n in
-                                        let on = alarm.repeatInterval == n
-                                        Button { alarm.repeatInterval = n } label: {
-                                            Text("\(n)")
-                                                .font(NightTheme.font(12, weight: .medium))
-                                                .padding(.horizontal, 10).padding(.vertical, 6)
-                                                .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
-                                                .foregroundStyle(on ? NightTheme.indigo : .secondary)
-                                        }.buttonStyle(.plain)
-                                    }
+                                FlowChips(items: [1, 2, 3, 5, 7, 10, 14, 30], spacing: 8) { n in
+                                    let on = alarm.repeatInterval == n
+                                    Button { alarm.repeatInterval = n } label: {
+                                        Text("\(n)")
+                                            .font(NightTheme.font(12, weight: .medium))
+                                            .padding(.horizontal, 10).padding(.vertical, 6)
+                                            .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
+                                            .foregroundStyle(on ? NightTheme.indigo : .secondary)
+                                    }.buttonStyle(.plain)
                                 }
                             }
                         }
@@ -307,17 +303,15 @@ struct AlarmEditView: View {
                         }
                     }
                     iconRow("zzz") {
-                        HStack(spacing: 8) {
-                            ForEach([5, 10, 15], id: \.self) { m in
-                                let on = alarm.snoozeMinutes == m
-                                Button { alarm.snoozeMinutes = m } label: {
-                                    Text("\(m)分")
-                                        .font(NightTheme.font(12, weight: .medium))
-                                        .padding(.horizontal, 10).padding(.vertical, 6)
-                                        .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
-                                        .foregroundStyle(on ? NightTheme.indigo : .secondary)
-                                }.buttonStyle(.plain)
-                            }
+                        FlowChips(items: [5, 10, 15], spacing: 8) { m in
+                            let on = alarm.snoozeMinutes == m
+                            Button { alarm.snoozeMinutes = m } label: {
+                                Text("\(m)分")
+                                    .font(NightTheme.font(12, weight: .medium))
+                                    .padding(.horizontal, 10).padding(.vertical, 6)
+                                    .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
+                                    .foregroundStyle(on ? NightTheme.indigo : .secondary)
+                            }.buttonStyle(.plain)
                         }
                     }
                 }
