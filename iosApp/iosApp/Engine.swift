@@ -167,16 +167,22 @@ final class Engine: ObservableObject {
     private var calendarChangeCenter: NotificationCenter?
     /// 知らせをまとめるために待っている再同期。再同期を始める前に nil に戻す
     private var calendarChangePending: Task<Void, Never>?
+    /// まとめている知らせの最初の時刻と、待っている再同期を始める時刻 (起動からのナノ秒)
+    private var calendarChangeFirstAt: UInt64?
+    private var calendarChangeFireAt: UInt64 = 0
     private var calendarChangeDelayNanos: UInt64 = 2_000_000_000
+    private var calendarChangeMaxDelayNanos: UInt64 = 10_000_000_000
     private var calendarChangeIsForeground: @MainActor () -> Bool = { true }
 
     /// カレンダーの変更の知らせ (EKEventStoreChanged) の見張りを始める。もう始まっていれば何もしない。
-    /// [center] [delayNanos] は試験の差し替え口。アプリは [isForeground] だけを渡す
+    /// [center] [delayNanos] [maxDelayNanos] は試験の差し替え口。アプリは [isForeground] だけを渡す
     func startCalendarChangeWatch(center: NotificationCenter = .default, delayNanos: UInt64 = 2_000_000_000,
+                                  maxDelayNanos: UInt64 = 10_000_000_000,
                                   isForeground: @escaping @MainActor () -> Bool) {
         guard calendarChangeToken == nil else { return }
         calendarChangeCenter = center
         calendarChangeDelayNanos = delayNanos
+        calendarChangeMaxDelayNanos = maxDelayNanos
         calendarChangeIsForeground = isForeground
         calendarChangeToken = center.addObserver(forName: .EKEventStoreChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in self?.calendarChanged() }
@@ -187,22 +193,32 @@ final class Engine: ObservableObject {
     func stopCalendarChangeWatch() {
         calendarChangePending?.cancel()
         calendarChangePending = nil
+        calendarChangeFirstAt = nil
         if let token = calendarChangeToken { calendarChangeCenter?.removeObserver(token) }
         calendarChangeToken = nil
         calendarChangeCenter = nil
     }
 
     /// WHY: EventKit は1回の同期で知らせを続けて出すので、最後の知らせから待って1回だけ再同期する。
+    /// 知らせが途切れない間も予約が古いままにならないよう、最初の知らせから数えた上限を超えては待たない。
     /// 前面にいない時の知らせは捨てる。前面に戻った時に再同期するのと、裏では BG の resync が別の Engine で同じ保存ファイルを書くため
     private func calendarChanged() {
         guard calendarChangeToken != nil, calendarChangeIsForeground() else { return }
+        let now = DispatchTime.now().uptimeNanoseconds
+        let firstAt = calendarChangeFirstAt ?? now
+        let fireAt = min(now + calendarChangeDelayNanos, firstAt + calendarChangeMaxDelayNanos)
+        // NOTE: 上限まで延ばした待ちは、次の知らせで取り消さずそのまま流す
+        if calendarChangePending != nil, fireAt <= calendarChangeFireAt { return }
+        calendarChangeFirstAt = firstAt
+        calendarChangeFireAt = fireAt
         calendarChangePending?.cancel()
-        let delay = calendarChangeDelayNanos
+        let delay = fireAt - now
         calendarChangePending = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: delay)
             guard !Task.isCancelled, let self else { return }
             // WHY: 再同期の途中に来た次の知らせがこの Task を取り消すと、OS への予約の await が取り消しで落ちる
             self.calendarChangePending = nil
+            self.calendarChangeFirstAt = nil
             guard self.calendarChangeIsForeground() else { return }
             await self.resync(reason: "calendar change")
         }

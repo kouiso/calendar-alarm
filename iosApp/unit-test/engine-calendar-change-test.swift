@@ -38,13 +38,24 @@ private final class CalendarChangeFakeCalendar: CalendarReading {
     func events(from start: Date, to end: Date) -> [CalendarEventDTO] { eventsToReturn }
 }
 
+/// 見張りの登録の回数を数える
+private final class CountingNotificationCenter: NotificationCenter, @unchecked Sendable {
+    private(set) var addCount = 0
+
+    override func addObserver(forName name: NSNotification.Name?, object obj: Any?, queue: OperationQueue?,
+                              using block: @escaping @Sendable (Notification) -> Void) -> any NSObjectProtocol {
+        addCount += 1
+        return super.addObserver(forName: name, object: obj, queue: queue, using: block)
+    }
+}
+
 /// 前面にいる間に端末のカレンダーが変わったら、まとめて1回だけ再同期すること (#259)
 @MainActor
 final class EngineCalendarChangeTests: XCTestCase {
     private let delay: UInt64 = 50_000_000
     private let hour: Int64 = 3_600_000
     /// NOTE: .default を使うと、端末のカレンダーの本物の知らせが混ざる
-    private var center: NotificationCenter!
+    private var center: CountingNotificationCenter!
     private var engine: Engine!
     private var fake: CalendarChangeFakeScheduler!
     private var calendar: CalendarChangeFakeCalendar!
@@ -54,7 +65,7 @@ final class EngineCalendarChangeTests: XCTestCase {
     override func setUp() async throws {
         dir = FileManager.default.temporaryDirectory.appendingPathComponent("calendar-change-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        center = NotificationCenter()
+        center = CountingNotificationCenter()
         fake = CalendarChangeFakeScheduler()
         calendar = CalendarChangeFakeCalendar()
         engine = Engine(scheduler: fake, store: Store(fileURL: dir.appendingPathComponent("store.json")),
@@ -174,9 +185,23 @@ final class EngineCalendarChangeTests: XCTestCase {
     func testStartTwiceRegistersOnce() async throws {
         startWatch()
         startWatch()
+        XCTAssertEqual(center.addCount, 1)
         postChange()
         try await waitForResync()
         try await settle()
         XCTAssertEqual(resyncCount, 1)
+    }
+
+    /// NOTE: 知らせのたびに数え直すと、待ち (60秒) も上限も終わらず、3秒たっても再同期が走らない
+    func testChangesThatNeverPauseStillResyncAtTheLimit() async throws {
+        engine.startCalendarChangeWatch(center: center, delayNanos: 60_000_000_000, maxDelayNanos: 500_000_000) {
+            [unowned self] in self.inFront
+        }
+        let deadline = Date().addingTimeInterval(3)
+        while resyncCount == 0 && Date() < deadline {
+            postChange()
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertGreaterThanOrEqual(resyncCount, 1)
     }
 }
