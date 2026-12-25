@@ -180,6 +180,17 @@ final class ManualSyncTests: XCTestCase {
         XCTAssertNil(toast.text, "1回だけ")
     }
 
+    /// 出た直後に鳴り始めると、残りの時間が鳴動画面の裏で過ぎる
+    func testToastShownJustBeforeRingingComesBackAfterwards() async {
+        let toast = ToastCenter(wait: { _ in try await Task.sleep(for: .seconds(60)) })
+        toast.show("地点を保存しました")
+        toast.covered = true
+        XCTAssertNil(toast.text)
+        toast.covered = false
+        XCTAssertEqual(toast.text, String(localized: "地点を保存しました"))
+        toast.dismiss()
+    }
+
     /// 予約がとても遅い時は、押せるようになった後に前の回の答えが返る
     func testLateRefusalOfAnEarlierPressIsSilentAndKeepsTheLaterOneWaiting() async {
         var ringAt = 0.0

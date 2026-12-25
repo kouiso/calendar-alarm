@@ -105,12 +105,18 @@ final class ToastCenter: ObservableObject {
     @Published private(set) var text: String?
     private(set) var hiding: Task<Void, Never>?
     /// 鳴動画面が上を覆っているか。
-    /// WHY: 覆われた帯は見えないまま3秒で消える。その間の知らせは最後の1つだけ持ち、閉じた時に出して読み上げる
+    /// WHY: 覆われた帯は見えないまま3秒で消える。覆われた時に出ていた物と、その間に来た物は、
+    /// 最後の1つだけ持ち、閉じた時に出して読み上げる
     var covered = false {
         didSet {
-            guard !covered, let text = held else { return }
-            held = nil
-            show(text: text)
+            guard covered != oldValue else { return }
+            if covered {
+                held = text
+                dismiss()
+            } else if let last = held {
+                held = nil
+                show(text: last)
+            }
         }
     }
     private var held: String?
