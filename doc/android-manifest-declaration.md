@@ -59,6 +59,7 @@
 | 権限 | 使っている場所 | この行を消した時 | 審査で要る説明 | 持ち主の判断 |
 |---|---|---|---|---|
 | ACCESS_NETWORK_STATE | アプリのコードは直接使っていない（`ACCESS_NETWORK_STATE` と `ConnectivityManager` と `NetworkCapabilities` を `androidApp` と `shared` で検索して 0 件）。work-runtime がネットワーク条件つきの仕事の判定に使う | アプリの manifest に行が無いので消せない。合成後に入る | 申告の項目なし | |
+| com.calendaralarm.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION（2026-12-25 に release の APK で確かめて足した。#220） | アプリのコードは直接使っていない。androidx.core 1.17.0 が、アプリの中だけの受信を他アプリから守るために足す。定義するのもこのアプリ自身 | アプリの manifest に行が無いので消せない。合成後に入る | 申告の項目なし | |
 
 work-runtime 2.10.0 の manifest にある権限は WAKE_LOCK と ACCESS_NETWORK_STATE と RECEIVE_BOOT_COMPLETED と FOREGROUND_SERVICE の 4 つ。
 このうち 3 つ（WAKE_LOCK と RECEIVE_BOOT_COMPLETED と FOREGROUND_SERVICE）はアプリの manifest も宣言している（権限 #7 と #12 と #10）。
@@ -76,6 +77,6 @@ work-runtime 2.10.0 の manifest にある権限は WAKE_LOCK と ACCESS_NETWORK
 | 権限（`uses-permission`） | 14 | 14 | manifest の 6-28 行を数えた。#191 で足した分を含む。#212 子 B で REQUEST_IGNORE_BATTERY_OPTIMIZATIONS を消した後の数 |
 | サービス（`service`） | 3 | 3 | AlarmService と NotificationAlarmService と MailPrintService |
 | 受信（`receiver`） | 4 | 4 | AlarmReceiver と BootReceiver と TimeChangeReceiver と NextAlarmWidgetReceiver |
-| ライブラリが足す権限 | なし | 1 | ACCESS_NETWORK_STATE（上の節） |
+| ライブラリが足す権限 | なし | 2 | ACCESS_NETWORK_STATE と DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION（上の節） |
 
 アクティビティ（MainActivity と RingingActivity）は対象の外とした。#308 の範囲が権限とサービスの宣言のため。RingingActivity の `showWhenLocked` と `turnScreenOn`（60-61 行）は全画面の通知の申告で説明の材料になる。

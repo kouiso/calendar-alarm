@@ -31,6 +31,7 @@ case "$mode" in
     ./gradlew :androidApp:bundleRelease :androidApp:assembleRelease ${VERSION_CODE:+-PversionCode="$VERSION_CODE"} ${VERSION_NAME:+-PversionName="$VERSION_NAME"} --stacktrace
     test -s androidApp/build/outputs/mapping/release/mapping.txt || { echo 'R8 did not run: mapping.txt is missing for release' >&2; exit 1; }
     ;;
+  release-audit) bash scripts/release-audit.sh "$(from_caller "${2:?APK path required}")" "$(from_caller "${3:?mapping.txt path required}")" ;;
   i18n-check)
     # なぜ: 画面の日本語を Kotlin に直接書く増加を止める (#289)。Gradle 不要で数秒。先に検査器自身のテストを回す
     node --test scripts/hardcoded-ja/check.test.mjs

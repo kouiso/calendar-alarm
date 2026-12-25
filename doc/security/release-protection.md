@@ -75,7 +75,21 @@ AI を配る時は鍵をサーバー側に置く。その時に Play Integrity �
 
 ## 6. 配布の前の検査
 
-未実装（#220 の子 G3）。
+`scripts/release-audit.sh` が release の APK と mapping.txt を見る。1つでも落ちたら終了コードは 1。使い方は `doc/ci-local.md` の「release の配布物」。
+
+| 検査 | 確かめる事 |
+|---|---|
+| `not-debuggable` | debuggable でない |
+| `target-sdk` | 対象の SDK が `gradle/libs.versions.toml` と同じ |
+| `no-test-harness` | 試験用の操作口が入っていない |
+| `no-embedded-ai-key` | AI の鍵の形をした文字が dex に無い |
+| `r8-ran` | R8 が動いた（mapping.txt が空でない） |
+| `page-size-16k` | 圧縮していない `.so` が APK の中で 16 KB の境目に並んでいる |
+| `permissions-match` | 求める権限が `scripts/release-audit/expected-permissions.txt` と同じ |
+
+2026-12-25 に署名なしの release の APK で流し、7つとも通った。
+
+残り: Play 用の workflow（`play_bundle.yml`。#212 の子 D）はまだ無い。作る時に、成果物を残す前にこの検査を必ず通す。それまでは手元で AAB を作るたびに流す。
 
 ## 7. 弱点を見つけた時
 
