@@ -66,21 +66,24 @@ class AlarmSavedToastTest {
         val toastsAtDone = mutableListOf<String>()
         var done = 0
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        controller.get().setContent {
-            CalendarAlarmTheme(darkTheme = false) {
-                AlarmEditScreen(repository, app.container.settings, id, onDone = {
-                    if (ShadowToast.shownToastCount() > 0) toastsAtDone += ShadowToast.getTextOfLatestToast()
-                    done++
-                })
+        try {
+            controller.get().setContent {
+                CalendarAlarmTheme(darkTheme = false) {
+                    AlarmEditScreen(repository, app.container.settings, id, onDone = {
+                        if (ShadowToast.shownToastCount() > 0) toastsAtDone += ShadowToast.getTextOfLatestToast()
+                        done++
+                    })
+                }
             }
+            compose.waitUntil(5_000) { compose.onAllNodesWithText("試験").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("保存").performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitUntil(5_000) { done > 0 }
+            assertEquals(1, done)
+            assertEquals("知らせは1回", 1, ShadowToast.shownToastCount())
+        } finally {
+            // WHY: 画面が記録を読んでいる途中で DB を閉じると、その読み取りが落ちる。確かめが落ちた時も先に片付ける
+            controller.pause().stop().destroy()
         }
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("試験").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("保存").performSemanticsAction(SemanticsActions.OnClick)
-        compose.waitUntil(5_000) { done > 0 }
-        assertEquals(1, done)
-        assertEquals("知らせは1回", 1, ShadowToast.shownToastCount())
-        // WHY: 画面が記録を読んでいる途中で DB を閉じると、その読み取りが落ちて、関係の無い試験が失敗する
-        controller.pause().stop().destroy()
         return toastsAtDone
     }
 
