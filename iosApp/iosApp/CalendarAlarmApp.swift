@@ -102,7 +102,11 @@ struct CalendarAlarmApp: App {
 final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationPresenter()
     @MainActor weak var engine: Engine? {
-        didSet { flushWaiting() }
+        didSet {
+            // WHY: 裏の再同期や設定の変更が先に保存データを読むと、解除の知らせも前面化も無いまま使えるようになる
+            engine?.onSavedDataFirstRead = { [weak self] in self?.flushWaiting() }
+            flushWaiting()
+        }
     }
     /// 知らせを渡せる Engine。保存データを読めていない間は、渡しても当てる行が無く知らせが消えるので nil
     @MainActor private var readyEngine: Engine? {

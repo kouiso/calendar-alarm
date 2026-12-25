@@ -69,6 +69,9 @@ final class Engine: ObservableObject {
         sharedIfMade = engine
         return engine
     }
+    /// 読めていなかった保存データを初めて読めた時に呼ぶ。読めるまで待たせた通知の知らせを流す (NotificationPresenter)
+    var onSavedDataFirstRead: (() -> Void)?
+
     /// 試験が、端末の保存データと予約に触る本物を作らせずに差し替えるための口。アプリは触らない
     static var sharedIfMade: Engine?
 
@@ -93,7 +96,10 @@ final class Engine: ObservableObject {
         }
         // WHY: AlarmKit の知らせは状態が変わった時しか来ない。読めない間に鳴り始めたアラームは、読めた時に見直さないと
         // 鳴っているのに鳴動画面が出ず、アプリから止められない
-        self.store.onFirstRead = { [weak self] in self?.reconcileAlarmKitState() }
+        self.store.onFirstRead = { [weak self] in
+            self?.reconcileAlarmKitState()
+            self?.onSavedDataFirstRead?()
+        }
         observeAlarmUpdates()
     }
 
@@ -128,9 +134,17 @@ final class Engine: ObservableObject {
         }
     }
 
+    /// AlarmKit の一覧を読めず、見直しを飛ばした。知らせは状態が変わった時しか来ないので、次の resync でやり直す
+    private var missedReconcile = false
+
     private func reconcileAlarmKitState() {
         // NOTE: 一覧を読めない時に空として進むと、鳴動中とスヌーズ中の行を全部「止めた」にする
-        guard store.loadIfUnread(), let live = scheduler.observedStatesIfReadable else { return }
+        guard store.loadIfUnread() else { return }
+        guard let live = scheduler.observedStatesIfReadable else {
+            missedReconcile = true
+            return
+        }
+        missedReconcile = false
         // UUID→instanceId は全予約行を決定的 UUID で逆引き
         for (id, rec) in store.state.scheduled {
             guard let state = live[ReservationUUID.from(id)] else {
@@ -274,6 +288,10 @@ final class Engine: ObservableObject {
         let bookedIds: Set<String>
         /// アラームの id → 枠が足りないか予約を断られて、入らなかった回のうち一番早い時刻
         let firstUnbookedMillis: [Int64: Int64]
+        /// カレンダーの許可が無く、予定を読まずに終えたら false
+        var calendarRead = true
+        /// OS に予約を断られた件数。枠待ちは入れない
+        var refusedCount = 0
     }
 
     private func runExclusively(_ body: @escaping @MainActor () async -> Void) async {
@@ -317,6 +335,7 @@ final class Engine: ObservableObject {
     }
 
     private func resyncOnce(reason: String) async -> ResyncOutcome {
+        if missedReconcile { reconcileAlarmKitState() }
         let now = clockMillis()
         let horizon = now + Int64(horizonDays) * 86_400_000
         let zone = currentZone().identifier
@@ -740,7 +759,8 @@ final class Engine: ObservableObject {
         let unbooked = (refusedNow + waiting + refused).compactMap { inst in
             inst.standaloneAlarmId.map { ($0, inst.triggerAtMillis) }
         }
-        return .done(ResyncResult(bookedIds: bookedIds, firstUnbookedMillis: Dictionary(unbooked, uniquingKeysWith: min)))
+        return .done(ResyncResult(bookedIds: bookedIds, firstUnbookedMillis: Dictionary(unbooked, uniquingKeysWith: min),
+                                  calendarRead: calendarsOk, refusedCount: refusedNow.count + refused.count))
     }
 
     /// 前の日の遅い時刻に鳴るはずで、まだ決着していないアラームの回 (猶予の内)。

@@ -94,6 +94,7 @@ final class Store: ObservableObject {
     /// 保存は直列キューに流す。並列 detached だと古いスナップショットが後勝ちで残る
     /// (書き込み順序が呼び出し順と逆転する) のを防ぐため FIFO にする。
     private let saveQueue = DispatchQueue(label: "calendaralarm.store.save")
+    private let lastSave = LastSave()
 
     /// 保存データのファイルはあるのに、まだ1度も読めていない。再起動後の初めてのロック解除より前に、裏で起きた時など。
     /// WHY: この間の state は空で、本物ではない。書き出すと、解除された後にアラームと設定が全部消える。なので save は何も書かない
@@ -203,8 +204,9 @@ final class Store: ObservableObject {
         return try? JSONDecoder().decode(Persisted.self, from: data)
     }
 
-    /// 保存の列を書き切るまで待つ
-    func flush() { saveQueue.sync {} }
+    /// 保存の列を書き切るまで待つ。最後の保存がディスクに載らなかったら false
+    @discardableResult
+    func flush() -> Bool { saveQueue.sync { lastSave.succeeded } }
 
     /// 書き出しは直列キューで原子的に (tmp → rename)。呼び出し順=書き込み順なので最後の保存が常に最新。
     func save() {
@@ -219,11 +221,16 @@ final class Store: ObservableObject {
             Self.appendAudit(&state, "STORE_UNREAD", "保存データを読めない間の保存 \(skipped)件を書かなかった")
         }
         let snapshot = state
-        saveQueue.async { [fileURL] in
-            guard let data = try? JSONEncoder().encode(snapshot) else { return }
-            let tmp = fileURL.appendingPathExtension("tmp")
-            try? data.write(to: tmp, options: .atomic)
-            try? FileManager.default.replaceItemAt(fileURL, withItemAt: tmp)
+        saveQueue.async { [fileURL, lastSave] in
+            do {
+                let data = try JSONEncoder().encode(snapshot)
+                let tmp = fileURL.appendingPathExtension("tmp")
+                try data.write(to: tmp, options: .atomic)
+                _ = try FileManager.default.replaceItemAt(fileURL, withItemAt: tmp)
+                lastSave.succeeded = true
+            } catch {
+                lastSave.succeeded = false
+            }
         }
     }
 
@@ -756,4 +763,9 @@ struct CapacityWait: Codable, Hashable {
         guard let firstWaiting = waiting.min(), let lastReserved = reserved.max() else { return false }
         return firstWaiting < lastReserved
     }
+}
+
+/// 最後の保存の成否。Store.saveQueue の中だけで触る
+private final class LastSave: @unchecked Sendable {
+    var succeeded = true
 }

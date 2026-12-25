@@ -137,8 +137,9 @@ enum DiagnosisPlan {
     }
 
     /// NOTE: 途中で打ち切られた回 (finished = false) は、予定を取り込めたとは言えないので数えない
+    /// 時計を戻すと、前の回の時刻の方が大きくなる。記録は古い順なので並びで選ぶ
     static func lastBackgroundRun(_ runs: [BackgroundRun]) -> Int64? {
-        runs.filter { $0.finished }.map { $0.atMillis }.max()
+        runs.last { $0.finished }?.atMillis
     }
 
     static func backgroundRunCount(_ runs: [BackgroundRun], nowMillis: Int64) -> Int {

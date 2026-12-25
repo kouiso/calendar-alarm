@@ -340,6 +340,14 @@ final class DiagnosisPlanTests: XCTestCase {
         XCTAssertNil(DiagnosisPlan.lastBackgroundRun([runs[3]]))
     }
 
+    func testLastBackgroundRunFollowsTheOrderWhenTheClockWasSetBack() {
+        let runs = [
+            BackgroundRun(atMillis: now + 3_600_000, kind: "refresh", finished: true),
+            BackgroundRun(atMillis: now - 1_000, kind: "refresh", finished: true),
+        ]
+        XCTAssertEqual(DiagnosisPlan.lastBackgroundRun(runs), now - 1_000)
+    }
+
     private func baseInput(usesRealAlarms: Bool) -> DiagnosisInput {
         DiagnosisInput(
             calendar: .granted, alarm: .granted, notify: .granted,
@@ -681,6 +689,43 @@ final class NotificationWiringTests: XCTestCase {
         }
 
         XCTAssertEqual(store.state.scheduled["sa:7:u"]?.state, .fired)
+    }
+
+    /// 解除の知らせも前面化も無く、裏の再同期などが先に保存データを読んだ時も、待たせた知らせと「確認した」を1回だけ流す
+    func testPresenterFlushesWhenSomethingElseReadsTheSavedData() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("store-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let at = Engine.nowMillis - 60_000
+        let root = "ev:c1:e1:b0"
+        pendingRow("sa:8:v", at: at)
+        let saved = Store(fileURL: url)
+        saved.putScheduled(try XCTUnwrap(engine.store.state.scheduled["sa:8:v"]))
+        saved.mutate { $0.stopConfirms[root] = StopConfirmDTO(
+                rerings: 1, childId: "\(root):snz1", eventStartMillis: at, reringAtMillis: at, title: "朝") }
+        saved.flush()
+        var locked = true
+        let store = Store(fileURL: url) { file in
+            if locked { throw CocoaError(.fileReadNoPermission) }
+            return try Data(contentsOf: file)
+        }
+        let waking = Engine(scheduler: NotificationScheduler(port: center), store: store, notifications: center)
+        let presenter = NotificationPresenter()
+        presenter.engine = waking
+        presenter.deliver("sa:8:v", at: at + 500)
+        await presenter.confirmStop(root)
+
+        locked = false
+        store.loadIfUnread()
+
+        XCTAssertEqual(waking.store.state.scheduled["sa:8:v"]?.state, .fired)
+        let deadline = Date().addingTimeInterval(5)
+        while store.state.stopConfirms[root] != nil, Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertNil(store.state.stopConfirms[root], "待たせた「確認した」が流れていない")
+
+        store.mutate { $0.scheduled["sa:8:v"]?.state = .pending }
+        presenter.flushWaiting()
+        XCTAssertEqual(store.state.scheduled["sa:8:v"]?.state, .pending, "同じ知らせを2回流した")
+        withExtendedLifetime(waking) {}
     }
 
     func testPresenterRecordsDeliveryDirectlyOnceAttached() {

@@ -67,6 +67,17 @@ final class BackgroundRunLogTests: XCTestCase {
         XCTAssertEqual(log.entries, [BackgroundRun(atMillis: 100, kind: "refresh", finished: false)])
     }
 
+    /// 同じミリ秒に始まった2つの回を、互いの結果で上書きしない
+    func testRunsStartedInTheSameMillisecondAreClosedSeparately() {
+        let refresh = log.start(kind: "refresh", atMillis: 100)
+        let processing = log.start(kind: "processing", atMillis: 100)
+        log.finish(atMillis: refresh)
+        log.fail(atMillis: processing, reason: "stale")
+        XCTAssertEqual(log.entries.map { $0.kind }, ["refresh", "processing"])
+        XCTAssertEqual(log.entries.map { $0.finished }, [true, false])
+        XCTAssertEqual(log.entries.map { $0.failure }, [nil, "stale"])
+    }
+
     func testLogKeepsTheNewestTwoHundred() {
         for at in 1...205 { log.start(kind: "refresh", atMillis: Int64(at)) }
         XCTAssertEqual(log.entries.count, 200)
@@ -84,9 +95,11 @@ private final class BackgroundResyncFakeScheduler: AlarmScheduler {
     var booked: Set<String> = []
     /// 予約を渡している最中に起きる事 (OS の打ち切り) を再現する
     var whileBooking: (() -> Void)?
+    var refusesBooking = false
 
     func schedule(_ inst: AlarmInstanceDTO, sound: String?) async throws -> String? {
         whileBooking?()
+        if refusesBooking { throw SchedulerError.notAuthorized }
         // 取り消された Task の中では、本物の AlarmKit の予約も途中で落ちる
         try Task.checkCancellation()
         booked.insert(inst.id)
@@ -106,7 +119,7 @@ private final class BackgroundResyncFakeScheduler: AlarmScheduler {
 
 /// 端末のカレンダーの予定が混ざると、予約の回数が変わる
 private final class BackgroundResyncNoCalendar: CalendarReading {
-    var authorizationGranted: Bool { true }
+    var authorizationGranted = true
     func calendars() -> [CalendarSource] { [] }
     func events(from start: Date, to end: Date) -> [CalendarEventDTO] { [] }
 }
@@ -136,6 +149,7 @@ final class BackgroundResyncRunTests: XCTestCase {
     private var suite = ""
     private var log: BackgroundRunLog!
     private var fake: BackgroundResyncFakeScheduler!
+    private var calendar: BackgroundResyncNoCalendar!
     private var engine: Engine!
     private var dir: URL!
     private var storeURL: URL!
@@ -147,12 +161,13 @@ final class BackgroundResyncRunTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         storeURL = dir.appendingPathComponent("store.json")
         fake = BackgroundResyncFakeScheduler()
-        engine = Engine(scheduler: fake, store: Store(fileURL: storeURL), notifications: FakeNotificationCenter(),
-                        calendar: BackgroundResyncNoCalendar())
+        calendar = BackgroundResyncNoCalendar()
+        engine = Engine(scheduler: fake, store: Store(fileURL: storeURL), notifications: FakeNotificationCenter(), calendar: calendar)
     }
 
     override func tearDown() async throws {
         log.defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
         try? FileManager.default.removeItem(at: dir)
     }
 
@@ -219,6 +234,34 @@ final class BackgroundResyncRunTests: XCTestCase {
 
         XCTAssertEqual(probe.events, ["submit refresh", "complete false saved=false"])
         XCTAssertEqual(log.entries.map { $0.failure }, ["unread"])
+    }
+
+    /// 予定を読めない・予約を断られた・保存を書けなかった回を成功と記録すると、診断の「最後に裏で取り込んだ」が嘘になる
+    func testRunThatDidNotTakeEffectIsNotRecordedAsFinished() async throws {
+        calendar.authorizationGranted = false
+        await expectFailedRun("calendar")
+        calendar.authorizationGranted = true
+
+        addTimer("tm:bg-refused")
+        fake.refusesBooking = true
+        await expectFailedRun("refused")
+        fake.refusesBooking = false
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        await expectFailedRun("save")
+        XCTAssertNil(DiagnosisPlan.lastBackgroundRun(log.entries))
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
+        let succeeded = await BackgroundResync.resyncAndRecord(kind: .refresh, engine: engine, log: log, isExpired: { false })
+        XCTAssertTrue(succeeded)
+        XCTAssertEqual(log.entries.last?.finished, true)
+    }
+
+    private func expectFailedRun(_ reason: String, file: StaticString = #filePath, line: UInt = #line) async {
+        let succeeded = await BackgroundResync.resyncAndRecord(kind: .refresh, engine: engine, log: log, isExpired: { false })
+        XCTAssertFalse(succeeded, reason, file: file, line: line)
+        XCTAssertEqual(log.entries.last?.failure, reason, file: file, line: line)
+        XCTAssertEqual(log.entries.last?.finished, false, file: file, line: line)
     }
 
     /// 裏の受け口は、画面がまだ無くてもアプリで1つの Engine を、ディスクの最新にして使う。

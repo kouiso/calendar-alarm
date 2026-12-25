@@ -95,26 +95,33 @@ enum BackgroundResync {
         if state.finishOnce() { complete(succeeded) }
     }
 
-    /// 予定を取り込めたら true。取り込めなかった回を成功と OS に返さない
+    /// 予定を取り込み、予約と保存まで済んだら true。どれかが欠けた回を成功と OS に返さない
     @MainActor
     @discardableResult
     static func resyncAndRecord(kind: Kind, engine: Engine, log: BackgroundRunLog = BackgroundRunLog(),
                                 isExpired: @MainActor () -> Bool) async -> Bool {
-        let startedAt = Engine.nowMillis
-        log.start(kind: kind.rawValue, atMillis: startedAt)
+        let startedAt = log.start(kind: kind.rawValue, atMillis: Engine.nowMillis)
         // WHY: 予定を取り込めなかった回も完了に数えると、裏の取り込みが止まっている端末で、診断に「取り込んだ」と出る
-        let succeeded: Bool
-        switch await engine.resyncOutcome(reason: resyncReason(kind)) {
-        case .done:
-            succeeded = true
-            if !isExpired() { log.finish(atMillis: startedAt) }
-        case .failed(let failure):
-            succeeded = false
-            log.fail(atMillis: startedAt, reason: failure.rawValue)
-        }
+        let outcome = await engine.resyncOutcome(reason: resyncReason(kind))
         // WHY: 保存は別の列で遅れて書かれる。完了を返した後はいつ止められてもおかしくない
-        engine.store.flush()
-        return succeeded
+        let saved = engine.store.flush()
+        if let reason = failureReason(outcome, saved: saved) {
+            log.fail(atMillis: startedAt, reason: reason)
+            return false
+        }
+        if !isExpired() { log.finish(atMillis: startedAt) }
+        return true
+    }
+
+    /// 取り込めなかった理由。取り込めていれば nil
+    static func failureReason(_ outcome: Engine.ResyncOutcome, saved: Bool) -> String? {
+        switch outcome {
+        case .failed(let failure): return failure.rawValue
+        case .done(let result):
+            if !result.calendarRead { return "calendar" }
+            if result.refusedCount > 0 { return "refused" }
+            return saved ? nil : "save"
+        }
     }
 }
 
@@ -145,7 +152,7 @@ struct BackgroundRun: Equatable {
     let kind: String
     /// false で failure も無い行は、OS に途中で打ち切られた回
     let finished: Bool
-    /// 取り込めなかった理由 (Engine.ResyncFailure の rawValue)
+    /// 取り込めなかった理由 (BackgroundResync.failureReason)
     var failure: String? = nil
 }
 
@@ -172,10 +179,17 @@ struct BackgroundRunLog {
     /// WHY: UserDefaults は1回の読み書きしか守らない。読んで足して書く間に重なると、片方の行が消える
     private static let lock = NSLock()
 
-    func start(kind: String, atMillis: Int64) {
+    /// 記録した時刻を返す。finish・fail はこの時刻で行を探すので、2種類の回が同じミリ秒に始まったら後の方をずらす
+    @discardableResult
+    func start(kind: String, atMillis: Int64) -> Int64 {
         Self.lock.lock()
         defer { Self.lock.unlock() }
-        write(Array((entries + [BackgroundRun(atMillis: atMillis, kind: kind, finished: false)]).suffix(Self.limit)))
+        let runs = entries
+        let used = Set(runs.map { $0.atMillis })
+        var at = atMillis
+        while used.contains(at) { at += 1 }
+        write(Array((runs + [BackgroundRun(atMillis: at, kind: kind, finished: false)]).suffix(Self.limit)))
+        return at
     }
 
     func finish(atMillis: Int64) { close(atMillis: atMillis, finished: true, failure: nil) }

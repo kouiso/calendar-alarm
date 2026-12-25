@@ -46,7 +46,8 @@ private final class OffAppStopFakeScheduler: AlarmScheduler {
     }
 
     /// 鳴動中・スヌーズ中の予約。空でも一覧は読めている
-    var observed: [UUID: ObservedAlarmState] = [:]
+    /// nil は一覧を読めない時
+    var observed: [UUID: ObservedAlarmState]? = [:]
     var observations = 0
 
     var observedStatesIfReadable: [UUID: ObservedAlarmState]? {
@@ -766,7 +767,7 @@ final class EngineOffAppStopTests: XCTestCase {
         let id = placeRungRow(minutesAgo: 1, timer: true)
         engine.store.flush()
         fake.booked.insert(id)
-        fake.observed[ReservationUUID.from(id)] = .alerting
+        fake.observed = [ReservationUUID.from(id): .alerting]
         var locked = true
         let store = Store(fileURL: storeURL) { url in
             if locked { throw CocoaError(.fileReadNoPermission) }
@@ -790,6 +791,29 @@ final class EngineOffAppStopTests: XCTestCase {
 
         await waking.resync(reason: "bg")
         XCTAssertEqual(fake.observations, 1, "読めた後も見直しを繰り返した")
+    }
+
+    /// 保存データを読めた時に AlarmKit の一覧を読めなくても、次の再同期で鳴動中のアラームを拾う
+    func testRingingAlarmIsPickedUpByTheNextResyncWhenTheListWasUnreadable() async throws {
+        let id = placeRungRow(minutesAgo: 1, timer: true)
+        fake.booked = [id]
+        engine.store.flush()
+        var locked = true
+        let store = Store(fileURL: storeURL) { url in
+            if locked { throw CocoaError(.fileReadNoPermission) }
+            return try Data(contentsOf: url)
+        }
+        let waking = Engine(scheduler: fake, store: store)
+        fake.observed = nil
+        locked = false
+        store.loadIfUnread()
+        XCTAssertEqual(waking.alertingIds, [])
+
+        fake.observed = [ReservationUUID.from(id): .alerting]
+        await waking.resync(reason: "bg")
+
+        XCTAssertEqual(waking.alertingIds, [id])
+        XCTAssertEqual(store.state.scheduled[id]?.state, .fired)
     }
 
     /// 読めない間に OS の画面で止めたアラームも、読めた時に止めた扱いにする。鳴動中のまま残すと鳴動画面が消えない
