@@ -451,6 +451,8 @@ class AlarmRepository(
         val allDayOff: Boolean = false,
         /** リマインダー側の鳴る時刻があるか (追加の何分前か、取り込んだカレンダーの通知)。無ければリマインダーの動作は何も鳴らさない */
         val hasReminderTriggers: Boolean = true,
+        /** 開始の動作で鳴らす時刻があるか。「カレンダーの通知どおり」で通知の付いた予定には無い */
+        val hasStartTrigger: Boolean = true,
         /** 設定の「アラームをすべてミュート」。展開はアラームを全部外し、通知だけ残す */
         val muteAll: Boolean = false,
         /** この予定が鳴る時刻と出どころ (#482)。時刻順。鳴らない予定は空 */
@@ -503,11 +505,11 @@ class AlarmRepository(
 
         /**
          * 何も鳴らない状態 (UI のグレー化と行のスイッチ)。展開 (AlarmExpander.expandEvents) と同じく、
-         * リマインダーの動作はリマインダー側の時刻がある時だけ鳴るので、時刻が無ければ開始の動作だけで決まる。
+         * 開始とリマインダーの動作は、それぞれの時刻がある時だけ鳴る。
          * すべてミュート中のアラームも鳴らない側に数える (通知は残る)
          */
         val muted: Boolean
-            get() = startAction.silenced() && (reminderAction.silenced() || !hasReminderTriggers)
+            get() = (startAction.silenced() || !hasStartTrigger) && (reminderAction.silenced() || !hasReminderTriggers)
 
         private fun EventAction.silenced(): Boolean =
             this == EventAction.MUTE || (muteAll && this == EventAction.ALARM)
@@ -597,18 +599,13 @@ class AlarmRepository(
             // 鳴らない予定 (カレンダー・アカウントを切った・絞り込みで外れる) は空
             val muted = pref?.enabled == false || allDayOff || accountOff ||
                 !AlarmExpander.passesEventFilters(ev, override, appSettings.inviteFilter, appSettings.eventTypeFilter)
-            val ringTimes = if (muted) {
-                emptyList()
-            } else {
-                AlarmExpander.ringTimes(
-                    AlarmExpander.planRings(
-                        ev, rule, override, appSettings.titleCodes, appSettings.extraReminderOffsets,
-                        appSettings.importEventReminders, appSettings.defaultMinutesBefore,
-                        TimeZone.currentSystemDefault(),
-                    ),
-                    appSettings.muteAll,
-                )
-            }
+            val plan = AlarmExpander.planRings(
+                ev, rule, override, appSettings.titleCodes, appSettings.extraReminderOffsets,
+                appSettings.importEventReminders, appSettings.defaultMinutesBefore,
+                TimeZone.currentSystemDefault(),
+            )
+            val startTrigger = plan?.hasStartTrigger != false
+            val ringTimes = if (muted) emptyList() else AlarmExpander.ringTimes(plan, appSettings.muteAll)
             AgendaItem(
                 event = ev,
                 calendarName = sources[ev.calendarId]?.name ?: ev.calendarId,
@@ -624,21 +621,25 @@ class AlarmRepository(
                 accountOff = accountOff,
                 allDayOff = allDayOff,
                 hasReminderTriggers = reminderTriggers,
+                hasStartTrigger = startTrigger,
                 muteAll = appSettings.muteAll,
                 ringTimes = ringTimes,
                 defaultSilenced = AlarmExpander.silencedWithoutOverride(
                     ev, rule, appSettings.titleCodes, appSettings.inviteFilter, appSettings.eventTypeFilter,
                     // 何分前などの個別指定は ON でも残すので、リマインダー側の時刻は指定の分まで数える
                     hasReminderTriggers = reminderTriggers,
+                    hasStartTrigger = startTrigger,
                 ),
                 restoreSilenced = AlarmExpander.silencedWithoutOverride(
                     ev, rule, appSettings.titleCodes, appSettings.inviteFilter, appSettings.eventTypeFilter,
                     hasReminderTriggers = reminderTriggers,
                     muteAll = appSettings.muteAll,
+                    hasStartTrigger = startTrigger,
                 ),
                 silenceReason = AlarmExpander.silenceReason(
                     ev, rule, override, appSettings.titleCodes, appSettings.inviteFilter, appSettings.eventTypeFilter,
                     reminderTriggers, appSettings.muteAll, calendarOff = pref?.enabled == false, accountOff = accountOff,
+                    hasStartTrigger = startTrigger,
                 ),
                 override = override ?: EventOverride(),
                 defaultAction = if (AlarmExpander.passesEventFilters(ev, null, appSettings.inviteFilter, appSettings.eventTypeFilter)) {
