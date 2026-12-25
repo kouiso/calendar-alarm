@@ -670,12 +670,15 @@ final class NotificationWiringTests: XCTestCase {
         }
         let waking = Engine(scheduler: NotificationScheduler(port: center), store: store, notifications: center)
         let presenter = NotificationPresenter()
-        presenter.engine = waking
-        presenter.deliver("sa:7:u", at: at + 500)
-        XCTAssertNil(store.state.scheduled["sa:7:u"])
+        // NOTE: presenter は Engine を弱く持つ。最適化で先に放されると、知らせを渡す相手が無くなる
+        withExtendedLifetime(waking) {
+            presenter.engine = waking
+            presenter.deliver("sa:7:u", at: at + 500)
+            XCTAssertNil(store.state.scheduled["sa:7:u"])
 
-        locked = false
-        presenter.flushWaiting()
+            locked = false
+            presenter.flushWaiting()
+        }
 
         XCTAssertEqual(store.state.scheduled["sa:7:u"]?.state, .fired)
     }

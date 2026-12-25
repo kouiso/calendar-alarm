@@ -185,6 +185,42 @@ final class BackgroundResyncRunTests: XCTestCase {
         XCTAssertTrue(engine.store.state.audit.contains { $0.type == "RESYNC" && $0.detail.hasPrefix("bg refresh:") })
     }
 
+    /// 取り込めなかった回を完了に数えると、診断に「裏で取り込んだ」と出る
+    func testRunThatCouldNotReadTheSavedDataIsRecordedAsFailed() async {
+        engine.store.setThemeId("ocean")
+        engine.store.flush()
+        var locked = true
+        let store = Store(fileURL: storeURL) { url in
+            if locked { throw CocoaError(.fileReadNoPermission) }
+            return try Data(contentsOf: url)
+        }
+        let waking = Engine(scheduler: fake, store: store, notifications: FakeNotificationCenter(), calendar: BackgroundResyncNoCalendar())
+
+        await BackgroundResync.resyncAndRecord(kind: .refresh, engine: waking, log: log, isExpired: { false })
+        XCTAssertEqual(log.entries.map { $0.finished }, [false])
+        XCTAssertEqual(log.entries.map { $0.failure }, ["unread"])
+        XCTAssertNil(DiagnosisPlan.lastBackgroundRun(log.entries))
+
+        locked = false
+        await BackgroundResync.resyncAndRecord(kind: .processing, engine: waking, log: log, isExpired: { false })
+        XCTAssertEqual(log.entries.map { $0.finished }, [false, true])
+        XCTAssertEqual(log.entries.map { $0.failure }, ["unread", nil])
+    }
+
+    /// 保存データを読めなかった回は、次の回を入れた上で、失敗と OS に返す
+    func testRunThatCouldNotReadTheSavedDataIsReportedAsUnsuccessful() async {
+        engine.store.setThemeId("ocean")
+        engine.store.flush()
+        engine = Engine(scheduler: fake, store: Store(fileURL: storeURL) { _ in throw CocoaError(.fileReadNoPermission) },
+                        notifications: FakeNotificationCenter(), calendar: BackgroundResyncNoCalendar())
+        let probe = BackgroundTaskProbe()
+
+        await handle(.refresh, probe)
+
+        XCTAssertEqual(probe.events, ["submit refresh", "complete false saved=false"])
+        XCTAssertEqual(log.entries.map { $0.failure }, ["unread"])
+    }
+
     /// 裏の受け口は、画面がまだ無くてもアプリで1つの Engine を、ディスクの最新にして使う。
     /// 別に作ると、後から開いた画面の側が古い写しで保存を上書きする
     func testRunUsesTheSharedEngineEvenWithoutAScreen() {

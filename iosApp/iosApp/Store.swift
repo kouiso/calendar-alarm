@@ -102,6 +102,8 @@ final class Store: ObservableObject {
     /// isUnread の間に書かなかった保存の数。読めた後の初めての保存で監査へ残す
     private(set) var skippedSaves = 0
     private let read: (URL) throws -> Data
+    /// 読めていなかった保存データを、初めて読めた時に1回だけ呼ぶ
+    var onFirstRead: (() -> Void)?
 
     /// [fileURL] [read] はテストで端末の保存データを上書きしないためと、読めない状態を作るための差し替え口。アプリは渡さない
     init(fileURL: URL? = nil, read: @escaping (URL) throws -> Data = { try Data(contentsOf: $0) }) {
@@ -182,10 +184,12 @@ final class Store: ObservableObject {
             }
             return nil
         }
-        if isUnread { isUnread = false }
+        let wasUnread = isUnread
+        if wasUnread { isUnread = false }
         guard let loaded = try? JSONDecoder().decode(Persisted.self, from: data) else { return nil }
         state = loaded
         AlarmSoundLibrary.currentDefault = loaded.alarmSoundFile
+        if wasUnread { onFirstRead?() }
         return data
     }
 

@@ -39,6 +39,8 @@ protocol AlarmScheduler {
     var reservedCountIfKnown: Int? { get }
     /// 見張りの予約 (#136) が OS にあるか
     var reservationWatchState: ReservationWatchState { get }
+    /// OS に今ある予約の UUID と状態。鳴動の状態を持たない経路 (通知) と、一覧を読めない時は nil
+    var observedStatesIfReadable: [UUID: ObservedAlarmState]? { get }
     /// 見張りの予約を [atMillis] に置き直す
     func bookReservationWatch(atMillis: Int64) async throws
 }
@@ -46,7 +48,16 @@ protocol AlarmScheduler {
 extension AlarmScheduler {
     var reservedCountIfKnown: Int? { nil }
     var reservationWatchState: ReservationWatchState { .unsupported }
+    var observedStatesIfReadable: [UUID: ObservedAlarmState]? { nil }
     func bookReservationWatch(atMillis: Int64) async throws {}
+}
+
+/// AlarmKit の状態のうち、記録に映す物。AlarmKit の型は iOS 26 未満と試験で作れないので分ける
+enum ObservedAlarmState {
+    case alerting
+    /// スヌーズの数え中
+    case countdown
+    case other
 }
 
 enum ReservationWatchState: Equatable {
@@ -162,6 +173,17 @@ final class AlarmKitScheduler: AlarmScheduler {
     var liveReservationIdsIfReadable: Set<UUID>? {
         guard authorizationGranted, let live = allAlarmsIfReadable else { return nil }
         return Set(live.map { $0.id })
+    }
+
+    var observedStatesIfReadable: [UUID: ObservedAlarmState]? {
+        guard let all = allAlarmsIfReadable else { return nil }
+        return Dictionary(uniqueKeysWithValues: all.map { alarm -> (UUID, ObservedAlarmState) in
+            switch alarm.state {
+            case .alerting: return (alarm.id, .alerting)
+            case .countdown: return (alarm.id, .countdown)
+            default: return (alarm.id, .other)
+            }
+        })
     }
 
     var reservationWatchState: ReservationWatchState {

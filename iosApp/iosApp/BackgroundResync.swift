@@ -91,19 +91,30 @@ enum BackgroundResync {
         onExpire { @Sendable in
             if state.finishOnce() { complete(false) }
         }
-        await resyncAndRecord(kind: kind, engine: makeEngine(), log: log, isExpired: { state.isFinished })
-        if state.finishOnce() { complete(true) }
+        let succeeded = await resyncAndRecord(kind: kind, engine: makeEngine(), log: log, isExpired: { state.isFinished })
+        if state.finishOnce() { complete(succeeded) }
     }
 
+    /// 予定を取り込めたら true。取り込めなかった回を成功と OS に返さない
     @MainActor
+    @discardableResult
     static func resyncAndRecord(kind: Kind, engine: Engine, log: BackgroundRunLog = BackgroundRunLog(),
-                                isExpired: @MainActor () -> Bool) async {
+                                isExpired: @MainActor () -> Bool) async -> Bool {
         let startedAt = Engine.nowMillis
         log.start(kind: kind.rawValue, atMillis: startedAt)
-        await engine.resync(reason: resyncReason(kind))
-        if !isExpired() { log.finish(atMillis: startedAt) }
+        // WHY: 予定を取り込めなかった回も完了に数えると、裏の取り込みが止まっている端末で、診断に「取り込んだ」と出る
+        let succeeded: Bool
+        switch await engine.resyncOutcome(reason: resyncReason(kind)) {
+        case .done:
+            succeeded = true
+            if !isExpired() { log.finish(atMillis: startedAt) }
+        case .failed(let failure):
+            succeeded = false
+            log.fail(atMillis: startedAt, reason: failure.rawValue)
+        }
         // WHY: 保存は別の列で遅れて書かれる。完了を返した後はいつ止められてもおかしくない
         engine.store.flush()
+        return succeeded
     }
 }
 
@@ -132,8 +143,10 @@ struct BackgroundRun: Equatable {
     let atMillis: Int64
     /// BackgroundResync.Kind の rawValue
     let kind: String
-    /// false のまま残った行は、OS に途中で打ち切られた回
+    /// false で failure も無い行は、OS に途中で打ち切られた回
     let finished: Bool
+    /// 取り込めなかった理由 (Engine.ResyncFailure の rawValue)
+    var failure: String? = nil
 }
 
 /// 裏の再同期が走った記録。監査ログは50件で切れ、何日ぶんもの頻度を測れないので別に持つ
@@ -152,7 +165,7 @@ struct BackgroundRunLog {
         (defaults.array(forKey: Self.key) ?? []).compactMap { item in
             guard let row = item as? [String: Any], let at = (row["at"] as? NSNumber)?.int64Value,
                   let kind = row["kind"] as? String, let finished = row["finished"] as? Bool else { return nil }
-            return BackgroundRun(atMillis: at, kind: kind, finished: finished)
+            return BackgroundRun(atMillis: at, kind: kind, finished: finished, failure: row["failure"] as? String)
         }
     }
 
@@ -165,17 +178,25 @@ struct BackgroundRunLog {
         write(Array((entries + [BackgroundRun(atMillis: atMillis, kind: kind, finished: false)]).suffix(Self.limit)))
     }
 
-    func finish(atMillis: Int64) {
+    func finish(atMillis: Int64) { close(atMillis: atMillis, finished: true, failure: nil) }
+
+    func fail(atMillis: Int64, reason: String) { close(atMillis: atMillis, finished: false, failure: reason) }
+
+    private func close(atMillis: Int64, finished: Bool, failure: String?) {
         Self.lock.lock()
         defer { Self.lock.unlock() }
         var runs = entries
         guard let i = runs.lastIndex(where: { $0.atMillis == atMillis }) else { return }
-        runs[i] = BackgroundRun(atMillis: atMillis, kind: runs[i].kind, finished: true)
+        runs[i] = BackgroundRun(atMillis: atMillis, kind: runs[i].kind, finished: finished, failure: failure)
         write(runs)
     }
 
     private func write(_ runs: [BackgroundRun]) {
-        defaults.set(runs.map { ["at": NSNumber(value: $0.atMillis), "kind": $0.kind, "finished": $0.finished] as [String: Any] },
-                     forKey: Self.key)
+        let rows = runs.map { run -> [String: Any] in
+            var row: [String: Any] = ["at": NSNumber(value: run.atMillis), "kind": run.kind, "finished": run.finished]
+            row["failure"] = run.failure
+            return row
+        }
+        defaults.set(rows, forKey: Self.key)
     }
 }

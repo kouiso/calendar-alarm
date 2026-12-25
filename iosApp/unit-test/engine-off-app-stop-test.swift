@@ -42,6 +42,15 @@ private final class OffAppStopFakeScheduler: AlarmScheduler {
         return ReservationGap.unreserved(scheduled) { booked.contains($0) }
     }
 
+    /// 鳴動中・スヌーズ中の予約。空でも一覧は読めている
+    var observed: [UUID: ObservedAlarmState] = [:]
+    var observations = 0
+
+    var observedStatesIfReadable: [UUID: ObservedAlarmState]? {
+        observations += 1
+        return observed
+    }
+
     var watch: ReservationWatchState = .present
     /// 見張りを置き直した時刻 (呼ばれた順)
     var watchBookings: [Int64] = []
@@ -580,6 +589,57 @@ final class EngineOffAppStopTests: XCTestCase {
             XCTAssertEqual(fake.watch, .present, "起動の時から読めない=\(lockedFromLaunch)")
             XCTAssertEqual(fake.watchBookings, [])
         }
+    }
+
+    /// 読めない間に鳴り始めたアラームは、OS の知らせがもう来ない。読めた時に1回だけ見直し、鳴動画面に出す
+    func testRingingAlarmIsPickedUpOnceWhenSavedDataBecomesReadable() async throws {
+        let id = placeRungRow(minutesAgo: 1, timer: true)
+        engine.store.flush()
+        fake.booked.insert(id)
+        fake.observed[ReservationUUID.from(id)] = .alerting
+        var locked = true
+        let store = Store(fileURL: storeURL) { url in
+            if locked { throw CocoaError(.fileReadNoPermission) }
+            return try Data(contentsOf: url)
+        }
+        let waking = Engine(scheduler: fake, store: store)
+        waking.bootMillis = nil
+        await waking.resync(reason: "bg")
+        XCTAssertEqual(waking.alertingIds, [])
+        XCTAssertEqual(fake.observations, 0)
+
+        locked = false
+        var firedBeforeListing = false
+        fake.whileListing = { firedBeforeListing = store.state.scheduled[id]?.state == .fired }
+        await waking.resync(reason: "bg")
+
+        XCTAssertEqual(waking.alertingIds, [id])
+        XCTAssertEqual(store.state.scheduled[id]?.state, .fired)
+        XCTAssertTrue(firedBeforeListing, "再同期が先に走った")
+        XCTAssertTrue(fake.booked.contains(id))
+
+        await waking.resync(reason: "bg")
+        XCTAssertEqual(fake.observations, 1, "読めた後も見直しを繰り返した")
+    }
+
+    /// 読めない間に OS の画面で止めたアラームも、読めた時に止めた扱いにする。鳴動中のまま残すと鳴動画面が消えない
+    func testRowThatStoppedWhileUnreadIsClosedWhenSavedDataBecomesReadable() async throws {
+        let id = placeRungRow(minutesAgo: 1, timer: true)
+        engine.store.markState(id, .fired)
+        engine.store.flush()
+        var locked = true
+        let store = Store(fileURL: storeURL) { url in
+            if locked { throw CocoaError(.fileReadNoPermission) }
+            return try Data(contentsOf: url)
+        }
+        let waking = Engine(scheduler: fake, store: store)
+        withExtendedLifetime(waking) {
+            locked = false
+            XCTAssertTrue(store.loadIfUnread())
+        }
+
+        XCTAssertEqual(store.state.scheduled[id]?.state, .dismissed)
+        XCTAssertTrue(store.state.audit.contains { $0.type == "DISMISS_OFFAPP" })
     }
 
     /// 見張りは本当に鳴ることがあるので、夜中に置いても鳴るのは現地の昼12時

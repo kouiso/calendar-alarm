@@ -197,6 +197,7 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(
             for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
             guard store.isUnread, store.loadIfUnread() else { return }
+            NotificationPresenter.shared.flushWaiting()
             Task { await engine.resync(reason: "unlock") }
         }
         .onOpenURL { url in

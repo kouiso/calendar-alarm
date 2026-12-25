@@ -91,6 +91,9 @@ final class Engine: ObservableObject {
             guard let self else { return }
             Task { await self.resync(reason: reason) }
         }
+        // WHY: AlarmKit の知らせは状態が変わった時しか来ない。読めない間に鳴り始めたアラームは、読めた時に見直さないと
+        // 鳴っているのに鳴動画面が出ず、アプリから止められない
+        self.store.onFirstRead = { [weak self] in self?.reconcileAlarmKitState() }
         observeAlarmUpdates()
     }
 
@@ -120,19 +123,17 @@ final class Engine: ObservableObject {
         Task { [weak self] in
             for await _ in ak.updates {
                 guard let self else { continue }
-                await self.reconcileAlarmKitState()
+                self.reconcileAlarmKitState()
             }
         }
     }
 
-    @available(iOS 26.0, *)
     private func reconcileAlarmKitState() {
-        guard let ak = scheduler as? AlarmKitScheduler, store.loadIfUnread() else { return }
+        // NOTE: 一覧を読めない時に空として進むと、鳴動中とスヌーズ中の行を全部「止めた」にする
+        guard store.loadIfUnread(), let live = scheduler.observedStatesIfReadable else { return }
         // UUID→instanceId は全予約行を決定的 UUID で逆引き
-        let live = Dictionary(uniqueKeysWithValues: ak.allAlarms.map { ($0.id, $0.state) })
         for (id, rec) in store.state.scheduled {
-            let uuid = AlarmKitScheduler.uuid(from: id)
-            guard let state = live[uuid] else {
+            guard let state = live[ReservationUUID.from(id)] else {
                 // 通知のみの予定は、予約時に .fired で記録され、もともと AlarmKit に無い。止めたことにして履歴に載せない
                 if rec.instance.delivery == EventAction.notify.rawValue { continue }
                 // AlarmKit から消えた = ユーザーがアラートUIで完全に止めた
@@ -173,7 +174,7 @@ final class Engine: ObservableObject {
                     store.audit("SNOOZE", "\(id) (native)", ring: rec.instance)
                 }
                 alertingIds.remove(id)
-            default:
+            case .other:
                 break
             }
         }
@@ -252,13 +253,19 @@ final class Engine: ObservableObject {
     /// 展開に失敗して予約を直せなかった時と、保存データをまだ読めない時は nil を返す
     @discardableResult
     func resync(reason: String) async -> ResyncResult? {
-        var result: ResyncResult?
+        guard case .done(let result) = await resyncOutcome(reason: reason) else { return nil }
+        return result
+    }
+
+    /// resync と同じ。できなかった時に、その理由が要る所で使う
+    func resyncOutcome(reason: String) async -> ResyncOutcome {
+        var outcome = ResyncOutcome.failed(.unread)
         await runExclusively {
             // WHY: 保存データを読めない間の空の状態で進むと、OS に入っている予約を「もう要らない」と見て取り消す
             guard self.store.loadIfUnread() else { return }
-            result = await self.resyncNow(reason: reason)
+            outcome = await self.resyncNow(reason: reason)
         }
-        return result
+        return outcome
     }
 
     struct ResyncResult: Sendable {
@@ -280,25 +287,35 @@ final class Engine: ObservableObject {
         await task.value
     }
 
-    private enum ResyncAttempt {
-        case done(ResyncResult?)
+    enum ResyncFailure: String {
+        /// 保存データをまだ読めない
+        case unread
+        /// 予定を展開できない
+        case expand
         /// 途中で時計が大きく進み、始めに読んだ時刻で続けられない
         case stale
+    }
+
+    enum ResyncOutcome {
+        case done(ResyncResult)
+        case failed(ResyncFailure)
     }
 
     static let maxResyncAttempts = 3
     static let resyncStaleMillis: Int64 = 30_000
 
-    /// 3回とも途中で時計がずれたら nil。OS に入っている予約は残り、直すのは次の resync になる
+    /// 3回とも途中で時計がずれたら .stale。OS に入っている予約は残り、直すのは次の resync になる
     @discardableResult
-    private func resyncNow(reason: String) async -> ResyncResult? {
+    private func resyncNow(reason: String) async -> ResyncOutcome {
         for _ in 0..<Self.maxResyncAttempts {
-            if case .done(let result) = await resyncOnce(reason: reason) { return result }
+            let outcome = await resyncOnce(reason: reason)
+            if case .failed(.stale) = outcome { continue }
+            return outcome
         }
-        return nil
+        return .failed(.stale)
     }
 
-    private func resyncOnce(reason: String) async -> ResyncAttempt {
+    private func resyncOnce(reason: String) async -> ResyncOutcome {
         let now = clockMillis()
         let horizon = now + Int64(horizonDays) * 86_400_000
         let zone = currentZone().identifier
@@ -476,7 +493,7 @@ final class Engine: ObservableObject {
         )
         guard var desired = SharedDomain.expand(expandReq)?.instances else {
             store.audit("RESYNC_FAIL", "shared expand returned nil")
-            return .done(nil)
+            return .failed(.expand)
         }
         // WHY: 時刻が入る前の形の id の行がある回は、その行の id のまま扱う (#279)。止めた行なら下の判定で落ちて鳴り直さず、
         // 待機中の行なら OS の予約をそのまま使う。新しい id にすると、更新の直後に鳴っている・スヌーズ中のアラームが
@@ -563,7 +580,7 @@ final class Engine: ObservableObject {
         let drift = clockMillis() - now
         if abs(drift) > Self.resyncStaleMillis {
             store.audit("RESYNC_STALE", "\(reason): 途中で時計が\(drift / 1000)秒ずれた")
-            return .stale
+            return .failed(.stale)
         }
         // 予約が無く、もう鳴らす理由も無い行 (予定を消した等) は、取り消す相手が居ないのでここで外す
         let desiredNow = Set(desired.map { $0.id })
