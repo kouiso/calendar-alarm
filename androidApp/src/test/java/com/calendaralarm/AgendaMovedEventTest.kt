@@ -33,7 +33,8 @@ import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
@@ -44,6 +45,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 
 /**
@@ -61,6 +63,7 @@ class AgendaMovedEventTest {
     private lateinit var db: AppDatabase
     private lateinit var repository: AlarmRepository
     private lateinit var scope: CoroutineScope
+    private lateinit var controller: ActivityController<ComponentActivity>
     private val start = Clock.System.now().toEpochMilliseconds() + 3 * 3_600_000L
     private val moved = start + 2 * 3_600_000L
 
@@ -129,14 +132,16 @@ class AgendaMovedEventTest {
             appScope = scope,
         )
         runBlocking { repository.resync("test") }
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        activity.setContent { CalendarAlarmTheme(darkTheme = false) { AgendaScreen(repository) } }
+        controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        controller.get().setContent { CalendarAlarmTheme(darkTheme = false) { AgendaScreen(repository) } }
         compose.waitUntil(5_000) { count(isToggleable()) == 1 }
     }
 
     @After
     fun tearDown() {
-        scope.cancel()
+        // WHY: 画面が記録を読んでいる途中で DB を閉じると、その読み取りが落ちて、関係の無い試験が失敗する
+        controller.pause().stop().destroy()
+        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
         db.close()
         runBlocking { context.settingsDataStore.edit { it.clear() } }
     }
