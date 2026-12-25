@@ -152,6 +152,7 @@ final class PermissionCenter: ObservableObject {
 /// OS の許可はアプリから取り消せないので、オンのスイッチを切ろうとした時は設定アプリを開く。
 struct PermissionsView: View {
     @EnvironmentObject var engine: Engine
+    @EnvironmentObject var store: Store
     @EnvironmentObject var center: PermissionCenter
     @Environment(\.scenePhase) private var scenePhase
 
@@ -185,6 +186,7 @@ struct PermissionsView: View {
                             }
                         }
                     }
+                    .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId), showsLabel: true))
                 }
             } footer: {
                 Text("オフにする時は iPhone の設定が開きます。")

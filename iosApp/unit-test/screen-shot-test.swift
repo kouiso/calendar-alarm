@@ -96,6 +96,32 @@ final class ScreenShotTests: XCTestCase {
         }
     }
 
+    func testToggleStates() async throws {
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            for palette in [AppPalette.amber, .indigo] {
+                let states = VStack(spacing: 24) {
+                    ForEach([true, false], id: \.self) { enabled in
+                        ForEach([false, true], id: \.self) { on in
+                            Toggle("\(on ? "ON" : "OFF")\(enabled ? "" : " disabled")", isOn: .constant(on))
+                                .toggleStyle(NightToggleStyle(palette: palette, showsLabel: true))
+                                .disabled(!enabled)
+                        }
+                    }
+                }
+                .padding(16)
+                .background(NightTheme.nightSurface)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(NightTheme.nightBg)
+                try await shoot("toggle-\(palette.rawValue)-\(suffix)", states, height: 320, style: style)
+            }
+            try await shoot("toggle-permissions-\(suffix)", NavigationStack { PermissionsView() }, style: style)
+            try await shoot(
+                "toggle-permissions-large-text-\(suffix)",
+                NavigationStack { PermissionsView() }.dynamicTypeSize(.accessibility2), height: 1300, style: style
+            )
+        }
+    }
+
     func testDiagnosticsCapacityWait() async throws {
         engine = makeEngine(CapacityFakeScheduler())
         try await shoot("diagnostics-no-wait", NavigationStack { DiagnosticsView() }, height: 1300)
