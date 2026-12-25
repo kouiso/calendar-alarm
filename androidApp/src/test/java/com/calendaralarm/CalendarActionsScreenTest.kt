@@ -34,6 +34,9 @@ import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
@@ -46,6 +49,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -97,6 +101,8 @@ class CalendarActionsScreenTest {
     private lateinit var context: Context
     private lateinit var db: AppDatabase
     private lateinit var settings: SettingsRepository
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var controller: ActivityController<ComponentActivity>? = null
 
     /** 再同期を途中で待たせる門。開けると先へ進み、例外を入れると再同期が失敗する */
     private val gate = CompletableDeferred<Unit>()
@@ -114,6 +120,9 @@ class CalendarActionsScreenTest {
 
     @After
     fun tearDown() {
+        // WHY: 画面が記録を読んでいる途中で DB を閉じると、その読み取りが落ちて、関係の無い試験が失敗する
+        controller?.pause()?.stop()?.destroy()
+        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
         db.close()
         runBlocking { context.settingsDataStore.edit { it.clear() } }
     }
@@ -125,9 +134,11 @@ class CalendarActionsScreenTest {
     private fun showSettings(dark: Boolean = false): ComponentActivity {
         val repository = AlarmRepository(
             db = db, scheduler = AlarmScheduler(context), calendarReader = CalendarContractReader(context), settings = settings,
-            hasCalendarPermission = { true }, appScope = CoroutineScope(Dispatchers.IO), restoreGate = gate,
+            hasCalendarPermission = { true }, appScope = scope, restoreGate = gate,
         )
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val shown = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        controller = shown
+        val activity = shown.get()
         activity.setContent {
             CalendarAlarmTheme(darkTheme = dark) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { SettingsScreen(repository, settings) }

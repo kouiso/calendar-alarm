@@ -27,7 +27,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
@@ -35,6 +36,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.android.controller.ActivityController
 
 /** アプリの枠ごと画面を出す試験の土台。端末カレンダーは「会議」1件だけを返す */
 abstract class MainScaffoldTestBase {
@@ -95,6 +97,7 @@ abstract class MainScaffoldTestBase {
     protected lateinit var scope: CoroutineScope
     protected lateinit var repository: AlarmRepository
     protected lateinit var activity: ComponentActivity
+    private var controller: ActivityController<ComponentActivity>? = null
     protected var permission = true
 
     /** 再同期を途中で待たせる門 */
@@ -114,7 +117,9 @@ abstract class MainScaffoldTestBase {
 
     @After
     fun tearDown() {
-        scope.cancel()
+        // WHY: 画面が記録を読んでいる途中で DB を閉じると、その読み取りが落ちて、関係の無い試験が失敗する
+        controller?.pause()?.stop()?.destroy()
+        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
         db.close()
         runBlocking { context.settingsDataStore.edit { it.clear() } }
     }
@@ -125,7 +130,9 @@ abstract class MainScaffoldTestBase {
             db = db, scheduler = AlarmScheduler(context), calendarReader = CalendarContractReader(context), settings = settings,
             hasCalendarPermission = { permission }, appScope = scope, restoreGate = gate,
         )
-        activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val shown = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        controller = shown
+        activity = shown.get()
         activity.setContent { CalendarAlarmTheme(darkTheme = dark) { MainScaffold(repository, settings) } }
         waitFor(hasContentDescription(activity.getString(R.string.sync_now)))
     }
