@@ -429,7 +429,7 @@ struct SettingsView: View {
                                         HStack(spacing: 6) {
                                             ForEach(store.state.extraReminderOffsets, id: \.self) { m in
                                                 Button {
-                                                    store.setExtraReminderOffsets(store.state.extraReminderOffsets.filter { $0 != m })
+                                                    store.removeExtraReminderOffset(m)
                                                 } label: {
                                                     HStack(spacing: 3) {
                                                         Text(reminderOffsetLabel(m))
@@ -453,7 +453,7 @@ struct SettingsView: View {
                             }
                             .sheet(isPresented: $showExtraReminderSheet) {
                                 ExtraReminderSheet(existing: store.state.extraReminderOffsets) { m in
-                                    store.setExtraReminderOffsets(store.state.extraReminderOffsets + [m])
+                                    store.addExtraReminderOffset(m)
                                 }
                             }
                         }

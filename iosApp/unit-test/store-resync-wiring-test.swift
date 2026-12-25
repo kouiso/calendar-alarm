@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import iosApp
 
 private final class ResyncWiringFakeScheduler: AlarmScheduler {
@@ -31,8 +32,14 @@ private final class ResyncWiringFakeScheduler: AlarmScheduler {
 /// ファイルの権限で作ると、root で流した時に開けてしまう
 private final class LockedFile {
     var locked = true
+    /// この回数だけ断った後に開く。nil は locked を変えるまで断り続ける
+    var refusalsLeft: Int?
 
     func read(_ url: URL) throws -> Data {
+        if let left = refusalsLeft {
+            locked = left > 0
+            refusalsLeft = max(left - 1, 0)
+        }
         if locked { throw CocoaError(.fileReadNoPermission) }
         return try Data(contentsOf: url)
     }
@@ -73,7 +80,8 @@ final class StoreResyncWiringTests: XCTestCase {
         store.setEventTypeFilter(EventTypeFilter())
         store.setRingFree(false)
         store.setImportEventReminders(false)
-        store.setExtraReminderOffsets([30])
+        store.addExtraReminderOffset(30)
+        store.removeExtraReminderOffset(30)
         store.setAccountSetting("acc", AccountSettingDTO())
         store.setCalendarRule("c1", AlarmRuleDTO())
         store.setCalendarMinutes("c1", 10)
@@ -82,7 +90,7 @@ final class StoreResyncWiringTests: XCTestCase {
         XCTAssertEqual(reasons, [
             "default", "follow calendar", "default", "mute all", "default action", "default action",
             "invite filter", "event type filter", "event type filter", "free events", "import reminders",
-            "common reminders", "account setting", "cal pref", "cal pref", "title codes",
+            "common reminders", "common reminders", "account setting", "cal pref", "cal pref", "title codes",
         ])
     }
 
@@ -185,6 +193,161 @@ final class StoreResyncWiringTests: XCTestCase {
         XCTAssertEqual(state.standaloneAlarms.map { $0.label }, ["saved"])
         XCTAssertEqual(state.defaultMinutesBefore, 42)
         XCTAssertTrue(state.audit.contains { $0.type == "STORE_UNREAD" })
+    }
+
+    /// 読めただけでは保存データに触らない。書けなかった記録は、読み直しを挟んでも次の保存に1回だけ載せる
+    func testReadingAfterUnlockDoesNotRewriteTheFile() throws {
+        let before = try placeSavedData(timer: "tm:unread-test")
+        let file = LockedFile()
+        let store = Store(fileURL: storeURL, read: file.read)
+        store.setThemeId("ocean")
+
+        file.locked = false
+        XCTAssertTrue(store.loadIfUnread())
+        store.reload()
+        store.flush()
+        XCTAssertEqual(try Data(contentsOf: storeURL), before, "読んだだけで保存データを書き直した")
+
+        store.setShowWeekNumbers(true)
+        store.setWeatherEnabled(false)
+        let state = try XCTUnwrap(store.savedState())
+        XCTAssertEqual(state.audit.filter { $0.type == "STORE_UNREAD" }.count, 1)
+    }
+
+    /// 変更の途中で本物を読めた時、読む前の空の値から作った一覧で本物を上書きしない
+    func testChangeThatFirstReadsTheFileKeepsTheOtherSavedValues() throws {
+        let saved = Store(fileURL: storeURL)
+        saved.mutate {
+            $0.eventTypeFilter.absence.toggle()
+            $0.extraReminderOffsets = [10, 60]
+            $0.timerPresets = [TimerPresetDTO(label: "saved", seconds: 90)]
+        }
+        saved.flush()
+        let absence = saved.state.eventTypeFilter.absence
+        let birthday = saved.state.eventTypeFilter.birthday
+        func change(_ f: (Store) -> Void) throws -> Store.Persisted {
+            let file = LockedFile()
+            let store = Store(fileURL: storeURL, read: file.read)
+            file.locked = false
+            f(store)
+            return try XCTUnwrap(store.savedState())
+        }
+
+        let toggled = try change { $0.toggleEventType(.birthday) }.eventTypeFilter
+        XCTAssertEqual(toggled.birthday, !birthday)
+        XCTAssertEqual(toggled.absence, absence)
+        XCTAssertEqual(try change { $0.addExtraReminderOffset(30) }.extraReminderOffsets, [10, 30, 60])
+        XCTAssertEqual(try change { $0.removeExtraReminderOffset(10) }.extraReminderOffsets, [30, 60])
+        XCTAssertEqual(try change { $0.addTimerPreset(TimerPresetDTO(label: "new", seconds: 60)) }.timerPresets.map { $0.label },
+                       ["saved", "new"])
+        XCTAssertEqual(try change { $0.removeTimerPreset(TimerPresetDTO(label: "saved", seconds: 90)) }.timerPresets.map { $0.label },
+                       ["new"])
+    }
+
+    /// 空の状態で決めた番号は、本物の別のアラームの番号と重なる。その番号で本物の行を消さない
+    func testAlarmSavedWhileUnreadDoesNotEraseRowsOfTheRealAlarm() throws {
+        let saved = Store(fileURL: storeURL)
+        let realId = saved.upsertAlarm(StandaloneAlarmDTO(id: 0, hour: 7, minute: 30, label: "saved", repeatMode: "ONCE"))
+        let rowId = "sa:\(realId):test"
+        saved.putScheduled(ScheduledRecord(
+            instance: AlarmInstanceDTO(id: rowId, triggerAtMillis: Engine.nowMillis - 60_000, title: "saved",
+                                       kind: "STANDALONE", standaloneAlarmId: realId),
+            state: .dismissed, alarmKitId: nil))
+        saved.flush()
+        let file = LockedFile()
+        let store = Store(fileURL: storeURL, read: file.read)
+
+        // 番号を決める時は読めず、その直後から読める
+        file.refusalsLeft = 1
+        let id = store.upsertAlarm(StandaloneAlarmDTO(id: 0, hour: 8, minute: 0, label: "new", repeatMode: "ONCE"))
+        XCTAssertEqual(id, realId, "番号が重ならないと、この試験は何も確かめない")
+
+        XCTAssertTrue(store.loadIfUnread())
+        XCTAssertEqual(store.state.scheduled[rowId]?.state, .dismissed)
+        XCTAssertEqual(store.state.standaloneAlarms.map { $0.label }, ["saved"])
+    }
+
+    /// 行を残せない予約は、アプリから取り消せないまま鳴る
+    func testTimerIsNotBookedWhileUnread() async throws {
+        _ = try placeSavedData(timer: "tm:unread-test")
+        let file = LockedFile()
+        let fake = ResyncWiringFakeScheduler()
+        let engine = Engine(scheduler: fake, store: Store(fileURL: storeURL, read: file.read), notifications: FakeNotificationCenter())
+        engine.bootMillis = nil
+
+        let whileUnread = await engine.scheduleTimer(durationMillis: 3_600_000, label: "test")
+        XCTAssertFalse(whileUnread)
+        XCTAssertEqual(fake.booked, [])
+
+        file.locked = false
+        let afterUnlock = await engine.scheduleTimer(durationMillis: 3_600_000, label: "test")
+        XCTAssertTrue(afterUnlock)
+        XCTAssertEqual(fake.booked.count, 1)
+        XCTAssertEqual(engine.store.savedState()?.scheduled["tm:unread-test"]?.state, .pending)
+    }
+
+    /// 根元の画面は、読めない間は案内だけを出し、ロックが外れた知らせで普通の画面に替わる
+    func testRootShowsOnlyTheNoticeUntilTheFileCanBeRead() async throws {
+        let saved = Store(fileURL: storeURL)
+        // NOTE: 普通の画面が天気を取りに行かないようにする
+        saved.setWeatherEnabled(false)
+        saved.setWeatherHeaderEnabled(false)
+        saved.flush()
+        let file = LockedFile()
+        let fake = ResyncWiringFakeScheduler()
+        let engine = Engine(scheduler: fake, store: Store(fileURL: storeURL, read: file.read), notifications: FakeNotificationCenter())
+        engine.bootMillis = nil
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        window.windowLevel = .alert + 1
+        window.overrideUserInterfaceStyle = .light
+        defer { window.isHidden = true }
+
+        window.rootViewController = UIHostingController(rootView: StoreUnreadView().nightFont())
+        window.makeKeyAndVisible()
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        let notice = try pixels(of: window)
+
+        window.rootViewController = UIHostingController(rootView: RootView()
+            .environmentObject(engine).environmentObject(engine.store).environmentObject(PermissionCenter()).nightFont())
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertLessThan(differingShare(try pixels(of: window), notice), 0.001, "読めない間に、案内でない画面が出ている")
+
+        file.locked = false
+        NotificationCenter.default.post(name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
+        let deadline = Date().addingTimeInterval(10)
+        var share = 0.0
+        while share < 0.01, Date() < deadline {
+            try await Task.sleep(nanoseconds: 100_000_000)
+            share = differingShare(try pixels(of: window), notice)
+        }
+        XCTAssertFalse(engine.store.isUnread)
+        XCTAssertGreaterThanOrEqual(share, 0.01, "読めるようになっても案内のまま")
+    }
+
+    private func pixels(of window: UIWindow) throws -> [UInt8] {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        let cg = try XCTUnwrap(image.cgImage)
+        var data = [UInt8](repeating: 0, count: cg.width * cg.height * 4)
+        let context = try XCTUnwrap(CGContext(
+            data: &data, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: cg.width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        return data
+    }
+
+    /// 色が目に見えて違う画素の割合
+    private func differingShare(_ a: [UInt8], _ b: [UInt8]) -> Double {
+        guard a.count == b.count, !a.isEmpty else { return 1 }
+        var differing = 0
+        for i in stride(from: 0, to: a.count, by: 4)
+        where (0..<3).contains(where: { abs(Int(a[i + $0]) - Int(b[i + $0])) > 24 }) { differing += 1 }
+        return Double(differing) / Double(a.count / 4)
     }
 
     /// 1度読めた後に読めなくなっても、手元の状態は本物なので保存を続ける

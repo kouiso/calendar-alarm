@@ -95,8 +95,9 @@ final class Store: ObservableObject {
 
     /// 保存データのファイルはあるのに、まだ1度も読めていない。再起動後の初めてのロック解除より前に、裏で起きた時など。
     /// WHY: この間の state は空で、本物ではない。書き出すと、解除された後にアラームと設定が全部消える。なので save は何も書かない
-    private(set) var isUnread = false
-    /// isUnread の間に書かなかった保存の数。読めた時に監査へ残す
+    /// 画面はこの間、中身の代わりに案内を出す (RootView)
+    @Published private(set) var isUnread = false
+    /// isUnread の間に書かなかった保存の数。読めた後の初めての保存で監査へ残す
     private(set) var skippedSaves = 0
     private let read: (URL) throws -> Data
 
@@ -155,7 +156,7 @@ final class Store: ObservableObject {
             let code = (error as? CocoaError)?.code
             if code == .fileReadNoSuchFile || code == .fileNoSuchFile {
                 // 初回の起動。守る保存データが無いので、空から始めて書いてよい
-                isUnread = false
+                if isUnread { isUnread = false }
                 skippedSaves = 0
             } else if isFirst {
                 // NOTE: 1度読めた後に読めなくなっても、手元の state は本物なので印を付けない
@@ -163,13 +164,10 @@ final class Store: ObservableObject {
             }
             return nil
         }
-        isUnread = false
-        let skipped = skippedSaves
-        skippedSaves = 0
+        if isUnread { isUnread = false }
         guard let loaded = try? JSONDecoder().decode(Persisted.self, from: data) else { return nil }
         state = loaded
         AlarmSoundLibrary.currentDefault = loaded.alarmSoundFile
-        if skipped > 0 { audit("STORE_UNREAD", "保存データを読めない間の保存 \(skipped)件を書かなかった") }
         return data
     }
 
@@ -190,6 +188,12 @@ final class Store: ObservableObject {
         if isUnread {
             skippedSaves += 1
             return
+        }
+        // WHY: 読めた時にすぐ書くと、利用者が何も変えていないのに保存データ全体を書き直す。次の保存に載せる
+        if skippedSaves > 0 {
+            let skipped = skippedSaves
+            skippedSaves = 0
+            Self.appendAudit(&state, "STORE_UNREAD", "保存データを読めない間の保存 \(skipped)件を書かなかった")
         }
         let snapshot = state
         saveQueue.async { [fileURL] in
@@ -261,16 +265,17 @@ final class Store: ObservableObject {
         scheduleSettingsChanged("free events")
     }
     func toggleEventType(_ t: EventType) {
-        var g = state.eventTypeFilter
-        switch t {
-        case .birthday: g.birthday.toggle()
-        case .absence: g.absence.toggle()
-        case .workplace: g.workplace.toggle()
-        case .focusTime: g.focusTime.toggle()
-        case .task: g.task.toggle()
-        case .event: g.event.toggle()
+        // WHY: mutate の前に読んだ値で作ると、mutate の中で本物を読めた時に、ほかの種類の設定を初期値で上書きする
+        mutate { s in
+            switch t {
+            case .birthday: s.eventTypeFilter.birthday.toggle()
+            case .absence: s.eventTypeFilter.absence.toggle()
+            case .workplace: s.eventTypeFilter.workplace.toggle()
+            case .focusTime: s.eventTypeFilter.focusTime.toggle()
+            case .task: s.eventTypeFilter.task.toggle()
+            case .event: s.eventTypeFilter.event.toggle()
+            }
         }
-        mutate { $0.eventTypeFilter = g }
         scheduleSettingsChanged("event type filter")
     }
     func toggleInviteStatus(_ s: InviteStatus) {
@@ -289,8 +294,12 @@ final class Store: ObservableObject {
         scheduleSettingsChanged("import reminders")
     }
     /// 全イベント共通の追加リマインダー (分リスト, #143)。重複は展開側で弾く
-    func setExtraReminderOffsets(_ v: [Int]) {
-        mutate { $0.extraReminderOffsets = Array(Set(v)).sorted() }
+    func addExtraReminderOffset(_ m: Int) {
+        mutate { $0.extraReminderOffsets = Array(Set($0.extraReminderOffsets + [m])).sorted() }
+        scheduleSettingsChanged("common reminders")
+    }
+    func removeExtraReminderOffset(_ m: Int) {
+        mutate { $0.extraReminderOffsets.removeAll { $0 == m } }
         scheduleSettingsChanged("common reminders")
     }
     func setMuteAll(_ v: Bool) {
@@ -304,7 +313,8 @@ final class Store: ObservableObject {
     func setWeatherLocation(_ v: String) { mutate { $0.weatherLocation = v.trimmingCharacters(in: .whitespacesAndNewlines) } }
     func setWeatherHeaderEnabled(_ v: Bool) { mutate { $0.weatherHeaderEnabled = v } }
     func setWeatherOnAlarmScreen(_ v: Bool) { mutate { $0.weatherOnAlarmScreen = v } }
-    func setTimerPresets(_ v: [TimerPresetDTO]) { mutate { $0.timerPresets = v } }
+    func addTimerPreset(_ p: TimerPresetDTO) { mutate { $0.timerPresets.append(p) } }
+    func removeTimerPreset(_ p: TimerPresetDTO) { mutate { $0.timerPresets.removeAll { $0 == p } } }
 
     /// カスタム背景画像の保存先 (固定パス)。
     static var backgroundImageURL: URL {
@@ -436,10 +446,12 @@ final class Store: ObservableObject {
     /// 単発アラームの終端到達行を消す (消費リセット)。
     /// 再編集・再有効化で「1回のみ」が復活できるようにするためのもの。
     func deleteTerminalByAlarmId(_ alarmId: Int64) {
-        mutate { s in
-            s.scheduled = s.scheduled.filter {
-                $0.value.state == .pending || $0.value.instance.standaloneAlarmId != alarmId
-            }
+        mutate { Self.dropTerminal(&$0, alarmId: alarmId) }
+    }
+
+    private static func dropTerminal(_ s: inout Persisted, alarmId: Int64) {
+        s.scheduled = s.scheduled.filter {
+            $0.value.state == .pending || $0.value.instance.standaloneAlarmId != alarmId
         }
     }
 
@@ -453,9 +465,10 @@ final class Store: ObservableObject {
             var copy = a; copy.id = id
             s.standaloneAlarms.removeAll { $0.id == id }
             s.standaloneAlarms.append(copy)
+            // 有効な単発の保存は消費のリセット (Android upsertStandaloneAlarm と同じ)。
+            // WHY: mutate を分けると、間で本物を読めた時に、空の状態で決めた番号で本物の別のアラームの行を消す
+            if a.enabled && a.effectiveRepeatMode == "ONCE" { Self.dropTerminal(&s, alarmId: id) }
         }
-        // 有効な単発の保存は消費のリセット (Android upsertStandaloneAlarm と同じ)。
-        if a.enabled && a.effectiveRepeatMode == "ONCE" { deleteTerminalByAlarmId(id) }
         return id
     }
     func deleteAlarm(id: Int64) { mutate { $0.standaloneAlarms.removeAll { $0.id == id } } }
@@ -535,16 +548,19 @@ final class Store: ObservableObject {
     /// 一覧が時刻順のままになるよう、その時刻の位置に差し込む。
     /// ring には停止・スヌーズ・鳴らずの対象の予約を渡す。予約の行が後で消えても記録に残すため
     func audit(_ type: String, _ detail: String, atMillis: Int64? = nil, ring: AlarmInstanceDTO? = nil) {
-        mutate { s in
-            let at = atMillis ?? Int64(Date().timeIntervalSince1970 * 1000)
-            let entry = AuditEntry(id: s.nextAuditId, atMillis: at, type: type, detail: detail, instanceId: ring?.id,
-                                   triggerAtMillis: ring?.triggerAtMillis, title: ring?.title)
-            let index = s.audit.lastIndex { $0.atMillis <= at }.map { $0 + 1 } ?? 0
-            s.audit.insert(entry, at: index)
-            s.nextAuditId += 1
-            if s.audit.count > 50 { s.audit.removeFirst(s.audit.count - 50) }
-            s.ringHistory = RingHistory.appending(s.ringHistory, entry)
-        }
+        mutate { Self.appendAudit(&$0, type, detail, atMillis: atMillis, ring: ring) }
+    }
+
+    private static func appendAudit(_ s: inout Persisted, _ type: String, _ detail: String, atMillis: Int64? = nil,
+                                    ring: AlarmInstanceDTO? = nil) {
+        let at = atMillis ?? Int64(Date().timeIntervalSince1970 * 1000)
+        let entry = AuditEntry(id: s.nextAuditId, atMillis: at, type: type, detail: detail, instanceId: ring?.id,
+                               triggerAtMillis: ring?.triggerAtMillis, title: ring?.title)
+        let index = s.audit.lastIndex { $0.atMillis <= at }.map { $0 + 1 } ?? 0
+        s.audit.insert(entry, at: index)
+        s.nextAuditId += 1
+        if s.audit.count > 50 { s.audit.removeFirst(s.audit.count - 50) }
+        s.ringHistory = RingHistory.appending(s.ringHistory, entry)
     }
 
     // MARK: - cache

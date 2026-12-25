@@ -278,6 +278,16 @@
         }
       }
     },
+    "iPhone のロックを解除してから、アプリを開き直してください。変わらない時は、iPhone を再起動してください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock your iPhone, then reopen the app. If this does not change, restart your iPhone."
+          }
+        }
+      }
+    },
     "iPhone の標準": {
       "localizations": {
         "en": {
@@ -1134,6 +1144,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Save"
+          }
+        }
+      }
+    },
+    "保存したアラームと設定は消していません。鳴っているアラームは、iPhone のアラームの表示から止められます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your saved alarms and settings have not been deleted. You can stop a ringing alarm from the iPhone alarm display."
+          }
+        }
+      }
+    },
+    "保存したアラームと設定を読めません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved alarms and settings cannot be read"
           }
         }
       }

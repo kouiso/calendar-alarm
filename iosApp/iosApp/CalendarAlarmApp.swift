@@ -191,8 +191,38 @@ struct RootView: View {
 
     /// 共有拡張経由で届いたメール本文。非nilで確認シートを表示する。
     @State private var mailImportText: String? = nil
+    /// 保存データを読めない間に、共有拡張から開かれた
+    @State private var mailWaiting = false
 
     var body: some View {
+        Group {
+            // WHY: 読めない間の state は空で、変更も保存されない。画面・シート・URL から開く道をここでまとめて塞ぐ。
+            // 鳴動画面も空の state からは出せない。鳴っているアラームは OS の表示から止める
+            if store.isUnread {
+                StoreUnreadView()
+            } else {
+                content
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(
+            for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+            guard store.isUnread, store.loadIfUnread() else { return }
+            Task { await engine.resync(reason: "unlock") }
+        }
+        .onOpenURL { url in
+            guard url.scheme == "calendaralarm-import" else { return }
+            // NOTE: 本文のファイルは読むと消す。案内を出している間に読むと、確認の画面を出せないまま失う
+            if store.isUnread { mailWaiting = true } else { loadSharedMail() }
+        }
+        .onChange(of: store.isUnread) { _, unread in
+            if !unread, mailWaiting {
+                mailWaiting = false
+                loadSharedMail()
+            }
+        }
+    }
+
+    private var content: some View {
         ZStack {
             // 初回も専用画面を挟まず予定画面へ直行し、足りない許可は1つずつ頼む (局長決定 2026-10-17 の1)
             mainTabs
@@ -229,9 +259,6 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await asker.advance(center: permissions, engine: engine) } }
-        }
-        .onOpenURL { url in
-            if url.scheme == "calendaralarm-import" { loadSharedMail() }
         }
         .sheet(
             isPresented: Binding(
@@ -304,6 +331,31 @@ struct RootView: View {
     }
 
     @State private var tab = 0
+}
+
+/// 保存データを読めない間の案内。読めたら RootView が普通の画面に替える
+struct StoreUnreadView: View {
+    var body: some View {
+        // 大きい文字では1画面に収まらないので、スクロールできるようにする
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Image(systemName: "lock.fill")
+                    .font(NightTheme.font(28))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                Text("保存したアラームと設定を読めません")
+                    .font(NightTheme.font(20, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Text("iPhone のロックを解除してから、アプリを開き直してください。変わらない時は、iPhone を再起動してください。")
+                    .font(NightTheme.font(16))
+                Text("保存したアラームと設定は消していません。鳴っているアラームは、iPhone のアラームの表示から止められます。")
+                    .font(NightTheme.font(16))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(24)
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+    }
 }
 
 private struct NightTab: View {

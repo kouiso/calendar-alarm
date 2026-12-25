@@ -1023,6 +1023,8 @@ final class Engine: ObservableObject {
     /// 予約できたかを返す。診断画面のテストが、失敗したのに「10秒後に鳴ります」と出さないため
     @discardableResult
     func scheduleTimer(durationMillis: Int64, label: String) async -> Bool {
+        // WHY: 読めない間に予約すると、アプリに行が残らず、鳴る前に画面から取り消せないタイマーになる
+        guard store.loadIfUnread() else { return false }
         let inst = AlarmInstanceDTO(
             id: "tm:\(Self.nowMillis)",
             triggerAtMillis: Self.nowMillis + durationMillis,
