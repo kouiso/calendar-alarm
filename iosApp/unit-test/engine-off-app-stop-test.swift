@@ -790,7 +790,7 @@ final class EngineOffAppStopTests: XCTestCase {
         var alarm = try XCTUnwrap(engine.store.state.standaloneAlarms.first { $0.id == alarmId })
         alarm.label = "renamed"
         alarm.snoozeMinutes = 17
-        engine.store.upsertAlarm(alarm)
+        _ = engine.store.upsertAlarm(alarm)
 
         await engine.resync(reason: "test")
 

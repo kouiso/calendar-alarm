@@ -137,7 +137,7 @@ final class Store: ObservableObject {
 
     /// ディスクの状態を読み直し、loadedAt を進める。
     /// WHY: 音の片付けは loadedAt より後に置かれたファイルを残す。長く生きているアプリで読み直さないと、使わなくなった音が溜まり続ける。
-    /// 保存キューの未完了書き込みを先に flush してから読む。
+    /// 保存キューの未完了書き込みを先に flush してから読む。最後の保存が失敗している間は、読まずに loadedAt も進めない
     func reload() {
         if holdsReload, !isUnread {
             reloadWaiting = true
