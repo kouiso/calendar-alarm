@@ -62,16 +62,6 @@
         }
       }
     },
-    "%lld:00": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld:00"
-          }
-        }
-      }
-    },
     "%lldヶ月ごと": {
       "localizations": {
         "en": {
@@ -254,26 +244,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "5 min before"
-          }
-        }
-      }
-    },
-    "6:30 に鳴ってスヌーズ": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rings at 6:30, then snoozed"
-          }
-        }
-      }
-    },
-    "9:00 の予定": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A 9:00 event"
           }
         }
       }
@@ -2290,6 +2260,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "+ calendar notifications (once if they overlap)"
+          }
+        }
+      }
+    },
+    "%@ の予定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event at %@"
+          }
+        }
+      }
+    },
+    "%@ に鳴ってスヌーズ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings at %@, then snooze"
+          }
+        }
+      }
+    },
+    "%@ に鳴る予定でした": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was due to ring at %@"
           }
         }
       }

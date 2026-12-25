@@ -69,7 +69,7 @@ struct SettingsView: View {
                                 } label: { m in m == 0 ? "開始時" : "\(m)分前" }
                             }
                             if follow {
-                                PreviewLine(sample: "9:00 の予定",
+                                PreviewLine(sample: "\(PreviewClock.clock(9 * 60)) の予定",
                                             result: "\(PreviewClock.clock(9 * 60 - PreviewClock.sampleGoogleReminderMinutes)) に鳴る（5分前の通知の場合）",
                                             note: nil)
                                 Text("各予定のカレンダーの通知の時刻にだけ鳴ります。通知の無い予定は開始時刻に鳴ります。カレンダーや予定ごとに「何分前」を選んだ物は、その時刻で鳴ります")
@@ -77,7 +77,7 @@ struct SettingsView: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .fixedSize(horizontal: false, vertical: true)
                             } else {
-                                PreviewLine(sample: "9:00 の予定",
+                                PreviewLine(sample: "\(PreviewClock.clock(9 * 60)) の予定",
                                             result: "\(PreviewClock.clock(9 * 60 - store.state.defaultMinutesBefore)) に鳴る",
                                             // 「カレンダーの通知設定を使う」を切ると通知の時刻では鳴らないので、注記も出さない
                                             note: store.state.importEventReminders ? "＋ カレンダーの通知（重なれば1回）" : nil)
@@ -90,7 +90,7 @@ struct SettingsView: View {
                                     store.setDefaultSnooze(m)
                                 } label: { "\($0)分" }
                             }
-                            PreviewLine(sample: "6:30 に鳴ってスヌーズ",
+                            PreviewLine(sample: "\(PreviewClock.clock(6 * 60 + 30)) に鳴ってスヌーズ",
                                         result: "\(PreviewClock.clock(6 * 60 + 30 + store.state.defaultSnoozeMinutes)) にもう一度",
                                         note: nil)
                             IconRow("list.bullet") {
@@ -488,7 +488,7 @@ struct SettingsView: View {
                                 Divider().padding(.vertical, 8)
                                 ForEach(store.state.audit.suffix(50).reversed()) { e in
                                     HStack {
-                                        Text(Engine.hm(e.atMillis)).font(NightTheme.font(11)).foregroundStyle(.tertiary)
+                                        Text(DateText.dateTime(.shortDate, millis: e.atMillis)).font(NightTheme.font(11)).foregroundStyle(.tertiary)
                                         Text(e.type).font(NightTheme.font(11, weight: .medium)).foregroundStyle(NightTheme.indigo)
                                         Text(e.detail).font(NightTheme.font(11)).foregroundStyle(.secondary).lineLimit(1)
                                     }
@@ -710,7 +710,7 @@ struct SettingsView: View {
                         let minutesLabel = rule.minutesBefore == 0
                             ? String(localized: "開始時") : String(localized: "\(rule.minutesBefore)分前")
                         let allDayLabel = rule.allDayMinutes < 0
-                            ? String(localized: "鳴らさない") : String(localized: "\(rule.allDayMinutes / 60):00")
+                            ? String(localized: "鳴らさない") : DateText.clock(minuteOfDay: rule.allDayMinutes)
                         Text("\(cal.accountName) · \(minutesLabel) · 終日は\(allDayLabel)")
                             .font(NightTheme.font(11)).foregroundStyle(.tertiary)
                     }
@@ -746,7 +746,7 @@ struct SettingsView: View {
                                 var r = rule; r.allDayMinutes = m
                                 store.setCalendarRule(cal.id, r)
                             } label: { m in
-                                m < 0 ? EventAction.mute.label : "\(m / 60):00"
+                                m < 0 ? EventAction.mute.label : LocalizedStringKey(DateText.clock(minuteOfDay: m))
                             }
                         }
                     }
@@ -954,7 +954,7 @@ struct RingLogRow: View {
             }
         }()
         HStack(spacing: 8) {
-            Text(Engine.hm(entry.triggerAtMillis ?? entry.atMillis))
+            Text(DateText.dateTime(.shortDate, millis: entry.triggerAtMillis ?? entry.atMillis))
                 .font(NightTheme.font(12)).foregroundStyle(.secondary)
                 .frame(width: 92, alignment: .leading)
             Text(label)
@@ -1226,10 +1226,9 @@ enum PreviewClock {
     /// 例に使う Google カレンダーの通知 (5分前)。shared の SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES と同じ
     static let sampleGoogleReminderMinutes = 5
 
-    /// 分を 0:00〜23:59 に収めて "8:50" の形にする。日をまたげば前日/翌日の時刻。
-    static func clock(_ minuteOfDay: Int) -> String {
-        let m = ((minuteOfDay % 1440) + 1440) % 1440
-        return "\(m / 60):" + String(format: "%02d", m % 60)
+    /// 日をまたげば前日/翌日の時刻になる
+    static func clock(_ minuteOfDay: Int, locale: Locale = .current) -> String {
+        DateText.clock(minuteOfDay: minuteOfDay, locale: locale)
     }
 
     /// 例の予定で鳴る時刻の並び。shared の SettingsPreview.ringTimes と同じ規則

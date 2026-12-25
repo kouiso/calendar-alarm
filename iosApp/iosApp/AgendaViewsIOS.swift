@@ -143,9 +143,6 @@ struct ThreeDayColumnsView: View {
     private static let df: DateFormatter = {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f
     }()
-    private static let wdFmt: DateFormatter = {
-        let f = DateFormatter(); f.dateFormat = "d(E)"; f.locale = Locale(identifier: "ja_JP"); return f
-    }()
 
     var body: some View {
         let byDay = Dictionary(grouping: events) { Self.df.string(from: $0.startDate) }
@@ -155,9 +152,11 @@ struct ThreeDayColumnsView: View {
                 let dayEvents = byDay[Self.df.string(from: date)] ?? []
                 VStack(spacing: 6) {
                     // 今日の見出しは surfaceVariant。テーマ色は「鳴る/オン」専用なので使わない (#51 PR3)
-                    Text(Self.wdFmt.string(from: date))
+                    Text(DateText.string(.dayWeekday, date))
                         .font(NightTheme.numFont(22,
                             weight: cal.isDateInToday(date) ? .semibold : .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                         .foregroundStyle(.primary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 4)
@@ -165,7 +164,7 @@ struct ThreeDayColumnsView: View {
                                     in: RoundedRectangle(cornerRadius: 12))
                     ForEach(dayEvents) { ev in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(ev.event.allDay ? "終日" : Self.hm(ev.startDate))
+                            Text(ev.event.allDay ? String(localized: "終日") : DateText.string(.time, ev.startDate))
                                 .font(NightTheme.numFont(10))
                                 .foregroundStyle(.secondary)
                             Text(ev.event.title)
@@ -184,10 +183,6 @@ struct ThreeDayColumnsView: View {
         }
         .padding(.horizontal, 8)
     }
-
-    private static func hm(_ d: Date) -> String {
-        let f = DateFormatter(); f.dateFormat = "H:mm"; return f.string(from: d)
-    }
 }
 
 // MARK: - 日タイムライン
@@ -202,6 +197,8 @@ struct DayTimelineViewIOS: View {
     let pageScroll: ScrollViewProxy
 
     private let hourH: CGFloat = 48
+    /// 「12:00 PM」は24時間表記の幅に入らない
+    private var axisWidth: CGFloat { DateText.is24Hour() ? 40 : 56 }
     private var cal: Calendar { Calendar.current }
 
     static func hourID(_ h: Int) -> String { "timeline-hour-\(h)" }
@@ -229,10 +226,11 @@ struct DayTimelineViewIOS: View {
                 VStack(spacing: 0) {
                     ForEach(0..<24, id: \.self) { h in
                         HStack(alignment: .top, spacing: 8) {
-                            Text(String(format: "%02d:00", h))
+                            Text(DateText.clock(minuteOfDay: h * 60, .timePadded))
                                 .font(NightTheme.font(10))
                                 .foregroundStyle(.secondary)
-                                .frame(width: 40, alignment: .leading)
+                                .lineLimit(1)
+                                .frame(width: axisWidth, alignment: .leading)
                             Rectangle().fill(Color.secondary.opacity(0.15)).frame(height: 1)
                         }
                         .frame(height: hourH, alignment: .top)
@@ -250,7 +248,7 @@ struct DayTimelineViewIOS: View {
                             .font(NightTheme.font(12))
                             .lineLimit(dur < 45 ? 1 : 3)
                         if dur >= 45 {
-                            Text("\(hm(s))〜\(hm(e))")
+                            Text("\(DateText.string(.time, s))〜\(DateText.string(.time, e))")
                                 .font(NightTheme.font(10))
                                 .foregroundStyle(.secondary)
                         }
@@ -261,7 +259,7 @@ struct DayTimelineViewIOS: View {
                     .background(calendarColor(ev).opacity(0.25),
                                 in: RoundedRectangle(cornerRadius: 6))
                     .offset(y: hourH * CGFloat(startMin / 60))
-                    .padding(.leading, 48)
+                    .padding(.leading, axisWidth + 8)
                     .onTapGesture { onSelect(ev) }
                 }
                 // 今の時刻の線 (#51 PR3)。予定のブロックより上に描く。今日を見ている時だけ。
@@ -270,14 +268,15 @@ struct DayTimelineViewIOS: View {
                 TimelineView(.everyMinute) { ctx in
                     // 日付の判定も1分ごとにやり直す (開いたまま日付が変わったら前日の画面から線を消す)
                     if cal.isDate(date, inSameDayAs: ctx.date) {
-                        let label = "今 \(Self.nowFmt.string(from: ctx.date))"
+                        let label = "今 \(DateText.string(.timePadded, ctx.date))"
                         HStack(spacing: 0) {
                             // 時刻目盛りの文字に重なるので、面の色で下地を敷いて読めるようにする
                             Text(label)
                                 .font(NightTheme.numFont(10, weight: .semibold))
                                 .foregroundStyle(NightTheme.nowLine)
                                 .lineLimit(1)
-                                .frame(width: 44, alignment: .leading)
+                                .minimumScaleFactor(0.7)
+                                .frame(width: axisWidth + 4, alignment: .leading)
                                 .background(Color(uiColor: .systemGroupedBackground))
                             Circle().fill(NightTheme.nowLine).frame(width: 8, height: 8)
                             Rectangle().fill(NightTheme.nowLine).frame(height: 2)
@@ -303,15 +302,8 @@ struct DayTimelineViewIOS: View {
         }
     }
 
-    private static let nowFmt: DateFormatter = {
-        let f = DateFormatter(); f.dateFormat = "HH:mm"; return f
-    }()
-
     private func minutesOfDay(_ d: Date) -> Double {
         Double(cal.component(.hour, from: d) * 60 + cal.component(.minute, from: d))
-    }
-    private func hm(_ d: Date) -> String {
-        let f = DateFormatter(); f.dateFormat = "H:mm"; return f.string(from: d)
     }
 }
 

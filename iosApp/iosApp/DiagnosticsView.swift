@@ -62,12 +62,7 @@ struct DiagnosisInput {
 }
 
 enum DiagnosisPlan {
-    /// 画面の外 (MainActor 以外) からも呼べるよう、Engine.hm と同じ書式を自前で持つ
-    static func hm(_ millis: Int64) -> String {
-        let f = DateFormatter()
-        f.dateFormat = "M/d HH:mm"
-        return f.string(from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000))
-    }
+    static func hm(_ millis: Int64) -> String { DateText.dateTime(.shortDate, millis: millis) }
 
     /// 通知で鳴らす iOS で、予約から消えたが届いた証拠の無い通知の記録の種類
     static let unconfirmedType = "FIRED_UNCONFIRMED"

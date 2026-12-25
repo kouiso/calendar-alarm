@@ -70,4 +70,8 @@ final class SettingsSoundLocalizationTests: XCTestCase {
         XCTAssertEqual(String(format: try english("この音声は使えませんでした: %@"), "bad"), "This audio file could not be used: bad")
         XCTAssertEqual(String(format: try english("音声を開けませんでした: %@"), "denied"), "Could not open the audio file: denied")
     }
+
+    func testMissedRecordHasEnglish() throws {
+        XCTAssertEqual(try english("%@ に鳴る予定でした"), "Was due to ring at %@")
+    }
 }

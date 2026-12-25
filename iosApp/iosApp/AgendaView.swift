@@ -121,11 +121,7 @@ struct AgendaView: View {
     /// セグメント順 = 一覧/3日/月/タイムライン (Night UI スペック)
     private let modes: [AgendaViewMode] = [.list, .threeDay, .month, .timeline]
     private var accent: Color { AppPalette.byId(store.state.themeId).accent }
-    private static var todayLabel: String {
-        let f = DateFormatter(); f.dateFormat = "M月d日 (E)"
-        f.locale = Locale(identifier: "ja_JP")
-        return f.string(from: Date())
-    }
+    private static var todayLabel: String { DateText.string(.monthDayWeekday, Date()) }
 
     private var displayEvents: [DisplayEvent] { store.displayEvents(nowMillis: Engine.nowMillis) }
 
@@ -162,10 +158,7 @@ struct AgendaView: View {
         guard let d = df.date(from: key) else { return key }
         if Calendar.current.isDateInToday(d) { return "今日" }
         if Calendar.current.isDateInTomorrow(d) { return "明日" }
-        let out = DateFormatter()
-        out.dateFormat = "M/d (E)"
-        out.locale = Locale(identifier: "ja_JP")
-        return out.string(from: d)
+        return DateText.string(.shortDateWeekday, d)
     }
 
     /// 鳴動の状態 (#51 PR2)。Android と同じ優先順 (shared `RingStatus`)
@@ -248,9 +241,6 @@ struct AgendaView: View {
 /// 現在気温 + 時間別チップの1行 (Android WeatherHeaderRow と同等)。
 struct WeatherHeaderRow: View {
     let forecast: WeatherService.NowForecast
-    private static let hourFmt: DateFormatter = {
-        let f = DateFormatter(); f.dateFormat = "H時"; return f
-    }()
     private static let isoFmt: DateFormatter = {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd'T'HH:mm"; return f
     }()
@@ -264,7 +254,7 @@ struct WeatherHeaderRow: View {
                 )
                 .font(NightTheme.font(14, weight: .medium))
                 ForEach(forecast.hourly.prefix(9), id: \.time) { h in
-                    let hr = Self.isoFmt.date(from: h.time).map { Self.hourFmt.string(from: $0) } ?? ""
+                    let hr = Self.isoFmt.date(from: h.time).map { DateText.string(.hour, $0) } ?? ""
                     HStack(spacing: 4) {
                         Text(hr)
                         Image(systemName: WeatherService.icon(h.weatherCode))
@@ -306,8 +296,9 @@ struct AgendaNextAlarmCard: View {
                     }
                     Spacer()
                     if let instance {
-                        Text(Self.timeStr(instance.triggerAtMillis))
+                        Text(DateText.string(.time, millis: instance.triggerAtMillis))
                             .font(NightTheme.numFont(36, weight: .light))
+                            .fixedSize()
                             .foregroundStyle(NightTheme.onNight)
                     }
                 }
@@ -321,11 +312,6 @@ struct AgendaNextAlarmCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 18).padding(.vertical, 12)
         .background(accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 22))
-    }
-
-    static func timeStr(_ millis: Int64) -> String {
-        let f = DateFormatter(); f.dateFormat = "H:mm"
-        return f.string(from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000))
     }
 }
 
@@ -393,10 +379,7 @@ struct MissedAlarmsView: View {
     }
 
     static func label(_ millis: Int64) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "ja_JP")
-        f.dateFormat = "M/d (E) HH:mm に鳴る予定でした"
-        return f.string(from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000))
+        String(localized: "\(DateText.dateTime(.shortDateWeekday, millis: millis)) に鳴る予定でした")
     }
 }
 
@@ -450,8 +433,10 @@ struct NextAlarmBanner: View {
                 .font(NightTheme.font(12, weight: .semibold))
                 .tracking(1)
                 .foregroundStyle(accent)
-            Text(Self.timeStr(instance.triggerAtMillis))
+            Text(DateText.string(.time, millis: instance.triggerAtMillis))
                 .font(NightTheme.numFont(64, weight: .light))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 .tracking(-2)
                 .foregroundStyle(NightTheme.onNight)
             HStack(spacing: 8) {
@@ -465,12 +450,7 @@ struct NextAlarmBanner: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 22).padding(.vertical, 18)
         .background(accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 28))
-    }
-    static func timeStr(_ millis: Int64) -> String {
-        let f = DateFormatter(); f.dateFormat = "H:mm"
-        return f.string(from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000))
-    }
-}
+    }}
 
 struct DayCard: View {
     let dayLabel: String
@@ -515,9 +495,19 @@ struct EventRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(Self.timeStr(ev.event))
-                .font(NightTheme.numFont(20, weight: .medium))
-                .frame(width: 52, alignment: .leading)
+            // WHY: 「10:44 PM」は24時間表記の幅に入らない。行で題の左がそろうよう、一番長い時刻の幅を全部の行で取る
+            ZStack(alignment: .leading) {
+                if !DateText.is24Hour() {
+                    ForEach([0, 44, 20 * 60 + 44, 22 * 60 + 44], id: \.self) { minute in
+                        Text(DateText.clock(minuteOfDay: minute, .timePadded)).hidden()
+                    }
+                }
+                Text(Self.timeStr(ev.event))
+            }
+            .font(NightTheme.numFont(DateText.is24Hour() ? 20 : 16, weight: .medium))
+            .lineLimit(1)
+            .fixedSize()
+            .frame(minWidth: 52, alignment: .leading)
             Circle()
                 .fill(accent)
                 .frame(width: 8, height: 8)
@@ -580,12 +570,13 @@ struct EventRow: View {
     }
 
     static func timeStr(_ ev: CalendarEventDTO) -> String {
-        if ev.allDay { return "終日" }
-        let f = DateFormatter(); f.dateFormat = "HH:mm"
-        let s = f.string(from: Date(timeIntervalSince1970: TimeInterval(ev.startMillis) / 1000))
         // 0:00〜0:00 の実質終日は「終日」に統一 (Android と同じ表示規則)
-        let e = f.string(from: Date(timeIntervalSince1970: TimeInterval(ev.endMillis) / 1000))
-        return s == "00:00" && e == "00:00" ? "終日" : s
+        let midnightToMidnight = [ev.startMillis, ev.endMillis].allSatisfy { millis in
+            let c = Calendar.current.dateComponents([.hour, .minute], from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000))
+            return c.hour == 0 && c.minute == 0
+        }
+        if ev.allDay || midnightToMidnight { return String(localized: "終日") }
+        return DateText.string(.timePadded, millis: ev.startMillis)
     }
 }
 

@@ -1773,7 +1773,7 @@ final class Engine: ObservableObject {
     private func notifyMissed(_ inst: AlarmInstanceDTO) {
         let content = UNMutableNotificationContent()
         content.title = "鳴らせなかったアラーム"
-        content.body = "\(inst.title) (\(Self.hm(inst.triggerAtMillis)))"
+        content.body = "\(inst.title) (\(DateText.dateTime(.shortDate, millis: inst.triggerAtMillis)))"
         content.sound = .default
         let req = UNNotificationRequest(identifier: "missed-\(inst.id)", content: content, trigger: nil)
         notifications.add(req)

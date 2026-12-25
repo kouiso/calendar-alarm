@@ -194,7 +194,7 @@ struct EventDetailSheet: View {
                     if let p = f.precipitationProbability { Text("降水\(p)%") }
                 }
                 .font(NightTheme.font(13, weight: .medium))
-                Text("\(ev.location)・\(weatherAt.map { Self.hmFmt.string(from: $0) } ?? "--:--") の予報")
+                Text("\(ev.location)・\(weatherAt.map { DateText.string(.timePadded, $0) } ?? "--:--") の予報")
                     .font(NightTheme.font(11))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -204,10 +204,6 @@ struct EventDetailSheet: View {
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(NightTheme.nightSurface, in: RoundedRectangle(cornerRadius: 16))
     }
-
-    private static let hmFmt: DateFormatter = {
-        let f = DateFormatter(); f.dateFormat = "HH:mm"; return f
-    }()
 
     private var resetButton: some View {
         Button {
@@ -221,10 +217,9 @@ struct EventDetailSheet: View {
     }
 
     static func dateStr(_ ev: CalendarEventDTO) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "ja_JP")
-        f.dateFormat = ev.allDay ? "M月d日 (E) 終日" : "M月d日 (E) HH:mm"
-        return f.string(from: Date(timeIntervalSince1970: TimeInterval(ev.startMillis) / 1000))
+        ev.allDay
+            ? "\(DateText.string(.monthDayWeekday, millis: ev.startMillis)) \(String(localized: "終日"))"
+            : DateText.dateTime(.monthDayWeekday, millis: ev.startMillis)
     }
 }
 

@@ -13,7 +13,7 @@ enum NextRingDay {
         let hour: Int
         let minute: Int
 
-        var clock: String { String(format: "%02d:%02d", hour, minute) }
+        var clock: String { DateText.clock(minuteOfDay: hour * 60 + minute, .timePadded) }
     }
 
     private static let weekdays = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]

@@ -93,8 +93,10 @@ struct AlarmsView: View {
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(String(format: "%02d:%02d", a.hour, a.minute))
+                    Text(DateText.clock(minuteOfDay: a.hour * 60 + a.minute, .timePadded))
                         .font(NightTheme.numFont(44, weight: .light))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                         .foregroundStyle(a.enabled && !muted ? .primary : .secondary)
                     Text(repeatLabel(a))
                         .font(NightTheme.font(13))

@@ -231,7 +231,7 @@ final class NextRingDayLocalizationTests: XCTestCase {
         func label(_ kind: NextRingDay.Kind) -> NextRingDay.Label {
             NextRingDay.Label(kind: kind, month: 11, day: 15, weekday: "SUNDAY", hour: 7, minute: 0)
         }
-        let clock = "07:00"
+        let clock = DateText.clock(minuteOfDay: 7 * 60, .timePadded)
         let sunday = AlarmsView.weekdayShort("SUNDAY")
         XCTAssertEqual(NextRingDay.rowText(label(.today)), String(localized: "次 今日 \(clock)", bundle: app))
         XCTAssertEqual(NextRingDay.rowText(label(.tomorrow)), String(localized: "次 明日 \(clock)", bundle: app))
