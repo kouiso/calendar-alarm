@@ -6,7 +6,7 @@ import XCTest
 @MainActor
 final class EventActionLabelTests: XCTestCase {
     func testLabelsMatchDesignWords() {
-        XCTAssertEqual(EventAction.alarm.label, "アラーム")
+        XCTAssertEqual(EventAction.alarm.label, "アラーム（鳴らし方）")
         XCTAssertEqual(EventAction.notify.label, "通知のみ")
         XCTAssertEqual(EventAction.mute.label, "鳴らさない")
     }
@@ -26,7 +26,7 @@ final class EventActionLabelTests: XCTestCase {
         let en = try XCTUnwrap(Bundle(path: path))
         XCTAssertEqual(en.localizedString(forKey: "通知のみ", value: "__missing__", table: nil), "Notify only")
         XCTAssertEqual(en.localizedString(forKey: "鳴らさない", value: "__missing__", table: nil), "Don't ring")
-        XCTAssertNotEqual(en.localizedString(forKey: "アラーム", value: "__missing__", table: nil), "__missing__")
+        XCTAssertEqual(en.localizedString(forKey: "アラーム（鳴らし方）", value: "__missing__", table: nil), "Alarm")
     }
 
     /// 幅 360pt の画面でも、3択の札が行の幅に収まる (カードの余白と行の印を除いて 266pt)

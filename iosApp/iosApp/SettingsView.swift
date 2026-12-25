@@ -943,9 +943,12 @@ final class SoundPreviewPlayer: ObservableObject {
 
 /// 最近の鳴動1行: 鳴るはずだった時刻 + 色付きラベル (停止/スヌーズ/鳴らず) + 予定名 (#51 PR3)
 struct RingLogRow: View {
+    // WHY: 渡される値は変わらないので、読んでおかないと 12/24時間を切り替えて戻った時に描き直されない
+    @Environment(\.locale) private var locale
     let entry: AuditEntry
 
     var body: some View {
+        let _ = locale
         let (label, fg, bg): (LocalizedStringKey, Color, Color) = {
             switch entry.type {
             case "DISMISS", "DISMISS_OFFAPP": return ("停止（記録）", NightTheme.statusOk, NightTheme.statusOk.opacity(0.14))
@@ -956,7 +959,6 @@ struct RingLogRow: View {
         HStack(spacing: 8) {
             Text(DateText.dateTime(.shortDate, millis: entry.triggerAtMillis ?? entry.atMillis))
                 .font(NightTheme.font(12)).foregroundStyle(.secondary)
-                .lineLimit(1)
                 .frame(width: DateText.is24Hour() ? 92 : 112, alignment: .leading)
             Text(label)
                 .font(NightTheme.font(11, weight: .semibold))
@@ -1106,7 +1108,7 @@ extension EventAction {
     // NOTE: LocalizedStringKey で返すと、Text が Localizable.xcstrings の英訳を引く
     var label: LocalizedStringKey {
         switch self {
-        case .alarm: "アラーム"
+        case .alarm: "アラーム（鳴らし方）"
         case .notify: "通知のみ"
         case .mute: "鳴らさない"
         }

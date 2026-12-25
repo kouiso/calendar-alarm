@@ -52,12 +52,12 @@
         }
       }
     },
-    "%lld/%lld(%@) %@ に鳴ります": {
+    "%@ %@ に鳴ります": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rings %3$@ %1$lld/%2$lld at %4$@"
+            "value": "Rings %1$@ at %2$@"
           }
         }
       }
@@ -614,6 +614,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alarms"
+          }
+        }
+      }
+    },
+    "アラーム（鳴らし方）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarm"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アラーム"
           }
         }
       }
@@ -1648,12 +1664,12 @@
         }
       }
     },
-    "次 %lld/%lld(%@) %@": {
+    "次 %@ %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Next %3$@ %1$lld/%2$lld %4$@"
+            "value": "Next %1$@ %2$@"
           }
         }
       }

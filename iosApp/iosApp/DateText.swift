@@ -1,7 +1,7 @@
 import Foundation
 
 enum DateKind {
-    case time, timePadded, monthDayWeekday, shortDateWeekday, dayWeekday, shortDate, hour
+    case time, timePadded, monthDayWeekday, shortDateWeekday, dayWeekday, shortDate, ringDate, hour
 }
 
 /// 画面に出す日付と時刻の書式。端末の地域と12/24時間の設定に従う (#294)。決まりは Android の `DateTimeText` と同じ
@@ -23,13 +23,14 @@ enum DateText {
             case .shortDateWeekday: return "M/d (E)"
             case .dayWeekday: return "d(E)"
             case .shortDate: return "M/d"
+            case .ringDate: return "M/d(E)"
             case .hour: return is24Hour ? "H時" : best("h")
             }
         }
         switch kind {
         case .time, .timePadded: return best(is24Hour ? "Hmm" : "hmm")
         case .monthDayWeekday: return best("MMMEd")
-        case .shortDateWeekday: return best("MdE")
+        case .shortDateWeekday, .ringDate: return best("MdE")
         case .dayWeekday: return best("dE")
         case .shortDate: return best("Md")
         case .hour: return best(is24Hour ? "H" : "h")

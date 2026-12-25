@@ -6,19 +6,16 @@ enum NextRingDay {
 
     struct Label: Equatable {
         let kind: Kind
-        let month: Int
-        let day: Int
-        /// "SUNDAY"〜"SATURDAY" (`AlarmsView.weekdayShort` に渡す鍵)
-        let weekday: String
-        let hour: Int
-        let minute: Int
+        let at: Date
+        let timeZone: TimeZone
 
-        var clock: String { DateText.clock(minuteOfDay: hour * 60 + minute, .timePadded) }
+        var clock: String { DateText.string(.timePadded, at, timeZone: timeZone) }
+
+        func date(locale: Locale = .current) -> String {
+            DateText.string(.ringDate, at, locale: locale, timeZone: timeZone)
+        }
     }
 
-    private static let weekdays = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]
-
-    /// NOTE: 端末の暦が和暦やイスラム暦でも、月日は Android と同じ西暦で出す。時間帯は端末のまま
     static func of(triggerAtMillis: Int64, nowMillis: Int64, calendar: Calendar = Calendar(identifier: .gregorian)) -> Label {
         let trigger = Date(timeIntervalSince1970: TimeInterval(triggerAtMillis) / 1000)
         let now = Date(timeIntervalSince1970: TimeInterval(nowMillis) / 1000)
@@ -27,9 +24,7 @@ enum NextRingDay {
         let triggerDay = calendar.startOfDay(for: trigger)
         // NOTE: 0時をまたいだ猶予の中の行は昨日の日付だが、これから鳴るので今日に数える
         let kind: Kind = triggerDay <= today ? .today : triggerDay == tomorrow ? .tomorrow : .later
-        let c = calendar.dateComponents([.month, .day, .weekday, .hour, .minute], from: trigger)
-        return Label(kind: kind, month: c.month ?? 1, day: c.day ?? 1, weekday: weekdays[(c.weekday ?? 1) - 1],
-                     hour: c.hour ?? 0, minute: c.minute ?? 0)
+        return Label(kind: kind, at: trigger, timeZone: calendar.timeZone)
     }
 
     /// 一覧の行の「次」
@@ -37,8 +32,7 @@ enum NextRingDay {
         switch label.kind {
         case .today: return String(localized: "次 今日 \(label.clock)")
         case .tomorrow: return String(localized: "次 明日 \(label.clock)")
-        case .later:
-            return String(localized: "次 \(label.month)/\(label.day)(\(AlarmsView.weekdayShort(label.weekday))) \(label.clock)")
+        case .later: return String(localized: "次 \(label.date()) \(label.clock)")
         }
     }
 }
@@ -89,8 +83,7 @@ enum AlarmSavedNotice: Equatable {
             switch label.kind {
             case .today: return String(localized: "今日 \(label.clock) に鳴ります")
             case .tomorrow: return String(localized: "明日 \(label.clock) に鳴ります")
-            case .later:
-                return String(localized: "\(label.month)/\(label.day)(\(AlarmsView.weekdayShort(label.weekday))) \(label.clock) に鳴ります")
+            case .later: return String(localized: "\(label.date()) \(label.clock) に鳴ります")
             }
         case .off: return String(localized: "保存しました。このアラームはオフです")
         case .allMuted: return String(localized: "保存しました。すべてのアラームをミュート中なので鳴りません")

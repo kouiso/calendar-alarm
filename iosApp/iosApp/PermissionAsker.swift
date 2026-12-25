@@ -72,7 +72,7 @@ extension PermissionAsker {
     /// 準備完了のシートの「10秒後に鳴らしてみる」。シートを閉じてから予約し、断られたら知らせる
     func ringTest(engine: Engine, toast: ToastCenter) async {
         showReady = false
-        let booking = await engine.bookTimer(durationMillis: TestRingButton.delayMillis, label: "テスト鳴動")
+        let booking = await engine.bookTimer(durationMillis: TestRingButton.delayMillis, label: String(localized: "テスト鳴動"))
         if let message = TestRingButton.message(for: booking) { toast.show(message) }
     }
 }

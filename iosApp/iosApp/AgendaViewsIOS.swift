@@ -230,6 +230,7 @@ struct DayTimelineViewIOS: View {
                                 .font(NightTheme.font(10))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.5)
                                 .frame(width: axisWidth, alignment: .leading)
                             Rectangle().fill(Color.secondary.opacity(0.15)).frame(height: 1)
                         }

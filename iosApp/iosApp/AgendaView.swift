@@ -425,9 +425,12 @@ struct RingStatusSummary {
 
 /// Night UI hero card: accent-soft 背景 r28 + Outfit 64 時刻 + ドット+タイトル
 struct NextAlarmBanner: View {
+    // WHY: 渡される値は変わらないので、読んでおかないと 12/24時間を切り替えて戻った時に描き直されない
+    @Environment(\.locale) private var locale
     let instance: AlarmInstanceDTO
     let accent: Color
     var body: some View {
+        let _ = locale
         VStack(alignment: .leading, spacing: 6) {
             Text("次のアラーム")
                 .font(NightTheme.font(12, weight: .semibold))
@@ -450,7 +453,8 @@ struct NextAlarmBanner: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 22).padding(.vertical, 18)
         .background(accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 28))
-    }}
+    }
+}
 
 struct DayCard: View {
     let dayLabel: String
@@ -495,12 +499,10 @@ struct EventRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            // WHY: 「10:44 PM」は24時間表記の幅に入らない。行で題の左がそろうよう、一番長い時刻の幅を全部の行で取る
+            // WHY: 時刻の幅は数字と文字の大きさで変わる。行で題の左がそろうよう、一番長い時刻の幅を全部の行で取る
             ZStack(alignment: .leading) {
-                if !DateText.is24Hour() {
-                    ForEach([0, 44, 20 * 60 + 44, 22 * 60 + 44], id: \.self) { minute in
-                        Text(DateText.clock(minuteOfDay: minute, .timePadded)).hidden()
-                    }
+                ForEach([0, 44, 20 * 60 + 44, 22 * 60 + 44], id: \.self) { minute in
+                    Text(DateText.clock(minuteOfDay: minute, .timePadded)).hidden()
                 }
                 Text(Self.timeStr(ev.event))
             }
