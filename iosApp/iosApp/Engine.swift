@@ -1,3 +1,4 @@
+import EventKit
 import Foundation
 import UserNotifications
 import WidgetKit
@@ -27,6 +28,9 @@ final class Engine: ObservableObject {
     /// 端末の最終起動時刻。書き残しが無くても、起動し続けたまま消えた予約を止めた扱いにする判定に使う (#118)。
     /// テストが差し替える
     var bootMillis: Int64? = SystemBoot.millis
+
+    /// 展開に使う時間帯。試験が、流す時刻によらず現地の昼にするために差し替える
+    var currentZone: () -> TimeZone = { .current }
 
     /// 鳴動中のインスタンス id (RingingView 用)
     @Published var alertingIds: Set<String> = []
@@ -157,6 +161,69 @@ final class Engine: ObservableObject {
         }
     }
 
+    // MARK: - カレンダーの変更の見張り (#259)
+
+    private var calendarChangeToken: NSObjectProtocol?
+    private var calendarChangeCenter: NotificationCenter?
+    /// 知らせをまとめるために待っている再同期。再同期を始める前に nil に戻す
+    private var calendarChangePending: Task<Void, Never>?
+    /// まとめている知らせの最初の時刻と、待っている再同期を始める時刻 (起動からのナノ秒)
+    private var calendarChangeFirstAt: UInt64?
+    private var calendarChangeFireAt: UInt64 = 0
+    private var calendarChangeDelayNanos: UInt64 = 2_000_000_000
+    private var calendarChangeMaxDelayNanos: UInt64 = 10_000_000_000
+    private var calendarChangeIsForeground: @MainActor () -> Bool = { true }
+
+    /// カレンダーの変更の知らせ (EKEventStoreChanged) の見張りを始める。もう始まっていれば何もしない。
+    /// [center] [delayNanos] [maxDelayNanos] は試験の差し替え口。アプリは [isForeground] だけを渡す
+    func startCalendarChangeWatch(center: NotificationCenter = .default, delayNanos: UInt64 = 2_000_000_000,
+                                  maxDelayNanos: UInt64 = 10_000_000_000,
+                                  isForeground: @escaping @MainActor () -> Bool) {
+        guard calendarChangeToken == nil else { return }
+        calendarChangeCenter = center
+        calendarChangeDelayNanos = delayNanos
+        calendarChangeMaxDelayNanos = maxDelayNanos
+        calendarChangeIsForeground = isForeground
+        calendarChangeToken = center.addObserver(forName: .EKEventStoreChanged, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.calendarChanged() }
+        }
+    }
+
+    /// 見張りをやめる。待っている再同期も取り消す
+    func stopCalendarChangeWatch() {
+        calendarChangePending?.cancel()
+        calendarChangePending = nil
+        calendarChangeFirstAt = nil
+        if let token = calendarChangeToken { calendarChangeCenter?.removeObserver(token) }
+        calendarChangeToken = nil
+        calendarChangeCenter = nil
+    }
+
+    /// WHY: EventKit は1回の同期で知らせを続けて出すので、最後の知らせから待って1回だけ再同期する。
+    /// 知らせが途切れない間も予約が古いままにならないよう、最初の知らせから数えた上限を超えては待たない。
+    /// 前面にいない時の知らせは捨てる。前面に戻った時に再同期するのと、裏では BG の resync が別の Engine で同じ保存ファイルを書くため
+    private func calendarChanged() {
+        guard calendarChangeToken != nil, calendarChangeIsForeground() else { return }
+        let now = DispatchTime.now().uptimeNanoseconds
+        let firstAt = calendarChangeFirstAt ?? now
+        let fireAt = min(now + calendarChangeDelayNanos, firstAt + calendarChangeMaxDelayNanos)
+        // NOTE: 上限まで延ばした待ちは、次の知らせで取り消さずそのまま流す
+        if calendarChangePending != nil, fireAt <= calendarChangeFireAt { return }
+        calendarChangeFirstAt = firstAt
+        calendarChangeFireAt = fireAt
+        calendarChangePending?.cancel()
+        let delay = fireAt - now
+        calendarChangePending = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: delay)
+            guard !Task.isCancelled, let self else { return }
+            // WHY: 再同期の途中に来た次の知らせがこの Task を取り消すと、OS への予約の await が取り消しで落ちる
+            self.calendarChangePending = nil
+            self.calendarChangeFirstAt = nil
+            guard self.calendarChangeIsForeground() else { return }
+            await self.resync(reason: "calendar change")
+        }
+    }
+
     // MARK: - resync (中核)
 
     /// イベント/単発アラームを展開し、予約との差分を適用する。
@@ -192,7 +259,7 @@ final class Engine: ObservableObject {
     private func resyncNow(reason: String) async -> ResyncResult? {
         let now = Self.nowMillis
         let horizon = now + Int64(horizonDays) * 86_400_000
-        let zone = TimeZone.current.identifier
+        let zone = currentZone().identifier
 
         // カレンダー読込 (権限無しでも既存予約は消さない: disabled 展開で desired から外すだけ)
         var events: [CalendarEventDTO] = []
@@ -360,6 +427,12 @@ final class Engine: ObservableObject {
         guard var desired = SharedDomain.expand(expandReq)?.instances else {
             store.audit("RESYNC_FAIL", "shared expand returned nil")
             return nil
+        }
+        // WHY: 時刻が入る前の形の id の行がある回は、その行の id のまま扱う (#279)。止めた行なら下の判定で落ちて鳴り直さず、
+        // 待機中の行なら OS の予約をそのまま使う。新しい id にすると、更新の直後に鳴っている・スヌーズ中のアラームが
+        // もう1本鳴り、これから鳴る分は取り消しと予約の間でアプリが終わると鳴らない
+        for i in desired.indices {
+            if let legacyId = Self.legacyRowId(sameOccurrenceAs: desired[i], in: s.scheduled) { desired[i].id = legacyId }
         }
         // 終了済み状態 (鳴動/停止/スヌーズ/見逃し) の同 id は蘇生させない。
         // 展開が同 id を再発行しても、ユーザーが「止めた」「スヌーズした」意味を守る。
@@ -586,6 +659,17 @@ final class Engine: ObservableObject {
             inst.standaloneAlarmId.map { ($0, inst.triggerAtMillis) }
         }
         return ResyncResult(bookedIds: bookedIds, firstUnbookedMillis: Dictionary(unbooked, uniquingKeysWith: min))
+    }
+
+    /// 展開の [inst] (sa:<id>:<日付>:<HHmm>) と同じ回を指す、時刻が入る前の形の id (sa:<id>:<日付>) の行の id。
+    /// 同じ回とみなす条件は shared の ScheduleReconciler と同じで、鳴動時刻も同じ時だけ。
+    /// 時刻を変えたアラームは当たらず、新しい id で今日の後の時刻に鳴る
+    nonisolated static func legacyRowId(sameOccurrenceAs inst: AlarmInstanceDTO,
+                                        in scheduled: [String: ScheduledRecord]) -> String? {
+        guard inst.id.range(of: "^sa:[0-9]+:[0-9]{4}-[0-9]{2}-[0-9]{2}:[0-9]{4}$", options: .regularExpression) != nil
+        else { return nil }
+        let legacyId = String(inst.id.dropLast(5))
+        return scheduled[legacyId]?.instance.triggerAtMillis == inst.triggerAtMillis ? legacyId : nil
     }
 
     /// AlarmKit は予約の前に同じ id の予約を取り消すので、断られると前の予約も消えている。
@@ -914,7 +998,8 @@ final class Engine: ObservableObject {
     }
 
     /// 届いた時刻が今の予約の時刻より前なら、同じ id で前に予約した通知が届いたもの。
-    /// 「1回のみ」は同じ日に時刻を変えても id が同じなので、古い通知を今の予約の鳴動と数えると早すぎる OFF になる。
+    /// 時刻を変えると id が変わる (#241) ので、同じ id で予約し直すのはタイムゾーンの変更の時。
+    /// 古い通知を今の予約の鳴動と数えると、「1回のみ」が早すぎる OFF になる。
     /// 通知は秒単位で予約するので、予約時刻の秒の頭から届いた扱いにする
     nonisolated static func isDelivery(at deliveredAtMillis: Int64, of inst: AlarmInstanceDTO) -> Bool {
         deliveredAtMillis >= inst.triggerAtMillis / 1000 * 1000
