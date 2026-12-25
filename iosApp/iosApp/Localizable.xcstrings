@@ -1318,6 +1318,16 @@
         }
       }
     },
+    "予約できなかったアラームがあります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some alarms could not be scheduled."
+          }
+        }
+      }
+    },
     "予約できなかったアラームがあります。許可を確かめてください。": {
       "localizations": {
         "en": {

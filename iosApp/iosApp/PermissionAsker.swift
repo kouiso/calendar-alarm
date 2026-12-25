@@ -68,6 +68,15 @@ final class PermissionAsker: ObservableObject {
     }
 }
 
+extension PermissionAsker {
+    /// 準備完了のシートの「10秒後に鳴らしてみる」。シートを閉じてから予約し、断られたら知らせる
+    func ringTest(engine: Engine, toast: ToastCenter) async {
+        showReady = false
+        let booked = await engine.scheduleTimer(durationMillis: TestRingButton.delayMillis, label: "テスト鳴動")
+        if !booked { toast.show(TestRingButton.refusedMessage) }
+    }
+}
+
 /// 1つの許可を頼むシート。
 struct PermissionAskSheet: View {
     let permission: AppPermission

@@ -70,6 +70,10 @@ class SyncIconButtonTest {
         assertEquals(R.string.sync_no_permission, manualSyncMessageRes(ManualSyncStatus(Phase.NO_CALENDAR_PERMISSION)))
         assertEquals(R.string.sync_unreadable, manualSyncMessageRes(ManualSyncStatus(Phase.CALENDAR_UNREADABLE)))
         assertEquals(R.string.sync_refused, manualSyncMessageRes(ManualSyncStatus(Phase.REFUSED)))
+        assertEquals(
+            R.string.sync_refused_permission,
+            manualSyncMessageRes(ManualSyncStatus(Phase.REFUSED, refusedForPermission = true)),
+        )
         assertEquals(R.string.sync_failed, manualSyncMessageRes(ManualSyncStatus(Phase.FAILED)))
     }
 }

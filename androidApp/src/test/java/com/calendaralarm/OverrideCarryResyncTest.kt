@@ -14,6 +14,7 @@ import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.calendar.CalendarContractReader
 import com.calendaralarm.data.db.AppDatabase
+import com.calendaralarm.data.db.EventOverrideEntity
 import com.calendaralarm.data.settingsDataStore
 import com.calendaralarm.engine.AlarmScheduler
 import com.calendaralarm.shared.model.AlarmState
@@ -52,6 +53,8 @@ class OverrideCarryResyncTest {
     private class OneEventProvider : ContentProvider() {
         companion object {
             var eventStart = 0L
+            /** 予定を読んでいる最中に起きる事。再同期が指定を読んだ後になる */
+            var whileReading: (() -> Unit)? = null
         }
         override fun onCreate() = true
         override fun query(
@@ -59,6 +62,7 @@ class OverrideCarryResyncTest {
             selectionArgs: Array<out String>?, sortOrder: String?,
         ): Cursor {
             val path = uri.path.orEmpty()
+            if (path.contains("instances")) whileReading?.invoke()
             val row: Map<String, Any?>? = when {
                 path.contains("instances") -> mapOf(
                     CalendarContract.Instances.EVENT_ID to 1L,
@@ -101,6 +105,7 @@ class OverrideCarryResyncTest {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         settings = SettingsRepository(context)
         OneEventProvider.eventStart = start
+        OneEventProvider.whileReading = null
         Robolectric.buildContentProvider(OneEventProvider::class.java).create(CalendarContract.AUTHORITY)
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         repository = AlarmRepository(
@@ -150,10 +155,38 @@ class OverrideCarryResyncTest {
         assertEquals(EventAction.MUTE.name, db.eventOverrides().all().single { it.instanceKey == "1:1:$moved" }.action)
     }
 
+    /** 主催者が動かした予定を再同期が読んでいる最中に、[key] の指定を「鳴らさない」にする */
+    private suspend fun muteWhileReading(key: String) {
+        repository.setEventOverride("1:1:$start", null, 30)
+        OneEventProvider.eventStart = moved
+        OneEventProvider.whileReading = {
+            OneEventProvider.whileReading = null
+            runBlocking { db.eventOverrides().upsert(EventOverrideEntity(key, EventAction.MUTE.name, null)) }
+        }
+        repository.resync("event moved")
+    }
+
+    @Test
+    fun `付け替えの途中で動いた後の回を鳴らさないにしたら、前の指定で上書きしない`() = runBlocking {
+        muteWhileReading("1:1:$moved")
+        assertEquals(listOf(EventOverrideEntity("1:1:$moved", EventAction.MUTE.name, null)), db.eventOverrides().all())
+        repository.resync("event override")
+        assertEquals(emptySet<String>(), pendingIds())
+    }
+
+    @Test
+    fun `付け替えの途中で前の回の指定が変わったら、次の再同期で新しい方を付け替える`() = runBlocking {
+        muteWhileReading("1:1:$start")
+        assertEquals(listOf(EventOverrideEntity("1:1:$start", EventAction.MUTE.name, null)), db.eventOverrides().all())
+        repository.resync("event override")
+        assertEquals(listOf(EventOverrideEntity("1:1:$moved", EventAction.MUTE.name, null)), db.eventOverrides().all())
+        assertEquals(emptySet<String>(), pendingIds())
+    }
+
     @Test
     fun `終わった回の指定は再同期で消える`() = runBlocking {
         val past = Clock.System.now().toEpochMilliseconds() - 3 * 24 * 3_600_000L
-        db.eventOverrides().upsert(com.calendaralarm.data.db.EventOverrideEntity("1:2:$past", EventAction.MUTE.name, null))
+        db.eventOverrides().upsert(EventOverrideEntity("1:2:$past", EventAction.MUTE.name, null))
         repository.resync("prune")
         assertEquals(emptyList<String>(), db.eventOverrides().all().map { it.instanceKey })
     }

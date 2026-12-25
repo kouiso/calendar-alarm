@@ -1003,7 +1003,9 @@ struct CalendarActionRows: View {
         switch status.phase {
         case .idle, .running: return nil
         case .noCalendarPermission: return "カレンダーの許可が無いので、予定を取り込めません。"
-        case .refused: return "予約できなかったアラームがあります。許可を確かめてください。"
+        case .refused:
+            return status.refusedForPermission
+                ? "予約できなかったアラームがあります。許可を確かめてください。" : "予約できなかったアラームがあります。"
         case .failed: return "取り込み直せませんでした。もう一度押してください。"
         case .done:
             guard let at = status.finishedAt else { return nil }

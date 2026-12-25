@@ -17,6 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowAlarmManager
 
 /** アプリの枠ごと出して、取り込み直しの印と結果の知らせが画面につながっている事を見る (#222) */
 @RunWith(RobolectricTestRunner::class)
@@ -79,8 +80,9 @@ class ManualSyncScreenTest : MainScaffoldTestBase() {
     }
 
     @Test
-    fun `予約を断られた時は、できたとも変更が無いとも言わず、許可の画面へ行ける`() {
+    fun `許可が無くて予約を断られた時は、できたとも変更が無いとも言わず、許可の画面へ行ける`() {
         refuseAlarms = true
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
         gate.complete(Unit)
         show()
         press()
@@ -89,6 +91,20 @@ class ManualSyncScreenTest : MainScaffoldTestBase() {
         val fixes = compose.onAllNodes(hasText("直す") and hasClickAction())
         fixes[fixes.fetchSemanticsNodes().size - 1].performClick()
         waitFor(hasText(activity.getString(R.string.perm_screen_title)))
+    }
+
+    @Test
+    fun `許可があるのに予約を断られた時は、許可の事を言わず、もう一度を出す`() {
+        refuseAlarms = true
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        gate.complete(Unit)
+        show()
+        press()
+        waitFor(hasText("予約できなかったアラームがあります。"))
+        assertEquals(0, count(hasText("許可を確かめて", substring = true)))
+        refuseAlarms = false
+        compose.onNodeWithText("もう一度").performClick()
+        waitFor(hasText("取り込み直しました。アラームを更新しました。"))
     }
 
     @Test
@@ -169,7 +185,10 @@ class ManualSyncScreenTest : MainScaffoldTestBase() {
         result("no-permission", R.string.sync_no_permission)
         permission = true
         refuseAlarms = true
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
         result("refused", R.string.sync_refused)
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        result("refused-permission", R.string.sync_refused_permission)
     }
 
     @Test

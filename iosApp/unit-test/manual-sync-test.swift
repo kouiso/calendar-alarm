@@ -66,9 +66,14 @@ final class ManualSyncTests: XCTestCase {
         try await waitUntilFinished(sync)
         XCTAssertEqual(sync.status.phase, .refused)
         XCTAssertNil(sync.status.finishedAt)
+        XCTAssertEqual(note(sync), "予約できなかったアラームがあります。")
+        XCTAssertEqual(sync.status.message.map { String(localized: $0) }, String(localized: "予約できなかったアラームがあります。"))
+
+        sync.request { .done(Engine.ResyncResult(bookedIds: [], firstUnbookedMillis: [:], refusedIds: ["ev:2"], refusedForPermission: true)) }
+        try await waitUntilFinished(sync)
         XCTAssertEqual(note(sync), "予約できなかったアラームがあります。許可を確かめてください。")
-        let message = String(localized: try XCTUnwrap(sync.status.message))
-        XCTAssertFalse(message.contains("取り込み直しました"))
+        XCTAssertEqual(sync.status.message.map { String(localized: $0) },
+                       String(localized: "予約できなかったアラームがあります。許可を確かめてください。"))
     }
 
     func testDoneSaysWhetherAlarmsChanged() async throws {

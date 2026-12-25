@@ -97,6 +97,7 @@ private final class BackgroundResyncFakeScheduler: AlarmScheduler {
     /// 予約を渡している最中に起きる事 (OS の打ち切り) を再現する
     var whileBooking: (() -> Void)?
     var refusesBooking = false
+    var refusal: Error = SchedulerError.notAuthorized
     /// 予約を渡した所で待たせる
     var holdsBooking = false
     private(set) var isHolding = false
@@ -107,7 +108,7 @@ private final class BackgroundResyncFakeScheduler: AlarmScheduler {
             isHolding = true
             try await Task.sleep(nanoseconds: 1_000_000)
         }
-        if refusesBooking { throw SchedulerError.notAuthorized }
+        if refusesBooking { throw refusal }
         // 取り消された Task の中では、本物の AlarmKit の予約も途中で落ちる
         try Task.checkCancellation()
         booked.insert(inst.id)
@@ -420,6 +421,133 @@ final class BackgroundResyncRunTests: XCTestCase {
             XCTAssertTrue(reflected)
             XCTAssertEqual(center.pending, expected, action.rawValue)
         }
+    }
+
+    /// 前の版は、断られた通知の行も受け付けた物として残していた
+    private func addOldRefusedNotification() throws -> (key: String, startMillis: Int64) {
+        let key = addEvent(.notify)
+        let start = try XCTUnwrap(calendar.eventsToReturn.first).startMillis
+        engine.store.putScheduled(ScheduledRecord(
+            instance: AlarmInstanceDTO(id: "ev:\(key):b0", triggerAtMillis: start, title: "会議", kind: "EVENT",
+                                       delivery: EventAction.notify.rawValue),
+            state: .fired))
+        return (key, start)
+    }
+
+    func testNotificationMissingFromTheSystemIsBookedOnce() async throws {
+        let key = try addOldRefusedNotification().key
+        for _ in 0..<2 { _ = await manualStatus() }
+        XCTAssertEqual(center.submitted.map { $0.identifier }, ["notify-ev:\(key):b0"])
+
+        // NOTE: 一覧を取れない時は空で返る。入れ直しても、同じ識別子なので OS の予約は1つのまま
+        center.hidesPending = true
+        _ = await manualStatus()
+        XCTAssertEqual(center.submitted.count, 2)
+        XCTAssertEqual(center.pending, ["notify-ev:\(key):b0"])
+    }
+
+    /// 再同期の途中で届いた通知は、始まりの時刻より先の行なのに一覧に無い
+    func testNotificationDeliveredDuringTheResyncIsNotSentAgain() async throws {
+        let (key, start) = try addOldRefusedNotification()
+        var listed = false
+        center.whileListing = { listed = true }
+        engine.clockMillis = { listed ? start + 500 : start - 2_000 }
+        _ = await manualStatus()
+        XCTAssertTrue(listed)
+        XCTAssertEqual(center.submitted.count, 0)
+        XCTAssertEqual(rows(key).map { $0.state }, [.fired])
+    }
+
+    /// 届いた後に端末の時計を戻すと、行の時刻はまた先になる
+    func testDeliveredNotificationIsNotSentAgainAfterTheClockGoesBack() async throws {
+        let (key, start) = try addOldRefusedNotification()
+        center.deliveredList = [("notify-ev:\(key):b0", start)]
+        _ = await manualStatus()
+        XCTAssertEqual(center.submitted.count, 0)
+    }
+
+    /// OS の予約は64件まで。あふれて捨てられた通知を毎回入れ直すと、そのたびに「更新しました」になる
+    func testFullSystemListIsNotRefilledEveryTime() async throws {
+        _ = try addOldRefusedNotification()
+        center.pending = (0..<64).map { "other-\($0)" }
+        let status = await manualStatus()
+        XCTAssertFalse(status.changed)
+        XCTAssertEqual(center.submitted.count, 0)
+    }
+
+    /// 記録は50件まで。断られた件数だけ書くと、ほかの記録が押し出される
+    func testRefusedNotificationsLeaveOneRecordPerResync() async {
+        let start = Engine.nowMillis + 3 * 3_600_000
+        calendar.eventsToReturn = (0..<3).map {
+            CalendarEventDTO(id: "e\($0)", calendarId: "c1", title: "会議", startMillis: start, endMillis: start + 3_600_000, allDay: false)
+        }
+        for event in calendar.eventsToReturn {
+            engine.store.updateOverride(instanceKey: event.instanceKey) { $0.action = EventAction.notify.rawValue }
+        }
+        center.submitError = UNError(.notificationsNotAllowed)
+        _ = await manualStatus()
+        let errors = engine.store.state.audit.filter { $0.type == "SCHEDULE_ERR" }.map { $0.detail }
+        XCTAssertEqual(errors.count, 1)
+        XCTAssertTrue(errors.first?.hasPrefix("通知のみ 3件: ") == true, errors.first ?? "")
+    }
+
+    /// 枠待ちの予定はまだ予約されていない。反映できたと言うと、鳴ると思い込ませる
+    func testEventWaitingForASlotIsNotReportedAsReflected() async {
+        for i in 0..<NotificationScheduler.maxCapacity {
+            engine.store.putScheduled(ScheduledRecord(
+                instance: AlarmInstanceDTO(id: "tm:\(i)", triggerAtMillis: Engine.nowMillis + 3_600_000, title: "t", kind: "TIMER"),
+                state: .pending))
+        }
+        let key = addEvent(.alarm)
+        let reflected = await engine.resyncAfterEventChange(key, reason: "override")
+        XCTAssertFalse(reflected)
+        XCTAssertFalse(fake.booked.contains("ev:\(key):b0"))
+        XCTAssertEqual(engine.store.state.capacityWait?.count, 1)
+    }
+
+    /// 許可のせいでない失敗に「許可を確かめて」と言うと、直らない所を探させる
+    func testOnlyPermissionRefusalsPointToThePermission() async {
+        struct Broken: Error {}
+        addTimer("tm:reason")
+        fake.refusesBooking = true
+        let alarmDenied = await manualStatus()
+        XCTAssertTrue(alarmDenied.refusedForPermission)
+        fake.refusal = Broken()
+        let alarmBroken = await manualStatus()
+        XCTAssertEqual(alarmBroken.phase, .refused)
+        XCTAssertFalse(alarmBroken.refusedForPermission)
+        fake.refusesBooking = false
+
+        _ = addEvent(.notify)
+        center.submitError = UNError(.notificationsNotAllowed)
+        let notifyDenied = await manualStatus()
+        XCTAssertTrue(notifyDenied.refusedForPermission)
+        center.submitError = Broken()
+        let notifyBroken = await manualStatus()
+        XCTAssertEqual(notifyBroken.phase, .refused)
+        XCTAssertFalse(notifyBroken.refusedForPermission)
+        center.submitError = nil
+        let recovered = await manualStatus()
+        XCTAssertEqual(recovered.phase, .done)
+    }
+
+    /// 準備完了のシートの「10秒後に鳴らしてみる」も、断られたら黙って閉じない
+    func testRefusedTestFromTheReadySheetIsTold() async {
+        let asker = PermissionAsker()
+        let toast = ToastCenter()
+        asker.showReady = true
+        fake.refusesBooking = true
+        await asker.ringTest(engine: engine, toast: toast)
+        XCTAssertFalse(asker.showReady)
+        XCTAssertEqual(toast.text, String(localized: TestRingButton.refusedMessage))
+
+        toast.dismiss()
+        asker.showReady = true
+        fake.refusesBooking = false
+        await asker.ringTest(engine: engine, toast: toast)
+        XCTAssertFalse(asker.showReady)
+        XCTAssertNil(toast.text)
+        XCTAssertEqual(fake.booked.filter { $0.hasPrefix("tm:") }.count, 1)
     }
 
     func testCancellationAloneCountsAsAChange() async {

@@ -20,6 +20,8 @@ data class ManualSyncStatus(
     /** 最後に終わった時刻。走っている間は前の値のまま */
     val finishedAtMillis: Long? = null,
     val changed: Boolean = false,
+    /** 断られた時に、正確なアラームの許可が無かったか。[Phase.REFUSED] の時だけ意味を持つ */
+    val refusedForPermission: Boolean = false,
 ) {
     enum class Phase {
         IDLE, RUNNING, DONE, NO_CALENDAR_PERMISSION,

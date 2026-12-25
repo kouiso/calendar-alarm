@@ -209,6 +209,8 @@ class AlarmRepository(
                 },
                 finishedAtMillis = nowMillis(),
                 changed = bookingChanges.get() != changesBefore,
+                // WHY: 許可のせいでない時に許可を確かめさせると、直らない所を探し続ける
+                refusedForPermission = !scheduler.canScheduleExact(),
             )
         }
         return true
@@ -1932,17 +1934,26 @@ class AlarmRepository(
         carry: com.calendaralarm.shared.logic.OverrideCarry.Result,
     ) {
         if (carry.moved.isEmpty() && carry.dropped.isEmpty()) return
-        val byKey = rows.associateBy { it.instanceKey }
+        val readRows = rows.associateBy { it.instanceKey }
         try {
+            var moved = 0
             // 途中で失敗して古いキーと新しいキーが両方残らないよう、まとめて 1 つのトランザクションで書く
             db.withTransaction {
+                // WHY: カレンダーを読む間に利用者が指定を変えていることがある。読んだ時の写しで書くと、その指定が消える (#222)
+                val current = db.eventOverrides().all().associateBy { it.instanceKey }
                 carry.moved.forEach { (old, new) ->
-                    byKey[old]?.let { db.eventOverrides().upsert(it.copy(instanceKey = new)) }
+                    val row = current[old]
+                    // NOTE: 変わった指定は、変えた後の再同期が新しい値で付け替える
+                    if (row == null || row != readRows[old]) return@forEach
+                    if (new !in current) {
+                        db.eventOverrides().upsert(row.copy(instanceKey = new))
+                        moved++
+                    }
                     db.eventOverrides().delete(old)
                 }
                 carry.dropped.forEach { db.eventOverrides().delete(it) }
             }
-            audit("OVERRIDE_CARRY", "moved=${carry.moved.size} dropped=${carry.dropped.size}")
+            audit("OVERRIDE_CARRY", "moved=$moved dropped=${carry.dropped.size}")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

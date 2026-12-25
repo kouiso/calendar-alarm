@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isOff
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import com.calendaralarm.shared.model.AlarmState
 import com.calendaralarm.shared.model.EventAction
+import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
@@ -28,6 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowSystemClock
 
 /** 予定の行のスイッチは、保存と再同期を待たずに切り替わる (#222) */
 @RunWith(RobolectricTestRunner::class)
@@ -309,6 +312,37 @@ class AgendaSwitchOptimisticTest : MainScaffoldTestBase() {
         compose.mainClock.advanceTimeBy(2_000)
         compose.waitForIdle()
         assertEquals(0, count(hasText(notBooked)))
+    }
+
+    @Test
+    fun `前の知らせの後に出た知らせは、出た時から数えて回転で出し直す`() {
+        showRow()
+        MeetingProvider.broken = true
+        compose.onNode(hasContentDescription(activity.getString(R.string.sync_now))).performClick()
+        val unreadable = hasText("カレンダーを読めませんでした。前の予約はそのままです。")
+        waitFor(unreadable)
+        row().performClick()
+        compose.waitUntil(5_000) { repository.eventSwitchNotice.value != null }
+        compose.waitForIdle()
+        assertEquals("前の知らせが出ている間は待つ", 0, count(hasText(notBooked)))
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        waitFor(hasText(notBooked))
+        reopen(rotated = true)
+        waitFor(hasText(notBooked))
+    }
+
+    @Test
+    fun `並んで待っている間に回転しても、知らせは失われない`() {
+        showRow()
+        MeetingProvider.broken = true
+        compose.onNode(hasContentDescription(activity.getString(R.string.sync_now))).performClick()
+        waitFor(hasText("カレンダーを読めませんでした。前の予約はそのままです。"))
+        row().performClick()
+        compose.waitUntil(5_000) { repository.eventSwitchNotice.value != null }
+        compose.waitForIdle()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        reopen(rotated = true)
+        waitFor(hasText(notBooked))
     }
 
     @Test

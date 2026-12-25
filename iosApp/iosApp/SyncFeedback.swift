@@ -8,6 +8,8 @@ struct ManualSyncStatus: Equatable {
     var finishedAt: Date?
     /// 最後にできた回で、予約が変わったか
     var changed = false
+    /// 断られた理由に、許可が無い事が入っているか。phase が refused の時だけ意味を持つ
+    var refusedForPermission = false
 
     /// 終わった時に画面の下へ出す言葉。idle と running は nil
     var message: LocalizedStringResource? {
@@ -15,7 +17,9 @@ struct ManualSyncStatus: Equatable {
         case .idle, .running: return nil
         case .done: return changed ? "取り込み直しました。アラームを更新しました。" : "取り込み直しました。変更はありません。"
         case .noCalendarPermission: return "カレンダーの許可が無いので、予定を取り込めません。"
-        case .refused: return "予約できなかったアラームがあります。許可を確かめてください。"
+        // WHY: 許可のせいでない時に許可を確かめさせると、直らない所を探し続ける
+        case .refused:
+            return refusedForPermission ? "予約できなかったアラームがあります。許可を確かめてください。" : "予約できなかったアラームがあります。"
         case .failed: return "取り込み直せませんでした。もう一度押してください。"
         }
     }
@@ -27,7 +31,9 @@ struct ManualSyncStatus: Equatable {
         case .failed: next.phase = .failed
         // WHY: 許可が無い時の再同期は、予定を読まずに単発アラームだけを予約し直して終わる
         case .done(let result) where !result.calendarRead: next.phase = .noCalendarPermission
-        case .done(let result) where !result.refusedIds.isEmpty: next.phase = .refused
+        case .done(let result) where !result.refusedIds.isEmpty:
+            next.phase = .refused
+            next.refusedForPermission = result.refusedForPermission
         case .done(let result): next = ManualSyncStatus(phase: .done, finishedAt: now, changed: result.changed)
         }
         return next

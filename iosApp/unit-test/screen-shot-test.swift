@@ -160,6 +160,7 @@ final class ScreenShotTests: XCTestCase {
             ("done", ManualSyncStatus(phase: .done, finishedAt: at)), ("failed", ManualSyncStatus(phase: .failed, finishedAt: at)),
             ("no-permission", ManualSyncStatus(phase: .noCalendarPermission, finishedAt: at)),
             ("refused", ManualSyncStatus(phase: .refused, finishedAt: at)),
+            ("refused-permission", ManualSyncStatus(phase: .refused, finishedAt: at, refusedForPermission: true)),
             ("done-today", ManualSyncStatus(phase: .done, finishedAt: Date())),
         ]
         for language in ["ja", "en"] {
@@ -190,7 +191,8 @@ final class ScreenShotTests: XCTestCase {
     func testManualSyncFeedback() async throws {
         let messages: [(String, LocalizedStringResource)] = [
             ("done", "取り込み直しました。アラームを更新しました。"), ("same", "取り込み直しました。変更はありません。"),
-            ("refused", "予約できなかったアラームがあります。許可を確かめてください。"), ("no-permission", "カレンダーの許可が無いので、予定を取り込めません。"),
+            ("refused", "予約できなかったアラームがあります。"),
+            ("refused-permission", "予約できなかったアラームがあります。許可を確かめてください。"), ("no-permission", "カレンダーの許可が無いので、予定を取り込めません。"),
             ("slow", "取り込みに時間がかかっています。終わったら知らせます。"),
             ("test-ring-refused", TestRingButton.refusedMessage),
         ]

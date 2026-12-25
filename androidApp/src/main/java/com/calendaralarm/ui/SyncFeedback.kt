@@ -1,6 +1,7 @@
 package com.calendaralarm.ui
 
 import android.content.Context
+import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
@@ -8,6 +9,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
@@ -17,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -31,7 +34,10 @@ import com.calendaralarm.shared.logic.AlarmExpander
 import com.calendaralarm.ui.theme.NightIconButton
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /** 画面の下の知らせ。画面を単体で出した時 (null) は何も出さない */
 internal val LocalAppSnackbar: ProvidableCompositionLocal<SnackbarHostState?> = staticCompositionLocalOf { null }
@@ -41,7 +47,35 @@ private val SLOW_AFTER = 10.seconds
 /** 一番長い知らせが出ている長さ。これより古い物は、回転の後でも出し直さない */
 private val RESHOW_WITHIN = 10.seconds
 
-private fun isStillShowing(since: Long, now: Long): Boolean = now - since in 0..RESHOW_WITHIN.inWholeMilliseconds
+/** 前の知らせが消えるのを待っている印。出た時刻の代わりに入れる */
+private const val QUEUED = -1L
+
+/** まだ出ていないか、出ている途中で画面が作り直されたか。[since] は出た時刻で、出し終えた後は 0 */
+private fun shouldReshow(since: Long): Boolean =
+    since == QUEUED || since != 0L && SystemClock.elapsedRealtime() - since in 0..RESHOW_WITHIN.inWholeMilliseconds
+
+private class Notice(
+    override val message: String,
+    override val actionLabel: String?,
+) : SnackbarVisuals {
+    override val withDismissAction = false
+
+    // WHY: ボタンを付けた時の既定は消えない知らせで、後の知らせが順番待ちのまま出なくなる
+    override val duration = if (actionLabel == null) SnackbarDuration.Short else SnackbarDuration.Long
+}
+
+/** [notice] を出し、画面に出た時に [onShown] を呼ぶ。前の知らせがあれば、消えるまで待ってから出る */
+private suspend fun SnackbarHostState.show(notice: Notice, onShown: () -> Unit): SnackbarResult = coroutineScope {
+    val watching = launch {
+        snapshotFlow { currentSnackbarData?.visuals }.first { it === notice }
+        onShown()
+    }
+    try {
+        showSnackbar(notice)
+    } finally {
+        watching.cancel()
+    }
+}
 
 /** 押した瞬間に軽い振動を出してから [onClick] を呼ぶ。端末で触覚を切っている人には振動しない */
 @Composable
@@ -77,7 +111,7 @@ internal fun manualSyncMessageRes(status: ManualSyncStatus): Int? = when (status
     Phase.DONE -> if (status.changed) R.string.sync_done_changed else R.string.sync_done_same
     Phase.NO_CALENDAR_PERMISSION -> R.string.sync_no_permission
     Phase.CALENDAR_UNREADABLE -> R.string.sync_unreadable
-    Phase.REFUSED -> R.string.sync_refused
+    Phase.REFUSED -> if (status.refusedForPermission) R.string.sync_refused_permission else R.string.sync_refused
     Phase.FAILED -> R.string.sync_failed
 }
 
@@ -103,29 +137,21 @@ internal fun ManualSyncSnackbarEffect(
         }
         val message = manualSyncMessageRes(status) ?: return@LaunchedEffect
         val finishedAt = status.finishedAtMillis ?: return@LaunchedEffect
-        val now = System.currentTimeMillis()
-        if (repository.claimManualSyncNotice(finishedAt)) {
-            showingSince = now
-        } else if (!isStillShowing(showingSince, now)) {
-            return@LaunchedEffect
+        if (!repository.claimManualSyncNotice(finishedAt) && !shouldReshow(showingSince)) return@LaunchedEffect
+        showingSince = QUEUED
+        val needsPermission = status.phase == Phase.NO_CALENDAR_PERMISSION ||
+            status.phase == Phase.REFUSED && status.refusedForPermission
+        val action = when {
+            needsPermission -> R.string.sync_no_permission_action
+            status.phase == Phase.DONE -> null
+            else -> R.string.sync_failed_action
         }
-        val action = when (status.phase) {
-            Phase.NO_CALENDAR_PERMISSION, Phase.REFUSED -> R.string.sync_no_permission_action
-            Phase.CALENDAR_UNREADABLE, Phase.FAILED -> R.string.sync_failed_action
-            else -> null
+        val answer = host.show(Notice(context.getString(message), action?.let(context::getString))) {
+            showingSince = SystemClock.elapsedRealtime()
         }
-        val answer = host.showSnackbar(
-            message = context.getString(message),
-            actionLabel = action?.let(context::getString),
-            // WHY: ボタンを付けた時の既定は消えない知らせで、後の知らせが順番待ちのまま出なくなる
-            duration = if (action == null) SnackbarDuration.Short else SnackbarDuration.Long,
-        )
         showingSince = 0L
         if (answer != SnackbarResult.ActionPerformed) return@LaunchedEffect
-        when (status.phase) {
-            Phase.NO_CALENDAR_PERMISSION, Phase.REFUSED -> fixPermission()
-            else -> repository.requestManualSync()
-        }
+        if (needsPermission) fixPermission() else repository.requestManualSync()
     }
 }
 
@@ -153,22 +179,16 @@ internal fun EventSwitchSnackbarEffect(repository: AlarmRepository, host: Snackb
     var showingSince by rememberSaveable { mutableStateOf(0L) }
     LaunchedEffect(latest, host) {
         val notice = latest ?: return@LaunchedEffect
-        val now = System.currentTimeMillis()
-        if (repository.claimEventSwitchNotice(notice)) {
-            showingSince = now
-        } else if (!isStillShowing(showingSince, now)) {
-            return@LaunchedEffect
-        }
+        if (!repository.claimEventSwitchNotice(notice) && !shouldReshow(showingSince)) return@LaunchedEffect
+        showingSince = QUEUED
         val (message, action) = when (notice.trouble) {
             EventSwitchTrouble.NOT_SAVED -> R.string.agenda_switch_failed to null
             EventSwitchTrouble.NOT_BOOKED -> R.string.agenda_switch_not_booked to R.string.sync_failed_action
             EventSwitchTrouble.NO_CALENDAR_PERMISSION -> R.string.agenda_switch_not_booked to R.string.sync_no_permission_action
         }
-        val answer = host.showSnackbar(
-            message = context.getString(message),
-            actionLabel = action?.let(context::getString),
-            duration = if (action == null) SnackbarDuration.Short else SnackbarDuration.Long,
-        )
+        val answer = host.show(Notice(context.getString(message), action?.let(context::getString))) {
+            showingSince = SystemClock.elapsedRealtime()
+        }
         showingSince = 0L
         if (answer != SnackbarResult.ActionPerformed) return@LaunchedEffect
         if (notice.trouble == EventSwitchTrouble.NO_CALENDAR_PERMISSION) fixPermission() else repository.requestManualSync()
