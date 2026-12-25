@@ -635,9 +635,10 @@ class AlarmServiceStopTest {
     fun `鳴動の通知は題と説明の1行と停止のボタン1つだけ`() {
         seed("nt-board", title = "定例ミーティング")
         startService("nt-board")
-        assertTrue(waitUntil { ringingNotification()?.actions?.isNotEmpty() == true })
+        // WHY: 前面化の期限に間に合わせるため、行を読む前に仮の題の通知が出る。予定の題に替わった物を見る
+        fun title() = ringingNotification()?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+        assertTrue("予定の題になること: ${title()}", waitUntil { title() == "定例ミーティング" })
         val n = ringingNotification()!!
-        assertEquals("定例ミーティング", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         assertEquals("「停止」でそのまま止められます", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
         assertEquals(listOf("停止"), n.actions.map { it.title.toString() })
     }
