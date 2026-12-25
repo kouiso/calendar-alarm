@@ -19,7 +19,14 @@ private final class OffAppStopFakeScheduler: AlarmScheduler {
         return ReservationUUID.from(inst.id).uuidString
     }
 
+    /// 見張りを取り消す直前に呼ばれる
+    var beforeWatchCancel: (() -> Void)?
+
     func cancel(instanceId: String, reservationId: String?) async {
+        if instanceId == ReservationWatch.instanceId {
+            beforeWatchCancel?()
+            watch = .missing
+        }
         booked.remove(instanceId)
     }
 
@@ -27,14 +34,20 @@ private final class OffAppStopFakeScheduler: AlarmScheduler {
 
     func hasReservation(instanceId: String) async -> Bool { booked.contains(instanceId) }
 
+    /// 拾い直す行を調べている間に起きる事 (アプリが凍っている間に鳴って止められた) を再現する
+    var whileListing: (() -> Void)?
+
     func unreservedPendingIds(_ scheduled: [String: ScheduledRecord]) async -> Set<String>? {
-        ReservationGap.unreserved(scheduled) { booked.contains($0) }
+        whileListing?()
+        return ReservationGap.unreserved(scheduled) { booked.contains($0) }
     }
 
     var watch: ReservationWatchState = .present
     /// 見張りを置き直した時刻 (呼ばれた順)
     var watchBookings: [Int64] = []
     var watchRefused = false
+    /// 予約は成功と返るのに、一覧に載らない
+    var watchVanishes = false
 
     var reservationWatchState: ReservationWatchState { watch }
 
@@ -43,7 +56,7 @@ private final class OffAppStopFakeScheduler: AlarmScheduler {
         watch = .missing
         if watchRefused { throw SchedulerError.notAuthorized }
         watchBookings.append(atMillis)
-        watch = .present
+        if !watchVanishes { watch = .present }
     }
 }
 
@@ -361,12 +374,12 @@ final class EngineOffAppStopTests: XCTestCase {
         XCTAssertEqual(state.defaultMinutesBefore, 7)
         XCTAssertEqual(state.scheduled["tm:1"]?.reservedAtMillis, 3)
         XCTAssertNil(state.scheduled["tm:1"]?.reservedBootMillis)
-        XCTAssertNil(state.reservationWatchAtMillis)
+        XCTAssertNil(state.reservationWatchRingsAtMillis)
     }
 
     func testWatchTimeSurvivesSaveAndLoad() throws {
-        engine.store.setReservationWatch(atMillis: 123)
-        XCTAssertEqual(engine.store.savedState()?.reservationWatchAtMillis, 123)
+        engine.store.setReservationWatch(ringsAtMillis: 123)
+        XCTAssertEqual(engine.store.savedState()?.reservationWatchRingsAtMillis, 123)
     }
 
     /// 再起動のあと時計を戻すと、起動時刻が予約した時刻より前に見える
@@ -411,7 +424,7 @@ final class EngineOffAppStopTests: XCTestCase {
     func testMissingWatchBlocksBootInference() async throws {
         engine.bootMillis = Engine.nowMillis - 24 * hour
         let id = placeRungRow(minutesAgo: 1, timer: true)
-        engine.store.setReservationWatch(atMillis: Engine.nowMillis - 24 * hour)
+        engine.store.setReservationWatch(ringsAtMillis: Engine.nowMillis + 179 * 24 * hour)
         fake.watch = .missing
 
         await engine.resync(reason: "test")
@@ -426,7 +439,7 @@ final class EngineOffAppStopTests: XCTestCase {
     func testStopRecordWinsOverMissingWatch() async throws {
         engine.bootMillis = Engine.nowMillis - 24 * hour
         let id = placeRungRow(minutesAgo: 1, timer: true)
-        engine.store.setReservationWatch(atMillis: Engine.nowMillis - 24 * hour)
+        engine.store.setReservationWatch(ringsAtMillis: Engine.nowMillis + 179 * 24 * hour)
         fake.watch = .missing
         try await pressStop(id)
 
@@ -454,6 +467,7 @@ final class EngineOffAppStopTests: XCTestCase {
         let id = placeRungRow(minutesAgo: 1, timer: true)
         // 前の版の行の形
         engine.store.mutate { $0.scheduled[id]?.reservedBootMillis = nil }
+        _ = placeFutureRow(booked: true)
         fake.watch = .missing
 
         await engine.resync(reason: "test")
@@ -461,16 +475,17 @@ final class EngineOffAppStopTests: XCTestCase {
         assertDismissedOnly(id)
         XCTAssertNil(auditDetail("RESERVATION_LOST"))
         XCTAssertNotNil(auditDetail("WATCH_BOOK"))
-        XCTAssertNotNil(engine.store.state.reservationWatchAtMillis)
+        XCTAssertNotNil(engine.store.state.reservationWatchRingsAtMillis)
     }
 
     /// 見張りを置けない端末で、置けなかった事を「OS が消した」と数えない
     func testRefusedWatchBookingIsNotLossOnTheNextResync() async throws {
         engine.bootMillis = Engine.nowMillis - 24 * hour
-        engine.store.setReservationWatch(atMillis: Engine.nowMillis - 91 * 24 * hour)
+        engine.store.setReservationWatch(ringsAtMillis: Engine.nowMillis + 89 * 24 * hour)
+        _ = placeFutureRow(booked: true)
         fake.watchRefused = true
         await engine.resync(reason: "test")
-        XCTAssertNil(engine.store.state.reservationWatchAtMillis)
+        XCTAssertNil(engine.store.state.reservationWatchRingsAtMillis)
         XCTAssertEqual(fake.watch, .missing)
 
         let id = placeRungRow(minutesAgo: 1, timer: true)
@@ -481,11 +496,131 @@ final class EngineOffAppStopTests: XCTestCase {
         XCTAssertEqual(engine.store.state.audit.filter { $0.type == "WATCH_BOOK_ERR" }.count, 1)
     }
 
+    /// 予約が成功と返っても一覧に無ければ、置けなかったのと同じ。記録すると、次から毎回「OS が消した」と数える
+    func testWatchThatIsNotListedAfterBookingIsNotRecorded() async throws {
+        engine.bootMillis = Engine.nowMillis - 24 * hour
+        _ = placeFutureRow(booked: true)
+        fake.watch = .missing
+        fake.watchVanishes = true
+        await engine.resync(reason: "test")
+        XCTAssertEqual(fake.watchBookings.count, 1)
+        XCTAssertNil(engine.store.state.reservationWatchRingsAtMillis)
+        XCTAssertNotNil(auditDetail("WATCH_BOOK_ERR"))
+        XCTAssertNil(auditDetail("WATCH_BOOK"))
+
+        let id = placeRungRow(minutesAgo: 1, timer: true)
+        await engine.resync(reason: "test")
+
+        assertDismissedOnly(id)
+        XCTAssertNil(auditDetail("RESERVATION_LOST"))
+    }
+
+    /// アラームを1つも使っていない端末で、見張りだけが180日後に鳴らない
+    func testWatchIsNotPlacedWithoutAnyReservation() async throws {
+        fake.watch = .missing
+
+        await engine.resync(reason: "test")
+
+        XCTAssertEqual(fake.watchBookings, [])
+        XCTAssertNil(engine.store.state.reservationWatchRingsAtMillis)
+    }
+
+    /// 最後の予約が無くなったら見張りも外す。外した事を、次の resync で「OS が消した」と数えない
+    func testWatchIsRemovedWithTheLastReservationAndIsNotLoss() async throws {
+        engine.bootMillis = Engine.nowMillis - 24 * hour
+        engine.store.setReservationWatch(ringsAtMillis: Engine.nowMillis + 179 * 24 * hour)
+        var savedAtCancel: [Int64?] = []
+        fake.beforeWatchCancel = { [unowned self] in
+            savedAtCancel.append(self.engine.store.savedState()?.reservationWatchRingsAtMillis)
+        }
+
+        await engine.resync(reason: "test")
+
+        XCTAssertEqual(savedAtCancel, [nil], "ディスクの記録を空にする前に見張りを外した")
+        XCTAssertEqual(fake.watch, .missing)
+        XCTAssertNotNil(auditDetail("WATCH_CANCEL"))
+
+        let id = placeRungRow(minutesAgo: 1, timer: true)
+        await engine.resync(reason: "test")
+
+        assertDismissedOnly(id)
+        XCTAssertNil(auditDetail("RESERVATION_LOST"))
+    }
+
+    /// 記録を空にした事を保存できない間に見張りを外すと、起動し直した時に「OS が消した」と取り違える
+    func testWatchStaysWhileItsClearedRecordCannotBeSaved() async throws {
+        let ringsAt = Engine.nowMillis + 179 * 24 * hour
+        engine.store.setReservationWatch(ringsAtMillis: ringsAt)
+        XCTAssertEqual(engine.store.savedState()?.reservationWatchRingsAtMillis, ringsAt)
+        let dir = storeURL.deletingLastPathComponent()
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+
+        await engine.resync(reason: "test")
+
+        XCTAssertEqual(engine.store.savedState()?.reservationWatchRingsAtMillis, ringsAt, "試験の前提: 保存は失敗している")
+        XCTAssertEqual(fake.watch, .present)
+    }
+
+    /// 見張りは本当に鳴ることがあるので、夜中に置いても鳴るのは現地の昼12時
+    func testWatchRingsAtLocalNoonAbout180DaysLater() throws {
+        for name in ["Asia/Tokyo", "America/Los_Angeles", "Pacific/Auckland", "Asia/Kathmandu"] {
+            let zone = try XCTUnwrap(TimeZone(identifier: name))
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            for step in 0..<48 {
+                let now = 1_800_000_000_000 + Int64(step) * (hour / 2 + 11 * 24 * hour)
+                let at = ReservationWatch.ringsAtMillis(nowMillis: now, zone: zone)
+                let parts = calendar.dateComponents([.hour, .minute, .second], from: Date(timeIntervalSince1970: Double(at) / 1000))
+                XCTAssertEqual([parts.hour, parts.minute, parts.second], [12, 0, 0], "\(name) \(now)")
+                XCTAssertLessThanOrEqual(abs(at - now - 180 * 24 * hour), 13 * hour, "\(name) \(now)")
+            }
+        }
+    }
+
+    // MARK: - resync の途中でアプリが凍った時 (#136)
+
+    /// 拾い直しの手前で凍り、解けるまでに鳴って止められたアラームを、凍る前の時刻のまま鳴らし直さない
+    func testAlarmStoppedWhileResyncWasFrozenIsNotRungAgain() async throws {
+        engine.bootMillis = Engine.nowMillis - 24 * hour
+        let id = placeFutureRow(booked: true)
+        var ahead: Int64 = 0
+        engine.clockMillis = { Engine.nowMillis + ahead }
+        fake.whileListing = { [unowned self] in
+            guard ahead == 0 else { return }
+            ahead = 90 * 60_000
+            self.fake.booked.remove(id)
+        }
+
+        await engine.resync(reason: "test")
+
+        assertDismissedOnly(id)
+        XCTAssertNotNil(auditDetail("RESYNC_STALE"))
+    }
+
+    /// 毎回ずれる端末でも終わり、古い時刻のまま予約を触らない
+    func testResyncGivesUpAfterThreeStaleAttempts() async throws {
+        _ = placeFutureRow(booked: false)
+        var ahead: Int64 = 0
+        var listings = 0
+        engine.clockMillis = { Engine.nowMillis + ahead }
+        fake.whileListing = {
+            listings += 1
+            ahead += 60_000
+        }
+
+        let result = await engine.resync(reason: "test")
+
+        XCTAssertNil(result)
+        XCTAssertEqual(listings, 3)
+        XCTAssertEqual(fake.scheduledIds, [])
+    }
+
     /// 180日開かず見張り自身が鳴った後は、見張りが無くて当たり前
     func testWatchThatAlreadyRangIsNotLoss() async throws {
         engine.bootMillis = Engine.nowMillis - 200 * 24 * hour
         let id = placeRungRow(minutesAgo: 1, timer: true)
-        engine.store.setReservationWatch(atMillis: Engine.nowMillis - 181 * 24 * hour)
+        engine.store.setReservationWatch(ringsAtMillis: Engine.nowMillis - 24 * hour)
+        _ = placeFutureRow(booked: true)
         fake.watch = .missing
 
         await engine.resync(reason: "test")
@@ -497,22 +632,22 @@ final class EngineOffAppStopTests: XCTestCase {
 
     func testWatchIsRenewedOnlyWhenLessThan90DaysAreLeft() async throws {
         let day = 24 * hour
-        engine.store.setReservationWatch(atMillis: Engine.nowMillis - 89 * day)
+        _ = placeFutureRow(booked: true)
+        engine.store.setReservationWatch(ringsAtMillis: Engine.nowMillis + 91 * day)
         await engine.resync(reason: "test")
         XCTAssertEqual(fake.watchBookings, [])
 
-        engine.store.setReservationWatch(atMillis: Engine.nowMillis - 91 * day)
+        engine.store.setReservationWatch(ringsAtMillis: Engine.nowMillis + 89 * day)
         await engine.resync(reason: "test")
         XCTAssertEqual(fake.watchBookings.count, 1)
-        let placed = try XCTUnwrap(engine.store.state.reservationWatchAtMillis)
-        XCTAssertEqual(fake.watchBookings.first, placed + 180 * day)
+        XCTAssertEqual(engine.store.state.reservationWatchRingsAtMillis, fake.watchBookings.first)
         XCTAssertNil(auditDetail("RESERVATION_LOST"))
     }
 
     func testUnreadableWatchIsNotLoss() async throws {
         engine.bootMillis = Engine.nowMillis - 24 * hour
         let id = placeRungRow(minutesAgo: 1, timer: true)
-        engine.store.setReservationWatch(atMillis: Engine.nowMillis - 24 * hour)
+        engine.store.setReservationWatch(ringsAtMillis: Engine.nowMillis + 179 * 24 * hour)
         fake.watch = .unreadable
 
         await engine.resync(reason: "test")

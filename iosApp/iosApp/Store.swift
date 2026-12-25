@@ -72,8 +72,8 @@ final class Store: ObservableObject {
         /// 「起動し続けた + 予約だけ消えた」で拾った (via=boot) 累計 (#136)。
         /// 監査ログ50件を超えると切れて数えられなくなるので永続カウンタで持つ
         var offAppBootDismissedCount: Int = 0
-        /// 見張りの予約を置いた時刻 (ms, #136)。nil = 置けていないので、無くても「OS が予約を消した」とは言えない
-        var reservationWatchAtMillis: Int64? = nil
+        /// 見張りの予約が鳴る時刻 (ms, #136)。nil = 置いていないので、無くても「OS が予約を消した」とは言えない
+        var reservationWatchRingsAtMillis: Int64? = nil
         /// NOTE: 記録は50件で切れるので、診断に出す件数は別に持つ。nil は予約待ちなし (#263)
         var capacityWait: CapacityWait? = nil
         /// 停止・スヌーズ・鳴らずの記録 (7日分)。監査ログ (50件) や予約の行
@@ -544,9 +544,9 @@ final class Store: ObservableObject {
         }
     }
 
-    func setReservationWatch(atMillis: Int64?) {
-        guard state.reservationWatchAtMillis != atMillis else { return }
-        mutate { $0.reservationWatchAtMillis = atMillis }
+    func setReservationWatch(ringsAtMillis: Int64?) {
+        guard state.reservationWatchRingsAtMillis != ringsAtMillis else { return }
+        mutate { $0.reservationWatchRingsAtMillis = ringsAtMillis }
     }
     func removeScheduled(_ id: String) { mutate { $0.scheduled.removeValue(forKey: id) } }
 
@@ -667,7 +667,7 @@ extension Store.Persisted {
         scheduled = try c.decodeIfPresent([String: ScheduledRecord].self, forKey: .scheduled) ?? [:]
         audit = try c.decodeIfPresent([AuditEntry].self, forKey: .audit) ?? []
         offAppBootDismissedCount = try c.decodeIfPresent(Int.self, forKey: .offAppBootDismissedCount) ?? 0
-        reservationWatchAtMillis = try c.decodeIfPresent(Int64.self, forKey: .reservationWatchAtMillis)
+        reservationWatchRingsAtMillis = try c.decodeIfPresent(Int64.self, forKey: .reservationWatchRingsAtMillis)
         capacityWait = try c.decodeIfPresent(CapacityWait.self, forKey: .capacityWait)
         if let saved = try c.decodeIfPresent([AuditEntry].self, forKey: .ringHistory) {
             ringHistory = saved

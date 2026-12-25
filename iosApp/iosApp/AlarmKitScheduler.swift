@@ -62,19 +62,30 @@ enum ReservationWatchState: Equatable {
 /// 鳴り終えて消えた予約と OS に消された予約は、一覧ではどちらも「無い」としか見えないため
 enum ReservationWatch {
     static let instanceId = "__reservation_watch__"
-    static let leadMillis: Int64 = 180 * 86_400_000
+    static let leadDays = 180
     /// 残りがこれを切ったら置き直す。アプリを使っている間に見張りが鳴らないようにするため
     static let renewBelowMillis: Int64 = 90 * 86_400_000
 
-    /// 置いた見張りが今も OS にあるはずか。180日開かず見張りが鳴った後は、無くて当たり前なので false
-    static func isExpected(placedAtMillis: Int64?, nowMillis: Int64) -> Bool {
-        guard let placedAtMillis else { return false }
-        return nowMillis < placedAtMillis + leadMillis
+    /// 見張りが鳴る時刻。180日後の [zone] の昼12時。
+    /// WHY: 180日開かなければ見張りは本当に鳴る。置いた時刻のまま先へずらすと、夜中に置いた見張りは夜中に鳴る
+    static func ringsAtMillis(nowMillis: Int64, zone: TimeZone) -> Int64 {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let now = Date(timeIntervalSince1970: TimeInterval(nowMillis) / 1000)
+        let day = calendar.date(byAdding: .day, value: leadDays, to: now) ?? now.addingTimeInterval(TimeInterval(leadDays) * 86_400)
+        let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day) ?? day
+        return Int64(noon.timeIntervalSince1970 * 1000)
     }
 
-    static func needsRenewal(placedAtMillis: Int64?, nowMillis: Int64) -> Bool {
-        guard let placedAtMillis else { return true }
-        return placedAtMillis + leadMillis - nowMillis < renewBelowMillis
+    /// 置いた見張りが今も OS にあるはずか。見張りが鳴った後は、無くて当たり前なので false
+    static func isExpected(ringsAtMillis: Int64?, nowMillis: Int64) -> Bool {
+        guard let ringsAtMillis else { return false }
+        return nowMillis < ringsAtMillis
+    }
+
+    static func needsRenewal(ringsAtMillis: Int64?, nowMillis: Int64) -> Bool {
+        guard let ringsAtMillis else { return true }
+        return ringsAtMillis - nowMillis < renewBelowMillis
     }
 
     static func instance(atMillis: Int64) -> AlarmInstanceDTO {
