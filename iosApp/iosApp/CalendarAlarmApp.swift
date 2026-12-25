@@ -1,5 +1,4 @@
 import SwiftUI
-import BackgroundTasks
 import UserNotifications
 import WidgetKit
 
@@ -39,7 +38,7 @@ struct UnitTestHostApp: App {
 
 struct CalendarAlarmApp: App {
 
-    @StateObject private var engine = Engine()
+    @StateObject private var engine = Engine.shared
     @StateObject private var permissions = PermissionCenter()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -55,7 +54,7 @@ struct CalendarAlarmApp: App {
                 options: []
             )
         ])
-        registerBackgroundTask()
+        BackgroundResync.register()
     }
 
     var body: some Scene {
@@ -66,15 +65,22 @@ struct CalendarAlarmApp: App {
                 .environmentObject(permissions)
                 .nightFont()
                 .task {
+                    // 初めてのロック解除より前に裏で作った Engine は、まだ空の状態のことがある。待っていた知らせを流す前に読み直す
+                    engine.store.loadIfUnread()
                     NotificationPresenter.shared.engine = engine
                     engine.startCalendarChangeWatch { UIApplication.shared.applicationState == .active }
+                    // NOTE: simulator とバックグラウンド更新を切った端末では毎回失敗する。記録を埋めないよう、残すのは起動の時だけ
+                    for failure in BackgroundResync.submitAll() { engine.store.audit("BG_SUBMIT_ERR", failure) }
                     await engine.resync(reason: "app start")
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
-                        // BG resync は別 Store で保存済み → 先にディスクを読み直してから resync
+                        // 裏の再同期も同じ Engine なので中身は変わらない。読んだ時刻 (loadedAt) を進め、使わなくなった音を片付けられるようにする
                         engine.store.reload()
+                        NotificationPresenter.shared.flushWaiting()
                         Task { await engine.resync(reason: "foreground") }
+                    } else if phase == .background {
+                        BackgroundResync.submitAll()
                     }
                 }
                 // 時刻・タイムゾーンの手動変更を検知して予約を再展開する (#156)。
@@ -89,27 +95,6 @@ struct CalendarAlarmApp: App {
                 }
         }
     }
-
-    /// バックグラウンドでの定期リシンク (展開ホライズンの繰り上げ用)。
-    /// 登録だけでは実行されないので投入も行い、各実行の末尾で次回を再投入する。
-    private func registerBackgroundTask() {
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: "com.calendaralarm.resync", using: nil) { task in
-            guard let task = task as? BGProcessingTask else { return }
-            Task { @MainActor in
-                let engine = Engine()
-                await engine.resync(reason: "bg")
-                task.setTaskCompleted(success: true)
-                Self.scheduleNextBgTask()
-            }
-        }
-        Self.scheduleNextBgTask()
-    }
-
-    static func scheduleNextBgTask() {
-        let req = BGProcessingTaskRequest(identifier: "com.calendaralarm.resync")
-        req.earliestBeginDate = Date(timeIntervalSinceNow: 6 * 3600)
-        try? BGTaskScheduler.shared.submit(req)
-    }
 }
 
 /// 通知の受け口。iOS 26 未満のアラームは通知で鳴らすため、受け口が無いとアプリを開いている間は
@@ -117,15 +102,24 @@ struct CalendarAlarmApp: App {
 final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationPresenter()
     @MainActor weak var engine: Engine? {
-        didSet { flushWaiting() }
+        didSet {
+            // WHY: 裏の再同期や設定の変更が先に保存データを読むと、解除の知らせも前面化も無いまま使えるようになる
+            engine?.onSavedDataFirstRead = { [weak self] in self?.flushWaiting() }
+            flushWaiting()
+        }
     }
-    /// engine が付く前 (通知を開いて起動した直後) に来た知らせ。付いた時に流す。
+    /// 知らせを渡せる Engine。保存データを読めていない間は、渡しても当てる行が無く知らせが消えるので nil
+    @MainActor private var readyEngine: Engine? {
+        guard let engine, engine.store.loadIfUnread() else { return nil }
+        return engine
+    }
+    /// engine が付く前 (通知を開いて起動した直後) と、保存データを読めない間に来た知らせ。使えるようになった時に流す。
     /// 捨てると、resync で拾えない時 (通知の許可が外れた等) に届いた分が見逃しになる
     @MainActor private var waiting: [(id: String, at: Int64)] = []
 
     /// 通知が届いた知らせの入口。テストからも呼ぶので internal
     @MainActor func deliver(_ id: String, at: Int64) {
-        guard let engine else { waiting.append((id, at)); return }
+        guard let engine = readyEngine else { waiting.append((id, at)); return }
         engine.markNotificationDelivered(id, deliveredAtMillis: at)
     }
 
@@ -133,12 +127,12 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
     @MainActor private var waitingConfirms: [String] = []
 
     @MainActor func confirmStop(_ root: String) async {
-        guard let engine else { waitingConfirms.append(root); return }
+        guard let engine = readyEngine else { waitingConfirms.append(root); return }
         await engine.confirmStop(root: root)
     }
 
-    @MainActor private func flushWaiting() {
-        guard let engine else { return }
+    @MainActor func flushWaiting() {
+        guard let engine = readyEngine else { return }
         if !waitingConfirms.isEmpty {
             let roots = waitingConfirms
             waitingConfirms = []
@@ -191,8 +185,7 @@ struct RootView: View {
 
     /// 共有拡張経由で届いたメール本文。非nilで確認シートを表示する。
     @State private var mailImportText: String? = nil
-    /// 保存データを読めない間に、共有拡張から開かれた
-    @State private var mailWaiting = false
+    @State private var sharedMail = SharedMailInbox()
 
     var body: some View {
         Group {
@@ -207,18 +200,15 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(
             for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
             guard store.isUnread, store.loadIfUnread() else { return }
+            NotificationPresenter.shared.flushWaiting()
             Task { await engine.resync(reason: "unlock") }
         }
         .onOpenURL { url in
             guard url.scheme == "calendaralarm-import" else { return }
-            // NOTE: 本文のファイルは読むと消す。案内を出している間に読むと、確認の画面を出せないまま失う
-            if store.isUnread { mailWaiting = true } else { loadSharedMail() }
+            if let text = sharedMail.opened(isUnread: store.isUnread) { mailImportText = text }
         }
         .onChange(of: store.isUnread) { _, unread in
-            if !unread, mailWaiting {
-                mailWaiting = false
-                loadSharedMail()
-            }
+            if !unread, let text = sharedMail.becameReadable() { mailImportText = text }
         }
     }
 
@@ -272,18 +262,6 @@ struct RootView: View {
         }
     }
 
-    /// 共有拡張が App Group に置いた mail-share.txt を読む。
-    private func loadSharedMail() {
-        guard let dir = FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: "group.com.calendaralarm.ios")
-        else { return }
-        let file = dir.appendingPathComponent("mail-share.txt")
-        guard let text = try? String(contentsOf: file, encoding: .utf8),
-              !text.isEmpty else { return }
-        try? FileManager.default.removeItem(at: file)
-        mailImportText = text
-    }
-
     private var mainTabs: some View {
         ZStack {
             // カスタム背景 (元アプリの背景画像設定)
@@ -331,6 +309,44 @@ struct RootView: View {
     }
 
     @State private var tab = 0
+}
+
+/// 共有拡張が App Group に置いた mail-share.txt の受け取り。返した本文を RootView が確認シートに出す
+struct SharedMailInbox {
+    private var file: () -> URL? = {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.calendaralarm.ios")?
+            .appendingPathComponent("mail-share.txt")
+    }
+    /// 保存データを読めない間に、共有拡張から開かれた
+    private var waiting = false
+
+    init() {}
+
+    /// 試験の差し替え口。アプリは使わない
+    init(file: URL) { self.file = { file } }
+
+    /// 共有拡張から開かれた。今出す本文を返す
+    mutating func opened(isUnread: Bool) -> String? {
+        // NOTE: 本文のファイルは読むと消す。案内を出している間に読むと、確認の画面を出せないまま失う
+        if isUnread {
+            waiting = true
+            return nil
+        }
+        return take()
+    }
+
+    /// 保存データを読めるようになった。待たせていた本文があれば返す
+    mutating func becameReadable() -> String? {
+        guard waiting else { return nil }
+        waiting = false
+        return take()
+    }
+
+    private func take() -> String? {
+        guard let file = file(), let text = try? String(contentsOf: file, encoding: .utf8), !text.isEmpty else { return nil }
+        try? FileManager.default.removeItem(at: file)
+        return text
+    }
 }
 
 /// 保存データを読めない間の案内。読めたら RootView が普通の画面に替える

@@ -27,17 +27,23 @@ final class Engine: ObservableObject {
 
     /// 端末の最終起動時刻。書き残しが無くても、起動し続けたまま消えた予約を止めた扱いにする判定に使う (#118)。
     /// テストが差し替える
-    var bootMillis: Int64? = SystemBoot.millis
+    var bootMillis: Int64? {
+        get { store.bootClockMillis() }
+        set { store.bootClockMillis = { newValue } }
+    }
 
     /// 展開に使う時間帯。試験が、流す時刻によらず現地の昼にするために差し替える
     var currentZone: () -> TimeZone = { .current }
+
+    /// resync の今の時刻。試験で途中の時計を進めるための差し替え口
+    var clockMillis: () -> Int64 = { Engine.nowMillis }
 
     /// 鳴動中のインスタンス id (RingingView 用)
     @Published var alertingIds: Set<String> = []
 
     /// OS へ予約を渡している最中の取り込み音 (名前 → 本数)。予約が記録に載る前に
     /// 音の片付けが走っても、これから鳴る音を消さないために数える。
-    /// バックグラウンドの resync は別の Engine で走るので、エンジンごとでなくアプリ全体で数える
+    /// 音の置き場は端末に1つで、どの Engine の片付けも同じ場所を消すので、エンジンごとでなくアプリ全体で数える
     private static var inFlightSounds: [String: Int] = [:]
 
     /// 予約を書き換える処理 (resync・音の入れ直し) を1本ずつ流すための列の末尾。
@@ -53,6 +59,21 @@ final class Engine: ObservableObject {
 
     /// アプリ自身が作った Engine の数 (差し替え口なしで作ったもの)。試験の母体が自分の Engine を動かしていないことの確認用
     private(set) static var appEngineCount = 0
+
+    /// アプリが使うただ1つの Engine。画面と裏の再同期 (BackgroundResync) の両方がこれを使う。
+    /// WHY: 別々に作ると、後から保存した側が古い写しで相手の分を上書きする。裏で入れて鳴り、止められた行が消え、
+    /// 次の resync で入り直して鳴り直す。画面より先に裏の受け口が動くこともあるので、先に使う側が作る
+    static var shared: Engine {
+        if let made = sharedIfMade { return made }
+        let engine = Engine()
+        sharedIfMade = engine
+        return engine
+    }
+    /// 読めていなかった保存データを初めて読めた時に呼ぶ。読めるまで待たせた通知の知らせを流す (NotificationPresenter)
+    var onSavedDataFirstRead: (() -> Void)?
+
+    /// 試験が、端末の保存データと予約に触る本物を作らせずに差し替えるための口。アプリは触らない
+    static var sharedIfMade: Engine?
 
     /// [scheduler] [store] [notifications] [calendar] はテストで OS の予約失敗を再現し、端末の保存データと
     /// 通知の予約を触らないための差し替え口。アプリは渡さない
@@ -72,6 +93,12 @@ final class Engine: ObservableObject {
         self.store.onScheduleSettingsChanged = { [weak self] reason in
             guard let self else { return }
             Task { await self.resync(reason: reason) }
+        }
+        // WHY: AlarmKit の知らせは状態が変わった時しか来ない。読めない間に鳴り始めたアラームは、読めた時に見直さないと
+        // 鳴っているのに鳴動画面が出ず、アプリから止められない
+        self.store.onFirstRead = { [weak self] in
+            self?.reconcileAlarmKitState()
+            self?.onSavedDataFirstRead?()
         }
         observeAlarmUpdates()
     }
@@ -102,19 +129,25 @@ final class Engine: ObservableObject {
         Task { [weak self] in
             for await _ in ak.updates {
                 guard let self else { continue }
-                await self.reconcileAlarmKitState()
+                self.reconcileAlarmKitState()
             }
         }
     }
 
-    @available(iOS 26.0, *)
+    /// AlarmKit の一覧を読めず、見直しを飛ばした。知らせは状態が変わった時しか来ないので、次の resync でやり直す
+    private var missedReconcile = false
+
     private func reconcileAlarmKitState() {
-        guard let ak = scheduler as? AlarmKitScheduler, store.loadIfUnread() else { return }
+        // NOTE: 一覧を読めない時に空として進むと、鳴動中とスヌーズ中の行を全部「止めた」にする
+        guard store.loadIfUnread() else { return }
+        guard let live = scheduler.observedStatesIfReadable else {
+            missedReconcile = true
+            return
+        }
+        missedReconcile = false
         // UUID→instanceId は全予約行を決定的 UUID で逆引き
-        let live = Dictionary(uniqueKeysWithValues: ak.allAlarms.map { ($0.id, $0.state) })
         for (id, rec) in store.state.scheduled {
-            let uuid = AlarmKitScheduler.uuid(from: id)
-            guard let state = live[uuid] else {
+            guard let state = live[ReservationUUID.from(id)] else {
                 // 通知のみの予定は、予約時に .fired で記録され、もともと AlarmKit に無い。止めたことにして履歴に載せない
                 if rec.instance.delivery == EventAction.notify.rawValue { continue }
                 // AlarmKit から消えた = ユーザーがアラートUIで完全に止めた
@@ -133,6 +166,7 @@ final class Engine: ObservableObject {
                         disableConsumedOneShots([aid])
                     }
                     alertingIds.remove(id)
+                    queueReservationWatchRemoval()
                 }
                 continue
             }
@@ -155,7 +189,7 @@ final class Engine: ObservableObject {
                     store.audit("SNOOZE", "\(id) (native)", ring: rec.instance)
                 }
                 alertingIds.remove(id)
-            default:
+            case .other:
                 break
             }
         }
@@ -201,7 +235,7 @@ final class Engine: ObservableObject {
 
     /// WHY: EventKit は1回の同期で知らせを続けて出すので、最後の知らせから待って1回だけ再同期する。
     /// 知らせが途切れない間も予約が古いままにならないよう、最初の知らせから数えた上限を超えては待たない。
-    /// 前面にいない時の知らせは捨てる。前面に戻った時に再同期するのと、裏では BG の resync が別の Engine で同じ保存ファイルを書くため
+    /// 前面にいない時の知らせは捨てる。前面に戻った時に再同期するので、裏で走らせても同じ事を2度するだけになるため
     private func calendarChanged() {
         guard calendarChangeToken != nil, calendarChangeIsForeground() else { return }
         let now = DispatchTime.now().uptimeNanoseconds
@@ -234,13 +268,19 @@ final class Engine: ObservableObject {
     /// 展開に失敗して予約を直せなかった時と、保存データをまだ読めない時は nil を返す
     @discardableResult
     func resync(reason: String) async -> ResyncResult? {
-        var result: ResyncResult?
+        guard case .done(let result) = await resyncOutcome(reason: reason) else { return nil }
+        return result
+    }
+
+    /// resync と同じ。できなかった時に、その理由が要る所で使う
+    func resyncOutcome(reason: String) async -> ResyncOutcome {
+        var outcome = ResyncOutcome.failed(.unread)
         await runExclusively {
             // WHY: 保存データを読めない間の空の状態で進むと、OS に入っている予約を「もう要らない」と見て取り消す
             guard self.store.loadIfUnread() else { return }
-            result = await self.resyncNow(reason: reason)
+            outcome = await self.resyncNow(reason: reason)
         }
-        return result
+        return outcome
     }
 
     struct ResyncResult: Sendable {
@@ -248,20 +288,55 @@ final class Engine: ObservableObject {
         let bookedIds: Set<String>
         /// アラームの id → 枠が足りないか予約を断られて、入らなかった回のうち一番早い時刻
         let firstUnbookedMillis: [Int64: Int64]
+        /// カレンダーの許可が無く、予定を読まずに終えたら false
+        var calendarRead = true
+        /// OS に予約を断られた件数。枠待ちは入れない
+        var refusedCount = 0
     }
 
     private func runExclusively(_ body: @escaping @MainActor () async -> Void) async {
         let previous = reservationQueueTail
         let task = Task { @MainActor in
             await previous?.value
+            self.store.holdsReload = true
             await body()
+            self.store.holdsReload = false
         }
         reservationQueueTail = task
         await task.value
     }
 
-    private func resyncNow(reason: String) async -> ResyncResult? {
-        let now = Self.nowMillis
+    enum ResyncFailure: String {
+        /// 保存データをまだ読めない
+        case unread
+        /// 予定を展開できない
+        case expand
+        /// 途中で時計が大きく進み、始めに読んだ時刻で続けられない
+        case stale
+    }
+
+    enum ResyncOutcome {
+        case done(ResyncResult)
+        case failed(ResyncFailure)
+    }
+
+    static let maxResyncAttempts = 3
+    static let resyncStaleMillis: Int64 = 30_000
+
+    /// 3回とも途中で時計がずれたら .stale。OS に入っている予約は残り、直すのは次の resync になる
+    @discardableResult
+    private func resyncNow(reason: String) async -> ResyncOutcome {
+        for _ in 0..<Self.maxResyncAttempts {
+            let outcome = await resyncOnce(reason: reason)
+            if case .failed(.stale) = outcome { continue }
+            return outcome
+        }
+        return .failed(.stale)
+    }
+
+    private func resyncOnce(reason: String) async -> ResyncOutcome {
+        if missedReconcile { reconcileAlarmKitState() }
+        let now = clockMillis()
         let horizon = now + Int64(horizonDays) * 86_400_000
         let zone = currentZone().identifier
 
@@ -340,15 +415,23 @@ final class Engine: ObservableObject {
         // アプリが見ていない間に停止ボタンで止められたアラームを先に終端化する (#61)。
         // 見逃し判定より前にやる: 先に見逃しにすると、止めたのに「見逃し」通知が出る。
         // 止めたかどうかは停止ボタンの intent の書き残しで決める。書き残しが付かない停止 (実機のロック画面スライド, #118) は、
-        // 予約した時刻から端末が起動し続けている (起動時刻 <= 予約した時刻) のに、鳴る時刻を過ぎて予約だけ消えた行を
-        // 止めた扱いにして拾う。予約のあとに再起動した行は決めない
+        // 予約があった時と同じ起動のまま、鳴る時刻を過ぎて予約だけ消えた行を止めた扱いにして拾う。予約のあとに再起動した行は決めない。
+        // OS が予約を消した証拠 (見張りか先の予約が無い) がある回は、書き残しの無い行を全部下の拾い直しに回す (#136)
         let stopLog = OffAppStopLog()
+        let watch = scheduler.reservationWatchState
         if let liveIds = scheduler.liveReservationIdsIfReadable {
             let rows = Self.offAppRows(s)
-            let decision = OffAppStopPlan.decide(pending: rows, nowMillis: now, stopped: Set(stopLog.entries.keys),
-                                                 bootMillis: bootMillis) {
-                liveIds.contains(ReservationUUID.from($0))
+            let isLive: (String) -> Bool = { liveIds.contains(ReservationUUID.from($0)) }
+            let watchMissing = watch == .missing
+                && ReservationWatch.isExpected(ringsAtMillis: s.reservationWatchRingsAtMillis, nowMillis: now)
+            let evidence = OffAppStopPlan.lossEvidence(pending: rows, nowMillis: now, watchMissing: watchMissing, isLive: isLive)
+            if evidence.detected {
+                store.audit("RESERVATION_LOST", "見張り=\(watchMissing ? "無し" : "有り") 先の予約=\(evidence.lostFutureIds.count)件")
             }
+            let boot = bootMillis
+            let decision = OffAppStopPlan.decide(pending: rows, nowMillis: now, stopped: Set(stopLog.entries.keys),
+                                                 bootMillis: boot, lossDetected: evidence.detected, isLive: isLive)
+            if let boot { store.confirmReservations(rows.map { $0.id }.filter(isLive), bootMillis: boot) }
             for id in decision.consumed {
                 guard let rec = store.state.scheduled[id] else { continue }
                 store.markState(id, .dismissed)
@@ -392,7 +475,7 @@ final class Engine: ObservableObject {
         // 終端行は先に読む。同 id の蘇生防止と単発アラームの消費判定の両方で使う
         // (Android AlarmRepository.resync と同じ意味論)。
         let terminalIds = Set(s.scheduled.values
-            .filter { [.fired, .dismissed, .snoozed, .missed].contains($0.state) }
+            .filter { Self.settledStates.contains($0.state) }
             .map { $0.instance.id })
         // 単発 (daysOfWeek 空) は一度終端に達したら二度と発行しない。
         // 展開は毎回「次の in-window 日付」へ同 id/新 id を発行するので、終端行が
@@ -430,7 +513,7 @@ final class Engine: ObservableObject {
         )
         guard var desired = SharedDomain.expand(expandReq)?.instances else {
             store.audit("RESYNC_FAIL", "shared expand returned nil")
-            return nil
+            return .failed(.expand)
         }
         // WHY: 時刻が入る前の形の id の行がある回は、その行の id のまま扱う (#279)。止めた行なら下の判定で落ちて鳴り直さず、
         // 待機中の行なら OS の予約をそのまま使う。新しい id にすると、更新の直後に鳴っている・スヌーズ中のアラームが
@@ -480,6 +563,12 @@ final class Engine: ObservableObject {
             return !calendarsOk && inst.kind == "EVENT"
         }
         desired += preserved
+        let fromYesterday = Self.standaloneRowsFromEarlierDay(expandReq, scheduled: s.scheduled, desiredIds: desiredIds)
+        // 「1回のみ」はまだ使い切っていないので、展開は今日の回も出す。両方入れると2日続けて鳴る
+        let onceIds = Set(s.standaloneAlarms.filter { $0.effectiveRepeatMode == "ONCE" }.map { $0.id })
+            .intersection(fromYesterday.compactMap { $0.standaloneAlarmId })
+        desired.removeAll { inst in inst.snoozeSeq == 0 && inst.standaloneAlarmId.map(onceIds.contains) == true }
+        desired += fromYesterday
 
         // NOTIFY 用 UN 通知の照合: desired に残らない予約 (ミュート/削除/時刻変更)
         // は取り消す。これをしないと鳴るべきでない通知が残って実際に鳴る
@@ -512,6 +601,19 @@ final class Engine: ObservableObject {
                 if await !scheduler.hasReservation(instanceId: id) { unreserved.insert(id) }
             }
         }
+        // WHY: 裏で走る途中にアプリが凍ると、解けるまでにアラームが鳴って止められていることがある。
+        // 凍る前の時刻のまま進むと「まだ鳴っていないのに予約が消えた行」に見え、止めたアラームを鳴らし直す
+        let drift = clockMillis() - now
+        if abs(drift) > Self.resyncStaleMillis {
+            store.audit("RESYNC_STALE", "\(reason): 途中で時計が\(drift / 1000)秒ずれた")
+            return .failed(.stale)
+        }
+        // WHY: 上の待ちの間にも、タイマーの開始・スヌーズ・停止は記録を変える。計画は待つ前の写しから作ったので、そのまま
+        // 今の記録と比べると、始めたばかりのタイマーは余りに見えて消え、いま止めた行は予約の無い行に見えて鳴り直す。
+        // 取り消す・外すのは写しで待機中だった行だけにし、待ちの間に鳴った・止めた行は入れ直さない
+        let plannedIds = Set(s.scheduled.filter { $0.value.state == .pending }.keys)
+        desired.removeAll { settledMeanwhile($0.id) }
+        unreserved = unreserved.filter { plannedIds.contains($0) && !settledMeanwhile($0) }
         // 予約が無く、もう鳴らす理由も無い行 (予定を消した等) は、取り消す相手が居ないのでここで外す
         let desiredNow = Set(desired.map { $0.id })
         for id in unreserved where !desiredNow.contains(id) {
@@ -543,7 +645,8 @@ final class Engine: ObservableObject {
         if #available(iOS 26.0, *), let ak = scheduler as? AlarmKitScheduler {
             alertingUuids = Set(ak.alertingAlarms.map { $0.id })
         }
-        for id in plan.toCancel {
+        var cancelledCount = 0
+        for id in plan.toCancel where plannedIds.contains(id) {
             var alertingOnOS = alertingIds.contains(id)
             if #available(iOS 26.0, *) {
                 alertingOnOS = alertingOnOS || alertingUuids.contains(AlarmKitScheduler.uuid(from: id))
@@ -552,8 +655,10 @@ final class Engine: ObservableObject {
                 store.audit("CANCEL_SKIP", "\(id): 鳴動中のため差分キャンセルを抑止")
                 continue
             }
+            if settledMeanwhile(id) { continue }
             await scheduler.cancel(instanceId: id, reservationId: store.state.scheduled[id]?.alarmKitId)
             store.removeScheduled(id)
+            cancelledCount += 1
         }
 
         // toFireNow (過去だがグレース内): AlarmKit は過去日時を予約できないので、
@@ -562,10 +667,10 @@ final class Engine: ObservableObject {
         let fireNowIds = Set(plan.toFireNow.map { $0.id })
         // 予約カウントは既存の AlarmKit 予約 (toCancel 消化後) から始める。
         // 新規分だけ数えると温存分と合算で上限を超えて SCHEDULE_ERR になる。
-        var scheduledCount = scheduler.reservedCountIfKnown ?? 0
+        var scheduledCount = reservedAlarmCount ?? 0
         var refusedNow: [AlarmInstanceDTO] = []
         var bookedIds: Set<String> = []
-        for inst in plan.toFireNow {
+        for inst in plan.toFireNow where !settledMeanwhile(inst.id) {
             // NOTIFY 配信はアラーム予約ではなく即時通知に倒す
             if inst.delivery == EventAction.notify.rawValue {
                 deliverNotifyNow(inst)
@@ -595,7 +700,7 @@ final class Engine: ObservableObject {
                 store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
                 await clearLostReservation(inst.id)
                 // NOTE: 入れ直しを断られると前の予約も消え、枠が1つ空く
-                scheduledCount = scheduler.reservedCountIfKnown ?? scheduledCount
+                scheduledCount = reservedAlarmCount ?? scheduledCount
             }
         }
 
@@ -605,7 +710,7 @@ final class Engine: ObservableObject {
             .sorted { ($0.snoozeSeq > 0 ? Int64.min : $0.triggerAtMillis) < ($1.snoozeSeq > 0 ? Int64.min : $1.triggerAtMillis) }
         var waiting: [AlarmInstanceDTO] = []
         var refused: [AlarmInstanceDTO] = []
-        for inst in future {
+        for inst in future where !settledMeanwhile(inst.id) {
             if inst.delivery == EventAction.notify.rawValue {
                 // NOTIFY は AlarmKit 枠を消費せず UN 通知として時刻指定で予約する。
                 // 発火時にアプリ側のコールバックは要らない — 記録は発火済み扱いで残し、
@@ -630,7 +735,7 @@ final class Engine: ObservableObject {
                 refused.append(inst)
                 store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
                 await clearLostReservation(inst.id)
-                scheduledCount = scheduler.reservedCountIfKnown ?? scheduledCount
+                scheduledCount = reservedAlarmCount ?? scheduledCount
             }
         }
 
@@ -653,16 +758,147 @@ final class Engine: ObservableObject {
                 nearerIsWaiting: CapacityWait.isNearerWaiting(reserved: reserved, waiting: waitingMillis)))
         }
 
+        await renewReservationWatch(watch, nowMillis: now)
         store.pruneOldInstances(nowMillis: now)
         // 止めた・見逃したで鳴る予約が無くなった音はここで片付く
         removeUnusedSounds()
         store.writeWidgetSnapshot()
         WidgetCenter.shared.reloadAllTimelines()
-        store.audit("RESYNC", "\(reason): desired=\(desired.count) sched=\(plan.toSchedule.count) cancel=\(plan.toCancel.count)")
+        store.audit("RESYNC", "\(reason): desired=\(desired.count) sched=\(plan.toSchedule.count) cancel=\(cancelledCount)")
         let unbooked = (refusedNow + waiting + refused).compactMap { inst in
             inst.standaloneAlarmId.map { ($0, inst.triggerAtMillis) }
         }
-        return ResyncResult(bookedIds: bookedIds, firstUnbookedMillis: Dictionary(unbooked, uniquingKeysWith: min))
+        return .done(ResyncResult(bookedIds: bookedIds, firstUnbookedMillis: Dictionary(unbooked, uniquingKeysWith: min),
+                                  calendarRead: calendarsOk, refusedCount: refusedNow.count + refused.count))
+    }
+
+    /// 決着した行の状態。展開が同じ回をまた出しても鳴らさない
+    private static let settledStates: Set<InstanceState> = [.fired, .dismissed, .snoozed, .missed]
+
+    /// resync の計画に入れた行が、その後の待ちの間に鳴った・止めた・スヌーズしたか (計画には終わった行を入れていない)
+    private func settledMeanwhile(_ id: String) -> Bool {
+        store.state.scheduled[id].map { Self.settledStates.contains($0.state) } ?? false
+    }
+
+    /// 前の日の遅い時刻に鳴るはずで、まだ決着していないアラームの回 (猶予の内)。
+    /// WHY: shared の展開はアラームを今日の日付から出すので、0時を過ぎると前の日の回は出てこない。持ち越さないと、
+    /// OS が消した回が、鳴り直しも見逃しの知らせもないまま行ごと消える (#136)。
+    /// 今の設定でもその回を鳴らすかは、その回の時刻を「今」として同じ展開に聞く。時刻を変えた・切った・消した回は出てこない
+    private static func standaloneRowsFromEarlierDay(_ request: ExpandRequest, scheduled: [String: ScheduledRecord],
+                                                     desiredIds: Set<String>) -> [AlarmInstanceDTO] {
+        scheduled.values.filter { $0.state == .pending }.map { $0.instance }.compactMap { inst in
+            guard inst.kind == "STANDALONE", inst.snoozeSeq == 0, inst.triggerAtMillis <= request.nowMillis,
+                  !desiredIds.contains(inst.id) else { return nil }
+            var then = request
+            then.events = []
+            then.nowMillis = inst.triggerAtMillis
+            // 0時を過ぎてから名前やスヌーズの間隔を変えていることがあるので、手元の行ではなく展開した方を使う
+            var current = SharedDomain.expand(then)?.instances.first {
+                $0.triggerAtMillis == inst.triggerAtMillis
+                    && ($0.id == inst.id || legacyRowId(sameOccurrenceAs: $0, in: scheduled) == inst.id)
+            }
+            current?.id = inst.id
+            return current
+        }
+    }
+
+    /// 見張りの予約 (#136) を、無い時と残りが少ない時に置き直す。守る予約が1件も無い時は外す。
+    /// WHY: 拾い直しより前に置くと、途中でアプリが終わった時に、次の resync で「予約が消えた」証拠だけが無くなり、
+    /// 鳴っていない行が止めた扱いになる。なので resync の終わりに呼ぶ。
+    /// resync の途中で消えた見張りも、同じ理由でここでは置き直さない ([watch] は証拠を見た時の値)。次の resync が拾い直してから置く
+    private func renewReservationWatch(_ watch: ReservationWatchState, nowMillis now: Int64) async {
+        if watch == .unsupported || watch == .unreadable { return }
+        // WHY: アラームを全部やめた人の端末に残すと、使っていないアプリの見張りが180日後に1回鳴る
+        guard store.state.scheduled.values.contains(where: { $0.state == .pending && $0.alarmKitId != nil }) else {
+            await removeReservationWatch(watch)
+            return
+        }
+        if watch == .present,
+           !ReservationWatch.needsRenewal(ringsAtMillis: store.state.reservationWatchRingsAtMillis, nowMillis: now) { return }
+        // 置き直しは前の見張りを先に消すので、外す時と同じく記録を先に空にする
+        guard forgetReservationWatch(watch) else { return }
+        let at = ReservationWatch.ringsAtMillis(nowMillis: now, zone: currentZone())
+        do {
+            try await scheduler.bookReservationWatch(atMillis: at)
+        } catch {
+            auditWatchRefused(error.localizedDescription)
+            return
+        }
+        // WHY: 予約が成功と返っても一覧に無いまま記録すると、次からの resync が毎回「OS が予約を消した」と取り違える
+        guard scheduler.reservationWatchState == .present else {
+            auditWatchRefused("予約した見張りが一覧に無い")
+            return
+        }
+        store.setReservationWatch(ringsAtMillis: at)
+        store.audit("WATCH_BOOK", "見張り @\(Self.hm(at))")
+    }
+
+    private func removeReservationWatch(_ watch: ReservationWatchState) async {
+        guard forgetReservationWatch(watch), watch == .present else { return }
+        await scheduler.cancel(instanceId: ReservationWatch.instanceId, reservationId: nil)
+        // NOTE: OS が取り消しを断っても投げてこない。残った見張りは記録の無い物として、次の resync がまた外す
+        if scheduler.reservationWatchState == .present {
+            auditWatchFailure("WATCH_CANCEL_ERR", "見張りを外せなかった")
+        } else {
+            store.audit("WATCH_CANCEL", "予約が無いので見張りを外した")
+        }
+    }
+
+    /// resync の外で予約が無くなった時に、見張りも外す。次の resync が来ないまま使われなくなると、見張りだけが鳴るため。
+    /// これから OS に入れるスヌーズの子があるかもしれないので、待っている行が1つでもあれば触らない
+    private func removeReservationWatchIfIdle() async {
+        guard store.state.reservationWatchRingsAtMillis != nil,
+              !store.state.scheduled.values.contains(where: { $0.state == .pending }) else { return }
+        let watch = scheduler.reservationWatchState
+        if watch == .unsupported || watch == .unreadable { return }
+        await removeReservationWatch(watch)
+    }
+
+    /// 停止の処理は待たずに終わるので、resync と重ならないよう列に入れる
+    private func queueReservationWatchRemoval() {
+        guard store.state.reservationWatchRingsAtMillis != nil else { return }
+        Task { await self.runExclusively { await self.removeReservationWatchIfIdle() } }
+    }
+
+    /// 鳴るまでがこれより短い予約だけの時は見張りを置かない。10秒後の鳴動テストのたびに、置いてすぐ外す事になるため
+    private static let watchWorthyMillis: Int64 = 30_000
+
+    /// 見張りの記録が無いまま、OS に入れた予約がある。
+    /// WHY: 記録があるのに見張りが OS に無い時は、置き直さず resync に任せる。ここで置くと「OS が予約を消した」証拠が消え、
+    /// 鳴っていない行が止めた扱いになる
+    private var lacksReservationWatch: Bool {
+        let after = clockMillis() + Self.watchWorthyMillis
+        return store.state.reservationWatchRingsAtMillis == nil && store.state.scheduled.values.contains {
+            $0.state == .pending && $0.alarmKitId != nil && $0.instance.triggerAtMillis > after
+        }
+    }
+
+    /// resync を通らずに OS へ予約した後に呼ぶ。見張りは最後の予約が無くなると外れるので、次の resync を待つと、
+    /// それまでに OS が予約を消しても気づけない。予約の列 (runExclusively) の中から呼ぶ
+    private func bookReservationWatchIfLacking() async {
+        guard lacksReservationWatch else { return }
+        await renewReservationWatch(scheduler.reservationWatchState, nowMillis: clockMillis())
+    }
+
+    /// 見張りの記録を空にし、ディスクからも消えたら true。見張りを OS から消す前に必ず通す。
+    /// WHY: 「記録はあるのに見張りが無い」ままアプリが終わると、次の resync が「OS が予約を消した」と取り違え、
+    /// 止めたアラームを鳴らし直す。逆の「見張りはあるのに記録が無い」は、次の resync で置き直すか外すだけで済む
+    private func forgetReservationWatch(_ watch: ReservationWatchState) -> Bool {
+        let before = store.state.reservationWatchRingsAtMillis
+        store.setReservationWatch(ringsAtMillis: nil)
+        // NOTE: 読めない時は、空にできたか分からない。見張りを消さない側に倒す
+        if let saved = store.savedState(), saved.reservationWatchRingsAtMillis == nil { return true }
+        // WHY: 見張りは OS に残すので、記録も残す。空のままだと、この後に OS が予約を全部消しても気づけない。
+        // 見張りがもう無い時は戻さない。戻すと、保存できない間の resync が毎回「OS が消した」と数え、止めたアラームを鳴らし直す
+        if watch == .present { store.setReservationWatch(ringsAtMillis: before) }
+        return false
+    }
+
+    private func auditWatchRefused(_ detail: String) { auditWatchFailure("WATCH_BOOK_ERR", detail) }
+
+    private func auditWatchFailure(_ type: String, _ detail: String) {
+        // NOTE: 断られ続けると resync のたびに同じ行が増え、50件の記録が埋まる。続けて断られた分は書かない
+        if store.state.audit.last(where: { $0.type.hasPrefix("WATCH_") })?.type != type { store.audit(type, detail) }
     }
 
     /// 展開の [inst] (sa:<id>:<日付>:<HHmm>) と同じ回を指す、時刻が入る前の形の id (sa:<id>:<日付>) の行の id。
@@ -684,6 +920,13 @@ final class Engine: ObservableObject {
         store.putScheduled(ScheduledRecord(instance: rec.instance, state: .pending, alarmKitId: nil, soundFile: rec.soundFile))
     }
 
+    /// 枠に数える予約の件数。数えられない時は nil。
+    /// WHY: 見張り (#136) まで数えると、枠いっぱいの端末で一番遠い本物のアラームが1件予約されない。
+    /// capacity は OS の上限より小さく取ってあるので、見張りの1件は外に置ける
+    private var reservedAlarmCount: Int? {
+        scheduler.reservedCountIfKnown.map { scheduler.reservationWatchState == .present ? $0 - 1 : $0 }
+    }
+
     private var capacity: Int {
         if #available(iOS 26.0, *), scheduler is AlarmKitScheduler { return AlarmKitScheduler.maxCapacity }
         return NotificationScheduler.maxCapacity
@@ -696,6 +939,7 @@ final class Engine: ObservableObject {
             OffAppStopPlan.Row(id: $0.instance.id, triggerAtMillis: $0.instance.triggerAtMillis,
                                wasReserved: $0.alarmKitId != nil,
                                reservedAtMillis: $0.reservedAtMillis,
+                               reservedBootMillis: $0.reservedBootMillis,
                                standaloneAlarmId: $0.instance.standaloneAlarmId)
         }
     }
@@ -730,6 +974,7 @@ final class Engine: ObservableObject {
         store.audit("DISMISS", inst.title, ring: inst)
         // 鳴っていた予定のアラームを止めた: 確認と鳴り直しを付ける (#483)
         if wasRinging { armStopConfirmIfNeeded(inst) }
+        queueReservationWatchRemoval()
     }
 
     // MARK: - 止めた後の確認と鳴り直し (#483)
@@ -806,6 +1051,7 @@ final class Engine: ObservableObject {
                     self.store.audit("SCHEDULE_ERR", "stop confirm \(next.id): \(error.localizedDescription)")
                 }
                 self.store.putScheduled(ScheduledRecord(instance: next, state: .pending, alarmKitId: rid, soundFile: sound), reserved: rid != nil)
+                await self.bookReservationWatchIfLacking()
             }
         }
     }
@@ -937,6 +1183,7 @@ final class Engine: ObservableObject {
                     self.store.audit("SCHEDULE_ERR", "snooze \(next.id): \(error.localizedDescription)")
                 }
                 self.store.putScheduled(ScheduledRecord(instance: next, state: .pending, alarmKitId: rid, soundFile: sound), reserved: rid != nil)
+                await self.bookReservationWatchIfLacking()
             }
         }
     }
@@ -1035,6 +1282,10 @@ final class Engine: ObservableObject {
             let r = try await reserve(inst)
             store.putScheduled(ScheduledRecord(instance: inst, state: .pending, alarmKitId: r.id, soundFile: r.sound), reserved: true)
             store.audit("TIMER_SET", "\(durationMillis / 1000)s")
+            // 列の空きを待つと、resync の間は画面が「予約した」と出せない。見張りだけを後から列に入れる
+            if lacksReservationWatch {
+                Task { await self.runExclusively { await self.bookReservationWatchIfLacking() } }
+            }
             return true
         } catch {
             store.audit("SCHEDULE_ERR", "timer: \(error.localizedDescription)")
@@ -1049,6 +1300,7 @@ final class Engine: ObservableObject {
             await self.scheduler.cancel(instanceId: id, reservationId: self.store.state.scheduled[id]?.alarmKitId)
             self.notifications.removePending(["notify-\(id)"])
             self.store.removeScheduled(id)
+            await self.removeReservationWatchIfIdle()
         }
     }
 
@@ -1093,6 +1345,7 @@ final class Engine: ObservableObject {
             // 記録を外した予約は、ここで予約し直さないとアプリを閉じたまま鳴らない
             await resyncNow(reason: "sound change lost \(lostIds.count)")
         }
+        await bookReservationWatchIfLacking()
         removeUnusedSounds()
         store.audit("SOUND", "\(AlarmSoundLibrary.currentDefault ?? "default"): \(count)件を入れ直し")
     }
@@ -1158,15 +1411,14 @@ final class Engine: ObservableObject {
     /// 取り込んだ音のうち、もう鳴らす予定の無いものを消す (#101)。
     /// 待機中・鳴動中・スヌーズ中の記録が指す音、予約を渡している最中の音、既定と個別指定の音は残す。
     /// 入れ直しに失敗して前の音で予約し直した記録も前の音を指すので残る。
-    /// バックグラウンドの resync は前景と別の Engine・Store で走り、手元の写しは古いことがある。
-    /// 写しだけで決めると前景で取り込んだばかりの音を消すので、保存済みの状態が指す音と、
-    /// 写しを読んだ後に置かれたファイルも残す
+    /// 取り込んだばかりの音は、選ぶまでどの記録も指していない。手元の状態だけで決めるとそれを消すので、
+    /// 保存済みの状態が指す音と、写しを読んだ後に置かれたファイルも残す
     func removeUnusedSounds() {
         var keep = Self.soundsInUse(store.state)
         if let saved = store.savedState() {
             keep.formUnion(Self.soundsInUse(saved))
         } else if store.hasSavedFile {
-            // 保存済みの状態があるのに読めない時は、別の Engine が書いた分を確かめられない。消さずに次の機会へ回す
+            // 保存済みの状態があるのに読めない時は、手元の状態が初期化されたものか確かめられない。消さずに次の機会へ回す
             return
         }
         keep.formUnion(Self.inFlightSounds.keys)

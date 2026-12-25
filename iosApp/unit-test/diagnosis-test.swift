@@ -302,6 +302,52 @@ final class DiagnosisPlanTests: XCTestCase {
         XCTAssertEqual(item?.title, "アプリの外で止めた扱いにした回数: 3")
     }
 
+    /// 裏の取り込み (#260) が動いているかを、最後の時刻と回数で見せる
+    func testBackgroundItemShowsTheLastRun() {
+        func detail(_ i: DiagnosisInput) -> String? { DiagnosisPlan.items(i).first { $0.id == "background" }?.detail }
+        var input = baseInput(usesRealAlarms: true)
+        XCTAssertEqual(detail(input), String(localized: "アプリを開いていなくても、予定の変更を定期的に取り込みます。裏で取り込んだ記録はまだありません。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。"))
+        input.lastBackgroundRunMillis = now - 3_600_000
+        input.backgroundRunsLastDay = 6
+        XCTAssertEqual(detail(input), String(localized: "アプリを開いていなくても、予定の変更を定期的に取り込みます。最後に裏で取り込んだのは \(DiagnosisPlan.hm(now - 3_600_000))（直近24時間で \(6) 回）。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。"))
+        XCTAssertEqual(DiagnosisPlan.items(input).first { $0.id == "background" }?.state, .ok)
+        input.backgroundRefreshAvailable = false
+        XCTAssertEqual(detail(input), "予定を変えた後は、一度アプリを開くとアラームが入り直します。")
+    }
+
+    func testBackgroundDetailHasEnglish() throws {
+        let path = try XCTUnwrap(Bundle(for: Engine.self).path(forResource: "en", ofType: "lproj"))
+        let en = try XCTUnwrap(Bundle(path: path))
+        for key in [
+            "アプリを開いていなくても、予定の変更を定期的に取り込みます。最後に裏で取り込んだのは %@（直近24時間で %lld 回）。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。",
+            "アプリを開いていなくても、予定の変更を定期的に取り込みます。裏で取り込んだ記録はまだありません。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。",
+        ] {
+            XCTAssertTrue(en.localizedString(forKey: key, value: "__missing__", table: nil).hasPrefix("Calendar changes are imported"), key)
+        }
+    }
+
+    /// 打ち切られた回は取り込めていないので、最後の時刻にも回数にも入れない
+    func testUnfinishedBackgroundRunsAreNotCounted() {
+        let day: Int64 = 24 * 60 * 60 * 1000
+        let runs = [
+            BackgroundRun(atMillis: now - day - 1, kind: "refresh", finished: true),
+            BackgroundRun(atMillis: now - day, kind: "processing", finished: true),
+            BackgroundRun(atMillis: now - 2_000, kind: "refresh", finished: true),
+            BackgroundRun(atMillis: now - 1_000, kind: "refresh", finished: false),
+        ]
+        XCTAssertEqual(DiagnosisPlan.lastBackgroundRun(runs), now - 2_000)
+        XCTAssertEqual(DiagnosisPlan.backgroundRunCount(runs, nowMillis: now), 2)
+        XCTAssertNil(DiagnosisPlan.lastBackgroundRun([runs[3]]))
+    }
+
+    func testLastBackgroundRunFollowsTheOrderWhenTheClockWasSetBack() {
+        let runs = [
+            BackgroundRun(atMillis: now + 3_600_000, kind: "refresh", finished: true),
+            BackgroundRun(atMillis: now - 1_000, kind: "refresh", finished: true),
+        ]
+        XCTAssertEqual(DiagnosisPlan.lastBackgroundRun(runs), now - 1_000)
+    }
+
     private func baseInput(usesRealAlarms: Bool) -> DiagnosisInput {
         DiagnosisInput(
             calendar: .granted, alarm: .granted, notify: .granted,
@@ -614,6 +660,72 @@ final class NotificationWiringTests: XCTestCase {
         presenter.engine = engine
         XCTAssertEqual(engine.store.state.scheduled["sa:5:q"]?.state, .fired)
         XCTAssertEqual(DiagnosisPlan.lastFired(engine.store.state.audit)?.atMillis, at + 500)
+    }
+
+    /// 保存データを読めない間に来た知らせは、当てる行がまだ無い。捨てずに、読めるようになってから記録する
+    func testPresenterKeepsDeliveriesWhileTheSavedDataCannotBeRead() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("store-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let at = Engine.nowMillis - 60_000
+        pendingRow("sa:7:u", at: at)
+        let saved = Store(fileURL: url)
+        saved.putScheduled(try XCTUnwrap(engine.store.state.scheduled["sa:7:u"]))
+        saved.flush()
+        var locked = true
+        let store = Store(fileURL: url) { file in
+            if locked { throw CocoaError(.fileReadNoPermission) }
+            return try Data(contentsOf: file)
+        }
+        let waking = Engine(scheduler: NotificationScheduler(port: center), store: store, notifications: center)
+        let presenter = NotificationPresenter()
+        // NOTE: presenter は Engine を弱く持つ。最適化で先に放されると、知らせを渡す相手が無くなる
+        withExtendedLifetime(waking) {
+            presenter.engine = waking
+            presenter.deliver("sa:7:u", at: at + 500)
+            XCTAssertNil(store.state.scheduled["sa:7:u"])
+
+            locked = false
+            presenter.flushWaiting()
+        }
+
+        XCTAssertEqual(store.state.scheduled["sa:7:u"]?.state, .fired)
+    }
+
+    /// 解除の知らせも前面化も無く、裏の再同期などが先に保存データを読んだ時も、待たせた知らせと「確認した」を1回だけ流す
+    func testPresenterFlushesWhenSomethingElseReadsTheSavedData() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("store-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let at = Engine.nowMillis - 60_000
+        let root = "ev:c1:e1:b0"
+        pendingRow("sa:8:v", at: at)
+        let saved = Store(fileURL: url)
+        saved.putScheduled(try XCTUnwrap(engine.store.state.scheduled["sa:8:v"]))
+        saved.mutate { $0.stopConfirms[root] = StopConfirmDTO(
+                rerings: 1, childId: "\(root):snz1", eventStartMillis: at, reringAtMillis: at, title: "朝") }
+        saved.flush()
+        var locked = true
+        let store = Store(fileURL: url) { file in
+            if locked { throw CocoaError(.fileReadNoPermission) }
+            return try Data(contentsOf: file)
+        }
+        let waking = Engine(scheduler: NotificationScheduler(port: center), store: store, notifications: center)
+        let presenter = NotificationPresenter()
+        presenter.engine = waking
+        presenter.deliver("sa:8:v", at: at + 500)
+        await presenter.confirmStop(root)
+
+        locked = false
+        store.loadIfUnread()
+
+        XCTAssertEqual(waking.store.state.scheduled["sa:8:v"]?.state, .fired)
+        let deadline = Date().addingTimeInterval(5)
+        while store.state.stopConfirms[root] != nil, Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertNil(store.state.stopConfirms[root], "待たせた「確認した」が流れていない")
+
+        store.mutate { $0.scheduled["sa:8:v"]?.state = .pending }
+        presenter.flushWaiting()
+        XCTAssertEqual(store.state.scheduled["sa:8:v"]?.state, .pending, "同じ知らせを2回流した")
+        withExtendedLifetime(waking) {}
     }
 
     func testPresenterRecordsDeliveryDirectlyOnceAttached() {

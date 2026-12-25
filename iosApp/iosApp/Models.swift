@@ -611,6 +611,9 @@ struct ScheduledRecord: Codable, Hashable {
     /// この予約 id を OS に入れた時刻 (ms)。書き込みは `Store.putScheduled` が、予約 id の変わり目と `reserved: true` (OS へ予約を入れ直した直後) で押す。
     /// 再起動で予約が消えたのか鳴って止められたのかを分けるのに使う (#118)。nil = 旧版の行で不明
     var reservedAtMillis: Int64? = nil
+    /// この予約が OS にあるのを最後に確かめた時の、端末の起動時刻 (ms, #136)。
+    /// nil = 旧版の行か、起動時刻を読めなかった行。その行は reservedAtMillis で決める
+    var reservedBootMillis: Int64? = nil
 }
 
 // MARK: - JSON エンコード規約

@@ -37,10 +37,72 @@ protocol AlarmScheduler {
     func unreservedPendingIds(_ scheduled: [String: ScheduledRecord]) async -> Set<String>?
     /// NOTE: OS の予約の数を一覧で数えられない経路 (通知) は nil。0件と取り違えないため分ける (#263)
     var reservedCountIfKnown: Int? { get }
+    /// 見張りの予約 (#136) が OS にあるか
+    var reservationWatchState: ReservationWatchState { get }
+    /// OS に今ある予約の UUID と状態。鳴動の状態を持たない経路 (通知) と、一覧を読めない時は nil
+    var observedStatesIfReadable: [UUID: ObservedAlarmState]? { get }
+    /// 見張りの予約を [atMillis] に置き直す
+    func bookReservationWatch(atMillis: Int64) async throws
 }
 
 extension AlarmScheduler {
     var reservedCountIfKnown: Int? { nil }
+    var reservationWatchState: ReservationWatchState { .unsupported }
+    var observedStatesIfReadable: [UUID: ObservedAlarmState]? { nil }
+    func bookReservationWatch(atMillis: Int64) async throws {}
+}
+
+/// AlarmKit の状態のうち、記録に映す物。AlarmKit の型は iOS 26 未満と試験で作れないので分ける
+enum ObservedAlarmState {
+    case alerting
+    /// スヌーズの数え中
+    case countdown
+    case other
+}
+
+enum ReservationWatchState: Equatable {
+    /// 予約の一覧を持たない経路 (通知)
+    case unsupported
+    /// 許可が無いか、一覧を読めない
+    case unreadable
+    case present
+    case missing
+}
+
+/// 見張りの予約 (#136)。ずっと先に置いたまま鳴らさない予約で、これが消えていれば OS が予約をまとめて消したと分かる。
+/// 鳴り終えて消えた予約と OS に消された予約は、一覧ではどちらも「無い」としか見えないため
+enum ReservationWatch {
+    static let instanceId = "__reservation_watch__"
+    static let leadDays = 180
+    /// 残りがこれを切ったら置き直す。アプリを使っている間に見張りが鳴らないようにするため
+    static let renewBelowMillis: Int64 = 90 * 86_400_000
+
+    /// 見張りが鳴る時刻。180日後の [zone] の昼12時。
+    /// WHY: 180日開かなければ見張りは本当に鳴る。置いた時刻のまま先へずらすと、夜中に置いた見張りは夜中に鳴る
+    static func ringsAtMillis(nowMillis: Int64, zone: TimeZone) -> Int64 {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let now = Date(timeIntervalSince1970: TimeInterval(nowMillis) / 1000)
+        let day = calendar.date(byAdding: .day, value: leadDays, to: now) ?? now.addingTimeInterval(TimeInterval(leadDays) * 86_400)
+        let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day) ?? day
+        return Int64(noon.timeIntervalSince1970 * 1000)
+    }
+
+    /// 置いた見張りが今も OS にあるはずか。見張りが鳴った後は、無くて当たり前なので false
+    static func isExpected(ringsAtMillis: Int64?, nowMillis: Int64) -> Bool {
+        guard let ringsAtMillis else { return false }
+        return nowMillis < ringsAtMillis
+    }
+
+    static func needsRenewal(ringsAtMillis: Int64?, nowMillis: Int64) -> Bool {
+        guard let ringsAtMillis else { return true }
+        return ringsAtMillis - nowMillis < renewBelowMillis
+    }
+
+    static func instance(atMillis: Int64) -> AlarmInstanceDTO {
+        AlarmInstanceDTO(id: instanceId, triggerAtMillis: atMillis,
+                         title: String(localized: "アラームの予約の確認"), kind: "STANDALONE")
+    }
 }
 
 /// 「PENDING なのに OS に予約が無い行」の判定。AlarmKit は iOS 26 以降でしか呼べず XCTest から届かないので、
@@ -111,6 +173,26 @@ final class AlarmKitScheduler: AlarmScheduler {
     var liveReservationIdsIfReadable: Set<UUID>? {
         guard authorizationGranted, let live = allAlarmsIfReadable else { return nil }
         return Set(live.map { $0.id })
+    }
+
+    var observedStatesIfReadable: [UUID: ObservedAlarmState]? {
+        guard let all = allAlarmsIfReadable else { return nil }
+        return Dictionary(uniqueKeysWithValues: all.map { alarm -> (UUID, ObservedAlarmState) in
+            switch alarm.state {
+            case .alerting: return (alarm.id, .alerting)
+            case .countdown: return (alarm.id, .countdown)
+            default: return (alarm.id, .other)
+            }
+        })
+    }
+
+    var reservationWatchState: ReservationWatchState {
+        guard let live = liveReservationIdsIfReadable else { return .unreadable }
+        return live.contains(ReservationUUID.from(ReservationWatch.instanceId)) ? .present : .missing
+    }
+
+    func bookReservationWatch(atMillis: Int64) async throws {
+        _ = try await schedule(ReservationWatch.instance(atMillis: atMillis), sound: nil)
     }
 
     /// 鳴動中アラームを停止。

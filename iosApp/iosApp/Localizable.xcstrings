@@ -618,6 +618,26 @@
         }
       }
     },
+    "アプリを開いていなくても、予定の変更を定期的に取り込みます。最後に裏で取り込んだのは %@（直近24時間で %lld 回）。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar changes are imported regularly even when the app is closed. Last background import: %@ (%lld in the last 24 hours). While iOS is not running background imports, new events are not added until you open the app."
+          }
+        }
+      }
+    },
+    "アプリを開いていなくても、予定の変更を定期的に取り込みます。裏で取り込んだ記録はまだありません。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar changes are imported regularly even when the app is closed. No background import has been recorded yet. While iOS is not running background imports, new events are not added until you open the app."
+          }
+        }
+      }
+    },
     "アラーム": {
       "localizations": {
         "en": {
@@ -644,6 +664,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No alarms"
+          }
+        }
+      }
+    },
+    "アラームの予約の確認": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarm booking check"
           }
         }
       }

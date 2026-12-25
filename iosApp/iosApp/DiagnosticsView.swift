@@ -55,6 +55,9 @@ struct DiagnosisInput {
     var recentFailures: Int
     /// 書き残し無しで「起動し続けた + 予約だけ消えた」を停止とみなした累計 (#136)
     var offAppBootDismissed: Int = 0
+    /// 最後まで走った裏の取り込みのうち、最後の回の時刻
+    var lastBackgroundRunMillis: Int64? = nil
+    var backgroundRunsLastDay: Int = 0
     var nowMillis: Int64
 }
 
@@ -133,6 +136,25 @@ enum DiagnosisPlan {
         return String(localized: "\(at) の分まで予約済みです。アプリを開くと予約を更新します。")
     }
 
+    /// NOTE: 途中で打ち切られた回 (finished = false) は、予定を取り込めたとは言えないので数えない
+    /// 時計を戻すと、前の回の時刻の方が大きくなる。記録は古い順なので並びで選ぶ
+    static func lastBackgroundRun(_ runs: [BackgroundRun]) -> Int64? {
+        runs.last { $0.finished }?.atMillis
+    }
+
+    static func backgroundRunCount(_ runs: [BackgroundRun], nowMillis: Int64) -> Int {
+        let since = nowMillis - 24 * 60 * 60 * 1000
+        return runs.filter { $0.finished && $0.atMillis >= since }.count
+    }
+
+    static func backgroundDetail(_ i: DiagnosisInput) -> String {
+        guard i.backgroundRefreshAvailable else { return "予定を変えた後は、一度アプリを開くとアラームが入り直します。" }
+        guard let last = i.lastBackgroundRunMillis else {
+            return String(localized: "アプリを開いていなくても、予定の変更を定期的に取り込みます。裏で取り込んだ記録はまだありません。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。")
+        }
+        return String(localized: "アプリを開いていなくても、予定の変更を定期的に取り込みます。最後に裏で取り込んだのは \(hm(last))（直近24時間で \(i.backgroundRunsLastDay) 回）。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。")
+    }
+
     static func items(_ i: DiagnosisInput) -> [DiagnosisItem] {
         var out: [DiagnosisItem] = []
         out.append(DiagnosisItem(
@@ -172,9 +194,7 @@ enum DiagnosisPlan {
         out.append(DiagnosisItem(
             id: "background", state: i.backgroundRefreshAvailable ? .ok : .info,
             title: i.backgroundRefreshAvailable ? "裏で予定の変更を取り込めます" : "Appのバックグラウンド更新がオフです",
-            detail: i.backgroundRefreshAvailable
-                ? "アプリを開いていなくても、予定の変更を定期的に取り込みます。"
-                : "予定を変えた後は、一度アプリを開くとアラームが入り直します。",
+            detail: backgroundDetail(i),
             fix: i.backgroundRefreshAvailable ? nil : .openSettings))
         if i.lowPowerMode {
             out.append(DiagnosisItem(
@@ -372,6 +392,7 @@ struct DiagnosticsView: View {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         let now = Engine.nowMillis
         let rows = Array(store.state.scheduled.values)
+        let runs = BackgroundRunLog().entries
         let input = DiagnosisInput(
             calendar: center.states[.calendar] ?? .notDetermined,
             alarm: center.states[.alarm] ?? .notDetermined,
@@ -394,6 +415,8 @@ struct DiagnosticsView: View {
             auditCount: store.state.audit.count,
             recentFailures: DiagnosisPlan.recentFailures(store.state.audit, ringHistory: store.state.ringHistory, nowMillis: now),
             offAppBootDismissed: store.state.offAppBootDismissedCount,
+            lastBackgroundRunMillis: DiagnosisPlan.lastBackgroundRun(runs),
+            backgroundRunsLastDay: DiagnosisPlan.backgroundRunCount(runs, nowMillis: now),
             nowMillis: now)
         items = DiagnosisPlan.items(input)
     }

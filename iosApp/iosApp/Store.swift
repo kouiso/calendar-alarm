@@ -72,6 +72,8 @@ final class Store: ObservableObject {
         /// 「起動し続けた + 予約だけ消えた」で拾った (via=boot) 累計 (#136)。
         /// 監査ログ50件を超えると切れて数えられなくなるので永続カウンタで持つ
         var offAppBootDismissedCount: Int = 0
+        /// 見張りの予約が鳴る時刻 (ms, #136)。nil = 置いていないので、無くても「OS が予約を消した」とは言えない
+        var reservationWatchRingsAtMillis: Int64? = nil
         /// NOTE: 記録は50件で切れるので、診断に出す件数は別に持つ。nil は予約待ちなし (#263)
         var capacityWait: CapacityWait? = nil
         /// 停止・スヌーズ・鳴らずの記録 (7日分)。監査ログ (50件) や予約の行
@@ -92,6 +94,7 @@ final class Store: ObservableObject {
     /// 保存は直列キューに流す。並列 detached だと古いスナップショットが後勝ちで残る
     /// (書き込み順序が呼び出し順と逆転する) のを防ぐため FIFO にする。
     private let saveQueue = DispatchQueue(label: "calendaralarm.store.save")
+    private let lastSave = LastSave()
 
     /// 保存データのファイルはあるのに、まだ1度も読めていない。再起動後の初めてのロック解除より前に、裏で起きた時など。
     /// WHY: この間の state は空で、本物ではない。書き出すと、解除された後にアラームと設定が全部消える。なので save は何も書かない
@@ -100,6 +103,8 @@ final class Store: ObservableObject {
     /// isUnread の間に書かなかった保存の数。読めた後の初めての保存で監査へ残す
     private(set) var skippedSaves = 0
     private let read: (URL) throws -> Data
+    /// 読めていなかった保存データを、初めて読めた時に1回だけ呼ぶ
+    var onFirstRead: (() -> Void)?
 
     /// [fileURL] [read] はテストで端末の保存データを上書きしないためと、読めない状態を作るための差し替え口。アプリは渡さない
     init(fileURL: URL? = nil, read: @escaping (URL) throws -> Data = { try Data(contentsOf: $0) }) {
@@ -130,13 +135,30 @@ final class Store: ObservableObject {
         }
     }
 
-    /// ディスクの最新状態を読み直す。BG タスクは別プロセス上の別 Store で動くため、
-    /// 前景復帰時にメモリのスナップショットが BG 側の保存を見落とすのを防ぐ。
+    /// ディスクの状態を読み直し、loadedAt を進める。
+    /// WHY: 音の片付けは loadedAt より後に置かれたファイルを残す。長く生きているアプリで読み直さないと、使わなくなった音が溜まり続ける。
     /// 保存キューの未完了書き込みを先に flush してから読む。
     func reload() {
-        saveQueue.sync {}
+        if holdsReload, !isUnread {
+            reloadWaiting = true
+            return
+        }
+        // WHY: 保存に失敗した後のディスクは手元より古い。読み直すと、OS に予約したタイマーの行が消え、止める術が無いまま鳴る
+        guard flush() else { return }
         load(isFirst: false)
     }
+
+    /// true の間の reload は、false に戻した時まで待たせる。
+    /// WHY: 再同期は始めに読んだ状態で要る予約を決め、最後に手元の行と比べて余りを取り消す。途中で中身が入れ替わると、
+    /// 計画に無い行が全部余りに見える。タイマーとスヌーズの子は、取り消すと作り直せない
+    var holdsReload = false {
+        didSet {
+            guard !holdsReload, reloadWaiting else { return }
+            reloadWaiting = false
+            reload()
+        }
+    }
+    private var reloadWaiting = false
 
     /// まだ読めていなければ読み直す。state が本物なら true
     @discardableResult
@@ -164,24 +186,28 @@ final class Store: ObservableObject {
             }
             return nil
         }
-        if isUnread { isUnread = false }
+        let wasUnread = isUnread
+        if wasUnread { isUnread = false }
         guard let loaded = try? JSONDecoder().decode(Persisted.self, from: data) else { return nil }
         state = loaded
         AlarmSoundLibrary.currentDefault = loaded.alarmSoundFile
+        if wasUnread { onFirstRead?() }
         return data
     }
 
-    /// ディスクに保存済みの状態。別の Store (バックグラウンドの Engine) が書いた分も入る。手元の state は変えない
+    /// 保存済みの状態のファイルがあるか
     var hasSavedFile: Bool { FileManager.default.fileExists(atPath: fileURL.path) }
 
+    /// ディスクに保存済みの状態。保存が失敗していれば手元の state と違う。手元の state は変えない
     func savedState() -> Persisted? {
         saveQueue.sync {}
         guard let data = try? read(fileURL) else { return nil }
         return try? JSONDecoder().decode(Persisted.self, from: data)
     }
 
-    /// 保存の列を書き切るまで待つ
-    func flush() { saveQueue.sync {} }
+    /// 保存の列を書き切るまで待つ。最後の保存がディスクに載らなかったら false
+    @discardableResult
+    func flush() -> Bool { saveQueue.sync { lastSave.succeeded } }
 
     /// 書き出しは直列キューで原子的に (tmp → rename)。呼び出し順=書き込み順なので最後の保存が常に最新。
     func save() {
@@ -196,11 +222,16 @@ final class Store: ObservableObject {
             Self.appendAudit(&state, "STORE_UNREAD", "保存データを読めない間の保存 \(skipped)件を書かなかった")
         }
         let snapshot = state
-        saveQueue.async { [fileURL] in
-            guard let data = try? JSONEncoder().encode(snapshot) else { return }
-            let tmp = fileURL.appendingPathExtension("tmp")
-            try? data.write(to: tmp, options: .atomic)
-            try? FileManager.default.replaceItemAt(fileURL, withItemAt: tmp)
+        saveQueue.async { [fileURL, lastSave] in
+            do {
+                let data = try JSONEncoder().encode(snapshot)
+                let tmp = fileURL.appendingPathExtension("tmp")
+                try data.write(to: tmp, options: .atomic)
+                _ = try FileManager.default.replaceItemAt(fileURL, withItemAt: tmp)
+                lastSave.succeeded = true
+            } catch {
+                lastSave.succeeded = false
+            }
         }
     }
 
@@ -507,23 +538,44 @@ final class Store: ObservableObject {
 
     /// 予約した時刻の時計。試験で「予約が過去」の行を作るために差し替える
     var reservedClockMillis: () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
+    /// 端末の起動時刻の読み口。読むたびに聞く (時計を変えると値が動くため)。試験で再起動を再現するために差し替える
+    var bootClockMillis: () -> Int64? = { SystemBoot.millis }
 
     /// 予約 id が新しく入った行 (初回・付け替え) と、OS へ予約を入れ直した直後 (`reserved: true`) には予約した時刻を押す。
     /// それ以外で同じ id のままなら前の時刻を引き継ぐ。呼び出し側が時刻を持ち回らなくても、再起動の前後を判定できるようにするため (#118)
     /// 同じ UUID で予約し直した時に前の時刻のままだと、再起動をまたいだ行を起動し続けた扱いにしてしまう
     func putScheduled(_ r: ScheduledRecord, reserved: Bool = false) {
         let reservedNow = reservedClockMillis()
+        let bootNow = bootClockMillis()
         mutate {
             var rec = r
             if rec.alarmKitId == nil {
                 rec.reservedAtMillis = nil
+                rec.reservedBootMillis = nil
             } else if !reserved, let old = $0.scheduled[r.instance.id], old.alarmKitId == rec.alarmKitId {
                 rec.reservedAtMillis = old.reservedAtMillis
+                rec.reservedBootMillis = old.reservedBootMillis
             } else {
                 rec.reservedAtMillis = reservedNow
+                rec.reservedBootMillis = bootNow
             }
             $0.scheduled[r.instance.id] = rec
         }
+    }
+
+    /// WHY: 起動時刻は端末の時計を変えると動く。予約した時の値のままだと、時計を直した後に鳴って止めたアラームが
+    /// 「予約のあとに再起動した」行に見えて鳴り直す。OS に予約が残っているのを見た時に、今の起動時刻へ揃える (#136)
+    func confirmReservations(_ ids: [String], bootMillis: Int64) {
+        let stale = ids.filter { state.scheduled[$0].map { $0.reservedBootMillis != bootMillis } ?? false }
+        guard !stale.isEmpty else { return }
+        mutate { s in
+            for id in stale { s.scheduled[id]?.reservedBootMillis = bootMillis }
+        }
+    }
+
+    func setReservationWatch(ringsAtMillis: Int64?) {
+        guard state.reservationWatchRingsAtMillis != ringsAtMillis else { return }
+        mutate { $0.reservationWatchRingsAtMillis = ringsAtMillis }
     }
     func removeScheduled(_ id: String) { mutate { $0.scheduled.removeValue(forKey: id) } }
 
@@ -644,6 +696,7 @@ extension Store.Persisted {
         scheduled = try c.decodeIfPresent([String: ScheduledRecord].self, forKey: .scheduled) ?? [:]
         audit = try c.decodeIfPresent([AuditEntry].self, forKey: .audit) ?? []
         offAppBootDismissedCount = try c.decodeIfPresent(Int.self, forKey: .offAppBootDismissedCount) ?? 0
+        reservationWatchRingsAtMillis = try c.decodeIfPresent(Int64.self, forKey: .reservationWatchRingsAtMillis)
         capacityWait = try c.decodeIfPresent(CapacityWait.self, forKey: .capacityWait)
         if let saved = try c.decodeIfPresent([AuditEntry].self, forKey: .ringHistory) {
             ringHistory = saved
@@ -711,4 +764,9 @@ struct CapacityWait: Codable, Hashable {
         guard let firstWaiting = waiting.min(), let lastReserved = reserved.max() else { return false }
         return firstWaiting < lastReserved
     }
+}
+
+/// 最後の保存の成否。Store.saveQueue の中だけで触る
+private final class LastSave: @unchecked Sendable {
+    var succeeded = true
 }

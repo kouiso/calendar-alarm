@@ -34,7 +34,13 @@ final class CapacityFakeScheduler: AlarmScheduler {
         ReservationGap.unreserved(scheduled) { booked.contains($0) }
     }
 
-    var reservedCountIfKnown: Int? { booked.count }
+    /// 見張りも OS の一覧に載る
+    var reservedCountIfKnown: Int? { booked.count + (watch == .present ? 1 : 0) }
+
+    /// 見張りを使う試験だけ .missing から始める
+    var watch: ReservationWatchState = .unsupported
+    var reservationWatchState: ReservationWatchState { watch }
+    func bookReservationWatch(atMillis: Int64) async throws { watch = .present }
 }
 
 final class CapacityWaitTests: XCTestCase {
@@ -130,6 +136,22 @@ final class EngineCapacityTests: XCTestCase {
         let count = try XCTUnwrap(engine.store.state.capacityWait?.count)
         XCTAssertGreaterThanOrEqual(count, 1)
         XCTAssertEqual(capacityRows.map { $0.detail }, ["予約待ち \(count)件"])
+    }
+
+    /// #136: 見張りの予約に枠を1つ取られると、一番遠い本物のアラームが予約されない
+    func testWatchDoesNotTakeASlotFromTheAlarms() async throws {
+        fake.watch = .missing
+        _ = addSixDailyAlarms()
+        await engine.resync(reason: "test")
+        XCTAssertEqual(fake.watch, .present)
+        let first = try XCTUnwrap(engine.store.state.scheduled.values
+            .filter { $0.isBooked(after: Engine.nowMillis) }
+            .min { $0.instance.triggerAtMillis < $1.instance.triggerAtMillis })
+        fake.booked.remove(first.instance.id)
+
+        await engine.resync(reason: "test")
+
+        XCTAssertEqual(fake.booked.count, NotificationScheduler.maxCapacity)
     }
 
     func testSameCountAddsNoRowOnTheNextResync() async throws {
