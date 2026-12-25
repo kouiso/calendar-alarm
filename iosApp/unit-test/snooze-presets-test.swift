@@ -28,6 +28,40 @@ final class SnoozePresetsTests: XCTestCase {
         XCTAssertEqual(SnoozePresets.toggled([], 15), [15])
     }
 
+    func testToggledDoesNotAddBeyondSix() {
+        let six = [1, 5, 10, 15, 20, 30]
+        XCTAssertEqual(SnoozePresets.toggled(six, 45), six)
+        XCTAssertEqual(SnoozePresets.toggled(six, 5), [1, 10, 15, 20, 30])
+    }
+
+    func testCanAdd() {
+        XCTAssertTrue(SnoozePresets.canAdd([5, 10]))
+        XCTAssertFalse(SnoozePresets.canAdd([1, 5, 10, 15, 20, 30]))
+        XCTAssertFalse(SnoozePresets.isOverLimit([1, 5, 10, 15, 20, 30]))
+        XCTAssertTrue(SnoozePresets.isOverLimit(SnoozePresets.choices))
+    }
+
+    /// 上限を入れる前に9つ選んだ人の値は、読んでも書き換えず、外す事だけできる (#217)
+    func testNineSavedMinutesAreKeptAndCanOnlyBeRemoved() throws {
+        try Data(#"{"snoozePresets":[1,5,10,15,20,30,45,60,90]}"#.utf8).write(to: url)
+        let store = Store(fileURL: url)
+        XCTAssertEqual(store.state.snoozePresets, SnoozePresets.choices)
+
+        store.toggleSnoozePreset(90)
+        store.toggleSnoozePreset(90)
+        XCTAssertEqual(store.state.snoozePresets, [1, 5, 10, 15, 20, 30, 45, 60])
+        XCTAssertTrue(store.flush(), "保存できていない")
+        XCTAssertEqual(Store(fileURL: url).state.snoozePresets, [1, 5, 10, 15, 20, 30, 45, 60])
+    }
+
+    /// 新しいアラームのスヌーズは、設定の「いつものスヌーズ」から始まる (#217)
+    func testNewAlarmStartsWithDefaultSnooze() {
+        let store = Store(fileURL: url)
+        XCTAssertEqual(store.newAlarmDraft.snoozeMinutes, 10)
+        store.setDefaultSnooze(15)
+        XCTAssertEqual(store.newAlarmDraft.snoozeMinutes, 15)
+    }
+
     /// 鳴動画面に並べるのは保存した一覧の先頭 6 件まで。空なら空で、固定の一覧には戻らない (#107)
     func testOnRingingScreenUsesSavedListCappedAtSix() {
         XCTAssertEqual(SnoozePresets.onRingingScreen([]), [])
@@ -78,6 +112,11 @@ final class SnoozePresetLocalizationTests: XCTestCase {
         let en = try XCTUnwrap(Bundle(path: path))
         XCTAssertEqual(en.localizedString(forKey: "鳴動画面で選べるスヌーズ", value: "__missing__", table: nil),
                        "Snooze choices on the ringing screen")
+        XCTAssertEqual(en.localizedString(forKey: "いつものスヌーズ", value: "__missing__", table: nil), "Usual snooze")
+        for key in ["鳴った時に、あと何分後にもう一度鳴らすかを選べます（%lldつまで）。", "鳴動画面に出るのは、小さい方から%lldつです。",
+                    "1つも選んでいない時は、鳴動画面に「スヌーズ時間を選ぶ」を出しません。"] {
+            XCTAssertNotEqual(en.localizedString(forKey: key, value: "__missing__", table: nil), "__missing__", key)
+        }
         XCTAssertEqual(String(format: en.localizedString(forKey: "%lld分", value: "__missing__", table: nil), 15), "15 min")
     }
 }

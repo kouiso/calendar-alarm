@@ -137,7 +137,7 @@ final class Store: ObservableObject {
 
     /// ディスクの状態を読み直し、loadedAt を進める。
     /// WHY: 音の片付けは loadedAt より後に置かれたファイルを残す。長く生きているアプリで読み直さないと、使わなくなった音が溜まり続ける。
-    /// 保存キューの未完了書き込みを先に flush してから読む。
+    /// 保存キューの未完了書き込みを先に flush してから読む。最後の保存が失敗している間は、読まずに loadedAt も進めない
     func reload() {
         if holdsReload, !isUnread {
             reloadWaiting = true
@@ -259,6 +259,10 @@ final class Store: ObservableObject {
     func setFollowCalendarReminders(_ v: Bool) {
         mutate { $0.followCalendarReminders = v }
         scheduleSettingsChanged("follow calendar")
+    }
+    /// 新しく作るアラームの初期値。スヌーズは「いつものスヌーズ」から始める (#217)
+    var newAlarmDraft: StandaloneAlarmDTO {
+        StandaloneAlarmDTO(hour: 8, minute: 0, snoozeMinutes: state.defaultSnoozeMinutes)
     }
     func setDefaultSnooze(_ v: Int) {
         mutate { $0.defaultSnoozeMinutes = v }
@@ -722,22 +726,19 @@ extension Store.Persisted {
     }
 }
 
-/// スヌーズ分数の候補。Android の `SettingsRepository.snoozePresets` と設定画面の選択肢に揃える
+/// 鳴動画面で選べるスヌーズの分数 (#217)。決まりは Android と同じ shared の SnoozePresetChoices を読む
 enum SnoozePresets {
-    static let defaults = [5, 10, 15, 30, 45, 60]
-    /// 設定画面で選べる分数 (Android `SettingsScreen` と同じ並び)
-    static let choices = [1, 5, 10, 15, 20, 30, 45, 60, 90]
-    /// 鳴動画面に並べる上限。Android の `snoozePresets.take(6)` と同じ
-    static let maxOnRingingScreen = 6
+    static let defaults = SnoozePresetRuleBridge.defaults
+    /// 設定画面で選べる分数
+    static let choices = SnoozePresetRuleBridge.all
+    static let maxOnRingingScreen = SnoozePresetRuleBridge.maxOnRingingScreen
 
-    /// 鳴動画面に並べる分数。保存した一覧を先頭から [maxOnRingingScreen] 件まで使う (空なら空)
-    static func onRingingScreen(_ saved: [Int]) -> [Int] {
-        Array(saved.prefix(maxOnRingingScreen))
-    }
-
-    static func toggled(_ current: [Int], _ m: Int) -> [Int] {
-        current.contains(m) ? current.filter { $0 != m } : (current + [m]).sorted()
-    }
+    /// 鳴動画面に並べる分数 (空なら空)
+    static func onRingingScreen(_ saved: [Int]) -> [Int] { SnoozePresetRuleBridge.onRingingScreen(saved) }
+    static func canAdd(_ current: [Int]) -> Bool { SnoozePresetRuleBridge.canAdd(current) }
+    /// 上限を入れる前の版で、上限より多く保存した一覧か
+    static func isOverLimit(_ current: [Int]) -> Bool { SnoozePresetRuleBridge.isOverLimit(current) }
+    static func toggled(_ current: [Int], _ m: Int) -> [Int] { SnoozePresetRuleBridge.toggled(current, m) }
 }
 
 struct CapacityWait: Codable, Hashable {

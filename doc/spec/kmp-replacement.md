@@ -330,6 +330,38 @@ iOS は AlarmKit の予約上限 (約 64 件) と繰り返しが週次のみと�
   (`AlarmRepository.kt:388-397,552-565,1252`)
 - コード上、アラームの種類による除外は無い。鳴動サービスで鳴る鳴動は同じ扱い (種類ごとの実機確認は未確認)
 
+### 7.5.1 2つのスヌーズの設定 (#217)
+
+| 設定 | 選び方 | 使う所 |
+|---|---|---|
+| いつものスヌーズ | 5・10・15分から1つ。既定 10分 | 鳴動画面の大きい「スヌーズ N分」、自動スヌーズの分数、新しいアラームの初期値 |
+| 鳴動画面で選べるスヌーズ | 1〜90分の9つから6つまで。既定 5・10・15・30・45・60分 | 鳴動画面の「スヌーズ時間を選ぶ」を開いた時の「+N分」 |
+
+- 決まりは両 OS で shared の `SnoozePresetChoices` を読む。6つ選ぶと、選んでいない札は押せない
+- 上限を入れる前に7つ以上を保存した人の値は書き換えない。設定では全部を選択中で出して外す事だけでき、鳴動画面には小さい方から6つ出す
+- 0件は空のまま保存する。鳴動画面に「スヌーズ時間を選ぶ」を出さない。大きい「スヌーズ」は残る
+- 0件の時、7つ以上の時、大きいボタンモードの時 (Android だけ。§7.2) は、選んだ分数が鳴動画面にどう出るかを設定の札の下に書く
+
+### 7.5.2 鳴らし方の言葉 (#224)
+
+設定・カレンダーの行・予定の詳細で同じ言葉を使う。Android は `strings.xml` の鍵、iOS は `EventAction.label` と `Localizable.xcstrings` から引く。
+
+| 意味 | 日本語 | 場所 | 英語 (Android) | 英語 (iOS) | Android の鍵 |
+|---|---|---|---|---|---|
+| 全画面で鳴らす | アラーム | 設定の既定の2行、カレンダーの行、予定の詳細 | Alarm | Alarms | `action_alarm` |
+| 音なしの通知だけ出す | 通知のみ | 同上 | Notify only | Notify only | `action_notify` |
+| 何もしない | 鳴らさない | 同上。カレンダーの行の「終日」の札 | Don't ring | Don't ring | `action_mute` |
+| 見出し: 開始時刻の鳴らし方 | 予定の開始 | 設定の既定の2行、カレンダーの行 | Event start | Event start | `action_label_start` |
+| 見出し: 予定に付いたリマインダーの鳴らし方 | 「○分前」の通知 | 同上 | Reminder | Reminder notification | `action_label_reminder` |
+| 見出し: 終日の予定 | 終日 | カレンダーの行 | All day | All day | `agenda_all_day` |
+| 見出し: 鳴らす早さ | 何分前に鳴らすか | アカウントの行、カレンダーの行 | How early to ring | How early to ring | `settings_minutes_before_title` |
+| 予定の開始時刻に鳴らす | 開始時 | 設定の既定のタイミング、アカウントの行、カレンダーの行、予定の詳細 | At start | At start | `minutes_before_at_start` |
+| 予定の開始より前に鳴らす | 5分前／10分前／15分前 | 同上 | 5 min before など | 5 min before など | `reminder_offset_before`、`reminder_offset_minutes` |
+| 同上 | 30分前 | 設定の既定のタイミング (iOS だけ)、アカウントの行、カレンダーの行、予定の詳細 | 30 min before | 30 min before | 同上 |
+| 同上 | 1時間前 | 予定の詳細 | 1 h before | 1 hour before | `reminder_offset_before`、`reminder_offset_hours` |
+
+英語の3か所 (Alarm / Alarms、Reminder / Reminder notification、1 h before / 1 hour before) は OS で違う。2026-12-25 時点でそろえていない。
+
 ## 7.6 音量・「徐々に大きく」・鳴動持続時間 (#148)
 
 **Android のみ**。iOS は AlarmKit に音量・徐々に大きく・鳴動持続時間の指定が無く、OS 管轄のため対象外 (`parity-audit.md` F-4、G1)。

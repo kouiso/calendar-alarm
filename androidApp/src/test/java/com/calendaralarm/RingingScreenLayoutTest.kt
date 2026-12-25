@@ -1,5 +1,6 @@
 package com.calendaralarm
 
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import com.calendaralarm.engine.SNOOZE_CHOOSE_TAG
 import com.calendaralarm.data.db.ScheduledInstanceEntity
 import com.calendaralarm.engine.AlarmService
 import com.calendaralarm.engine.RingingActivity
@@ -78,7 +80,9 @@ class RingingScreenLayoutTest {
         }
         scenario = ActivityScenario.launch(RingingActivity.intent(app, id))
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()
+            // WHY: 選べる分数は設定から非同期に届くので、「選ぶ」が出るまで待つ
+            compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithTag(SNOOZE_CHOOSE_TAG).fetchSemanticsNodes().isNotEmpty()
         }
     }
 

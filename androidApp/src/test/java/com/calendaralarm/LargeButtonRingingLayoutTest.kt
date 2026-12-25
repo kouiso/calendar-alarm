@@ -98,7 +98,12 @@ class LargeButtonRingingLayoutTest {
 
     @Test
     fun `大きいボタンではスヌーズ時間を選ぶが出ない`() {
-        launch(large = true, waitTag = LARGE_STOP_TAG)
+        // WHY: 選べる分数は設定から遅れて届く。届く前だけを見て通らないよう、一度出してから大きいボタンへ替える
+        launch(large = false, waitTag = SNOOZE_CHOOSE_TAG)
+        runBlocking { app.container.settings.setLargeButtons(true) }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithTag(LARGE_STOP_TAG).fetchSemanticsNodes().isNotEmpty()
+        }
         assertEquals(0, compose.onAllNodesWithTag(SNOOZE_CHOOSE_TAG).fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("スヌーズ時間を選ぶ", substring = true).fetchSemanticsNodes().size)
     }

@@ -53,6 +53,29 @@ final class SettingsChipsWrapTests: XCTestCase {
         }
     }
 
+    func testSnoozeSectionStaysInsideTheWidthInBothLanguagesAndLargeText() {
+        for language in ["ja", "en"] {
+            for type in [DynamicTypeSize.large, .accessibility5] {
+                for selected in [[], SnoozePresets.defaults, SnoozePresets.choices] {
+                    let section = SnoozePresetSection(selected: selected) { _ in }
+                        .environment(\.locale, Locale(identifier: language))
+                        .dynamicTypeSize(type)
+                    XCTAssertLessThanOrEqual(size(section).width, width + 1, "\(language) \(type) \(selected.count)")
+                }
+            }
+        }
+    }
+
+    /// 0件の時と上限より多い時は、札の下に説明が1行増える
+    func testSnoozeSectionShowsNoteOnlyWhenNeeded() {
+        func height(_ selected: [Int]) -> CGFloat {
+            size(SnoozePresetSection(selected: selected) { _ in }.environment(\.locale, Locale(identifier: "ja"))).height
+        }
+        let plain = height(SnoozePresets.defaults)
+        XCTAssertGreaterThan(height([]), plain)
+        XCTAssertGreaterThan(height(SnoozePresets.choices), plain)
+    }
+
     func testOneChipWiderThanTheRowWrapsItsText() {
         let one = Chips(items: [true], current: true, onSelect: { _ in }, label: { _ in "カレンダーの通知どおり" })
         let normal = size(one)

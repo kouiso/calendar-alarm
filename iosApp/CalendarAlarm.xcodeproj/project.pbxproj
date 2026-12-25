@@ -55,6 +55,7 @@
 		84CB7D0E16454D83E7DD74BE /* SharedKitBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5CB9C72F79CDC56058DD028 /* SharedKitBridge.swift */; };
 		86B15B16E50DEF7BDFC0FC23 /* alarm-sound-import-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = A22FA71EC8E0871C65511A60 /* alarm-sound-import-test.swift */; };
 		88AD950DD0441ABF8DBADCAE /* AlarmsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4F003771A83A79DB1D7C14D /* AlarmsView.swift */; };
+		8A7DA55B61430F8B8F05594E /* event-action-label-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4AD6C981A8FBC36CE3E6842 /* event-action-label-test.swift */; };
 		8BC62EA88163A9C19DEA60E3 /* ringing-localization-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = AECCA8E3197BA59E900D5152 /* ringing-localization-test.swift */; };
 		8DA98EC782D9732A40A26D31 /* outfit_regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9B5EFAB358775E656E932A66 /* outfit_regular.ttf */; };
 		8DCABA2F2920308B62ED83F2 /* engine-calendar-change-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FC45C6866584A2EEFC15281 /* engine-calendar-change-test.swift */; };
@@ -179,6 +180,7 @@
 		9BC0FA0EA0069BF21E257989 /* iosApp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = iosApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9DC0168732CA8F32750FBF0A /* diagnosis-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "diagnosis-test.swift"; sourceTree = "<group>"; };
 		A22FA71EC8E0871C65511A60 /* alarm-sound-import-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "alarm-sound-import-test.swift"; sourceTree = "<group>"; };
+		A4AD6C981A8FBC36CE3E6842 /* event-action-label-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "event-action-label-test.swift"; sourceTree = "<group>"; };
 		A7F9E4A9E5713FBCAE6C31A3 /* TimerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimerView.swift; sourceTree = "<group>"; };
 		AE9C91ADDBA51011EEE5F61C /* theme-palette-selection-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "theme-palette-selection-test.swift"; sourceTree = "<group>"; };
 		AECCA8E3197BA59E900D5152 /* ringing-localization-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ringing-localization-test.swift"; sourceTree = "<group>"; };
@@ -260,6 +262,7 @@
 				1AC8EE707421AED144DFAD38 /* engine-snooze-minutes-test.swift */,
 				6AD851BAB943D3DB6E272879 /* engine-sound-change-test.swift */,
 				4DF84781D6752066CA5DC1A8 /* engine-standalone-retime-test.swift */,
+				A4AD6C981A8FBC36CE3E6842 /* event-action-label-test.swift */,
 				0453484223D2EF2A16853A4B /* engine-stop-confirm-test.swift */,
 				1CE848018BA8342DB2A1249B /* event-kit-reader-test.swift */,
 				078F9CBCFA341BB85CA4AD40 /* follow-calendar-reminders-test.swift */,
@@ -618,6 +621,7 @@
 				966320DEE11E9E181F326ACE /* engine-snooze-minutes-test.swift in Sources */,
 				00FE057011931AD95770F145 /* engine-sound-change-test.swift in Sources */,
 				331E71C1ECC4D8BDA12BD580 /* engine-standalone-retime-test.swift in Sources */,
+				8A7DA55B61430F8B8F05594E /* event-action-label-test.swift in Sources */,
 				0C71E3214560534A9DFDB0F7 /* engine-stop-confirm-test.swift in Sources */,
 				CF7209FAFAEB823818071B9D /* event-kit-reader-test.swift in Sources */,
 				67D727399541DA5E179B3D93 /* follow-calendar-reminders-test.swift in Sources */,

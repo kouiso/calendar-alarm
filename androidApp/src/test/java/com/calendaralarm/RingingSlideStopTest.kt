@@ -2,6 +2,7 @@ package com.calendaralarm
 
 import android.content.Intent
 import android.view.View
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.semantics.SemanticsActions
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import com.calendaralarm.engine.SNOOZE_CHOOSE_TAG
 import com.calendaralarm.data.db.ScheduledInstanceEntity
 import com.calendaralarm.engine.AlarmService
 import com.calendaralarm.engine.RingingActivity
@@ -74,7 +76,9 @@ class RingingSlideStopTest {
         }
         scenario = ActivityScenario.launch(RingingActivity.intent(app, ID))
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText(TITLE).fetchSemanticsNodes().isNotEmpty()
+            // WHY: 選べる分数は設定から非同期に届くので、「選ぶ」が出るまで待つ
+            compose.onAllNodesWithText(TITLE).fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithTag(SNOOZE_CHOOSE_TAG).fetchSemanticsNodes().isNotEmpty()
         }
         // 起動時に積まれた他の startService を捨て、以後の送信だけを見る
         while (shadowOf(app).nextStartedService != null) { /* drain */ }

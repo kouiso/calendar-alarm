@@ -176,6 +176,9 @@ class RingingActivityDarkThemeTest {
     @Test
     fun `最初のロック解除の前の鳴動画面は、設定の写しどおりのスヌーズの選択肢を出す`() =
         launchLocked("tm:locked-presets", "LockedPresets", Settings(snoozePresets = listOf(3, 47))) {
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithTag(SNOOZE_CHOOSE_TAG).fetchSemanticsNodes().isNotEmpty()
+            }
             compose.onNodeWithTag(SNOOZE_CHOOSE_TAG).performClick()
             compose.waitUntil(timeoutMillis = 5_000) {
                 // 画面の時計も「47」を含みうるので、選択肢の文字と丸ごと比べる

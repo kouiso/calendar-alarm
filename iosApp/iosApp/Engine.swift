@@ -805,7 +805,8 @@ final class Engine: ObservableObject {
     /// 見張りの予約 (#136) を、無い時と残りが少ない時に置き直す。守る予約が1件も無い時は外す。
     /// WHY: 拾い直しより前に置くと、途中でアプリが終わった時に、次の resync で「予約が消えた」証拠だけが無くなり、
     /// 鳴っていない行が止めた扱いになる。なので resync の終わりに呼ぶ。
-    /// resync の途中で消えた見張りも、同じ理由でここでは置き直さない ([watch] は証拠を見た時の値)。次の resync が拾い直してから置く
+    /// resync の途中で消えた見張りも、同じ理由でここでは置き直さない ([watch] は証拠を見た時の値)。次の resync が拾い直してから置く。
+    /// NOTE: 残りが少なくて置き直す回と重なった時だけは、消えた証拠が残らない
     private func renewReservationWatch(_ watch: ReservationWatchState, nowMillis now: Int64) async {
         if watch == .unsupported || watch == .unreadable { return }
         // WHY: アラームを全部やめた人の端末に残すと、使っていないアプリの見張りが180日後に1回鳴る

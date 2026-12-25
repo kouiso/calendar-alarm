@@ -95,7 +95,8 @@ class RingingEnglishTextTest {
         seed(id, "")
         scenario = ActivityScenario.launch(RingingActivity.intent(app, id))
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithTag(RING_DATE_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag(RING_DATE_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithTag(SNOOZE_CHOOSE_TAG).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag(SNOOZE_CHOOSE_TAG).performClick()
         compose.waitForIdle()

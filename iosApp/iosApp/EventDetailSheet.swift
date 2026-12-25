@@ -84,23 +84,14 @@ struct EventDetailSheet: View {
         HStack(spacing: 8) {
             Image(systemName: action == .mute ? "bell.slash" : "bell.fill")
                 .foregroundStyle(action == .mute ? .secondary : NightTheme.indigo)
-            Spacer()
-            ForEach([(EventAction.alarm, LocalizedStringKey("アラーム")), (.notify, LocalizedStringKey("通知のみ")), (.mute, LocalizedStringKey("鳴らさない"))], id: \.0) { a, label in
-                Button {
-                    store.setOverride(
-                        instanceKey: ev.instanceKey, action: a,
-                        minutes: a == .mute ? nil : ov.minutesBefore,
-                        extras: a == .mute ? nil : ov.extraOffsets)
-                    Task { await engine.resync(reason: "override") }
-                } label: {
-                    Text(label)
-                        .font(NightTheme.font(12, weight: .medium))
-                        .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(action == a ? NightTheme.indigo : Color(uiColor: .tertiarySystemGroupedBackground),
-                                    in: Capsule())
-                        .foregroundStyle(action == a ? .white : .secondary)
-                }.buttonStyle(.plain)
+            EventActionChips(current: action) { a in
+                store.setOverride(
+                    instanceKey: ev.instanceKey, action: a,
+                    minutes: a == .mute ? nil : ov.minutesBefore,
+                    extras: a == .mute ? nil : ov.extraOffsets)
+                Task { await engine.resync(reason: "override") }
             }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
@@ -213,5 +204,24 @@ struct EventDetailSheet: View {
         f.locale = Locale(identifier: "ja_JP")
         f.dateFormat = ev.allDay ? "M月d日 (E) 終日" : "M月d日 (E) HH:mm"
         return f.string(from: Date(timeIntervalSince1970: TimeInterval(ev.startMillis) / 1000))
+    }
+}
+
+/// 予定の詳細の3択。大きい文字で1行に入らない時は、札ごと次の行へ送る (#224)
+struct EventActionChips: View {
+    let current: EventAction
+    let onSelect: (EventAction) -> Void
+
+    var body: some View {
+        FlowChips(items: EventAction.allCases, spacing: 8) { a in
+            Button { onSelect(a) } label: {
+                Text(a.label)
+                    .font(NightTheme.font(12, weight: .medium))
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .background(current == a ? NightTheme.indigo : Color(uiColor: .tertiarySystemGroupedBackground),
+                                in: Capsule())
+                    .foregroundStyle(current == a ? .white : .secondary)
+            }.buttonStyle(.plain)
+        }
     }
 }

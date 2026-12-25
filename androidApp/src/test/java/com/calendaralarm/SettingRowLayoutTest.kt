@@ -1,10 +1,10 @@
 package com.calendaralarm
 
+import android.content.res.Resources
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -26,18 +26,19 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.db.AuditLogEntity
+import com.calendaralarm.shared.logic.SnoozePresetChoices
+import com.calendaralarm.shared.model.AccountSetting
 import com.calendaralarm.shared.model.CalendarSource
 import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.InviteStatus
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Snooze
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Text
-import com.calendaralarm.ui.IconChipRow
+import com.calendaralarm.ui.AccountHeader
 import com.calendaralarm.ui.CalendarRow
+import com.calendaralarm.ui.DefaultSnoozeBlock
 import com.calendaralarm.ui.InviteFilterRow
 import com.calendaralarm.ui.RingLogHead
 import com.calendaralarm.ui.SettingsScreen
+import com.calendaralarm.ui.SnoozePresetBlock
+import com.calendaralarm.ui.leadLabel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,7 +54,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * 設定の行 (アイコン + チップやスイッチ) が、狭い画面と大きい文字でも全部見えて押せる (#204)。
- * 招待予定のチップ (出席・未定・未回答・辞退) と、同じ部品 (IconChipRow) を使うスヌーズの選択肢 9 枚を見る。
+ * 招待予定のチップ (出席・未定・未回答・辞退)、スヌーズの選択肢 9 枚、カレンダーの行の3択を見る。
  * 文字幅を実測させるため NATIVE グラフィックスで描く。外側の余白は設定画面のカード (画面 16dp + カード 14dp) と同じにする。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -99,33 +100,65 @@ class SettingRowLayoutTest {
         assertEquals(InviteStatus.DECLINED, toggled)
     }
 
-    private fun showRow(content: @Composable FlowRowScope.() -> Unit) {
+    /** 設定のカードの中と同じ幅に置く。返すのは文字の表と、カードの中身の右端 (px) */
+    private fun showInCard(content: @Composable () -> Unit): Pair<Resources, Float> {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent {
-            MaterialTheme {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 30.dp)) {
-                    IconChipRow(Icons.Default.Snooze, content)
-                }
-            }
+            MaterialTheme { Column(Modifier.fillMaxWidth().padding(horizontal = 30.dp)) { content() } }
         }
         compose.waitForIdle()
+        val res = activity.resources
+        return res to (res.configuration.screenWidthDp - 30) * res.displayMetrics.density
+    }
+
+    /** 同じ言葉が何か所かに出る時は全部を見る */
+    private fun assertAllShown(texts: List<String>, right: Float) = texts.forEach { text ->
+        val nodes = compose.onAllNodesWithText(text, useUnmergedTree = true)
+        val count = nodes.fetchSemanticsNodes().size
+        assertTrue("$text が無い", count > 0)
+        repeat(count) {
+            assertNotClipped(nodes[it])
+            val b = nodes[it].fetchSemanticsNode().boundsInRoot
+            assertTrue("$text が右端 $right からはみ出す (${b.right})", b.right <= right + 1f)
+        }
     }
 
     @Test
     fun `スヌーズの選択肢9枚も折り返して全部見える`() {
-        val minutes = listOf(1, 5, 10, 15, 20, 30, 45, 60, 90)
-        showRow {
-            minutes.forEach { m ->
-                FilterChip(selected = m == 10, onClick = {}, label = { Text("${m}分", maxLines = 1) }, modifier = Modifier.padding(end = 4.dp))
-            }
-        }
+        val (res, _) = showInCard { SnoozePresetBlock(listOf(10), largeButtons = false) {} }
         val rootRight = compose.onRoot().fetchSemanticsNode().boundsInRoot.right
-        minutes.forEach { m ->
+        val density = res.displayMetrics.density
+        SnoozePresetChoices.all.forEach { m ->
             val b = compose.onNodeWithText("${m}分", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             assertTrue("${m}分 が画面の中にあること (right=${b.right} root=$rootRight)", b.right <= rootRight)
             assertTrue("${m}分 の幅が潰れないこと (width=${b.width} height=${b.height})", b.width > b.height)
+            val touch = compose.onNodeWithText("${m}分").fetchSemanticsNode().touchBoundsInRoot
+            assertTrue("${m}分 の押せる高さ ${touch.height}", touch.height >= 48 * density - 1f)
         }
     }
+
+    /** 見出し・説明・注記・札が、切れずに画面の中に収まる */
+    private fun assertSnoozeBlocksReadable() {
+        val (res, right) = showInCard {
+            DefaultSnoozeBlock(10) {}
+            SnoozePresetBlock(emptyList(), largeButtons = true) {}
+        }
+        val max = SnoozePresetChoices.MAX_ON_RINGING_SCREEN
+        val texts = listOf(
+            res.getString(R.string.settings_snooze_title), res.getString(R.string.settings_snooze_presets_title),
+            res.getString(R.string.settings_snooze_presets_note, max), res.getString(R.string.settings_snooze_presets_none),
+            res.getString(R.string.settings_snooze_presets_large),
+        ) + SnoozePresetChoices.all.map { res.getString(R.string.unit_minutes_value, it) }
+        assertAllShown(texts, right)
+    }
+
+    @Test
+    @Config(qualifiers = "ja-w360dp-h2000dp-mdpi", fontScale = 2f)
+    fun `スヌーズの2つの設定は幅360の200パーセントでも読める`() = assertSnoozeBlocksReadable()
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h2000dp-mdpi", fontScale = 2f)
+    fun `英語のスヌーズの2つの設定は幅360の200パーセントでも読める`() = assertSnoozeBlocksReadable()
 
     @Test
     @Config(qualifiers = "en-w360dp-h9000dp-mdpi")
@@ -194,13 +227,21 @@ class SettingRowLayoutTest {
         return results.single()
     }
 
+    private fun assertNotClipped(node: SemanticsNodeInteraction): TextLayoutResult {
+        val layout = layoutOf(node)
+        val right = (0 until layout.lineCount).maxOf { layout.getLineRight(it) }
+        assertFalse(
+            "${layout.layoutInput.text.text} の末尾が切れる (${layout.size} 右端 $right)",
+            layout.didOverflowHeight || right > layout.size.width + 1f,
+        )
+        return layout
+    }
+
     // NOTE: hasVisualOverflow は幅が余る1行でも真になるので使わず、高さと行の右端で見る
     /** 単語の途中で折れず、末尾まで描かれている */
     private fun assertReadable(node: SemanticsNodeInteraction) {
-        val layout = layoutOf(node)
+        val layout = assertNotClipped(node)
         val text = layout.layoutInput.text.text
-        val right = (0 until layout.lineCount).maxOf { layout.getLineRight(it) }
-        assertFalse("$text の末尾が切れる (${layout.size} 右端 $right)", layout.didOverflowHeight || right > layout.size.width + 1f)
         val brokenLines = (0 until layout.lineCount - 1).map { layout.getLineEnd(it) }.filter { !text[it - 1].isWhitespace() }
         assertTrue("$text が単語の途中で折れる (${layout.size} ${layout.lineCount}行)", brokenLines.isEmpty())
     }
@@ -254,4 +295,47 @@ class SettingRowLayoutTest {
     @Test
     @Config(qualifiers = "en-w320dp-h800dp-mdpi", fontScale = 2f)
     fun `英語のカレンダーの行は幅320の200パーセントでも終日の時刻まで見える`() = assertAllDayTimeShown()
+
+    /** 開いたカレンダーの行の、4つの見出しと札の全部 (#224) */
+    private fun assertCalendarRowReadable(fontScale: Float) {
+        // WHY: @Config の fontScale = 1f は既定の値なので、クラスの 1.3 を上書きしない
+        RuntimeEnvironment.setFontScale(fontScale)
+        val calendar = CalendarSource(id = "1", name = "Work", accountName = "a@example.com", color = 0)
+        val (res, right) = showInCard {
+            CalendarRow(calendar, pref = null, defaultMinutes = 10, onChange = { _, _, _, _, _ -> })
+        }
+        compose.onNodeWithText("Work").performClick()
+        compose.waitForIdle()
+        val texts = listOf(
+            R.string.settings_minutes_before_title, R.string.agenda_all_day, R.string.action_label_start,
+            R.string.action_label_reminder, R.string.action_alarm, R.string.action_notify, R.string.action_mute,
+        ).map { res.getString(it) } + listOf(0, 5, 10, 15, 30).map { leadLabel(res, it) } +
+            res.getString(R.string.settings_default_minutes_label, leadLabel(res, 10))
+        assertAllShown(texts, right)
+        // 終日・予定の開始・「○分前」の通知の3か所で同じ言葉を使う
+        assertEquals(3, compose.onAllNodesWithText(res.getString(R.string.action_mute)).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    @Config(qualifiers = "ja-w360dp-h2000dp-mdpi")
+    fun `カレンダーの行の見出しと3択は幅360で切れない`() = assertCalendarRowReadable(1f)
+
+    @Test
+    @Config(qualifiers = "ja-w360dp-h2000dp-mdpi")
+    fun `カレンダーの行の見出しと3択は幅360の200パーセントでも切れない`() = assertCalendarRowReadable(2f)
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h2000dp-mdpi")
+    fun `英語のカレンダーの行の見出しと3択は幅360で切れない`() = assertCalendarRowReadable(1f)
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h2000dp-mdpi")
+    fun `英語のカレンダーの行の見出しと3択は幅360の200パーセントでも切れない`() = assertCalendarRowReadable(2f)
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h2000dp-mdpi", fontScale = 2f)
+    fun `英語のアカウントの何分前の札は幅360の200パーセントでも切れない`() {
+        val (res, right) = showInCard { AccountHeader("a@example.com", AccountSetting(), appDefaultMinutes = 10, onChange = {}) }
+        assertAllShown(listOf(res.getString(R.string.settings_default_minutes_label, leadLabel(res, 10))), right)
+    }
 }

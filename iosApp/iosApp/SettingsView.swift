@@ -9,7 +9,7 @@ struct SettingsView: View {
     @EnvironmentObject var engine: Engine
     @EnvironmentObject var store: Store
     @EnvironmentObject var center: PermissionCenter
-    @State private var expandedCal: String? = nil
+    @State private var expandedCal: String?
     @State private var showPerms = false
     @State private var showLog = false
     @State private var showRingLog = false
@@ -22,14 +22,15 @@ struct SettingsView: View {
     @State private var weatherLocDraft = ""
     @State private var showExtraReminderSheet = false
 
-    // 鳴らし方の3択と終日を鳴らさない選択の言葉は、予定の詳細と Android でそろえる (#224)。
-    // LocalizedStringKey にして、Text が Localizable.xcstrings の英訳を引けるようにする
-    private let actionOptions: [(EventAction, LocalizedStringKey)] =
-        [(.alarm, "アラーム"), (.notify, "通知のみ"), (.mute, "鳴らさない")]
+    /// WHY: 開いたカレンダーの行は押さないと出ない。撮影の試験 (screen-shot-test) が開いた形を描けるよう、始めの状態を渡せるようにする
+    init(startsWithExpandedCalendar id: String? = nil) {
+        _expandedCal = State(initialValue: id)
+    }
 
     private let minutesOptions = [0, 5, 10, 15, 30]
     private let snoozeOptions = [5, 10, 15]
-    private let allDayOptions: [(String, Int)] = [("鳴らさない", -1), ("8:00", 480), ("9:00", 540), ("12:00", 720)]
+    /// -1 = 終日の予定を鳴らさない
+    private let allDayOptions = [-1, 480, 540, 720]
 
     var body: some View {
         NavigationStack {
@@ -79,7 +80,7 @@ struct SettingsView: View {
                                             // 「カレンダーの通知設定を使う」を切ると通知の時刻では鳴らないので、注記も出さない
                                             note: store.state.importEventReminders ? "＋ カレンダーの通知（重なれば1回）" : nil)
                             }
-                            Text("スヌーズの長さ")
+                            Text("いつものスヌーズ")
                                 .font(NightTheme.font(13, weight: .semibold))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             IconRow("zzz") {
@@ -90,24 +91,8 @@ struct SettingsView: View {
                             PreviewLine(sample: "6:30 に鳴ってスヌーズ",
                                         result: "\(PreviewClock.clock(6 * 60 + 30 + store.state.defaultSnoozeMinutes)) にもう一度",
                                         note: nil)
-                            // 鳴動画面の「スヌーズ時間を選ぶ」に並ぶ分数 (Android の snoozePresets と同じ選択肢)
                             IconRow("list.bullet") {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("鳴動画面で選べるスヌーズ")
-                                        .font(NightTheme.font(12)).foregroundStyle(.secondary)
-                                    FlowChips(items: SnoozePresets.choices) { m in
-                                        let on = store.state.snoozePresets.contains(m)
-                                        Button { store.toggleSnoozePreset(m) } label: {
-                                            Text("\(m)分")
-                                                .font(NightTheme.font(11, weight: .medium))
-                                                .padding(.horizontal, 9).padding(.vertical, 6)
-                                                .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
-                                                .foregroundStyle(on ? NightTheme.indigo : .secondary)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .accessibilityAddTraits(on ? .isSelected : [])
-                                    }
-                                }
+                                SnoozePresetSection(selected: store.state.snoozePresets) { store.toggleSnoozePreset($0) }
                                 Spacer(minLength: 0)
                             }
                             IconRow("sun.max.fill") {
@@ -324,26 +309,7 @@ struct SettingsView: View {
                     // 予定ルールカード (既定アクション/タイトルコード/招待フィルタ/リマインダー取込)
                     Card {
                         VStack(spacing: 14) {
-                            // 開始時の既定アクション
-                            IconRow("alarm.fill") {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("予定の開始").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                                    Chips(items: actionOptions.map(\.0),
-                                          current: EventAction(rawValue: store.state.defaultStartAction) ?? .alarm) { a in
-                                        store.setDefaultStartAction(a)
-                                    } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
-                                }
-                            }
-                            // 「○分前」の通知の既定アクション
-                            IconRow("bell.fill") {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("「○分前」の通知").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                                    Chips(items: actionOptions.map(\.0),
-                                          current: EventAction(rawValue: store.state.defaultReminderAction) ?? .alarm) { a in
-                                        store.setDefaultReminderAction(a)
-                                    } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
-                                }
-                            }
+                            DefaultActionRows()
                             // タイトルコード
                             IconRow("tag.fill") {
                                 let tc = store.state.titleCodes
@@ -778,11 +744,11 @@ struct SettingsView: View {
                     IconRow("calendar.badge.clock") {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("終日").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                            Chips(items: allDayOptions.map(\.1), current: rule.allDayMinutes) { m in
+                            Chips(items: allDayOptions, current: rule.allDayMinutes) { m in
                                 var r = rule; r.allDayMinutes = m
                                 store.setCalendarRule(cal.id, r)
                             } label: { m in
-                                m < 0 ? "鳴らさない" : "\(m / 60):00"
+                                m < 0 ? EventAction.mute.label : "\(m / 60):00"
                             }
                         }
                     }
@@ -791,21 +757,21 @@ struct SettingsView: View {
                     IconRow("alarm.fill") {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("予定の開始").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                            Chips(items: actionOptions.map(\.0),
+                            Chips(items: EventAction.allCases,
                                   current: EventAction(rawValue: rule.startAction) ?? .alarm) { a in
                                 var r = rule; r.startAction = a.rawValue
                                 store.setCalendarRule(cal.id, r)
-                            } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
+                            } label: { $0.label }
                         }
                     }
                     IconRow("bell.badge.fill") {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("「○分前」の通知").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                            Chips(items: actionOptions.map(\.0),
+                            Chips(items: EventAction.allCases,
                                   current: EventAction(rawValue: rule.reminderAction) ?? .alarm) { a in
                                 var r = rule; r.reminderAction = a.rawValue
                                 store.setCalendarRule(cal.id, r)
-                            } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
+                            } label: { $0.label }
                         }
                     }
                 }
@@ -1040,6 +1006,44 @@ struct IconBtn: View {
     }
 }
 
+/// 鳴らし方の既定の2行 (#224)
+struct DefaultActionRows: View {
+    @EnvironmentObject var store: Store
+
+    var body: some View {
+        IconRow("alarm.fill") {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("予定の開始").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                Chips(items: EventAction.allCases,
+                      current: EventAction(rawValue: store.state.defaultStartAction) ?? .alarm) { a in
+                    store.setDefaultStartAction(a)
+                } label: { $0.label }
+            }
+        }
+        IconRow("bell.fill") {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("「○分前」の通知").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                Chips(items: EventAction.allCases,
+                      current: EventAction(rawValue: store.state.defaultReminderAction) ?? .alarm) { a in
+                    store.setDefaultReminderAction(a)
+                } label: { $0.label }
+            }
+        }
+    }
+}
+
+extension EventAction {
+    /// 鳴らし方の3択の言葉 (#224)。設定と予定の詳細が同じ言葉を出す
+    // NOTE: LocalizedStringKey で返すと、Text が Localizable.xcstrings の英訳を引く
+    var label: LocalizedStringKey {
+        switch self {
+        case .alarm: "アラーム"
+        case .notify: "通知のみ"
+        case .mute: "鳴らさない"
+        }
+    }
+}
+
 struct Chips<T: Hashable>: View {
     let items: [T]
     let current: T
@@ -1081,6 +1085,53 @@ struct MultiChips<T: Hashable>: View {
                 }.buttonStyle(.plain)
             }
         }
+    }
+}
+
+/// 鳴動画面で選べるスヌーズ (#217)。選んだ分数が鳴動画面に出ない時は、その理由を札の下に出す
+struct SnoozePresetSection: View {
+    let selected: [Int]
+    let onToggle: (Int) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("鳴動画面で選べるスヌーズ").font(NightTheme.font(13, weight: .semibold))
+            note("鳴った時に、あと何分後にもう一度鳴らすかを選べます（\(SnoozePresets.maxOnRingingScreen)つまで）。")
+            FlowChips(items: SnoozePresets.choices) { m in
+                let on = selected.contains(m)
+                Button { onToggle(m) } label: {
+                    Text("\(m)分")
+                        .font(NightTheme.font(11, weight: .medium))
+                        .padding(.horizontal, 9).padding(.vertical, 6)
+                        .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
+                        .foregroundStyle(on ? NightTheme.indigo : .secondary)
+                }
+                .buttonStyle(SnoozeChipStyle())
+                .disabled(!on && !SnoozePresets.canAdd(selected))
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+            if selected.isEmpty {
+                note("1つも選んでいない時は、鳴動画面に「スヌーズ時間を選ぶ」を出しません。")
+            }
+            if SnoozePresets.isOverLimit(selected) {
+                note("鳴動画面に出るのは、小さい方から\(SnoozePresets.maxOnRingingScreen)つです。")
+            }
+        }
+    }
+
+    private func note(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(NightTheme.font(11)).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// WHY: 押せない札を薄くする。.plain の薄さは OS 任せなので、ここで決める
+private struct SnoozeChipStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)
     }
 }
 

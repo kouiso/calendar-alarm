@@ -25,6 +25,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import com.calendaralarm.engine.SNOOZE_CHOOSE_TAG
 import com.calendaralarm.data.db.ScheduledInstanceEntity
 import com.calendaralarm.engine.AlarmService
 import com.calendaralarm.engine.LARGE_STOP_TAG
@@ -112,8 +113,8 @@ class RingingOverlayMatchesScreenTest {
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText(TITLE).fetchSemanticsNodes().isNotEmpty() &&
                 compose.onAllNodesWithTag(RING_DATE_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
-                // 大きいボタンの設定は DataStore から非同期に届くので、反映後にだけ出る目印まで待つ
-                compose.onAllNodesWithTag(if (large) LARGE_STOP_TAG else SLIDE_TRACK_TAG, useUnmergedTree = true)
+                // 大きいボタンの設定と選べる分数は DataStore から非同期に届くので、反映後にだけ出る目印まで待つ
+                compose.onAllNodesWithTag(if (large) LARGE_STOP_TAG else SNOOZE_CHOOSE_TAG, useUnmergedTree = true)
                     .fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()

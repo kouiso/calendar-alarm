@@ -508,8 +508,12 @@
     <string name="settings_ring_timing_follow_preview">%1$s に鳴る（5分前の通知の場合）</string>
     <string name="settings_ring_timing_follow_hint">各予定のカレンダーの通知の時刻にだけ鳴ります。通知の無い予定は開始時刻に鳴ります。カレンダーや予定ごとに「何分前」を選んだ物は、その時刻で鳴ります</string>
     <string name="settings_ring_times_follow_desc">カレンダーの通知の時刻にだけ鳴ります。通知の無い予定は開始時刻に鳴ります。</string>
-    <string name="settings_snooze_title">スヌーズの長さ</string>
+    <string name="settings_snooze_title">いつものスヌーズ</string>
     <string name="settings_snooze_presets_title">鳴動画面で選べるスヌーズ</string>
+    <string name="settings_snooze_presets_note">鳴った時に、あと何分後にもう一度鳴らすかを選べます（%1$dつまで）。</string>
+    <string name="settings_snooze_presets_over">鳴動画面に出るのは、小さい方から%1$dつです。</string>
+    <string name="settings_snooze_presets_none">1つも選んでいない時は、鳴動画面に「スヌーズ時間を選ぶ」を出しません。</string>
+    <string name="settings_snooze_presets_large">「鳴動画面を大きいボタンにする」がオンの間は、鳴動画面にこの選択肢は出ません。</string>
     <string name="settings_theme_title">テーマ</string>
     <string name="settings_title_codes_title">タイトルコード</string>
     <string name="settings_invite_filter_title">どの返事の招待を鳴らすか</string>
