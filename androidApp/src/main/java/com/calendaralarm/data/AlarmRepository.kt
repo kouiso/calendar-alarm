@@ -255,9 +255,12 @@ class AlarmRepository(
     fun finishEventSwitchNotice(notice: EventSwitchNotice) =
         eventSwitchNoticeState.update { it.filterNot { waiting -> waiting === notice } }
 
-    /** WHY: まだ見せていない別の予定の知らせを上書きすると、その予定が鳴らない事に気づけない。同じ文の物は1つにまとめる */
+    /**
+     * WHY: まだ見せていない別の予定の知らせを上書きすると、その予定が鳴らない事に気づけない。同じ文の物は1つにまとめる。
+     * 今出ている物を外すと、「もう一度」を押す前に消える
+     */
     private fun postEventSwitchNotice(trouble: EventSwitchTrouble) = eventSwitchNoticeState.update { waiting ->
-        waiting.filterNot { eventSwitchTold(it) || it.trouble == trouble } + EventSwitchNotice(trouble)
+        waiting.filterNot { it.trouble == trouble && !eventSwitchTold(it) } + EventSwitchNotice(trouble)
     }
 
     /** 行のスイッチの保存と再同期を始める。同じ予定の前の回が走っている間は何もしない */

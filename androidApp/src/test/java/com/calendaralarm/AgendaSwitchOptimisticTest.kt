@@ -372,6 +372,27 @@ class AgendaSwitchOptimisticTest : MainScaffoldTestBase() {
     @Test
     fun `待っている知らせは、別の予定を保存できなかった知らせで消えず、順に出る`() {
         queueNotBooked()
+        failToSaveOther()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        waitFor(hasText(notBooked))
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        waitFor(hasText(activity.getString(R.string.agenda_switch_failed)))
+    }
+
+    @Test
+    fun `出ている知らせは、別の予定を保存できなくても、時間が来るまで残る`() {
+        queueNotBooked()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        waitFor(hasText(notBooked))
+        failToSaveOther()
+        repeat(5) { compose.settle() }
+        assertEquals(1, count(hasText(notBooked)))
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        waitFor(hasText(activity.getString(R.string.agenda_switch_failed)))
+    }
+
+    /** 別の予定の変更を保存できず、その知らせが列に並んだ所まで進める */
+    private fun failToSaveOther() {
         MeetingProvider.broken = false
         val other = runBlocking { repository.upcomingEvents().first() }.let { it.copy(event = it.event.copy(id = "999")) }
         MeetingProvider.broken = true
@@ -380,10 +401,6 @@ class AgendaSwitchOptimisticTest : MainScaffoldTestBase() {
         )
         repository.requestEventOverride(other, EventOverride(minutesBefore = 30))
         compose.waitUntil(5_000) { repository.eventSwitchNotices.value.size == 2 }
-        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
-        waitFor(hasText(notBooked))
-        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
-        waitFor(hasText(activity.getString(R.string.agenda_switch_failed)))
     }
 
     @Test

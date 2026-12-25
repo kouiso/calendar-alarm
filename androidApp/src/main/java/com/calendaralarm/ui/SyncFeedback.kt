@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -202,15 +203,22 @@ internal fun EventSwitchSnackbarEffect(repository: AlarmRepository, host: Snackb
     val notices by repository.eventSwitchNotices.collectAsState()
     val next = notices.firstOrNull()
     val context = LocalContext.current
+    val accessibility = LocalAccessibilityManager.current
     val screen = LocalLifecycleOwner.current
     val fixPermission by rememberUpdatedState(onFixPermission)
     var showingSince by rememberSaveable { mutableStateOf(0L) }
     LaunchedEffect(next, host) {
         val notice = next ?: return@LaunchedEffect
         val reshow = shouldReshow(showingSince)
-        // WHY: 並んでいるもう1つの画面がまだ出しているかもしれない。消える頃まで待って次へ進む
+        // WHY: 並んでいるもう1つの画面がまだ出しているかもしれない。消える頃まで待って次へ進む。
+        // 端末の「操作の待ち時間」を延ばしている人には、知らせも10秒より長く出る
         suspend fun finishAfterOther() {
-            delay(RESHOW_WITHIN)
+            val shown = RESHOW_WITHIN.inWholeMilliseconds
+            delay(
+                accessibility?.calculateRecommendedTimeoutMillis(
+                    shown, containsIcons = true, containsText = true, containsControls = true,
+                ) ?: shown,
+            )
             repository.finishEventSwitchNotice(notice)
         }
         if (repository.eventSwitchTold(notice) && !reshow) return@LaunchedEffect finishAfterOther()

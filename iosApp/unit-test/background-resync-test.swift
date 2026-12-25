@@ -534,6 +534,20 @@ final class BackgroundResyncRunTests: XCTestCase {
         XCTAssertEqual(rows(key).map { $0.state }, [.fired])
     }
 
+    /// 取り消しを待つ間に鳴って止められた回も、一覧からは消える。通知のみの行で上書きすると、止めた予定の通知が届く
+    func testAlarmDismissedWhileWaitingForTheCancelIsNotNotified() async {
+        let key = addEvent(.alarm)
+        _ = await manualStatus()
+        fake.refusesCancel = true
+        engine.waitBeforeRecheck = { [fake, engine] in
+            fake?.booked = []
+            engine?.store.markState("ev:\(key):b0", .dismissed)
+        }
+        _ = await change(key, to: .notify)
+        XCTAssertEqual(rows(key).map { $0.state }, [.dismissed])
+        XCTAssertEqual(center.pending, [])
+    }
+
     /// 一覧を読めない時は消えたと言い切れない。消えた事にすると、残ったアラームの記録が無くなる
     func testUnreadableListIsNotTakenAsCancelled() async {
         let key = addEvent(.alarm)
@@ -821,6 +835,34 @@ final class BackgroundResyncRunTests: XCTestCase {
         XCTAssertTrue(listed)
         XCTAssertEqual(center.submitted.count, 0)
         XCTAssertEqual(rows(key).map { $0.state }, [.fired])
+    }
+
+    /// アラームに変えた回が、待つ間に通知として届いた。前の時刻のまま見ると、もう1度アラームで鳴る
+    func testNotificationDeliveredWhileTurningIntoAlarmDoesNotRingAgain() async throws {
+        let key = addEvent(.notify)
+        _ = await manualStatus()
+        let at = try XCTUnwrap(rows(key).first?.instance.triggerAtMillis)
+        engine.clockMillis = { at - 2_000 }
+        center.whileListing = { [center, engine] in
+            center?.pending = []
+            engine?.clockMillis = { at + 500 }
+        }
+        _ = await change(key, to: .alarm)
+        XCTAssertEqual(fake.booked, [])
+        XCTAssertEqual(rows(key).map { $0.state }, [.fired])
+    }
+
+    /// カレンダーを読めない回は予定が1つも出ない。予定が消えたと取り違えると、通知のみの予定だけ鳴らなくなる
+    func testNotificationsStayWhileTheCalendarCannotBeRead() async {
+        let key = addEvent(.notify)
+        _ = await manualStatus()
+        for granted in [false, false, true] {
+            calendar.authorizationGranted = granted
+            _ = await manualStatus()
+            XCTAssertEqual(center.pending, ["notify-ev:\(key):b0"])
+            XCTAssertEqual(rows(key).map { $0.state }, [.fired])
+        }
+        XCTAssertEqual(center.submitted.count, 1)
     }
 
     /// 届いた後に端末の時計を戻すと、行の時刻はまた先になる

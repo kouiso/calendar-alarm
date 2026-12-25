@@ -568,7 +568,10 @@ final class Engine: ObservableObject {
         }
         // WHY: 通知のみの行は、OS が受け付けた時点で .fired になる。動作や時刻を変えた後まで決着として扱うと、
         // 通知は下の照合で消え、代わりのアラームも通知も入らない。鳴る前の行だけを外し、届いた通知は鳴り直さない (#222)
-        let outdated = Self.outdatedNotifyIds(s.scheduled, desired: desired, nowMillis: now).union(missingNotifyIds)
+        // WHY: カレンダーを読めない回は予定が1つも出ない。消えた予定と取り違えて外すと、読めるまで作り直せない
+        let outdated = calendarsOk
+            ? Self.outdatedNotifyIds(s.scheduled, desired: desired, nowMillis: clockMillis()).union(missingNotifyIds)
+            : []
         if !outdated.isEmpty {
             outdated.forEach { store.removeScheduled($0) }
             terminalIds.subtract(outdated)
@@ -628,7 +631,11 @@ final class Engine: ObservableObject {
         // dropped 側 (.fired 記録化で desired から落ちた未来の未配信 notify) も
         // 残す対象に含める — 含めないと予約済み通知が次回 resync で必ず消され
         // 「鳴るはずの通知が鳴らない」になる
-        let notifyKeep = Set((desired + dropped).filter {
+        // カレンダーを読めない回は、アラームと同じく、受け付けてもらった予定の通知を残す
+        let unreadable = calendarsOk ? [] : s.scheduled.values.filter {
+            $0.state == .fired && $0.instance.kind == "EVENT"
+        }.map { $0.instance }
+        let notifyKeep = Set((desired + dropped + unreadable).filter {
             $0.delivery == EventAction.notify.rawValue
         }.map { "notify-\($0.id)" })
         let staleReqIds = requestIds.filter {
@@ -926,7 +933,8 @@ final class Engine: ObservableObject {
         let wanted = Dictionary(desired.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return Set(scheduled.values.filter { rec in
             guard rec.state == .fired, rec.instance.delivery == EventAction.notify.rawValue,
-                  rec.instance.triggerAtMillis > nowMillis else { return false }
+                  // WHY: 通知は秒の頭に届く。待つ間に届いた回を外すと、変えた後の動作でもう1度鳴る
+                  rec.instance.triggerAtMillis / 1000 * 1000 > nowMillis else { return false }
             let want = wanted[rec.instance.id]
             return want?.delivery != rec.instance.delivery || want?.triggerAtMillis != rec.instance.triggerAtMillis
         }.map { $0.instance.id })
@@ -1713,11 +1721,14 @@ final class Engine: ObservableObject {
             await scheduler.cancel(instanceId: inst.id, reservationId: store.state.scheduled[inst.id]?.alarmKitId)
             // NOTE: 即時の通知は、行を残すと再同期のたびにまた届く。
             // 通知で鳴らす経路 (iOS 26 未満) の取り消しは失敗を返さないので確かめない
-            if atMillis != nil, scheduler.usesRealAlarms, await !waitForCancellation(inst.id) {
-                if settledMeanwhile(inst.id) || isRinging(inst.id) {
-                    notifications.removePending([requestId])
-                    return .alarmAlreadyRang
-                }
+            var cancelled = true
+            if atMillis != nil, scheduler.usesRealAlarms { cancelled = await waitForCancellation(inst.id) }
+            // WHY: 一覧から消えたのは、取り消しが効いたのではなく、待つ間に鳴って止められたからかもしれない
+            if settledMeanwhile(inst.id) || isRinging(inst.id) {
+                notifications.removePending([requestId])
+                return .alarmAlreadyRang
+            }
+            if !cancelled {
                 // WHY: 通知は下げない。取り消しが遅れて効くと、通知もアラームも無くなる。二重に届く方が害が小さい
                 if var rec = store.state.scheduled[inst.id] {
                     rec.cancelRequested = true
