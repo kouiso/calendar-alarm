@@ -44,7 +44,7 @@ final class EngineStandaloneRetimeTests: XCTestCase {
     private var engine: Engine!
     private var fake: StandaloneRetimeFakeScheduler!
     private var dir: URL!
-    private let gregorian = Calendar(identifier: .gregorian)
+    private var gregorian = Calendar(identifier: .gregorian)
 
     override func setUp() async throws {
         dir = FileManager.default.temporaryDirectory.appendingPathComponent("retime-store-\(UUID().uuidString)", isDirectory: true)
@@ -53,6 +53,13 @@ final class EngineStandaloneRetimeTests: XCTestCase {
         engine = Engine(scheduler: fake, store: Store(fileURL: dir.appendingPathComponent("store.json")),
                         notifications: FakeNotificationCenter(), calendar: StandaloneRetimeFakeCalendar())
         engine.bootMillis = nil
+        // WHY: 試験は今日の中の「30分前」から「4時間後」までを使う。夜に流しても日付をまたがないよう、今が 1〜18時台の時間帯で展開する
+        gregorian.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        if !(1..<19).contains(gregorian.component(.hour, from: Date())) {
+            gregorian.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        }
+        let zone = gregorian.timeZone
+        engine.currentZone = { zone }
         UserDefaults.standard.removeObject(forKey: OffAppStopLog.key)
     }
 
@@ -65,7 +72,7 @@ final class EngineStandaloneRetimeTests: XCTestCase {
     private func time(minutesFromNow minutes: Int) throws -> (hour: Int, minute: Int, millis: Int64) {
         let now = Date()
         let at = now.addingTimeInterval(TimeInterval(minutes * 60))
-        guard gregorian.isDate(at, inSameDayAs: now) else { throw XCTSkip("現地の日付をまたぐ時間帯なので飛ばす") }
+        XCTAssertTrue(gregorian.isDate(at, inSameDayAs: now))
         let c = gregorian.dateComponents([.year, .month, .day, .hour, .minute], from: at)
         let date = try XCTUnwrap(gregorian.date(from: c))
         return (try XCTUnwrap(c.hour), try XCTUnwrap(c.minute), Int64(date.timeIntervalSince1970 * 1000))

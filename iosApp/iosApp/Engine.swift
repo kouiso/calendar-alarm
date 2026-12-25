@@ -29,6 +29,9 @@ final class Engine: ObservableObject {
     /// テストが差し替える
     var bootMillis: Int64? = SystemBoot.millis
 
+    /// 展開に使う時間帯。試験が、流す時刻によらず現地の昼にするために差し替える
+    var currentZone: () -> TimeZone = { .current }
+
     /// 鳴動中のインスタンス id (RingingView 用)
     @Published var alertingIds: Set<String> = []
 
@@ -240,7 +243,7 @@ final class Engine: ObservableObject {
     private func resyncNow(reason: String) async -> ResyncResult? {
         let now = Self.nowMillis
         let horizon = now + Int64(horizonDays) * 86_400_000
-        let zone = TimeZone.current.identifier
+        let zone = currentZone().identifier
 
         // カレンダー読込 (権限無しでも既存予約は消さない: disabled 展開で desired から外すだけ)
         var events: [CalendarEventDTO] = []
