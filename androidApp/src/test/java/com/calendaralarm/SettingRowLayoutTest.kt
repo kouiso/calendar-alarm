@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -31,7 +32,9 @@ import com.calendaralarm.shared.model.AccountSetting
 import com.calendaralarm.shared.model.CalendarSource
 import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.InviteStatus
+import com.calendaralarm.ui.AboutImportDialog
 import com.calendaralarm.ui.AccountHeader
+import com.calendaralarm.ui.CalendarActionsCard
 import com.calendaralarm.ui.CalendarRow
 import com.calendaralarm.ui.DefaultSnoozeBlock
 import com.calendaralarm.ui.InviteFilterRow
@@ -159,6 +162,47 @@ class SettingRowLayoutTest {
     @Test
     @Config(qualifiers = "en-w360dp-h2000dp-mdpi", fontScale = 2f)
     fun `英語のスヌーズの2つの設定は幅360の200パーセントでも読める`() = assertSnoozeBlocksReadable()
+
+    /** カレンダーの3つの操作 (#218)。結果の1行が出ている時も、言葉が切れず 48dp の高さで押せる */
+    private fun assertCalendarActionsReadable() {
+        val (res, right) = showInCard { CalendarActionsCard(false, null, resyncFailed = true, {}, {}, {}) }
+        val titles = listOf(R.string.settings_calendar_add_account, R.string.settings_calendar_resync, R.string.settings_calendar_about)
+            .map { res.getString(it) }
+        assertAllShown(
+            titles + listOf(R.string.settings_calendar_add_account_note, R.string.settings_calendar_resync_failed).map { res.getString(it) },
+            right,
+        )
+        titles.forEach { title ->
+            val row = compose.onNodeWithText(title).fetchSemanticsNode().size
+            assertTrue("$title の押せる高さ ${row.height}", row.height >= 48 * res.displayMetrics.density)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "ja-w360dp-h2000dp-mdpi")
+    fun `カレンダーの3つの操作は幅360で読めて押せる`() {
+        // WHY: @Config の fontScale = 1f は既定の値なので、クラスの 1.3 を上書きしない
+        RuntimeEnvironment.setFontScale(1f)
+        assertCalendarActionsReadable()
+    }
+
+    @Test
+    @Config(qualifiers = "ja-w320dp-h2000dp-mdpi", fontScale = 2f)
+    fun `カレンダーの3つの操作は幅320の200パーセントでも読めて押せる`() = assertCalendarActionsReadable()
+
+    @Test
+    @Config(qualifiers = "en-w320dp-h2000dp-mdpi", fontScale = 2f)
+    fun `英語のカレンダーの3つの操作は幅320の200パーセントでも読めて押せる`() = assertCalendarActionsReadable()
+
+    @Test
+    @Config(qualifiers = "ja-w320dp-h568dp-mdpi", fontScale = 2f)
+    fun `取り込みについての説明は、低い画面の200パーセントでも最後まで流せる`() {
+        showInCard { AboutImportDialog {} }
+        val body = compose.onNodeWithText("Microsoft（Outlook・Exchange）", substring = true)
+        val range = body.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        assertTrue("試験の画面で説明があふれていない", range.maxValue() > 0f)
+        assertNotClipped(body)
+    }
 
     @Test
     @Config(qualifiers = "en-w360dp-h9000dp-mdpi")

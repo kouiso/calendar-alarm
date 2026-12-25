@@ -56,8 +56,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material.icons.filled.Timer
@@ -73,7 +71,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -138,6 +135,7 @@ import com.calendaralarm.ui.theme.NightBanner
 import com.calendaralarm.ui.theme.NightSwitch
 import com.calendaralarm.ui.theme.StatusColors
 import com.google.android.gms.auth.api.identity.Identity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -169,10 +167,37 @@ fun SettingsScreen(
 
     // 端末の設定でアカウントを足して戻った時も新しいカレンダーが並ぶよう、画面に戻るたびに読み直す
     val resumeTick = rememberResumeTick()
-    androidx.compose.runtime.LaunchedEffect(resumeTick) {
+    suspend fun reloadCalendars() {
         calendars = repository.calendarSources()
         calPrefs = repository.calendarPrefsFlowList().associateBy { it.calendarId }
     }
+    androidx.compose.runtime.LaunchedEffect(resumeTick) { reloadCalendars() }
+
+    // WHY: 行の中で持つと、画面を流して行が外れた時に取り込み中の印と結果が消える
+    var resyncing by remember { mutableStateOf(false) }
+    var lastResyncAt by remember { mutableStateOf<Long?>(null) }
+    var resyncFailed by remember { mutableStateOf(false) }
+    var showAboutImport by rememberSaveable { mutableStateOf(false) }
+    fun resyncNow() {
+        if (resyncing) return
+        resyncing = true
+        resyncFailed = false
+        scope.launch {
+            try {
+                repository.resync("manual")
+                reloadCalendars()
+                lastResyncAt = System.currentTimeMillis()
+            } catch (e: CancellationException) {
+                // WHY: 画面を離れた時の打ち切りは失敗ではない
+                throw e
+            } catch (e: Exception) {
+                resyncFailed = true
+            } finally {
+                resyncing = false
+            }
+        }
+    }
+    if (showAboutImport) AboutImportDialog { showAboutImport = false }
 
     LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
         // ---- 先頭: 鳴る時刻 (決定8, #121): Google の通知とアプリの時刻の両方で鳴ることを見せる ----
@@ -365,6 +390,8 @@ fun SettingsScreen(
         // ---- カレンダー ----
         item { Spacer(Modifier.height(16.dp)) }
         item {
+            // WHY: 一覧が空の時は中身の無いカードだけが残るので出さない
+            if (calendars.isEmpty()) return@item
             Card(
                 Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
@@ -408,9 +435,19 @@ fun SettingsScreen(
                             )
                         } }
                     }
-                    AddGoogleAccountRow()
                 }
             }
+            Spacer(Modifier.height(12.dp))
+        }
+        item {
+            CalendarActionsCard(
+                resyncing = resyncing,
+                lastResyncAtMillis = lastResyncAt,
+                resyncFailed = resyncFailed,
+                onAddAccount = { openAddAccount(context) },
+                onResync = ::resyncNow,
+                onAbout = { showAboutImport = true },
+            )
         }
         // ---- 予定ルール: 既定アクション / タイトルコード / 招待フィルタ / リマインダー取込 ----
         item { Spacer(Modifier.height(12.dp)) }
@@ -425,70 +462,6 @@ fun SettingsScreen(
         item {
             prefs?.let { p ->
                 RingingCard(p, settings, scope)
-            }
-        }
-
-        item {
-            var showAccountHelp by remember { mutableStateOf(false) }
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(
-                    onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Settings.ACTION_ADD_ACCOUNT)
-                                    .putExtra(
-                                        Settings.EXTRA_ACCOUNT_TYPES,
-                                        arrayOf(
-                                            "com.microsoft.exchange",
-                                            "com.android.exchange",
-                                            "com.exchange",
-                                            "com.google",
-                                            "com.microsoft.office.outlook.account",
-                                        ),
-                                    ),
-                            )
-                        }
-                    },
-                ) {
-                    Icon(
-                        Icons.Default.PersonAdd,
-                        contentDescription = stringResource(R.string.settings_calendar_add_account),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                IconButton(onClick = { showAccountHelp = true }) {
-                    Icon(
-                        Icons.Default.Info,
-                        contentDescription = stringResource(R.string.settings_calendar_import_help),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = { scope.launch { repository.resync("manual") } }) {
-                    Icon(
-                        Icons.Default.Refresh,
-                        contentDescription = stringResource(R.string.settings_calendar_resync_now),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (showAccountHelp) {
-                androidx.compose.material3.AlertDialog(
-                    onDismissRequest = { showAccountHelp = false },
-                    confirmButton = {
-                        TextButton(onClick = { showAccountHelp = false }) { Text(stringResource(R.string.common_close)) }
-                    },
-                    text = {
-                        Text(
-                            stringResource(R.string.settings_calendar_import_help_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    },
-                )
             }
         }
 
@@ -2537,22 +2510,6 @@ internal fun AccountHeader(
             }
         }
     }
-}
-
-/** 端末の「アカウントを追加」画面を Google に絞って開く (#74)。 */
-@Composable
-private fun AddGoogleAccountRow() {
-    val context = LocalContext.current
-    TextButton(
-        onClick = {
-            val intent = Intent(Settings.ACTION_ADD_ACCOUNT)
-                .putExtra(Settings.EXTRA_ACCOUNT_TYPES, arrayOf("com.google"))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { context.startActivity(intent) }
-                .onFailure { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        },
-        modifier = Modifier.padding(top = 4.dp),
-    ) { Text(stringResource(R.string.settings_account_add_google)) }
 }
 
 /** オフセットの表示名 (20分前 / 2時間前 / 1日前 など)。競合の D:H:M 表記と同じ粒度 (#143)。 */

@@ -1,0 +1,139 @@
+package com.calendaralarm
+
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.calendaralarm.ui.AboutImportDialog
+import com.calendaralarm.ui.CalendarActionsCard
+import com.calendaralarm.ui.addAccountIntent
+import com.calendaralarm.ui.openAddAccount
+import kotlinx.coroutines.test.StandardTestDispatcher
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** カレンダーの欄の最後の3つの操作が、印だけでなく言葉で出る (#218) */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "ja-w360dp-h800dp-mdpi")
+class CalendarActionsCardTest {
+
+    @OptIn(ExperimentalTestApi::class)
+    @get:Rule
+    val compose = createEmptyComposeRule(effectContext = StandardTestDispatcher())
+
+    private val calls = mutableListOf<String>()
+
+    private fun show(content: @Composable () -> Unit) {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent { MaterialTheme { content() } }
+        compose.waitForIdle()
+    }
+
+    private fun showCard(resyncing: Boolean = false, lastResyncAtMillis: Long? = null, resyncFailed: Boolean = false) = show {
+        CalendarActionsCard(
+            resyncing, lastResyncAtMillis, resyncFailed,
+            onAddAccount = { calls += "add" }, onResync = { calls += "resync" }, onAbout = { calls += "about" },
+        )
+    }
+
+    private fun count(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size
+
+    @Test
+    fun `3つの操作が言葉で出て、押すとそれぞれが呼ばれる`() {
+        showCard()
+        listOf("端末にアカウントを追加", "今すぐ取り込み直す", "取り込みについて").forEach {
+            compose.onNodeWithText(it)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+                .performClick()
+        }
+        assertEquals(listOf("add", "resync", "about"), calls)
+        assertEquals("開く先の説明", 1, count("端末の設定が開きます。"))
+        assertEquals("押す前は結果を出さない", 0, count("取り込み直しました"))
+    }
+
+    @Test
+    fun `取り込み中は言葉が変わり、押しても呼ばれない`() {
+        showCard(resyncing = true, lastResyncAtMillis = 0L)
+        compose.onNodeWithText("取り込み直しています…").assertIsNotEnabled().performClick()
+        assertEquals(emptyList<String>(), calls)
+        assertEquals("前の回の結果は出さない", 0, count("取り込み直しました"))
+    }
+
+    @Test
+    fun `取り込みに失敗した時は行の下に1行出る`() {
+        showCard(resyncFailed = true, lastResyncAtMillis = 0L)
+        assertEquals(1, count("取り込み直せませんでした。もう一度押してください。"))
+        assertEquals("前の回の成功と並べない", 0, count("取り込み直しました"))
+    }
+
+    @Test
+    fun `取り込みが終わった時は行の下に時刻が出る`() {
+        showCard(lastResyncAtMillis = 0L)
+        assertEquals(1, count("取り込み直しました（"))
+        assertEquals(0, count("取り込み直せませんでした"))
+    }
+
+    @Test
+    fun `取り込みについての文に、自動の取り込みと押す場所と Microsoft の手順がある`() {
+        var closed = 0
+        show { AboutImportDialog { closed++ } }
+        listOf("取り込みについて", "自動で取り込みます", "「今すぐ取り込み直す」を押してください", "「カレンダーと同期」をオン").forEach {
+            assertEquals(it, 1, count(it))
+        }
+        compose.onNodeWithText("閉じる").performClick()
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun `addAccountIntent は5種類に絞り、新しいタスクで開く`() {
+        val intent = addAccountIntent()
+        assertEquals(Settings.ACTION_ADD_ACCOUNT, intent.action)
+        assertEquals(
+            listOf(
+                "com.microsoft.exchange", "com.android.exchange", "com.exchange", "com.google",
+                "com.microsoft.office.outlook.account",
+            ),
+            intent.getStringArrayExtra(Settings.EXTRA_ACCOUNT_TYPES)?.toList(),
+        )
+        assertTrue(intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+    }
+
+    @Test
+    fun `アカウントを足す画面が無い端末では、端末の設定のトップを開く`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val app = shadowOf(activity.application)
+        app.checkActivities(true)
+        val settingsTop = ComponentName("com.android.settings", "Top")
+        shadowOf(activity.packageManager).run {
+            addActivityIfNotPresent(settingsTop)
+            addIntentFilterForActivity(
+                settingsTop,
+                IntentFilter(Settings.ACTION_SETTINGS).apply { addCategory(Intent.CATEGORY_DEFAULT) },
+            )
+        }
+        openAddAccount(activity)
+        assertEquals(Settings.ACTION_SETTINGS, app.nextStartedActivity?.action)
+    }
+}

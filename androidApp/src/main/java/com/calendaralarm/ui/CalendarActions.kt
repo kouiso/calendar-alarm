@@ -1,0 +1,159 @@
+package com.calendaralarm.ui
+
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.calendaralarm.R
+
+/**
+ * カレンダーの欄の最後に置く3つの操作 (#218)。
+ * @param lastResyncAtMillis null = この画面を開いてから、まだ取り込み直していない
+ */
+@Composable
+internal fun CalendarActionsCard(
+    resyncing: Boolean,
+    lastResyncAtMillis: Long?,
+    resyncFailed: Boolean,
+    onAddAccount: () -> Unit,
+    onResync: () -> Unit,
+    onAbout: () -> Unit,
+) {
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(Modifier.padding(vertical = 6.dp)) {
+            ActionRow(
+                Icons.Default.PersonAdd,
+                stringResource(R.string.settings_calendar_add_account),
+                note = stringResource(R.string.settings_calendar_add_account_note),
+                onClick = onAddAccount,
+            )
+            ActionRow(
+                Icons.Default.Refresh,
+                stringResource(if (resyncing) R.string.settings_calendar_resyncing else R.string.settings_calendar_resync),
+                note = when {
+                    // WHY: 走っている間に前の回の結果が残っていると、もう終わったように見える
+                    resyncing -> null
+                    resyncFailed -> stringResource(R.string.settings_calendar_resync_failed)
+                    lastResyncAtMillis != null -> stringResource(
+                        R.string.settings_calendar_resync_done,
+                        DateTimeText.format(LocalContext.current, DatePattern.TIME, lastResyncAtMillis),
+                    )
+                    else -> null
+                },
+                noteColor = if (resyncFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                running = resyncing,
+                // WHY: 結果は押した後に遅れて出る。読み上げを使う人には、行の言葉が変わった事を知らせないと伝わらない
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                onClick = onResync,
+            )
+            ActionRow(Icons.Default.Info, stringResource(R.string.settings_calendar_about), onClick = onAbout)
+        }
+    }
+}
+
+@Composable
+private fun ActionRow(
+    icon: ImageVector,
+    title: String,
+    modifier: Modifier = Modifier,
+    note: String? = null,
+    noteColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    running: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clickable(enabled = !running, role = Role.Button, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (running) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        } else {
+            // NOTE: 隣に同じ意味の言葉があるので、印は読み上げない
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = noteColor)
+        }
+    }
+}
+
+@Composable
+internal fun AboutImportDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) } },
+        title = { Text(stringResource(R.string.settings_calendar_about)) },
+        text = {
+            // WHY: 大きい文字では説明が画面の高さを超える。流せないと後ろの Microsoft の手順が読めない
+            Text(
+                stringResource(R.string.settings_calendar_about_body),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        },
+    )
+}
+
+internal val ADD_ACCOUNT_TYPES: Array<String> = arrayOf(
+    "com.microsoft.exchange",
+    "com.android.exchange",
+    "com.exchange",
+    "com.google",
+    "com.microsoft.office.outlook.account",
+)
+
+/** 端末の「アカウントを追加」を、Exchange 3種・Google・Outlook に絞って開く intent */
+internal fun addAccountIntent(): Intent = Intent(Settings.ACTION_ADD_ACCOUNT)
+    .putExtra(Settings.EXTRA_ACCOUNT_TYPES, ADD_ACCOUNT_TYPES)
+    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+/** アカウントを足す画面が無い端末では、端末の設定のトップを開く */
+internal fun openAddAccount(context: Context) {
+    runCatching { context.startActivity(addAccountIntent()) }
+        .onFailure { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}

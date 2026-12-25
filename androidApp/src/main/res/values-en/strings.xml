@@ -257,7 +257,6 @@
     <string name="rules_time_all_day">All day</string>
     <string name="rules_title">Notification alarms</string>
     <string name="rules_title_needs_permission">Notification alarms (needs permission)</string>
-    <string name="settings_account_add_google">Add Google account</string>
     <string name="settings_account_device">Device calendar</string>
     <string name="settings_account_ring">Ring for this account\'s events</string>
     <string name="settings_account_unused">Not used in this app (still on the device)</string>
@@ -267,10 +266,14 @@
     <string name="settings_auto_snooze_limit">Auto-snooze limit</string>
     <string name="settings_background_image">Background image</string>
     <string name="settings_background_set">Background: set</string>
-    <string name="settings_calendar_add_account">Add account</string>
-    <string name="settings_calendar_import_help">How importing works</string>
-    <string name="settings_calendar_import_help_body">Calendars from the accounts on this device are imported automatically.\n\nFor Microsoft (Outlook/Exchange), turn on “Sync calendars” in the Outlook app, or add an Exchange account in the device settings.</string>
-    <string name="settings_calendar_resync_now">Sync now</string>
+    <string name="settings_calendar_about">About importing</string>
+    <string name="settings_calendar_about_body">Calendars of the accounts registered on this device are imported automatically, and so are changes to events. To apply a change right away, tap “Import again now”.\n\nFor Microsoft (Outlook / Exchange), turn on “Sync calendars” in the Outlook app, or add an Exchange account in the device settings.</string>
+    <string name="settings_calendar_add_account">Add an account on this device</string>
+    <string name="settings_calendar_add_account_note">Opens the device settings. Add a Google or Outlook account and its calendars appear here.</string>
+    <string name="settings_calendar_resync">Import again now</string>
+    <string name="settings_calendar_resync_done">Imported again (%1$s)</string>
+    <string name="settings_calendar_resync_failed">Could not import. Tap again.</string>
+    <string name="settings_calendar_resyncing">Importing…</string>
     <string name="settings_calendar_row_all_day">All day: %1$s</string>
     <string name="settings_default_minutes_label">Default (%1$s)</string>
     <string name="settings_event_type_absence">Out of office</string>

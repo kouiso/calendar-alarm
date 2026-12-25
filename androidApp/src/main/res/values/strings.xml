@@ -251,7 +251,6 @@
     <string name="rules_time_all_day">終日</string>
     <string name="rules_title">通知アラーム</string>
     <string name="rules_title_needs_permission">通知アラーム (要権限)</string>
-    <string name="settings_account_add_google">Google アカウントを追加</string>
     <string name="settings_account_device">端末のカレンダー</string>
     <string name="settings_account_ring">このアカウントの予定で鳴らす</string>
     <string name="settings_account_unused">このアプリでは使っていません（端末からは消していません）</string>
@@ -261,10 +260,14 @@
     <string name="settings_auto_snooze_limit">自動スヌーズの回数上限</string>
     <string name="settings_background_image">背景画像</string>
     <string name="settings_background_set">背景: 設定済み</string>
-    <string name="settings_calendar_add_account">アカウントを追加</string>
-    <string name="settings_calendar_import_help">取り込みの説明</string>
-    <string name="settings_calendar_import_help_body">端末に登録されたアカウントのカレンダーは自動で取り込まれます。\n\nMicrosoft(Outlook/Exchange) は Outlook アプリの「カレンダーと同期」をオンにするか、端末設定で Exchange アカウントを追加すると出てきます。</string>
-    <string name="settings_calendar_resync_now">今すぐ再同期</string>
+    <string name="settings_calendar_about">取り込みについて</string>
+    <string name="settings_calendar_about_body">端末に登録したアカウントのカレンダーを、自動で取り込みます。予定の変更も自動で取り込みます。すぐ反映したい時は「今すぐ取り込み直す」を押してください。\n\nMicrosoft（Outlook・Exchange）は、Outlook アプリの「カレンダーと同期」をオンにするか、端末の設定で Exchange アカウントを追加すると出てきます。</string>
+    <string name="settings_calendar_add_account">端末にアカウントを追加</string>
+    <string name="settings_calendar_add_account_note">端末の設定が開きます。Google や Outlook のアカウントを足すと、カレンダーがここに並びます。</string>
+    <string name="settings_calendar_resync">今すぐ取り込み直す</string>
+    <string name="settings_calendar_resync_done">取り込み直しました（%1$s）</string>
+    <string name="settings_calendar_resync_failed">取り込み直せませんでした。もう一度押してください。</string>
+    <string name="settings_calendar_resyncing">取り込み直しています…</string>
     <string name="settings_calendar_row_all_day">終日は%1$s</string>
     <string name="settings_default_minutes_label">既定（%1$s）</string>
     <string name="settings_event_type_absence">不在</string>
