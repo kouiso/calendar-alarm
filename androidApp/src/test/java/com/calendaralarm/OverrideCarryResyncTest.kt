@@ -218,6 +218,26 @@ class OverrideCarryResyncTest {
     }
 
     @Test
+    fun `繰り返しがずれた後の回に先に指定が付いていても、残りの回の鳴らさないは移る`() = runBlocking {
+        val hour = 3_600_000L
+        val second = start + 24 * hour
+        db.eventOverrides().upsert(EventOverrideEntity("1:1:$start", EventAction.MUTE.name, 30))
+        db.eventOverrides().upsert(EventOverrideEntity("1:1:$second", EventAction.MUTE.name, null))
+        db.eventOverrides().upsert(EventOverrideEntity("1:1:${start + hour}", EventAction.ALARM.name, null))
+        OneEventProvider.eventStart = start + hour
+        OneEventProvider.secondStart = second + hour
+        repository.resync("event moved")
+        assertEquals(
+            setOf(
+                EventOverrideEntity("1:1:${start + hour}", EventAction.ALARM.name, 30),
+                EventOverrideEntity("1:1:${second + hour}", EventAction.MUTE.name, null),
+            ),
+            db.eventOverrides().all().toSet(),
+        )
+        assertEquals(setOf("ev:1:1:${start + hour}:b30"), pendingIds())
+    }
+
+    @Test
     fun `付け替えの途中で前の回の指定が変わったら、次の再同期で新しい方を付け替える`() = runBlocking {
         muteWhileReading("1:1:$start")
         assertEquals(listOf(EventOverrideEntity("1:1:$start", EventAction.MUTE.name, null)), db.eventOverrides().all())

@@ -37,6 +37,8 @@ final class Engine: ObservableObject {
 
     /// resync の今の時刻。試験で途中の時計を進めるための差し替え口
     var clockMillis: () -> Int64 = { Engine.nowMillis }
+    /// 取り消したアラームが消えたかを見直すまでの待ち。試験で実時間を待たないために差し替える
+    var waitBeforeRecheck: () async -> Void = { try? await Task.sleep(nanoseconds: 100_000_000) }
 
     /// 鳴動中のインスタンス id (RingingView 用)
     @Published var alertingIds: Set<String> = []
@@ -441,6 +443,8 @@ final class Engine: ObservableObject {
         // 予約があった時と同じ起動のまま、鳴る時刻を過ぎて予約だけ消えた行を止めた扱いにして拾う。予約のあとに再起動した行は決めない。
         // OS が予約を消した証拠 (見張りか先の予約が無い) がある回は、書き残しの無い行を全部下の拾い直しに回す (#136)
         let stopLog = OffAppStopLog()
+        settleLateCancellations(stopped: Set(stopLog.entries.keys))
+        s = store.state
         let watch = scheduler.reservationWatchState
         if let liveIds = scheduler.liveReservationIdsIfReadable {
             let rows = Self.offAppRows(s)
@@ -647,7 +651,10 @@ final class Engine: ObservableObject {
         // 取り消す・外すのは写しで待機中だった行だけにし、待ちの間に鳴った・止めた行は入れ直さない
         let plannedIds = Set(s.scheduled.filter { $0.value.state == .pending }.keys)
         desired.removeAll { settledMeanwhile($0.id) }
-        unreserved = unreserved.filter { plannedIds.contains($0) && !settledMeanwhile($0) }
+        // WHY: 取り消しを頼んだアラームが今消えたのは、予約を失ったのではない。下の「通知のみ」か入れ直しで片付く
+        unreserved = unreserved.filter {
+            plannedIds.contains($0) && !settledMeanwhile($0) && store.state.scheduled[$0]?.cancelRequested != true
+        }
         // 予約が無く、もう鳴らす理由も無い行 (予定を消した等) は、取り消す相手が居ないのでここで外す
         let desiredNow = Set(desired.map { $0.id })
         for id in unreserved where !desiredNow.contains(id) {
@@ -671,9 +678,15 @@ final class Engine: ObservableObject {
             $0.delivery == EventAction.notify.rawValue && $0.triggerAtMillis > now
                 && store.state.scheduled[$0.id].map { $0.instance.delivery != EventAction.notify.rawValue } == true
         }.map { $0.id })
+        // WHY: 取り消しを頼んだアラームは、後から消えるかもしれない。アラームに戻した回は入れ直す
+        let doubtful = Set(desired.filter {
+            $0.delivery != EventAction.notify.rawValue && $0.triggerAtMillis > now
+                && store.state.scheduled[$0.id]?.cancelRequested == true
+        }.map { $0.id })
+        let replanned = unreserved.union(silenced).union(doubtful)
         let plan = SharedDomain.plan(PlanRequest(
             desired: desired,
-            scheduled: store.pendingScheduled().filter { !unreserved.contains($0.key) && !silenced.contains($0.key) },
+            scheduled: store.pendingScheduled().filter { !replanned.contains($0.key) },
             nowMillis: now
         )) ?? PlanResult(toSchedule: desired, toCancel: [], toFireNow: [])
 
@@ -750,7 +763,8 @@ final class Engine: ObservableObject {
             }
             let shifted = AlarmInstanceDTO(
                 id: inst.id,
-                triggerAtMillis: now + 5_000,
+                // WHY: 前の取り消しと通知を待つ間に時間が過ぎる。回の頭の時刻から数えると、もう過去になっていることがある
+                triggerAtMillis: clockMillis() + Self.lateBookingLeadMillis,
                 title: inst.title,
                 kind: inst.kind,
                 eventId: inst.eventId,
@@ -789,7 +803,8 @@ final class Engine: ObservableObject {
                 // NOTIFY は AlarmKit 枠を消費せず UN 通知として時刻指定で予約する。
                 // 発火時にアプリ側のコールバックは要らない — 記録は発火済み扱いで残し、
                 // 展開が同 id を再生しても terminalIds が蘇生を防ぐ。
-                await bookNotification(inst, atMillis: inst.triggerAtMillis)
+                // NOTE: 過ぎた時刻の依頼は、OS が受け付けても届かない。待つ間に過ぎた回はその場で出す
+                await bookNotification(inst, atMillis: inst.triggerAtMillis > clockMillis() ? inst.triggerAtMillis : nil)
                 continue
             }
             // NOTE: 時刻だけ変わった予約は OS の中で置き換わり、枠は増えない。待たせると前の時刻で鳴る
@@ -799,7 +814,11 @@ final class Engine: ObservableObject {
                 continue
             }
             do {
-                let r = try await reserve(inst)
+                // WHY: 待つ間に時刻が過ぎた回は、過去の時刻では予約できない。過ぎた回と同じく少し先で鳴らす
+                var booking = inst
+                let current = clockMillis()
+                if booking.triggerAtMillis <= current { booking.triggerAtMillis = current + Self.lateBookingLeadMillis }
+                let r = try await reserve(booking)
                 store.putScheduled(ScheduledRecord(instance: inst, state: .pending, alarmKitId: r.id, soundFile: r.sound), reserved: true)
                 if !replaces { scheduledCount += 1 }
                 bookedIds.insert(inst.id)
@@ -857,6 +876,21 @@ final class Engine: ObservableObject {
                                   calendarRead: calendarsOk,
                                   refusedIds: refusedNotifyIds.union((refusedNow + refused).map { $0.id }),
                                   refusedForPermission: refusedForPermission, waitingIds: waitingNotifyIds.union(waiting.map { $0.id })))
+    }
+
+    /// 前の回で取り消しきれなかったアラームが OS から消えていれば、一緒に入れた通知だけの行にする。
+    /// WHY: 待機中のまま残すと、OS が予約を失った・画面で止めたと取り違え、ほかのアラームの判定まで変わる (#222)。
+    /// 停止ボタンの書き残しがある行は鳴って止められているので、ふつうの判定に任せる
+    private func settleLateCancellations(stopped: Set<String>) {
+        guard let live = scheduler.liveReservationIdsIfReadable else { return }
+        for (id, rec) in store.state.scheduled
+        where rec.state == .pending && rec.cancelRequested == true && !stopped.contains(id)
+            && !live.contains(ReservationUUID.from(id)) {
+            var inst = rec.instance
+            inst.delivery = EventAction.notify.rawValue
+            store.putScheduled(ScheduledRecord(instance: inst, state: .fired))
+            bookingChanges += 1
+        }
     }
 
     /// 決着した行の状態。展開が同じ回をまた出しても鳴らさない
@@ -1588,13 +1622,16 @@ final class Engine: ObservableObject {
         return f.string(from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000))
     }
 
+    /// もう過ぎた時刻のアラームを、今からどれだけ先で鳴らすか。OS は過去の時刻を予約できない
+    private static let lateBookingLeadMillis: Int64 = 5_000
+
     private enum EventNotificationResult {
         case booked
         /// 待つ間にアラームの方が鳴った (止めた後も含む)
         case alarmAlreadyRang
         /// 通知が OS の予約の一覧に載らなかった。アラームは残してある
         case noRoom
-        /// OS がアラームを消さなかった
+        /// 通知は入れたが、取り消したアラームがまだ OS にある
         case alarmRemains
     }
 
@@ -1605,7 +1642,7 @@ final class Engine: ObservableObject {
     }
 
     /// 予定の「通知のみ」アクションの通知を出す (atMillis=nil なら即時)。OS が受け付けなければ投げる。
-    /// 同じ回のアラームが入っていれば、通知が入ったのを確かめてから消す。消せない時は通知の方を下げ、二重に鳴らさない
+    /// 同じ回のアラームが入っていれば、通知が入ったのを確かめてから消す
     private func submitEventNotification(_ inst: AlarmInstanceDTO, atMillis: Int64?) async throws -> EventNotificationResult {
         let content = UNMutableNotificationContent()
         content.title = inst.title
@@ -1640,10 +1677,18 @@ final class Engine: ObservableObject {
         }
         if hasAlarm(inst.id) {
             await scheduler.cancel(instanceId: inst.id, reservationId: store.state.scheduled[inst.id]?.alarmKitId)
-            // NOTE: 即時の通知はもう届いていて下げられない。行を残すと、再同期のたびにまた届く。
-            // 通知で鳴らす経路 (iOS 26 未満) の取り消しは OS の中で後から進み、直後の一覧にまだ残りうるので確かめない
-            if atMillis != nil, scheduler.usesRealAlarms, await scheduler.hasReservation(instanceId: inst.id) {
-                notifications.removePending([requestId])
+            // NOTE: 即時の通知は、行を残すと再同期のたびにまた届く。
+            // 通知で鳴らす経路 (iOS 26 未満) の取り消しは失敗を返さないので確かめない
+            if atMillis != nil, scheduler.usesRealAlarms, await !waitForCancellation(inst.id) {
+                if settledMeanwhile(inst.id) || isRinging(inst.id) {
+                    notifications.removePending([requestId])
+                    return .alarmAlreadyRang
+                }
+                // WHY: 通知は下げない。取り消しが遅れて効くと、通知もアラームも無くなる。二重に届く方が害が小さい
+                if var rec = store.state.scheduled[inst.id] {
+                    rec.cancelRequested = true
+                    store.putScheduled(rec)
+                }
                 return .alarmRemains
             }
         }
@@ -1651,6 +1696,20 @@ final class Engine: ObservableObject {
         bookingChanges += 1
         return .booked
     }
+
+    /// 取り消したアラームが OS の一覧から消えるのを待つ。消えたら true。
+    /// NOTE: 一覧に出るのが遅れるかは実機で確かめていない (未確認)。続けて数回だけ見直す
+    private func waitForCancellation(_ id: String) async -> Bool {
+        for attempt in 0...Self.cancellationRechecks {
+            if attempt > 0 { await waitBeforeRecheck() }
+            // NOTE: 許可が無ければアラームは鳴らない。許可があるのに一覧を読めない時は、消えたと言い切れない
+            guard scheduler.authorizationGranted else { return true }
+            if scheduler.liveReservationIdsIfReadable?.contains(ReservationUUID.from(id)) == false { return true }
+        }
+        return false
+    }
+
+    private static let cancellationRechecks = 3
 
     /// 鳴る前のアラームの予約が、記録の上であるか
     private func hasAlarm(_ id: String) -> Bool {

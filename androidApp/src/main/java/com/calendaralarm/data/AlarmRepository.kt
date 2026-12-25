@@ -1950,14 +1950,14 @@ class AlarmRepository(
                 carry.moved.forEach { (old, new) ->
                     val row = current[old] ?: return@forEach
                     if (old.substringBeforeLast(':') in changedSeries) return@forEach
-                    // WHY: 動いた後の回に先に付いた指定は、触った項目だけを持つ。残りは前の指定で埋める。
-                    // 動作だけは埋めない。前の回の「鳴らさない」を写すと、いま触った回が黙って鳴らなくなる
                     val newer = current[new]
                     db.eventOverrides().upsert(
-                        newer?.copy(
-                            minutesBefore = newer.minutesBefore ?: row.minutesBefore,
-                            extraOffsetsCsv = newer.extraOffsetsCsv ?: row.extraOffsetsCsv,
-                        ) ?: row.copy(instanceKey = new),
+                        if (newer == null) {
+                            row.copy(instanceKey = new)
+                        } else {
+                            val filled = com.calendaralarm.shared.logic.OverrideCarry.fill(newer.toModel(), row.toModel())
+                            newer.copy(minutesBefore = filled.minutesBefore, extraOffsetsCsv = filled.extraOffsets?.toCsv())
+                        },
                     )
                     moved++
                     db.eventOverrides().delete(old)

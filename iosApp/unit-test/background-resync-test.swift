@@ -96,6 +96,8 @@ private final class BackgroundResyncFakeScheduler: AlarmScheduler {
     var booked: Set<String> = []
     /// 予約を渡している最中に起きる事 (OS の打ち切り) を再現する
     var whileBooking: (() -> Void)?
+    /// OS に渡した時刻
+    private(set) var bookedAtMillis: [String: Int64] = [:]
     var refusesBooking = false
     var refusal: Error = SchedulerError.notAuthorized
     /// 予約を渡した所で待たせる
@@ -109,6 +111,7 @@ private final class BackgroundResyncFakeScheduler: AlarmScheduler {
             try await Task.sleep(nanoseconds: 1_000_000)
         }
         if refusesBooking { throw refusal }
+        bookedAtMillis[inst.id] = inst.triggerAtMillis
         // 取り消された Task の中では、本物の AlarmKit の予約も途中で落ちる
         try Task.checkCancellation()
         booked.insert(inst.id)
@@ -131,12 +134,17 @@ private final class BackgroundResyncFakeScheduler: AlarmScheduler {
 
     var reservedCountIfKnown: Int? { booked.count }
 
-    var liveReservationIdsIfReadable: Set<UUID>? { Set(booked.map(ReservationUUID.from)) }
+    var hidesReservations = false
+    /// 予約の消えた行を聞かれた時に起きる事
+    var whileUnreserved: (() -> Void)?
+
+    var liveReservationIdsIfReadable: Set<UUID>? { hidesReservations ? nil : Set(booked.map(ReservationUUID.from)) }
 
     func hasReservation(instanceId: String) async -> Bool { booked.contains(instanceId) }
 
     func unreservedPendingIds(_ scheduled: [String: ScheduledRecord]) async -> Set<String>? {
-        ReservationGap.unreserved(scheduled) { booked.contains($0) }
+        whileUnreserved?()
+        return ReservationGap.unreserved(scheduled) { booked.contains($0) }
     }
 }
 
@@ -189,6 +197,7 @@ final class BackgroundResyncRunTests: XCTestCase {
         calendar = BackgroundResyncNoCalendar()
         center = FakeNotificationCenter()
         engine = Engine(scheduler: fake, store: Store(fileURL: storeURL), notifications: center, calendar: calendar)
+        engine.waitBeforeRecheck = {}
     }
 
     override func tearDown() async throws {
@@ -423,7 +432,7 @@ final class BackgroundResyncRunTests: XCTestCase {
         XCTAssertEqual(center.pending, ["notify-ev:\(key):b0"])
     }
 
-    /// 消せたと数えると、記録に無いアラームが鳴り、通知も届く
+    /// 消せたと数えると、記録に無いアラームが鳴る。通知は、取り消しが遅れて効いた時に両方無くならないように残す
     func testAlarmThatTheSystemKeepsIsNotReportedAsReflected() async {
         let key = addEvent(.alarm)
         _ = await manualStatus()
@@ -433,7 +442,7 @@ final class BackgroundResyncRunTests: XCTestCase {
             XCTAssertFalse(reflected)
             XCTAssertEqual(rows(key).map { $0.state }, [.pending])
             XCTAssertEqual(rows(key).map { $0.instance.delivery }, [EventAction.alarm.rawValue])
-            XCTAssertEqual(center.pending, [], "アラームと通知の両方が届く")
+            XCTAssertEqual(center.pending, ["notify-ev:\(key):b0"], "やり直しても通知は増えない")
         }
         let refused = await manualStatus()
         XCTAssertEqual(refused.phase, .refused)
@@ -443,6 +452,110 @@ final class BackgroundResyncRunTests: XCTestCase {
         XCTAssertTrue(reflected)
         XCTAssertEqual(fake.booked, [])
         XCTAssertEqual(center.pending, ["notify-ev:\(key):b0"])
+    }
+
+    /// OS の一覧は遅れて変わることがある。すぐ諦めると、消えたアラームを残っていると取り違える
+    func testAlarmThatDisappearsLateIsWaitedFor() async {
+        let key = addEvent(.alarm)
+        _ = await manualStatus()
+        fake.refusesCancel = true
+        var waits = 0
+        engine.waitBeforeRecheck = { [fake] in
+            waits += 1
+            if waits == 2 { fake?.booked = [] }
+        }
+        let reflected = await change(key, to: .notify)
+        XCTAssertTrue(reflected)
+        XCTAssertEqual(waits, 2)
+        XCTAssertEqual(center.pending, ["notify-ev:\(key):b0"])
+        XCTAssertEqual(rows(key).map { $0.state }, [.fired])
+    }
+
+    /// 一覧を読めない時は消えたと言い切れない。消えた事にすると、残ったアラームの記録が無くなる
+    func testUnreadableListIsNotTakenAsCancelled() async {
+        let key = addEvent(.alarm)
+        _ = await manualStatus()
+        fake.hidesReservations = true
+        let reflected = await change(key, to: .notify)
+        XCTAssertFalse(reflected)
+        XCTAssertEqual(rows(key).map { $0.state }, [.pending])
+        XCTAssertEqual(center.pending, ["notify-ev:\(key):b0"])
+        fake.hidesReservations = false
+        _ = await manualStatus()
+        XCTAssertEqual(rows(key).map { $0.state }, [.fired])
+    }
+
+    /// 見直しを終えた後で取り消しが効いた時。鳴る前でも、時刻を過ぎた後でも、通知だけの行に落ち着く。
+    /// 予約を失ったと取り違えると、同じ間に画面で止めたほかのアラームまで鳴り直す
+    func testAlarmThatDisappearsAfterTheResyncIsNotMistakenForALoss() async {
+        for passed in [false, true] {
+            let key = addEvent(.alarm)
+            _ = await manualStatus()
+            fake.refusesCancel = true
+            let reflected = await change(key, to: .notify)
+            XCTAssertFalse(reflected)
+            let submitted = center.submitted.count
+            let now = passed ? Engine.nowMillis + 3 * 3_600_000 + 60_000 : Engine.nowMillis
+            engine.bootMillis = now - 6 * 3_600_000
+            engine.store.reservedClockMillis = { now - 600_000 }
+            engine.store.putScheduled(ScheduledRecord(
+                instance: AlarmInstanceDTO(id: "tm:stopped", triggerAtMillis: now - 60_000, title: "t", kind: "TIMER"),
+                state: .pending, alarmKitId: "x"), reserved: true)
+            fake.booked = []
+            engine.clockMillis = { now }
+            let before = engine.store.state.audit.count
+            _ = await manualStatus()
+            XCTAssertEqual(rows(key).map { $0.state }, [.fired], "過ぎた後=\(passed)")
+            XCTAssertEqual(center.submitted.count, submitted, "通知を出し直した")
+            XCTAssertEqual(engine.store.state.scheduled["tm:stopped"]?.state, .dismissed, "止めたアラームが巻き添えになった")
+            let types = engine.store.state.audit.dropFirst(before).map { $0.type }
+            XCTAssertFalse(types.contains("RESERVATION_LOST") || types.contains("RECOVER"))
+            XCTAssertEqual(types.filter { $0 == "DISMISS_OFFAPP" }.count, 1, "通知の回まで止めた扱いにした")
+
+            engine.store.removeScheduled("ev:\(key):b0")
+            engine.store.removeScheduled("tm:stopped")
+            fake.refusesCancel = false
+        }
+    }
+
+    /// 取り消しを頼んだアラームは後から消えうるので、アラームに戻したら入れ直す
+    func testAlarmChosenAgainWhileTheCancelIsPendingIsBookedAnew() async {
+        let key = addEvent(.alarm)
+        _ = await manualStatus()
+        fake.refusesCancel = true
+        _ = await change(key, to: .notify)
+        fake.whileUnreserved = { [fake] in fake?.booked = [] }
+        let reflected = await change(key, to: .alarm)
+        XCTAssertTrue(reflected)
+        XCTAssertEqual(fake.booked, ["ev:\(key):b0"])
+        XCTAssertEqual(center.pending, [])
+        XCTAssertEqual(rows(key).map { $0.state }, [.pending])
+        XCTAssertEqual(rows(key).map { $0.cancelRequested }, [nil])
+        XCTAssertFalse(engine.store.state.audit.contains { $0.type == "RECOVER" }, "自分で取り消した予約を、失ったと数えない")
+    }
+
+    /// 通知を待つ間に時刻が過ぎた回。OS は過去の時刻のアラームも通知も受け持てない
+    func testRowsThatPassWhileWaitingAreBookedFromTheCurrentTime() async {
+        let key = addEvent(.alarm)
+        _ = await manualStatus()
+        var time = Engine.nowMillis
+        engine.clockMillis = { time }
+        let soon = CalendarEventDTO(id: "e2", calendarId: "c1", title: "朝会", startMillis: time + 10_000, endMillis: time + 3_600_000, allDay: false)
+        calendar.eventsToReturn.append(soon)
+        engine.store.updateOverride(instanceKey: soon.instanceKey) { $0.action = EventAction.notify.rawValue }
+        for (id, at) in [("tm:due", time - 10_000), ("tm:soon", time + 10_000)] {
+            engine.store.putScheduled(ScheduledRecord(
+                instance: AlarmInstanceDTO(id: id, triggerAtMillis: at, title: id, kind: "TIMER"), state: .pending))
+        }
+        center.whileListing = { [center] in
+            if center?.pending.contains("notify-ev:\(key):b0") == true { time += 20_000 }
+        }
+        _ = await change(key, to: .notify)
+        XCTAssertGreaterThan(fake.bookedAtMillis["tm:due"] ?? 0, time)
+        XCTAssertGreaterThan(fake.bookedAtMillis["tm:soon"] ?? 0, time)
+        let request = center.submitted.last { $0.identifier == "notify-ev:\(soon.instanceKey):b0" }
+        XCTAssertNotNil(request)
+        XCTAssertNil(request?.trigger, "過ぎた時刻で頼むと届かない")
     }
 
     /// 通知を渡している間に鳴り始めたアラームは、アプリへの知らせがまだ届いていなくても止めない
