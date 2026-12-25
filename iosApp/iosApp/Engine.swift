@@ -361,6 +361,7 @@ final class Engine: ObservableObject {
 
     private func resyncOnce(reason: String) async -> ResyncOutcome {
         if missedReconcile { reconcileAlarmKitState() }
+        cancellationRechecksLeft = Self.cancellationRechecksPerResync
         let now = clockMillis()
         let horizon = now + Int64(horizonDays) * 86_400_000
         let zone = currentZone().identifier
@@ -1514,6 +1515,8 @@ final class Engine: ObservableObject {
     private func needsSoundChange(_ rec: ScheduledRecord) -> Bool {
         rec.state == .pending && rec.instance.triggerAtMillis > Self.nowMillis + 5_000
             && rec.instance.delivery != EventAction.notify.rawValue
+            // WHY: 入れ直すと、通知のみに変えて取り消しを頼んだアラームがまた鳴る
+            && rec.cancelRequested != true
             && rec.soundFile != AlarmSoundLibrary.soundName(for: rec.instance)
     }
 
@@ -1668,7 +1671,8 @@ final class Engine: ObservableObject {
         // 受け付けた後でも、予約が64件を超えると OS は遠い物を黙って捨てるので、一覧に載ったかも見る。
         // NOTE: 一覧を取れない時も空で返る。捨てられたのと見分けられないので、鳴る方 (アラーム) を残して次の再同期でやり直す
         if hasAlarm(inst.id), atMillis != nil, await !notifications.pendingRequestIds().contains(requestId) {
-            notifications.removePending([requestId])
+            // WHY: 前の回で取り消しを頼んだアラームは、後から消えうる。先に入れた通知まで下げると両方無くなる
+            if store.state.scheduled[inst.id]?.cancelRequested != true { notifications.removePending([requestId]) }
             return .noRoom
         }
         if settledMeanwhile(inst.id) || isRinging(inst.id) {
@@ -1701,7 +1705,11 @@ final class Engine: ObservableObject {
     /// NOTE: 一覧に出るのが遅れるかは実機で確かめていない (未確認)。続けて数回だけ見直す
     private func waitForCancellation(_ id: String) async -> Bool {
         for attempt in 0...Self.cancellationRechecks {
-            if attempt > 0 { await waitBeforeRecheck() }
+            if attempt > 0 {
+                guard cancellationRechecksLeft > 0 else { return false }
+                cancellationRechecksLeft -= 1
+                await waitBeforeRecheck()
+            }
             // NOTE: 許可が無ければアラームは鳴らない。許可があるのに一覧を読めない時は、消えたと言い切れない
             guard scheduler.authorizationGranted else { return true }
             if scheduler.liveReservationIdsIfReadable?.contains(ReservationUUID.from(id)) == false { return true }
@@ -1710,6 +1718,10 @@ final class Engine: ObservableObject {
     }
 
     private static let cancellationRechecks = 3
+    /// 1回の再同期で待つ回数の合計 (100ミリ秒ずつで1秒)。
+    /// WHY: まとめて通知のみに変えた時に全部が残ると、1件ずつの待ちが積もり、裏で走れる時間を使い切る
+    private static let cancellationRechecksPerResync = 10
+    private var cancellationRechecksLeft = 0
 
     /// 鳴る前のアラームの予約が、記録の上であるか
     private func hasAlarm(_ id: String) -> Bool {

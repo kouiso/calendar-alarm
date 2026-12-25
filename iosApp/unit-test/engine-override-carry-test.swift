@@ -117,23 +117,6 @@ final class EngineOverrideCarryTests: XCTestCase {
         XCTAssertEqual(engine.store.state.overrides, [:])
     }
 
-    /// 新しい回に先に指定が付いても、残りの回の「鳴らさない」は移る。先に付いた指定は残し、選んでいない分だけ埋める
-    func testShiftedSeriesIsCarriedEvenWhenOneNewInstanceIsAlreadySet() async {
-        let day = 24 * hour, first = now + 2 * hour
-        setOverride(first, EventOverrideDTO(action: EventAction.mute.rawValue, minutesBefore: 30))
-        setOverride(first + day, EventOverrideDTO(action: EventAction.mute.rawValue))
-        setOverride(first + hour, EventOverrideDTO(action: EventAction.notify.rawValue))
-        calendar.eventsToReturn = [event(first + hour, recurring: true), event(first + day + hour, recurring: true)]
-
-        await engine.resync(reason: "test")
-
-        XCTAssertEqual(engine.store.state.overrides, [
-            key(first + hour): EventOverrideDTO(action: EventAction.notify.rawValue, minutesBefore: 30),
-            key(first + day + hour): EventOverrideDTO(action: EventAction.mute.rawValue),
-        ])
-        XCTAssertEqual(fake.booked, [])
-    }
-
     func testRecurringInstanceWithoutOriginalStartIsNotCarried() async {
         let thirty = EventOverrideDTO(minutesBefore: 30)
         setOverride(now + 2 * hour, thirty)

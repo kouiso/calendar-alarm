@@ -485,6 +485,69 @@ final class BackgroundResyncRunTests: XCTestCase {
         XCTAssertEqual(rows(key).map { $0.state }, [.fired])
     }
 
+    /// 取り消しを頼んだ後の回で一覧を取れなくても、前に入れた通知は残す。アラームは後から消えうる
+    func testEarlierNotificationStaysWhenTheListCannotBeReadLater() async {
+        let key = addEvent(.alarm)
+        _ = await manualStatus()
+        fake.refusesCancel = true
+        _ = await change(key, to: .notify)
+        center.hidesPending = true
+        let reflected = await change(key, to: .notify)
+        XCTAssertFalse(reflected)
+        XCTAssertEqual(center.pending, ["notify-ev:\(key):b0"])
+    }
+
+    /// 音を変えた時の入れ直しは、取り消しを頼んだアラームを生き返らせない
+    func testSoundChangeDoesNotBookACancelledAlarmAgain() async {
+        let key = addEvent(.alarm)
+        addTimer("tm:other")
+        _ = await manualStatus()
+        fake.refusesCancel = true
+        _ = await change(key, to: .notify)
+        fake.booked = []
+        for id in ["ev:\(key):b0", "tm:other"] {
+            engine.store.mutate { $0.scheduled[id]?.soundFile = "old.caf" }
+        }
+        await engine.rescheduleForSoundChange()
+        XCTAssertEqual(fake.booked, ["tm:other"])
+        XCTAssertEqual(engine.store.state.scheduled["ev:\(key):b0"]?.cancelRequested, true)
+    }
+
+    /// まとめて通知のみに変えて全部が残っても、待つのは合わせて1秒 (100ミリ秒を10回) まで
+    func testWaitingForCancellationsIsLimitedPerResync() async {
+        let start = Engine.nowMillis + 3 * 3_600_000
+        calendar.eventsToReturn = (0..<20).map {
+            CalendarEventDTO(id: "e\($0)", calendarId: "c1", title: "会議", startMillis: start, endMillis: start + 3_600_000, allDay: false)
+        }
+        _ = await manualStatus()
+        XCTAssertEqual(fake.booked.count, 20)
+        for event in calendar.eventsToReturn {
+            engine.store.updateOverride(instanceKey: event.instanceKey) { $0.action = EventAction.notify.rawValue }
+        }
+        fake.refusesCancel = true
+        var waits = 0
+        engine.waitBeforeRecheck = { waits += 1 }
+        for run in 1...2 {
+            _ = await manualStatus()
+            XCTAssertEqual(waits, 10 * run)
+            XCTAssertEqual(engine.store.state.scheduled.values.filter { $0.cancelRequested == true }.count, 20)
+        }
+        // 待ちを使い切った後の行も、1回は見て決める
+        fake.refusesCancel = false
+        _ = await manualStatus()
+        XCTAssertEqual(waits, 20)
+        XCTAssertEqual(engine.store.state.scheduled.values.filter { $0.state == .fired }.count, 20)
+    }
+
+    func testOldStoreWithoutCancelRequestedStillLoads() throws {
+        let json = #"{"scheduled":{"tm:1":{"instance":{"id":"tm:1","triggerAtMillis":1800000000000,"title":"t","kind":"TIMER","snoozeMinutes":10,"minutesBefore":0,"snoozeSeq":0,"delivery":"ALARM","muteUntilUnlock":false},"state":"PENDING","alarmKitId":"x"}}}"#
+        try Data(json.utf8).write(to: storeURL)
+        let rec = Store(fileURL: storeURL).state.scheduled["tm:1"]
+        XCTAssertEqual(rec?.alarmKitId, "x")
+        XCTAssertEqual(rec?.state, .pending)
+        XCTAssertNil(rec?.cancelRequested)
+    }
+
     /// 見直しを終えた後で取り消しが効いた時。鳴る前でも、時刻を過ぎた後でも、通知だけの行に落ち着く。
     /// 予約を失ったと取り違えると、同じ間に画面で止めたほかのアラームまで鳴り直す
     func testAlarmThatDisappearsAfterTheResyncIsNotMistakenForALoss() async {

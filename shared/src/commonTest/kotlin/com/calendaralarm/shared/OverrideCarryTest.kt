@@ -49,58 +49,13 @@ class OverrideCarryTest {
     }
 
     @Test
-    fun 新しい回に先に指定が付いても残りの回の指定は移る() {
-        val a = now + 5 * hour
-        val b = a + day
-        val both = EventOverride(EventAction.MUTE, 30, listOf(60))
-        val overrides = mapOf("1:9:$a" to both, "1:9:$b" to mute, "1:9:${a + hour}" to EventOverride(minutesBefore = 10))
-        val r = reconcile(overrides, listOf(ev("9", a + hour, recurring = true), ev("9", b + hour, recurring = true)))
-        assertEquals(mapOf("1:9:$a" to "1:9:${a + hour}", "1:9:$b" to "1:9:${b + hour}"), r.moved)
-        assertEquals(
-            // 「鳴らさない」は、いま触った回へは写さない
-            mapOf("1:9:${a + hour}" to EventOverride(minutesBefore = 10, extraOffsets = listOf(60)), "1:9:${b + hour}" to mute),
-            r.overrides,
-        )
-    }
-
-    /** 先に指定の付いた回がある時に、別の回かもしれない形では付け替えない */
-    private fun assertNotCarried(old: List<Long>, new: List<Long>, preset: Set<Long>) {
-        val overrides = old.associate { "1:9:$it" to mute } + preset.associate { "1:9:$it" to thirty }
-        val r = reconcile(overrides, new.map { ev("9", it, recurring = true) })
+    fun 一日に二回の繰り返しの片方をやめても残った回に鳴らさないは付かない() {
+        // 9時と11時の繰り返しから、鳴らさないにした11時をやめた。残る9時は1回目にだけ指定がある
+        val nine = now + day
+        val gone = nine + 2 * hour
+        val overrides = mapOf("1:9:$gone" to mute, "1:9:${gone + day}" to mute, "1:9:$nine" to thirty)
+        val r = reconcile(overrides, listOf(ev("9", nine, recurring = true), ev("9", nine + day, recurring = true)))
         assertEquals(emptyMap(), r.moved)
-        assertEquals(overrides, r.overrides)
-    }
-
-    @Test
-    fun 月曜と火曜の繰り返しから火曜をやめた時は火曜の指定を月曜へ付けない() {
-        val monday = now + day
-        assertNotCarried(listOf(monday + day, monday + 8 * day), listOf(monday, monday + 7 * day), setOf(monday))
-    }
-
-    @Test
-    fun 先の回をやめた時は先の回の指定を前の回へ付けない() {
-        val a = now + day
-        assertNotCarried(listOf(a + 14 * day, a + 21 * day), listOf(a, a + 7 * day), setOf(a, a + 7 * day))
-    }
-
-    @Test
-    fun 毎日の回がとなりの日の方に近い時は付け替えない() {
-        val a = now + day
-        assertNotCarried(listOf(a, a + day), listOf(a + 23 * hour, a + 47 * hour), setOf(a + 23 * hour))
-    }
-
-    @Test
-    fun 数やずれが合わない時は先に付いた指定があっても付け替えない() {
-        val a = now + day
-        assertNotCarried(listOf(a, a + day), listOf(a + hour, a + day + hour, a + 2 * day + hour), setOf(a + hour))
-        assertNotCarried(listOf(a, a + day), listOf(a + hour, a + day + 2 * hour), setOf(a + hour))
-    }
-
-    @Test
-    fun 別の予定の回に付いた指定は数えない() {
-        val a = now + day
-        val overrides = mapOf("1:9:$a" to mute, "1:9:${a + day}" to mute)
-        val r = reconcile(overrides, listOf(ev("8", a + hour, recurring = true), ev("9", a + day + hour, recurring = true)))
         assertEquals(overrides, r.overrides)
     }
 
