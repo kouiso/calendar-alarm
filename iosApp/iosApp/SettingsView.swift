@@ -22,6 +22,7 @@ struct SettingsView: View {
     @State private var weatherLocDraft = ""
     @State private var showExtraReminderSheet = false
 
+    /// WHY: 開いたカレンダーの行は押さないと出ない。撮影の試験 (screen-shot-test) が開いた形を描けるよう、始めの状態を渡せるようにする
     init(startsWithExpandedCalendar id: String? = nil) {
         _expandedCal = State(initialValue: id)
     }
@@ -308,26 +309,7 @@ struct SettingsView: View {
                     // 予定ルールカード (既定アクション/タイトルコード/招待フィルタ/リマインダー取込)
                     Card {
                         VStack(spacing: 14) {
-                            // 開始時の既定アクション
-                            IconRow("alarm.fill") {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("予定の開始").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                                    Chips(items: EventAction.allCases,
-                                          current: EventAction(rawValue: store.state.defaultStartAction) ?? .alarm) { a in
-                                        store.setDefaultStartAction(a)
-                                    } label: { $0.label }
-                                }
-                            }
-                            // 「○分前」の通知の既定アクション
-                            IconRow("bell.fill") {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("「○分前」の通知").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                                    Chips(items: EventAction.allCases,
-                                          current: EventAction(rawValue: store.state.defaultReminderAction) ?? .alarm) { a in
-                                        store.setDefaultReminderAction(a)
-                                    } label: { $0.label }
-                                }
-                            }
+                            DefaultActionRows()
                             // タイトルコード
                             IconRow("tag.fill") {
                                 let tc = store.state.titleCodes
@@ -1020,6 +1002,32 @@ struct IconBtn: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 17)).foregroundStyle(NightTheme.indigo)
+        }
+    }
+}
+
+/// 鳴らし方の既定の2行 (#224)
+struct DefaultActionRows: View {
+    @EnvironmentObject var store: Store
+
+    var body: some View {
+        IconRow("alarm.fill") {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("予定の開始").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                Chips(items: EventAction.allCases,
+                      current: EventAction(rawValue: store.state.defaultStartAction) ?? .alarm) { a in
+                    store.setDefaultStartAction(a)
+                } label: { $0.label }
+            }
+        }
+        IconRow("bell.fill") {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("「○分前」の通知").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                Chips(items: EventAction.allCases,
+                      current: EventAction(rawValue: store.state.defaultReminderAction) ?? .alarm) { a in
+                    store.setDefaultReminderAction(a)
+                } label: { $0.label }
+            }
         }
     }
 }

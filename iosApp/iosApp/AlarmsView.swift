@@ -391,16 +391,19 @@ struct AlarmEditView: View {
 /// 休止日チップ等の簡易フロー (横並び→折返し)
 struct FlowChips<Item: Hashable, Content: View>: View {
     let items: [Item]
+    var spacing: CGFloat = 6
     @ViewBuilder let content: (Item) -> Content
     var body: some View {
         // iOS16+ Layout プロトコルで簡易フロー。件数は最大でも数十なので Lazy 不要。
-        _FlowLayout {
+        _FlowLayout(spacing: spacing) {
             ForEach(items, id: \.self) { content($0) }
         }
     }
 }
 
 struct _FlowLayout: Layout {
+    var spacing: CGFloat = 6
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         layout(proposal: proposal, subviews: subviews).size
     }
@@ -420,9 +423,9 @@ struct _FlowLayout: Layout {
                 s = CGSize(width: maxW, height: v.sizeThatFits(size).height)
             }
             // NOTE: 置く時の幅は測った時の幅と同じ値で来る。端数の差で改行の位置が変わらないよう 0.5 の余裕を置く
-            if x + s.width > maxW + 0.5 && x > 0 { x = 0; y += lineH + 6; lineH = 0 }
+            if x + s.width > maxW + 0.5 && x > 0 { x = 0; y += lineH + spacing; lineH = 0 }
             if let b = bounds { v.place(at: CGPoint(x: b.minX + x, y: b.minY + y), proposal: size) }
-            maxX = max(maxX, x + s.width); x += s.width + 6; lineH = max(lineH, s.height)
+            maxX = max(maxX, x + s.width); x += s.width + spacing; lineH = max(lineH, s.height)
         }
         return (CGSize(width: maxX, height: y + lineH), true)
     }

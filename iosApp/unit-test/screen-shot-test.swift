@@ -117,7 +117,7 @@ final class ScreenShotTests: XCTestCase {
         }
     }
 
-    /// 鳴らし方の3択の言葉 (#224)。開いたカレンダーの行と予定の詳細
+    /// 鳴らし方の3択の言葉 (#224 #326)。既定の2行・開いたカレンダーの行・畳んだ行・予定の詳細
     func testEventActionWords() async throws {
         engine.store.setCalendars([CalendarSource(id: "work", name: "仕事", accountName: "work@example.com", color: 0)])
         let start = Int64(Date().addingTimeInterval(3600).timeIntervalSince1970 * 1000)
@@ -126,6 +126,17 @@ final class ScreenShotTests: XCTestCase {
         for language in ["ja", "en"] {
             let locale = Locale(identifier: language)
             for (suffix, type) in [("normal", DynamicTypeSize.large), ("large-text", .accessibility2)] {
+                let defaults = VStack(spacing: 14) { DefaultActionRows() }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(NightTheme.nightSurface)
+                try await shoot(
+                    "default-action-\(language)-\(suffix)",
+                    defaults.environment(\.locale, locale).dynamicTypeSize(type), width: 360, height: 500)
+                try await shoot(
+                    "calendar-row-folded-\(language)-\(suffix)",
+                    SettingsView().environment(\.locale, locale).dynamicTypeSize(type),
+                    width: 360, height: 2600, scrolledToEnd: true)
                 try await shoot(
                     "calendar-row-\(language)-\(suffix)",
                     SettingsView(startsWithExpandedCalendar: "work").environment(\.locale, locale).dynamicTypeSize(type),

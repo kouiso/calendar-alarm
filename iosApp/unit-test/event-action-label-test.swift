@@ -43,4 +43,35 @@ final class EventActionLabelTests: XCTestCase {
             }
         }
     }
+
+    private func size<V: View>(_ view: V, language: String, type: DynamicTypeSize, width: CGFloat) -> CGSize {
+        UIHostingController(rootView: view.environment(\.locale, Locale(identifier: language)).dynamicTypeSize(type))
+            .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
+    }
+
+    /// 予定の詳細の3択は、標準の文字では横1列に並べた時と同じ大きさのまま (幅 360pt から余白と印を除いて 284pt)
+    func testDetailChipsStayOnOneRowAtStandardText() {
+        for language in ["ja", "en"] {
+            let row = HStack(spacing: 8) {
+                ForEach(EventAction.allCases, id: \.self) { a in
+                    Text(a.label).font(NightTheme.font(12, weight: .medium)).padding(.horizontal, 12).padding(.vertical, 7)
+                }
+            }
+            let expected = size(row, language: language, type: .large, width: 284)
+            let actual = size(EventActionChips(current: .alarm) { _ in }, language: language, type: .large, width: 284)
+            XCTAssertEqual(actual.width, expected.width, accuracy: 1, language)
+            XCTAssertEqual(actual.height, expected.height, accuracy: 1, language)
+        }
+    }
+
+    /// 大きい文字では札ごと次の行へ送り、幅からはみ出さない
+    func testDetailChipsWrapAtLargeText() {
+        for language in ["ja", "en"] {
+            let chips = EventActionChips(current: .alarm) { _ in }
+            let large = size(chips, language: language, type: .accessibility2, width: 284)
+            let oneRow = size(chips, language: language, type: .accessibility2, width: 5000)
+            XCTAssertLessThanOrEqual(large.width, 285, language)
+            XCTAssertGreaterThan(large.height, oneRow.height, language)
+        }
+    }
 }
