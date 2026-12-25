@@ -188,6 +188,34 @@ final class ScreenShotTests: XCTestCase {
         }
     }
 
+    /// 日付と時刻の出し方 (#294) と設定の言葉 (#295)。言葉と時刻は、試験を流す端末の言語で出る
+    func testDateAndTimeText() async throws {
+        engine.store.setCalendars([CalendarSource(id: "work", name: "仕事", accountName: "work@example.com", color: 0)])
+        let noon = try XCTUnwrap(Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date().addingTimeInterval(86_400)))
+        let events = [(-2, "朝の打ち合わせ"), (1, "歯科検診"), (3, "買い物")].map { hour, title in
+            let start = Int64(noon.addingTimeInterval(TimeInterval(hour * 3600)).timeIntervalSince1970 * 1000)
+            return CalendarEventDTO(id: title, calendarId: "work", title: title, startMillis: start, endMillis: start + 3_600_000, allDay: false)
+        }
+        engine.store.setLastEvents(events)
+        _ = engine.store.upsertAlarm(StandaloneAlarmDTO(hour: 6, minute: 30, label: "起きる", repeatMode: "ONCE"))
+        engine.store.addExtraReminderOffset(1530)
+        let shown = events.map { DisplayEvent(event: $0, calendarName: "仕事", calendarColor: 0, muted: false, effectiveMinutes: 0) }
+        for (suffix, type) in [("normal", DynamicTypeSize.large), ("large-text", .accessibility2)] {
+            try await shoot("date-agenda-\(suffix)", AgendaView().dynamicTypeSize(type), width: 360)
+            try await shoot("date-alarms-\(suffix)", AlarmsView().dynamicTypeSize(type), width: 360)
+            try await shoot(
+                "date-detail-\(suffix)", EventDetailSheet(display: shown[1], weather: nil, weatherAt: nil).dynamicTypeSize(type), width: 360)
+            try await shoot("date-timeline-\(suffix)", ScrollViewReader { proxy in
+                ScrollView {
+                    DayTimelineViewIOS(date: noon, events: shown, calendarColor: { _ in .blue }, onSelect: { _ in }, pageScroll: proxy)
+                }
+            }.dynamicTypeSize(type), width: 360)
+            try await shoot("settings-top-\(suffix)", SettingsView().dynamicTypeSize(type), width: 360, height: 2600)
+            try await shoot("settings-end-\(suffix)", SettingsView().dynamicTypeSize(type), width: 360, height: 2600, scrolledToEnd: true)
+            try await shoot("settings-reminder-\(suffix)", ExtraReminderSheet(existing: [], onAdd: { _ in }).dynamicTypeSize(type), width: 360)
+        }
+    }
+
     /// 予定の画面の ↻ と下の知らせ (#222)
     func testManualSyncFeedback() async throws {
         let messages: [(String, LocalizedStringResource)] = [

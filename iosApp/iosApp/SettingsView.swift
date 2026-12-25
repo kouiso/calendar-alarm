@@ -601,7 +601,7 @@ struct SettingsView: View {
                 Divider().padding(.vertical, 8)
                 // 鳴らない時の最終確認: 10秒後に実際に鳴らして経路全体を確かめる。全部 OK の時も出す
                 TestRingButton {
-                    await engine.bookTimer(durationMillis: TestRingButton.delayMillis, label: "テスト鳴動")
+                    await engine.bookTimer(durationMillis: TestRingButton.delayMillis, label: String(localized: "テスト鳴動"))
                 } onRefused: {
                     toast.show($0)
                 }
@@ -946,17 +946,18 @@ struct RingLogRow: View {
     let entry: AuditEntry
 
     var body: some View {
-        let (label, fg, bg): (String, Color, Color) = {
+        let (label, fg, bg): (LocalizedStringKey, Color, Color) = {
             switch entry.type {
-            case "DISMISS", "DISMISS_OFFAPP": return ("停止", NightTheme.statusOk, NightTheme.statusOk.opacity(0.14))
+            case "DISMISS", "DISMISS_OFFAPP": return ("停止（記録）", NightTheme.statusOk, NightTheme.statusOk.opacity(0.14))
             case "MISSED": return ("鳴らず", NightTheme.statusWarn, NightTheme.statusWarnBackground)
-            default: return ("スヌーズ", .secondary, NightTheme.surfaceVariant)
+            default: return ("スヌーズ（記録）", .secondary, NightTheme.surfaceVariant)
             }
         }()
         HStack(spacing: 8) {
             Text(DateText.dateTime(.shortDate, millis: entry.triggerAtMillis ?? entry.atMillis))
                 .font(NightTheme.font(12)).foregroundStyle(.secondary)
-                .frame(width: 92, alignment: .leading)
+                .lineLimit(1)
+                .frame(width: DateText.is24Hour() ? 92 : 112, alignment: .leading)
             Text(label)
                 .font(NightTheme.font(11, weight: .semibold))
                 .foregroundStyle(fg)
@@ -1233,13 +1234,17 @@ enum PreviewClock {
 
     /// 例の予定で鳴る時刻の並び。shared の SettingsPreview.ringTimes と同じ規則
     /// (アプリと Google の両方、同じ時刻は1つにまとめ、早い順)。googleMinutesBefore が nil なら Google では鳴らさない
-    static func ringTimesLabel(eventMinute: Int, appMinutesBefore: Int, googleMinutesBefore: Int?) -> String {
+    static func ringTimesLabel(eventMinute: Int, appMinutesBefore: Int, googleMinutesBefore: Int?,
+                               bundle: Bundle = .main, locale: Locale = .current) -> String {
         var sources: [Int: [String]] = [:]
-        sources[eventMinute - appMinutesBefore, default: []].append("アプリ")
+        sources[eventMinute - appMinutesBefore, default: []].append(String(localized: "アプリ", bundle: bundle))
         if let g = googleMinutesBefore { sources[eventMinute - g, default: []].append("Google") }
         return sources.keys.sorted()
-            .map { "\(clock($0))（\(sources[$0]!.joined(separator: "・"))）" }
-            .joined(separator: "・")
+            .map { minute in
+                let names = (sources[minute] ?? []).joined(separator: String(localized: "・（出どころの区切り）", bundle: bundle))
+                return String(localized: "\(clock(minute, locale: locale))（\(names)）", bundle: bundle)
+            }
+            .joined(separator: String(localized: "・（時刻の区切り）", bundle: bundle))
     }
 }
 
@@ -1284,19 +1289,21 @@ struct RingTimesCard: View {
 }
 
 /// オフセットの表示名 (20分前 / 2時間前 / 1日前 など)。競合の D:H:M 表記と同じ粒度 (#143)
-func reminderOffsetLabel(_ minutes: Int) -> String {
+func reminderOffsetLabel(_ minutes: Int, bundle: Bundle = .main) -> String {
     let d = minutes / 1440
     let h = (minutes % 1440) / 60
     let m = minutes % 60
     var parts: [String] = []
-    if d > 0 { parts.append("\(d)日") }
-    if h > 0 { parts.append("\(h)時間") }
-    if m > 0 || parts.isEmpty { parts.append("\(m)分") }
-    return parts.joined() + "前"
+    if d > 0 { parts.append(String(localized: "\(d)日", bundle: bundle)) }
+    if h > 0 { parts.append(String(localized: "\(h)時間", bundle: bundle)) }
+    if m > 0 || parts.isEmpty { parts.append(String(localized: "\(m)分", bundle: bundle)) }
+    // WHY: 日本語は詰めて並べ、英語は空白でつなぐ
+    let amount = parts.dropFirst().reduce(parts[0]) { String(localized: "\($0)\($1)", bundle: bundle) }
+    return String(localized: "\(amount)前", bundle: bundle)
 }
 
 /// 共通リマインダーの追加シート: 競合の DAYS:HRS:MIN ホイール相当 (#143)
-private struct ExtraReminderSheet: View {
+struct ExtraReminderSheet: View {
     let existing: [Int]
     let onAdd: (Int) -> Void
     @Environment(\.dismiss) private var dismiss

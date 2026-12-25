@@ -75,3 +75,56 @@ final class SettingsSoundLocalizationTests: XCTestCase {
         XCTAssertEqual(try english("%@ に鳴る予定でした"), "Was due to ring at %@")
     }
 }
+
+/// 設定画面の文言が英語でも出ること (#295)
+final class SettingsLocalizationTests: XCTestCase {
+    private func bundle(_ language: String) throws -> Bundle {
+        let path = try XCTUnwrap(Bundle(for: Engine.self).path(forResource: language, ofType: "lproj"), "\(language) の翻訳が無い")
+        return try XCTUnwrap(Bundle(path: path))
+    }
+
+    func testSettingsLabelsHaveEnglish() throws {
+        let keys = [
+            "アラームをすべてミュート", "止めた後に予定を確認する", "予定一覧に週番号を出す", "メイン画面に次のアラームを出す", "例: 東京",
+            "鳴らす予定の種類", "「予定なし」にした予定", "カレンダーの通知設定を使う", "全イベントへの追加リマインダー", "＋ 追加",
+            "カレンダー権限が必要", "鳴動の状態", "鳴動の状態: %@", "足りない", "未許可", "権限画面を開く", "鳴らない時の診断", "テスト鳴動",
+            "最近の鳴動", "すべて見る", "まだ記録がありません", "鳴動の記録", "端末のカレンダー", "使う", "このアカウントの予定で鳴らす", "鳴る時刻",
+            "日", "時間", "分", "追加", "やめる", "同じ時刻はすでに登録済みです", "追加リマインダー", "インディゴ", "琥珀", "森", "海", "薔薇", "紫", "墨",
+            "空", "橙", "桜", "テストで鳴らす（10秒後）", "確認した",
+        ]
+        for key in keys {
+            XCTAssertNotEqual(try english(key), "__missing__", "\(key) に英語の訳が無い")
+        }
+    }
+
+    /// 鳴動の記録は、操作の「停止」「スヌーズ」と同じ日本語でも、英語では済んだ形で出す
+    func testRingLogLabelsSayWhatHappened() throws {
+        let ja = try bundle("ja")
+        XCTAssertEqual(ja.localizedString(forKey: "停止（記録）", value: nil, table: nil), "停止")
+        XCTAssertEqual(ja.localizedString(forKey: "スヌーズ（記録）", value: nil, table: nil), "スヌーズ")
+        XCTAssertEqual(try english("停止（記録）"), "Stopped")
+        XCTAssertEqual(try english("スヌーズ（記録）"), "Snoozed")
+        XCTAssertEqual(try english("鳴らず"), "Missed")
+    }
+
+    func testReminderOffsetIsJoinedPerLanguage() throws {
+        XCTAssertEqual(reminderOffsetLabel(1530, bundle: try bundle("ja")), "1日1時間30分前")
+        XCTAssertEqual(reminderOffsetLabel(1530, bundle: try bundle("en")), "1 d 1 h 30 min before")
+        XCTAssertEqual(reminderOffsetLabel(20, bundle: try bundle("ja")), "20分前")
+        XCTAssertEqual(reminderOffsetLabel(20, bundle: try bundle("en")), "20 min before")
+        XCTAssertEqual(reminderOffsetLabel(0, bundle: try bundle("en")), "0 min before")
+    }
+
+    func testRingTimesExampleIsWrittenPerLanguage() throws {
+        func label(_ language: String, _ region: String, app: Int) throws -> String {
+            PreviewClock.ringTimesLabel(
+                eventMinute: 540, appMinutesBefore: app, googleMinutesBefore: 5,
+                bundle: try bundle(language), locale: Locale(identifier: region)
+            ).replacingOccurrences(of: "\u{202f}", with: " ")
+        }
+        XCTAssertEqual(try label("ja", "ja_JP", app: 10), "8:50（アプリ）・8:55（Google）")
+        XCTAssertEqual(try label("ja", "ja_JP", app: 5), "8:55（アプリ・Google）")
+        XCTAssertEqual(try label("en", "en_US", app: 10), "8:50 AM (App) · 8:55 AM (Google)")
+        XCTAssertEqual(try label("en", "en_US", app: 5), "8:55 AM (App, Google)")
+    }
+}

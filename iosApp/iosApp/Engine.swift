@@ -1276,8 +1276,9 @@ final class Engine: ObservableObject {
         let left = StopConfirmRuleBridge.minutesUntilStart(eventStartMillis, nowMillis: nowMillis)
         let content = UNMutableNotificationContent()
         content.title = title
-        content.body = (left > 0 ? "開始まであと\(left)分。" : "もう始まっています。")
-            + "「確認した」を押すまで、\(StopConfirmRuleBridge.reringMinutes)分後にもう一度鳴ります"
+        let start = left > 0 ? String(localized: "開始まであと\(left)分。") : String(localized: "もう始まっています。")
+        let rering = String(localized: "「確認した」を押すまで、\(StopConfirmRuleBridge.reringMinutes)分後にもう一度鳴ります")
+        content.body = String(localized: "\(start)\(rering)")
         content.categoryIdentifier = Self.stopConfirmCategory
         content.interruptionLevel = .timeSensitive
         content.userInfo = ["stopConfirmRoot": root]

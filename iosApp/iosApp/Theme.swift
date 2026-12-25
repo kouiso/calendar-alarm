@@ -111,16 +111,16 @@ enum AppPalette: String, CaseIterable {
 
     var label: String {
         switch self {
-        case .indigo: return "インディゴ"
-        case .amber: return "琥珀"
-        case .forest: return "森"
-        case .ocean: return "海"
-        case .rose: return "薔薇"
-        case .violet: return "紫"
-        case .mono: return "墨"
-        case .sky: return "空"
-        case .orange: return "橙"
-        case .sakura: return "桜"
+        case .indigo: return String(localized: "インディゴ")
+        case .amber: return String(localized: "琥珀")
+        case .forest: return String(localized: "森")
+        case .ocean: return String(localized: "海")
+        case .rose: return String(localized: "薔薇")
+        case .violet: return String(localized: "紫")
+        case .mono: return String(localized: "墨")
+        case .sky: return String(localized: "空")
+        case .orange: return String(localized: "橙")
+        case .sakura: return String(localized: "桜")
         }
     }
 
