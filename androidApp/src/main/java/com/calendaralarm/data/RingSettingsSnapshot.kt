@@ -101,7 +101,7 @@ internal class RingSettingsSnapshot(context: Context) {
         if (!prefs.contains(KEY_SNOOZE)) return base
         return Fields(
             defaultSnoozeMinutes = prefs.getInt(KEY_SNOOZE, base.defaultSnoozeMinutes),
-            snoozePresets = prefs.getString(KEY_PRESETS, null).toCsvIntList().ifEmpty { base.snoozePresets },
+            snoozePresets = prefs.getString(KEY_PRESETS, null)?.toCsvIntList() ?: base.snoozePresets,
             alarmVolumePercent = prefs.getInt(KEY_VOLUME, base.alarmVolumePercent),
             volumeCrescendo = prefs.getBoolean(KEY_CRESCENDO, base.volumeCrescendo),
             vibrateWhileRinging = prefs.getBoolean(KEY_VIBRATE, base.vibrateWhileRinging),

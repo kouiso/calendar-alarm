@@ -516,8 +516,12 @@
     <string name="settings_ring_timing_follow_preview">Rings at %1$s (with a 5-minute notification)</string>
     <string name="settings_ring_timing_follow_hint">Each event rings only at its calendar notification times. Events with no notification ring at the start time. Calendars or events where you chose a time ring at that time</string>
     <string name="settings_ring_times_follow_desc">Rings only at your calendar notification times. Events with no notification ring at the start time.</string>
-    <string name="settings_snooze_title">Snooze length</string>
+    <string name="settings_snooze_title">Usual snooze</string>
     <string name="settings_snooze_presets_title">Snooze choices on the ringing screen</string>
+    <string name="settings_snooze_presets_note">When an alarm rings, you can choose how many minutes until it rings again (up to %1$d).</string>
+    <string name="settings_snooze_presets_over">The ringing screen shows the %1$d shortest.</string>
+    <string name="settings_snooze_presets_none">With none selected, the ringing screen does not show \"Choose snooze time\".</string>
+    <string name="settings_snooze_presets_large">While \"Large buttons on the ringing screen\" is on, these choices are not shown there.</string>
     <string name="settings_theme_title">Theme</string>
     <string name="settings_title_codes_title">Title codes</string>
     <string name="settings_invite_filter_title">Which invitations ring, by your reply</string>

@@ -140,6 +140,12 @@ class RingSettingsSnapshotTest {
     }
 
     @Test
+    fun `スヌーズの分数を全部外した事は、ロック中の写しでも空のまま`() {
+        writeSnapshot(custom.copy(snoozePresets = emptyList()))
+        assertEquals(emptyList<Int>(), RingSettingsSnapshot(context).read().snoozePresets)
+    }
+
+    @Test
     fun `写しは端末保護領域に置き、アカウントのメールアドレスを含まない`() {
         writeSnapshot(custom.copy(googleAccountEmails = setOf("someone@example.com")))
         val device = DeviceStorage.deviceContext(context).getSharedPreferences("ring_settings", Context.MODE_PRIVATE)

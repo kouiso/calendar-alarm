@@ -79,7 +79,7 @@ struct SettingsView: View {
                                             // 「カレンダーの通知設定を使う」を切ると通知の時刻では鳴らないので、注記も出さない
                                             note: store.state.importEventReminders ? "＋ カレンダーの通知（重なれば1回）" : nil)
                             }
-                            Text("スヌーズの長さ")
+                            Text("いつものスヌーズ")
                                 .font(NightTheme.font(13, weight: .semibold))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             IconRow("zzz") {
@@ -90,24 +90,8 @@ struct SettingsView: View {
                             PreviewLine(sample: "6:30 に鳴ってスヌーズ",
                                         result: "\(PreviewClock.clock(6 * 60 + 30 + store.state.defaultSnoozeMinutes)) にもう一度",
                                         note: nil)
-                            // 鳴動画面の「スヌーズ時間を選ぶ」に並ぶ分数 (Android の snoozePresets と同じ選択肢)
                             IconRow("list.bullet") {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("鳴動画面で選べるスヌーズ")
-                                        .font(NightTheme.font(12)).foregroundStyle(.secondary)
-                                    FlowChips(items: SnoozePresets.choices) { m in
-                                        let on = store.state.snoozePresets.contains(m)
-                                        Button { store.toggleSnoozePreset(m) } label: {
-                                            Text("\(m)分")
-                                                .font(NightTheme.font(11, weight: .medium))
-                                                .padding(.horizontal, 9).padding(.vertical, 6)
-                                                .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
-                                                .foregroundStyle(on ? NightTheme.indigo : .secondary)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .accessibilityAddTraits(on ? .isSelected : [])
-                                    }
-                                }
+                                SnoozePresetSection(selected: store.state.snoozePresets) { store.toggleSnoozePreset($0) }
                                 Spacer(minLength: 0)
                             }
                             IconRow("sun.max.fill") {
@@ -1081,6 +1065,53 @@ struct MultiChips<T: Hashable>: View {
                 }.buttonStyle(.plain)
             }
         }
+    }
+}
+
+/// 鳴動画面で選べるスヌーズ (#217)。選んだ分数が鳴動画面に出ない時は、その理由を札の下に出す
+struct SnoozePresetSection: View {
+    let selected: [Int]
+    let onToggle: (Int) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("鳴動画面で選べるスヌーズ").font(NightTheme.font(13, weight: .semibold))
+            note("鳴った時に、あと何分後にもう一度鳴らすかを選べます（\(SnoozePresets.maxOnRingingScreen)つまで）。")
+            FlowChips(items: SnoozePresets.choices) { m in
+                let on = selected.contains(m)
+                Button { onToggle(m) } label: {
+                    Text("\(m)分")
+                        .font(NightTheme.font(11, weight: .medium))
+                        .padding(.horizontal, 9).padding(.vertical, 6)
+                        .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
+                        .foregroundStyle(on ? NightTheme.indigo : .secondary)
+                }
+                .buttonStyle(SnoozeChipStyle())
+                .disabled(!on && !SnoozePresets.canAdd(selected))
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+            if selected.isEmpty {
+                note("1つも選んでいない時は、鳴動画面に「スヌーズ時間を選ぶ」を出しません。")
+            }
+            if SnoozePresets.isOverLimit(selected) {
+                note("鳴動画面に出るのは、小さい方から\(SnoozePresets.maxOnRingingScreen)つです。")
+            }
+        }
+    }
+
+    private func note(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(NightTheme.font(11)).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// WHY: 押せない札を薄くする。.plain の薄さは OS 任せなので、ここで決める
+private struct SnoozeChipStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)
     }
 }
 

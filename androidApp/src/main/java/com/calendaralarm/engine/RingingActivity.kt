@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.sp
 import com.calendaralarm.CalendarAlarmApp
 import com.calendaralarm.R
 import com.calendaralarm.shared.logic.SlideToStopRule
+import com.calendaralarm.shared.logic.SnoozePresetChoices
 import com.calendaralarm.shared.model.CurrentWeather
 import com.calendaralarm.ui.WeatherBackdrop
 import com.calendaralarm.ui.theme.OutfitFontFamily
@@ -157,7 +158,8 @@ class RingingActivity : ComponentActivity() {
                     }
                     val presets by app.container.settings.ringFlow
                         .map { it.snoozePresets }
-                        .collectAsState(initial = listOf(instance?.snoozeMinutes ?: 10))
+                        // WHY: 読み終わるまでの間に「スヌーズ時間を選ぶ」を出すと、全部外した人の画面にも一瞬出て押せてしまう
+                        .collectAsState(initial = emptyList())
                     val largeButtons by app.container.settings.ringFlow
                         .map { it.largeButtons }
                         .collectAsState(initial = false)
@@ -590,7 +592,7 @@ internal fun RingingScreen(
                 }
                 if (presetsOpen) {
                     Spacer(Modifier.height(RingingSlideSpec.ACTS_GAP_DP.dp))
-                    SnoozeChips(snoozePresets.take(6), onSnoozeAt)
+                    SnoozeChips(SnoozePresetChoices.onRingingScreen(snoozePresets), onSnoozeAt)
                 }
             }
             Spacer(Modifier.height(if (largeButtons) RingingSlideSpec.LARGE_BUTTON_GAP_DP.dp else RingingSlideSpec.STOP_GAP_DP.dp))

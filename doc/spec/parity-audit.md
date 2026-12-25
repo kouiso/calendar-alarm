@@ -22,7 +22,7 @@ SBI GitHub Issue #76（決定4）。対象は `doc/spec/kmp-replacement.md` の 
 | F-4 カスタム音（既定音） | あり | あり（#101） | A `data/SettingsRepository.kt` `defaultSoundUri` / I `AlarmSoundLibrary.swift`（Library/Sounds へ caf で取り込み、`AlertSound.named` で予約）、`SettingsView.swift` アラーム音の行 |
 | F-4 一括ミュート | あり | あり | A `data/SettingsRepository.kt` `muteAll` / I `SettingsView.swift:54-55` 「アラームをすべてミュート」 |
 | F-5 スヌーズ（鳴動画面から） | あり | あり | A `engine/RingingActivity.kt:138-139` `onSnooze`,`onSnoozeAt` / I `RingingView.swift:80`, `AlarmKitScheduler.swift:158` |
-| F-5 スヌーズ間隔の設定 | あり（5/10/15/30/45/60） | あり（#107。既定 5/10/15/30/45/60、設定で 1〜90 分から選ぶ） | A `ui/SettingsScreen.kt:1056`, `data/SettingsRepository.kt` `snoozePresets` / I `Store.swift` `SnoozePresets`, `SettingsView.swift:56-77` 「鳴動画面で選べるスヌーズ」, `RingingView.swift:114` `snoozePresets.prefix(6)`。`SettingsView.swift:24` の `snoozeOptions = [5, 10, 15]` は「既定のスヌーズ」の行で、鳴動画面の選択肢とは別 |
+| F-5 スヌーズ間隔の設定 | あり（5/10/15/30/45/60） | あり（#107。既定 5/10/15/30/45/60、設定で 1〜90 分から6つまで選ぶ。決まりは shared の `SnoozePresetChoices`, #217） | A `ui/SettingsScreen.kt:1056`, `data/SettingsRepository.kt` `snoozePresets` / I `Store.swift` `SnoozePresets`, `SettingsView.swift:56-77` 「鳴動画面で選べるスヌーズ」, `RingingView.swift:114` `SnoozePresets.onRingingScreen`。`SettingsView.swift:24` の `snoozeOptions = [5, 10, 15]` は「既定のスヌーズ」の行で、鳴動画面の選択肢とは別 |
 | F-6 単発・曜日繰り返しアラーム | あり | あり | A `ui/AlarmEditScreen.kt:121,382` / I `AlarmsView.swift:123-126` |
 | F-7 例外日 | あり | あり | A `ui/AlarmEditScreen.kt:100,284` / I `AlarmsView.swift:90,231` |
 | F-8 天気（場所→5日予報） | あり | あり | A `ui/AgendaScreen.kt:290`, `S weather/WeatherApi.kt:44` / I `AgendaView.swift:8-9`, `WeatherService.swift` |

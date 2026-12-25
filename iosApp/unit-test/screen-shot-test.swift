@@ -100,6 +100,23 @@ final class ScreenShotTests: XCTestCase {
         }
     }
 
+    /// 鳴動画面で選べるスヌーズ (#217)。6つ・上限を入れる前の9つ・0件
+    func testSnoozePresetSection() async throws {
+        for language in ["ja", "en"] {
+            let states: [(String, [Int])] = [("six", SnoozePresets.defaults), ("nine", SnoozePresets.choices), ("none", [])]
+            for (state, selected) in states {
+                let section = SnoozePresetSection(selected: selected) { _ in }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(NightTheme.nightSurface)
+                    .environment(\.locale, Locale(identifier: language))
+                try await shoot("snooze-\(language)-\(state)-light", section, width: 360, height: 400)
+                try await shoot("snooze-\(language)-\(state)-dark", section, width: 360, height: 400, style: .dark)
+                try await shoot("snooze-\(language)-\(state)-large-text", section.dynamicTypeSize(.accessibility2), width: 360, height: 700)
+            }
+        }
+    }
+
     func testSettingsThemeMark() async throws {
         for theme in ["default", "indigo"] {
             engine.store.setThemeId(theme)

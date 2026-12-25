@@ -97,7 +97,7 @@ class RingingBoardShotTest(private val lang: String, private val night: String) 
         scenario = ActivityScenario.launch(RingingActivity.intent(app, ID))
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() &&
-                compose.onAllNodesWithTag(if (large) LARGE_STOP_TAG else SLIDE_TRACK_TAG).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodesWithTag(if (large) LARGE_STOP_TAG else SNOOZE_CHOOSE_TAG).fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
     }

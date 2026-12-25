@@ -112,6 +112,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.calendaralarm.R
 import com.calendaralarm.data.AlarmRepository
@@ -124,6 +125,7 @@ import com.calendaralarm.shared.logic.DefaultTitle
 import com.calendaralarm.shared.logic.NoticeCheck
 import com.calendaralarm.shared.logic.RingRecord
 import com.calendaralarm.shared.logic.SettingsPreview
+import com.calendaralarm.shared.logic.SnoozePresetChoices
 import com.calendaralarm.shared.logic.WeekCalendar
 import com.calendaralarm.shared.model.CalendarSource
 import com.calendaralarm.shared.model.EventAction
@@ -254,32 +256,9 @@ fun SettingsScreen(
                                 .takeIf { prefs?.importEventReminders != false },
                         )
                     }
-                    // スヌーズ
-                    SettingHeading(stringResource(R.string.settings_snooze_title))
-                    IconChipRow(Icons.Default.Snooze) {
-                        listOf(5, 10, 15).forEach { m ->
-                            FilterChip(
-                                selected = (prefs?.defaultSnoozeMinutes ?: 10) == m,
-                                onClick = { scope.launch { settings.setDefaultSnoozeMinutes(m) } },
-                                label = { Text(stringResource(R.string.unit_minutes_value, m), maxLines = 1) },
-                                modifier = Modifier.padding(end = 4.dp),
-                            )
-                        }
+                    DefaultSnoozeBlock(prefs?.defaultSnoozeMinutes ?: 10) { m ->
+                        scope.launch { settings.setDefaultSnoozeMinutes(m) }
                     }
-                    PreviewLine(
-                        stringResource(
-                            R.string.settings_preview_sample_snooze,
-                            DateTimeText.clock(LocalContext.current, SettingsPreview.SAMPLE_ALARM_MINUTE),
-                        ),
-                        stringResource(
-                            R.string.settings_preview_again_at,
-                            DateTimeText.clock(
-                                LocalContext.current,
-                                SettingsPreview.snoozeMinute(SettingsPreview.SAMPLE_ALARM_MINUTE, prefs?.defaultSnoozeMinutes ?: 10),
-                            ),
-                        ),
-                        null,
-                    )
                     // 天気。スイッチだけだと何の設定か分からないので名前を付ける (#482)
                     IconSettingRow(Icons.Default.WbSunny) {
                         Text(stringResource(R.string.settings_weather_title), style = MaterialTheme.typography.bodyMedium)
@@ -1577,21 +1556,8 @@ private fun RingingCard(
                 }
             }
             SoundSelectionFailedBanner(soundSelectionFailed, Modifier.padding(top = 8.dp))
-            // スヌーズプリセット (鳴動画面の +N分 ボタンに出る一覧)
-            SettingHeading(stringResource(R.string.settings_snooze_presets_title))
-            IconChipRow(Icons.Default.Snooze) {
-                listOf(1, 5, 10, 15, 20, 30, 45, 60, 90).forEach { m ->
-                    val on = m in p.snoozePresets
-                    FilterChip(
-                        selected = on,
-                        onClick = {
-                            val next = if (on) p.snoozePresets - m else (p.snoozePresets + m).sorted()
-                            scope.launch { settings.setSnoozePresets(next) }
-                        },
-                        label = { Text(stringResource(R.string.unit_minutes_value, m), maxLines = 1) },
-                        modifier = Modifier.padding(end = 4.dp),
-                    )
-                }
+            SnoozePresetBlock(p.snoozePresets, p.largeButtons) { next ->
+                scope.launch { settings.setSnoozePresets(next) }
             }
             IconSettingRow(Icons.Default.TrendingUp) {
                 Text(
@@ -2164,6 +2130,68 @@ internal fun LargeButtonsRow(checked: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
+/** いつものスヌーズ。鳴動画面の大きいボタンと、新しいアラームの初期値になる1つを選ぶ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DefaultSnoozeBlock(selected: Int, onSelect: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        SettingHeading(stringResource(R.string.settings_snooze_title))
+        FlowRow {
+            listOf(5, 10, 15).forEach { m ->
+                FilterChip(
+                    selected = selected == m,
+                    onClick = { onSelect(m) },
+                    label = { Text(stringResource(R.string.unit_minutes_value, m), maxLines = 1) },
+                    modifier = Modifier.padding(end = 4.dp),
+                )
+            }
+        }
+        PreviewLine(
+            stringResource(
+                R.string.settings_preview_sample_snooze,
+                DateTimeText.clock(LocalContext.current, SettingsPreview.SAMPLE_ALARM_MINUTE),
+            ),
+            stringResource(
+                R.string.settings_preview_again_at,
+                DateTimeText.clock(
+                    LocalContext.current,
+                    SettingsPreview.snoozeMinute(SettingsPreview.SAMPLE_ALARM_MINUTE, selected),
+                ),
+            ),
+            null,
+            start = 0.dp,
+        )
+    }
+}
+
+/** 鳴動画面で選べるスヌーズ (#217)。選んだ分数が鳴動画面に出ない時は、その理由を札の下に出す */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SnoozePresetBlock(selected: List<Int>, largeButtons: Boolean, onChange: (List<Int>) -> Unit) {
+    val max = SnoozePresetChoices.MAX_ON_RINGING_SCREEN
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        SettingHeading(stringResource(R.string.settings_snooze_presets_title))
+        SettingHint(stringResource(R.string.settings_snooze_presets_note, max), start = 0.dp)
+        FlowRow {
+            SnoozePresetChoices.all.forEach { m ->
+                val on = m in selected
+                FilterChip(
+                    selected = on,
+                    onClick = { onChange(SnoozePresetChoices.toggled(selected, m)) },
+                    enabled = on || SnoozePresetChoices.canAdd(selected),
+                    label = { Text(stringResource(R.string.unit_minutes_value, m), maxLines = 1) },
+                    modifier = Modifier.padding(end = 4.dp),
+                )
+            }
+        }
+        if (selected.isEmpty()) SettingHint(stringResource(R.string.settings_snooze_presets_none), start = 0.dp)
+        if (SnoozePresetChoices.isOverLimit(selected)) {
+            SettingHint(stringResource(R.string.settings_snooze_presets_over, max), start = 0.dp)
+        }
+        if (largeButtons) SettingHint(stringResource(R.string.settings_snooze_presets_large), start = 0.dp)
+    }
+}
+
 internal const val CONFIRM_AFTER_STOP_ROW_TAG = "confirm-after-stop-row"
 
 /**
@@ -2374,21 +2402,21 @@ private fun MinutesBeforeLabel() {
 
 /** 設定の行に添える補足の一行 (#482) */
 @Composable
-private fun SettingHint(text: String) {
+private fun SettingHint(text: String, start: Dp = 32.dp) {
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 32.dp, bottom = 6.dp),
+        modifier = Modifier.padding(start = start, bottom = 6.dp),
     )
 }
 
 /** 例の1行。英語や大きい文字で入りきらない時は、文を潰さずに次の行へ折り返す (#288) */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PreviewLine(sample: String, result: String, note: String?) {
+private fun PreviewLine(sample: String, result: String, note: String?, start: Dp = 32.dp) {
     FlowRow(
-        Modifier.fillMaxWidth().padding(start = 32.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(start = start, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {

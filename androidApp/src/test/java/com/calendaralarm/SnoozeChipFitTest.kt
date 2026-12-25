@@ -107,7 +107,8 @@ class SnoozeChipFitTest(private val lang: String, private val fontScale: Float) 
         }
         scenario = ActivityScenario.launch(RingingActivity.intent(app, "tm:chip"))
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithTag(SLIDE_TRACK_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag(SLIDE_TRACK_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithTag(SNOOZE_CHOOSE_TAG).fetchSemanticsNodes().isNotEmpty()
         }
         val stopBefore = boundsOf(SemanticsMatcher.expectValue(SemanticsProperties.TestTag, SLIDE_TRACK_TAG))
         compose.onNodeWithTag(SNOOZE_CHOOSE_TAG).performClick()

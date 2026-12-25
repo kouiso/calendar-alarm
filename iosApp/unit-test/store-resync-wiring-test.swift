@@ -102,7 +102,7 @@ final class StoreResyncWiringTests: XCTestCase {
         store.setThemeId("ocean")
         store.setWeatherEnabled(false)
         store.setShowWeekNumbers(true)
-        store.toggleSnoozePreset(20)
+        store.toggleSnoozePreset(45)
         store.setAlarmSound(file: "wiring-test.caf", label: "wiring-test")
 
         XCTAssertEqual(reasons, [])

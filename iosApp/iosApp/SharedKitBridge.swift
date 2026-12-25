@@ -92,3 +92,29 @@ enum StopConfirmRuleBridge {
         Int(StopConfirmRule.shared.minutesUntilStart(eventStartMillis: eventStartMillis, nowMillis: nowMillis))
     }
 }
+
+/// 鳴動画面で選べるスヌーズの決まり (#217)。SharedKit の型はこのファイルの外に出さない
+enum SnoozePresetRuleBridge {
+    static var all: [Int] { swift(SnoozePresetChoices.shared.all) }
+    static var defaults: [Int] { swift(SnoozePresetChoices.shared.defaults) }
+    static var maxOnRingingScreen: Int { Int(SnoozePresetChoices.shared.MAX_ON_RINGING_SCREEN) }
+
+    static func canAdd(_ current: [Int]) -> Bool {
+        SnoozePresetChoices.shared.canAdd(current: kotlin(current))
+    }
+
+    static func isOverLimit(_ current: [Int]) -> Bool {
+        SnoozePresetChoices.shared.isOverLimit(current: kotlin(current))
+    }
+
+    static func toggled(_ current: [Int], _ minutes: Int) -> [Int] {
+        swift(SnoozePresetChoices.shared.toggled(current: kotlin(current), minutes: Int32(clamping: minutes)))
+    }
+
+    static func onRingingScreen(_ saved: [Int]) -> [Int] {
+        swift(SnoozePresetChoices.shared.onRingingScreen(saved: kotlin(saved)))
+    }
+
+    private static func kotlin(_ list: [Int]) -> [KotlinInt] { list.map { KotlinInt(int: Int32(clamping: $0)) } }
+    private static func swift(_ list: [KotlinInt]) -> [Int] { list.map { Int(truncating: $0) } }
+}

@@ -808,12 +808,12 @@
         }
       }
     },
-    "スヌーズの長さ": {
+    "いつものスヌーズ": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Snooze length"
+            "value": "Usual snooze"
           }
         }
       }
@@ -2070,6 +2070,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Snooze choices on the ringing screen"
+          }
+        }
+      }
+    },
+    "鳴った時に、あと何分後にもう一度鳴らすかを選べます（%lldつまで）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When an alarm rings, you can choose how many minutes until it rings again (up to %lld)."
+          }
+        }
+      }
+    },
+    "鳴動画面に出るのは、小さい方から%lldつです。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ringing screen shows the %lld shortest."
+          }
+        }
+      }
+    },
+    "1つも選んでいない時は、鳴動画面に「スヌーズ時間を選ぶ」を出しません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With none selected, the ringing screen does not show \"Choose snooze time\"."
           }
         }
       }

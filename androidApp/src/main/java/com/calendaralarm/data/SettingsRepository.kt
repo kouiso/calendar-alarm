@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.calendaralarm.CrashReporter.retryAfterRecording
 import com.calendaralarm.R
+import com.calendaralarm.shared.logic.SnoozePresetChoices
 import com.calendaralarm.shared.logic.WeekCalendar
 import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.shared.model.InviteFilter
@@ -151,7 +152,7 @@ class SettingsRepository(private val context: Context) {
         /** 全イベント共通の追加リマインダー (開始何分前かの分数リスト, #143)。 */
         val extraReminderOffsets: List<Int> = emptyList(),
         /** 鳴動画面のスヌーズプリセット (分)。 */
-        val snoozePresets: List<Int> = listOf(5, 10, 15, 30, 45, 60),
+        val snoozePresets: List<Int> = SnoozePresetChoices.defaults,
         /** アラーム音量。0以下はシステムの音量に追従、1〜100はアプリ固定音量。 */
         val alarmVolumePercent: Int = 0,
         /** 徐々に音量を上げるか。 */
@@ -238,8 +239,8 @@ class SettingsRepository(private val context: Context) {
             accountSettings = accountSettingsOf(p),
             importEventReminders = p[KEY_IMPORT_REMINDERS] ?: true,
             extraReminderOffsets = p[KEY_COMMON_REMINDERS].toCsvIntList(),
-            snoozePresets = (p[KEY_SNOOZE_PRESETS] ?: "5,10,15,30,45,60")
-                .toCsvList().mapNotNull { it.toIntOrNull() }.ifEmpty { listOf(10) },
+            // WHY: キーがあって空なのは、全部外した人。既定に戻すと、外した選択肢が鳴動画面に出る (#217)
+            snoozePresets = p[KEY_SNOOZE_PRESETS]?.toCsvIntList() ?: SnoozePresetChoices.defaults,
             alarmVolumePercent = p[KEY_ALARM_VOLUME] ?: 0,
             volumeCrescendo = p[KEY_VOL_CRESCENDO] ?: false,
             vibrateWhileRinging = p[KEY_VIBRATE] ?: true,

@@ -34,6 +34,7 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.Accessibilit
 import androidx.core.widget.TextViewCompat
 import com.calendaralarm.R
 import com.calendaralarm.shared.logic.SlideToStopRule
+import com.calendaralarm.shared.logic.SnoozePresetChoices
 import com.calendaralarm.ui.theme.AppPalette
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -389,8 +390,7 @@ object RingingOverlay {
                     )
                 }
             }
-            // 鳴動画面と同じく最大6個: それ以上は1行に詰まり分数が読めない。
-            for (m in snoozePresets.take(6)) {
+            for (m in SnoozePresetChoices.onRingingScreen(snoozePresets)) {
                 val chip = TextView(context).apply {
                     text = context.getString(R.string.ring_snooze_chip, m)
                     textSize = RingingSlideSpec.CHIP_TEXT_SP.toFloat()
