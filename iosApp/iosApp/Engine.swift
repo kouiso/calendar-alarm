@@ -275,13 +275,26 @@ final class Engine: ObservableObject {
     /// resync と同じ。できなかった時に、その理由が要る所で使う
     func resyncOutcome(reason: String) async -> ResyncOutcome {
         var outcome = ResyncOutcome.failed(.unread)
+        // WHY: 順番を待つ間に前の回が予約を変えると、この回は「変更はありません」になる。時計のずれでやり直した分も同じ
+        let changesBefore = bookingChanges
         await runExclusively {
             // WHY: 保存データを読めない間の空の状態で進むと、OS に入っている予約を「もう要らない」と見て取り消す
             guard self.store.loadIfUnread() else { return }
             outcome = await self.resyncNow(reason: reason)
         }
-        return outcome
+        guard case .done(var result) = outcome else { return outcome }
+        result.changed = bookingChanges != changesBefore
+        return .done(result)
     }
+
+    /// 予定ごとの指定を変えた後の再同期。その予定の予約まで直せたら true
+    func resyncAfterEventChange(_ instanceKey: String, reason: String) async -> Bool {
+        guard case .done(let result) = await resyncOutcome(reason: reason) else { return false }
+        return result.calendarRead && !result.refusedIds.contains { $0.hasPrefix("ev:\(instanceKey):") }
+    }
+
+    /// 再同期が OS の予約を入れた・取り消した回数
+    private var bookingChanges = 0
 
     struct ResyncResult: Sendable {
         /// NOTE: 時刻で比べると、同じミリ秒に入った前の resync の予約と区別できない
@@ -290,9 +303,9 @@ final class Engine: ObservableObject {
         let firstUnbookedMillis: [Int64: Int64]
         /// カレンダーの許可が無く、予定を読まずに終えたら false
         var calendarRead = true
-        /// OS に予約を断られた件数。枠待ちは入れない
-        var refusedCount = 0
-        /// 予約を入れた・入れ直した・取り消した回が1つでもあった
+        /// OS に予約を断られた回の id。通知だけの回も入れ、枠待ちは入れない
+        var refusedIds: Set<String> = []
+        /// 頼んでから終わるまでの間に、予約を入れた・入れ直した・取り消した回が1つでもあった
         var changed = false
     }
 
@@ -585,6 +598,7 @@ final class Engine: ObservableObject {
         }
         if !staleReqIds.isEmpty {
             notifications.removePending(staleReqIds)
+            bookingChanges += 1
             store.audit("NOTIFY_CANCEL", "\(staleReqIds.count)件")
         }
 
@@ -661,6 +675,7 @@ final class Engine: ObservableObject {
             await scheduler.cancel(instanceId: id, reservationId: store.state.scheduled[id]?.alarmKitId)
             store.removeScheduled(id)
             cancelledCount += 1
+            bookingChanges += 1
         }
 
         // toFireNow (過去だがグレース内): AlarmKit は過去日時を予約できないので、
@@ -672,12 +687,15 @@ final class Engine: ObservableObject {
         var scheduledCount = reservedAlarmCount ?? 0
         var refusedNow: [AlarmInstanceDTO] = []
         var bookedIds: Set<String> = []
-        var notifyChanged = !staleReqIds.isEmpty
+        var refusedNotifyIds: Set<String> = []
         for inst in plan.toFireNow where !settledMeanwhile(inst.id) {
             // NOTIFY 配信はアラーム予約ではなく即時通知に倒す
             if inst.delivery == EventAction.notify.rawValue {
-                deliverNotifyNow(inst)
-                notifyChanged = true
+                if await submitEventNotification(inst, atMillis: nil) {
+                    store.audit("NOTIFY", "\(inst.title)")
+                } else {
+                    refusedNotifyIds.insert(inst.id)
+                }
                 continue
             }
             let shifted = AlarmInstanceDTO(
@@ -699,6 +717,7 @@ final class Engine: ObservableObject {
                 store.putScheduled(ScheduledRecord(instance: inst, state: .pending, alarmKitId: r.id, soundFile: r.sound), reserved: true)
                 scheduledCount += 1
                 bookedIds.insert(inst.id)
+                bookingChanges += 1
             } catch {
                 refusedNow.append(inst)
                 store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
@@ -719,10 +738,11 @@ final class Engine: ObservableObject {
                 // NOTIFY は AlarmKit 枠を消費せず UN 通知として時刻指定で予約する。
                 // 発火時にアプリ側のコールバックは要らない — 記録は発火済み扱いで残し、
                 // 展開が同 id を再生しても terminalIds が蘇生を防ぐ。
-                scheduleEventNotification(inst, atMillis: inst.triggerAtMillis)
-                store.putScheduled(ScheduledRecord(instance: inst, state: .fired))
-                store.audit("NOTIFY_SCHED", "\(inst.title) @\(Self.hm(inst.triggerAtMillis))")
-                notifyChanged = true
+                if await submitEventNotification(inst, atMillis: inst.triggerAtMillis) {
+                    store.audit("NOTIFY_SCHED", "\(inst.title) @\(Self.hm(inst.triggerAtMillis))")
+                } else {
+                    refusedNotifyIds.insert(inst.id)
+                }
                 continue
             }
             // NOTE: 時刻だけ変わった予約は OS の中で置き換わり、枠は増えない。待たせると前の時刻で鳴る
@@ -736,6 +756,7 @@ final class Engine: ObservableObject {
                 store.putScheduled(ScheduledRecord(instance: inst, state: .pending, alarmKitId: r.id, soundFile: r.sound), reserved: true)
                 if !replaces { scheduledCount += 1 }
                 bookedIds.insert(inst.id)
+                bookingChanges += 1
             } catch {
                 refused.append(inst)
                 store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
@@ -774,8 +795,8 @@ final class Engine: ObservableObject {
             inst.standaloneAlarmId.map { ($0, inst.triggerAtMillis) }
         }
         return .done(ResyncResult(bookedIds: bookedIds, firstUnbookedMillis: Dictionary(unbooked, uniquingKeysWith: min),
-                                  calendarRead: calendarsOk, refusedCount: refusedNow.count + refused.count,
-                                  changed: cancelledCount > 0 || !bookedIds.isEmpty || notifyChanged))
+                                  calendarRead: calendarsOk,
+                                  refusedIds: refusedNotifyIds.union((refusedNow + refused).map { $0.id })))
     }
 
     /// 決着した行の状態。展開が同じ回をまた出しても鳴らさない
@@ -1470,15 +1491,8 @@ final class Engine: ObservableObject {
         return f.string(from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000))
     }
 
-    /// NOTIFY 配信: 期限切れ分はその場で通知を出す。
-    private func deliverNotifyNow(_ inst: AlarmInstanceDTO) {
-        scheduleEventNotification(inst, atMillis: nil)
-        store.putScheduled(ScheduledRecord(instance: inst, state: .fired))
-        store.audit("NOTIFY", "\(inst.title)")
-    }
-
-    /// 予定の「通知のみ」アクションの通知を出す (atMillis=nil なら即時)。
-    private func scheduleEventNotification(_ inst: AlarmInstanceDTO, atMillis: Int64?) {
+    /// 予定の「通知のみ」アクションの通知を出す (atMillis=nil なら即時)。OS が受け付けたら true
+    private func submitEventNotification(_ inst: AlarmInstanceDTO, atMillis: Int64?) async -> Bool {
         let content = UNMutableNotificationContent()
         content.title = inst.title
         content.body = inst.minutesBefore <= 0
@@ -1497,7 +1511,17 @@ final class Engine: ObservableObject {
         }
         let req = UNNotificationRequest(
             identifier: "notify-\(inst.id)", content: content, trigger: trigger)
-        notifications.add(req)
+        do {
+            // NOTE: 通知の許可が無いと UNError.notificationsNotAllowed を投げる
+            try await notifications.submit(req)
+        } catch {
+            // WHY: 断られた回を .fired で残すと使い切りに数えられ、許可を戻しても二度と予約されない
+            store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
+            return false
+        }
+        store.putScheduled(ScheduledRecord(instance: inst, state: .fired))
+        bookingChanges += 1
+        return true
     }
 
     /// MISSED になったアラームの通知 (通知権限がある時のみ実際に出る)。

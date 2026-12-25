@@ -316,8 +316,9 @@ internal fun MainScaffold(
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
-    ManualSyncSnackbarEffect(repository, snackbar, onFixPermission = { nav.navigate("permissions") { launchSingleTop = true } })
-    com.calendaralarm.ui.EventSwitchSnackbarEffect(repository, snackbar)
+    val openPermissions = { nav.navigate("permissions") { launchSingleTop = true } }
+    ManualSyncSnackbarEffect(repository, snackbar, onFixPermission = openPermissions)
+    com.calendaralarm.ui.EventSwitchSnackbarEffect(repository, snackbar, onFixPermission = openPermissions)
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },

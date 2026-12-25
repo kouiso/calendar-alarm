@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.shared.model.EventAction
+import com.calendaralarm.shared.model.EventOverride
 import com.calendaralarm.ui.AgendaList
 import com.calendaralarm.ui.AgendaScreen
 import com.calendaralarm.ui.DayTimelineView
@@ -490,7 +491,7 @@ class AgendaShapeTest {
 
     private fun showDetail(
         item: AlarmRepository.AgendaItem,
-        onOverride: (EventAction, Int?, List<Int>?) -> Unit = { _, _, _ -> },
+        onOverride: (EventOverride) -> Unit = {},
     ) = show {
         Column {
             EventDetailSheet(
@@ -502,8 +503,8 @@ class AgendaShapeTest {
 
     @Test
     fun 詳細の3択は切り替えの形() {
-        val calls = mutableListOf<Triple<EventAction, Int?, List<Int>?>>()
-        showDetail(AgendaBoardItems.meeting) { a, m, e -> calls += Triple(a, m, e) }
+        val calls = mutableListOf<EventOverride>()
+        showDetail(AgendaBoardItems.meeting) { calls += it }
         assertDp("高さ", 40f, buttonBounds("通知のみ").height.value)
         assertDp("左 22 と外の余白 2", 24f, buttonBounds("アラーム").left.value)
         assertDp("2段の間 6 と余白 2+2", 10f, (buttonBounds("15分前").top - buttonBounds("5分前").bottom).value)
@@ -516,7 +517,8 @@ class AgendaShapeTest {
         compose.onNode(hasText("通知のみ") and hasClickAction()).performClick()
         compose.onNode(hasText("30分前") and hasClickAction()).performClick()
         assertEquals(
-            listOf(Triple(EventAction.NOTIFY, 10, null), Triple(EventAction.NOTIFY, 30, null)),
+            "触った項目だけを渡す",
+            listOf(EventOverride(action = EventAction.NOTIFY), EventOverride(minutesBefore = 30)),
             calls.toList(),
         )
     }
@@ -535,7 +537,7 @@ class AgendaShapeTest {
     @Test
     fun 詳細の追加の札は高さ40で間8() {
         val calls = mutableListOf<List<Int>?>()
-        showDetail(AgendaBoardItems.meeting) { _, _, extra -> calls += extra }
+        showDetail(AgendaBoardItems.meeting) { touched -> calls += touched.extraOffsets }
         val start = buttonBounds("+開始時")
         val five = buttonBounds("+5分前")
         assertDp("高さ", 40f, start.height.value)

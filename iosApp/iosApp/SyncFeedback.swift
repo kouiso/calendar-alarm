@@ -27,12 +27,15 @@ struct ManualSyncStatus: Equatable {
         case .failed: next.phase = .failed
         // WHY: 許可が無い時の再同期は、予定を読まずに単発アラームだけを予約し直して終わる
         case .done(let result) where !result.calendarRead: next.phase = .noCalendarPermission
-        case .done(let result) where result.refusedCount > 0: next.phase = .refused
+        case .done(let result) where !result.refusedIds.isEmpty: next.phase = .refused
         case .done(let result): next = ManualSyncStatus(phase: .done, finishedAt: now, changed: result.changed)
         }
         return next
     }
 }
+
+/// 予定ごとの指定は保存したが、OS の予約まで直せなかった時の言葉。行のスイッチと詳細で使う
+let eventChangeNotBookedMessage: LocalizedStringResource = "変更は保存しましたが、アラームに反映できていません。"
 
 /// 手動の取り込み直しを1つずつ走らせ、結果を持つ。予定と設定の画面が同じ物を見る。
 /// NOTE: 再同期そのものは渡してもらう。Engine を作らずに、2度押しと失敗を試験で見るため

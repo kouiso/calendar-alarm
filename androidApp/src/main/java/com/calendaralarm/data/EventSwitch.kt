@@ -1,10 +1,14 @@
 package com.calendaralarm.data
 
+import com.calendaralarm.shared.model.EventOverride
+
 /** 予定の行のスイッチか詳細で、鳴らすかを変えた後の値。同じ予定をもう一度変えたら別の物になるので、比べる時は同じ物かで見る (#222) */
 class EventSwitch(
     val on: Boolean,
     /** 保存と再同期が終わるまで true */
     val saving: Boolean,
+    /** 変えた後の、この予定の指定 */
+    val override: EventOverride,
 )
 
 /** 変えた行の集まり。キーは予定のキー */
@@ -21,4 +25,9 @@ enum class EventSwitchTrouble {
     NOT_SAVED,
     /** 保存はしたが、アラームの予約は前のまま */
     NOT_BOOKED,
+    /** 保存はしたが、カレンダーの許可が無く、予定の予約を直せない */
+    NO_CALENDAR_PERMISSION,
 }
+
+/** 済まなかった変更1回分の知らせ。同じ中身でも回が違えば別の物なので、比べる時は同じ物かで見る */
+class EventSwitchNotice(val trouble: EventSwitchTrouble)

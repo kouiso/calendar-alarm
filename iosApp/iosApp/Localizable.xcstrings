@@ -1308,6 +1308,16 @@
         }
       }
     },
+    "変更は保存しましたが、アラームに反映できていません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your change was saved, but your alarms are not updated yet."
+          }
+        }
+      }
+    },
     "予約できなかったアラームがあります。許可を確かめてください。": {
       "localizations": {
         "en": {

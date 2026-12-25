@@ -69,6 +69,7 @@ import com.calendaralarm.data.EventSwitch
 import com.calendaralarm.shared.logic.WeekCalendar
 import com.calendaralarm.shared.model.CalendarEvent
 import com.calendaralarm.shared.model.EventAction
+import com.calendaralarm.shared.model.EventOverride
 import com.calendaralarm.shared.model.DailyForecast
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -141,6 +142,8 @@ fun AgendaScreen(
     var items by remember { mutableStateOf<List<AlarmRepository.AgendaItem>?>(null) }
     var refreshKey by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<AlarmRepository.AgendaItem?>(null) }
+    // WHY: 選んですぐ開き直すと一覧はまだ前の値で、次に選ぶ人が古い値を見て選ぶ
+    val openDetail = { item: AlarmRepository.AgendaItem -> selected = repository.withSavedChange(item) }
     var viewMode by remember { mutableStateOf(ViewMode.LIST) }
     var searchQuery by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
@@ -323,7 +326,7 @@ fun AgendaScreen(
                 else -> when (viewMode) {
                     ViewMode.LIST -> AgendaList(
                         items = filtered,
-                        onSelect = { selected = it },
+                        onSelect = openDetail,
                         // 行の右端のスイッチ: その予定だけ鳴らす／鳴らさないを決める (#51 PR2)
                         onToggle = repository::requestEventSwitch,
                         switches = switches.rows,
@@ -334,19 +337,19 @@ fun AgendaScreen(
                         items = filtered,
                         focusDate = focusDate,
                         onSelectDay = { focusDate = it },
-                        onSelectEvent = { selected = it },
+                        onSelectEvent = openDetail,
                         firstWeekday = settings?.firstWeekday ?: WeekCalendar.DEFAULT_FIRST_WEEKDAY,
                     )
                     ViewMode.THREE_DAY -> ThreeDayView(
                         startDate = focusDate,
                         items = filtered,
                         onSelectDay = { focusDate = it },
-                        onSelectEvent = { selected = it },
+                        onSelectEvent = openDetail,
                     )
                     ViewMode.TIMELINE -> DayTimelineView(
                         date = focusDate,
                         items = filtered,
-                        onSelectEvent = { selected = it },
+                        onSelectEvent = openDetail,
                     )
                 }
             }
@@ -358,8 +361,8 @@ fun AgendaScreen(
             EventDetailSheet(
                 item = item,
                 weatherEnabled = settings?.weatherEnabled ?: true,
-                onOverride = { action, minutes, extraOffsets ->
-                    repository.requestEventOverride(item, action, minutes, extraOffsets)
+                onOverride = { touched ->
+                    repository.requestEventOverride(item, touched)
                     selected = null
                 },
                 onClearOverride = {
@@ -724,7 +727,8 @@ internal fun EventRow(
 internal fun EventDetailSheet(
     item: AlarmRepository.AgendaItem,
     weatherEnabled: Boolean,
-    onOverride: (action: EventAction, minutesBefore: Int?, extraOffsets: List<Int>?) -> Unit,
+    /** 触った項目だけが入る。ほかは null */
+    onOverride: (touched: EventOverride) -> Unit,
     onClearOverride: () -> Unit,
     weatherLoader: suspend (String) -> List<DailyForecast>?,
 ) {
@@ -734,11 +738,9 @@ internal fun EventDetailSheet(
     var action by remember { mutableStateOf(item.startAction) }
     var minutes by remember { mutableIntStateOf(item.minutesBefore) }
     // 追加リマインダーのチップは実際に効く分 (共通リマインダー込み, #143) を選択済みで出す。
-    // チップを触った時だけ予定ごとの指定として書き、時刻や動作だけ変えた時は null (今の指定のまま) を渡す。
+    // チップを触った時だけ予定ごとの指定として渡す。
     // 触っていないのに一覧を書くと、共通リマインダーが焼き付く/消えるため
     var extras by remember { mutableStateOf(item.effectiveExtraOffsets) }
-    var extrasEdited by remember { mutableStateOf(false) }
-    fun extrasArg(): List<Int>? = if (extrasEdited) extras else null
     var forecast by remember { mutableStateOf<List<DailyForecast>?>(null) }
     // 「HH:mm の予報」に出す取得時刻。日ごとの予報なので、予定の時刻ではなくいつ取った予報かを出す
     var forecastAtMillis by remember { mutableStateOf(0L) }
@@ -824,8 +826,7 @@ internal fun EventDetailSheet(
             onSelect = { i ->
                 val a = actions[i].first
                 action = a
-                onOverride(a, if (a == EventAction.MUTE) null else minutes,
-                    if (a == EventAction.MUTE) null else extrasArg())
+                onOverride(EventOverride(action = a))
             },
         )
         if (action != EventAction.MUTE) {
@@ -837,7 +838,7 @@ internal fun EventDetailSheet(
                         selected = row.indexOfFirst { it.first == minutes },
                         onSelect = { i ->
                             minutes = row[i].first
-                            onOverride(action, minutes, extrasArg())
+                            onOverride(EventOverride(minutesBefore = minutes))
                         },
                     )
                 }
@@ -858,8 +859,7 @@ internal fun EventDetailSheet(
                         selected = v in extras,
                         onClick = {
                             extras = if (v in extras) extras - v else (extras + v).sorted()
-                            extrasEdited = true
-                            onOverride(action, minutes, extras)
+                            onOverride(EventOverride(extraOffsets = extras))
                         },
                     )
                 }

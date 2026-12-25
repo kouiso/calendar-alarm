@@ -139,7 +139,7 @@ class AgendaBoardShotTest {
             ) {
                 NightSheetHandle()
                 EventDetailSheet(
-                    item = item, weatherEnabled = true, onOverride = { _, _, _ -> }, onClearOverride = {},
+                    item = item, weatherEnabled = true, onOverride = {}, onClearOverride = {},
                     weatherLoader = { listOf(forecast) },
                 )
             }

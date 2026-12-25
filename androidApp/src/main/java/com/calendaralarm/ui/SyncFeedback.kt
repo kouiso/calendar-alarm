@@ -41,6 +41,8 @@ private val SLOW_AFTER = 10.seconds
 /** 一番長い知らせが出ている長さ。これより古い物は、回転の後でも出し直さない */
 private val RESHOW_WITHIN = 10.seconds
 
+private fun isStillShowing(since: Long, now: Long): Boolean = now - since in 0..RESHOW_WITHIN.inWholeMilliseconds
+
 /** 押した瞬間に軽い振動を出してから [onClick] を呼ぶ。端末で触覚を切っている人には振動しない */
 @Composable
 internal fun withPressHaptic(onClick: () -> Unit): () -> Unit {
@@ -104,7 +106,7 @@ internal fun ManualSyncSnackbarEffect(
         val now = System.currentTimeMillis()
         if (repository.claimManualSyncNotice(finishedAt)) {
             showingSince = now
-        } else if (now - showingSince !in 0..RESHOW_WITHIN.inWholeMilliseconds) {
+        } else if (!isStillShowing(showingSince, now)) {
             return@LaunchedEffect
         }
         val action = when (status.phase) {
@@ -142,23 +144,33 @@ internal suspend fun scheduleTestRing(
     snackbar?.showSnackbar(context.getString(R.string.settings_test_ring_refused))
 }
 
-/** 予定ごとの変更が最後まで済まなかった時に知らせる。保存できたのに予約が前のままなら、その場で取り込み直せる */
+/** 予定ごとの変更が最後まで済まなかった時に知らせる。保存できたのに予約が前のままなら、その場で直しに行ける */
 @Composable
-internal fun EventSwitchSnackbarEffect(repository: AlarmRepository, host: SnackbarHostState) {
+internal fun EventSwitchSnackbarEffect(repository: AlarmRepository, host: SnackbarHostState, onFixPermission: () -> Unit) {
+    val latest by repository.eventSwitchNotice.collectAsState()
     val context = LocalContext.current
-    LaunchedEffect(repository, host) {
-        for (trouble in repository.eventSwitchTroubles) {
-            when (trouble) {
-                EventSwitchTrouble.NOT_SAVED -> host.showSnackbar(context.getString(R.string.agenda_switch_failed))
-                EventSwitchTrouble.NOT_BOOKED -> {
-                    val answer = host.showSnackbar(
-                        message = context.getString(R.string.agenda_switch_not_booked),
-                        actionLabel = context.getString(R.string.sync_failed_action),
-                        duration = SnackbarDuration.Long,
-                    )
-                    if (answer == SnackbarResult.ActionPerformed) repository.requestManualSync()
-                }
-            }
+    val fixPermission by rememberUpdatedState(onFixPermission)
+    var showingSince by rememberSaveable { mutableStateOf(0L) }
+    LaunchedEffect(latest, host) {
+        val notice = latest ?: return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        if (repository.claimEventSwitchNotice(notice)) {
+            showingSince = now
+        } else if (!isStillShowing(showingSince, now)) {
+            return@LaunchedEffect
         }
+        val (message, action) = when (notice.trouble) {
+            EventSwitchTrouble.NOT_SAVED -> R.string.agenda_switch_failed to null
+            EventSwitchTrouble.NOT_BOOKED -> R.string.agenda_switch_not_booked to R.string.sync_failed_action
+            EventSwitchTrouble.NO_CALENDAR_PERMISSION -> R.string.agenda_switch_not_booked to R.string.sync_no_permission_action
+        }
+        val answer = host.showSnackbar(
+            message = context.getString(message),
+            actionLabel = action?.let(context::getString),
+            duration = if (action == null) SnackbarDuration.Short else SnackbarDuration.Long,
+        )
+        showingSince = 0L
+        if (answer != SnackbarResult.ActionPerformed) return@LaunchedEffect
+        if (notice.trouble == EventSwitchTrouble.NO_CALENDAR_PERMISSION) fixPermission() else repository.requestManualSync()
     }
 }

@@ -1,5 +1,6 @@
 import XCTest
 import BackgroundTasks
+import UserNotifications
 @testable import iosApp
 
 final class BackgroundResyncTests: XCTestCase {
@@ -96,9 +97,16 @@ private final class BackgroundResyncFakeScheduler: AlarmScheduler {
     /// 予約を渡している最中に起きる事 (OS の打ち切り) を再現する
     var whileBooking: (() -> Void)?
     var refusesBooking = false
+    /// 予約を渡した所で待たせる
+    var holdsBooking = false
+    private(set) var isHolding = false
 
     func schedule(_ inst: AlarmInstanceDTO, sound: String?) async throws -> String? {
         whileBooking?()
+        while holdsBooking {
+            isHolding = true
+            try await Task.sleep(nanoseconds: 1_000_000)
+        }
         if refusesBooking { throw SchedulerError.notAuthorized }
         // 取り消された Task の中では、本物の AlarmKit の予約も途中で落ちる
         try Task.checkCancellation()
@@ -120,8 +128,9 @@ private final class BackgroundResyncFakeScheduler: AlarmScheduler {
 /// 端末のカレンダーの予定が混ざると、予約の回数が変わる
 private final class BackgroundResyncNoCalendar: CalendarReading {
     var authorizationGranted = true
+    var eventsToReturn: [CalendarEventDTO] = []
     func calendars() -> [CalendarSource] { [] }
-    func events(from start: Date, to end: Date) -> [CalendarEventDTO] { [] }
+    func events(from start: Date, to end: Date) -> [CalendarEventDTO] { eventsToReturn }
 }
 
 /// 受け口が OS に返した物を、呼ばれた順に覚える
@@ -150,6 +159,7 @@ final class BackgroundResyncRunTests: XCTestCase {
     private var log: BackgroundRunLog!
     private var fake: BackgroundResyncFakeScheduler!
     private var calendar: BackgroundResyncNoCalendar!
+    private var center: FakeNotificationCenter!
     private var engine: Engine!
     private var dir: URL!
     private var storeURL: URL!
@@ -162,7 +172,8 @@ final class BackgroundResyncRunTests: XCTestCase {
         storeURL = dir.appendingPathComponent("store.json")
         fake = BackgroundResyncFakeScheduler()
         calendar = BackgroundResyncNoCalendar()
-        engine = Engine(scheduler: fake, store: Store(fileURL: storeURL), notifications: FakeNotificationCenter(), calendar: calendar)
+        center = FakeNotificationCenter()
+        engine = Engine(scheduler: fake, store: Store(fileURL: storeURL), notifications: center, calendar: calendar)
     }
 
     override func tearDown() async throws {
@@ -255,6 +266,96 @@ final class BackgroundResyncRunTests: XCTestCase {
         calendar.authorizationGranted = false
         let denied = await status()
         XCTAssertEqual(denied.phase, .noCalendarPermission)
+    }
+
+    private func manualStatus() async -> ManualSyncStatus {
+        ManualSyncStatus().finished(await engine.resyncOutcome(reason: "manual"), at: Date())
+    }
+
+    /// 3時間後の予定を1件だけ置き、その動作を決める。予定のキーを返す
+    private func addEvent(_ action: EventAction) -> String {
+        let start = Engine.nowMillis + 3 * 3_600_000
+        let event = CalendarEventDTO(id: "e1", calendarId: "c1", title: "会議", startMillis: start, endMillis: start + 3_600_000, allDay: false)
+        calendar.eventsToReturn = [event]
+        engine.store.updateOverride(instanceKey: event.instanceKey) { $0.action = action.rawValue }
+        return event.instanceKey
+    }
+
+    /// 断られた通知を届く物として数えると「更新しました」と言い、許可を戻しても二度と予約されない (#222)
+    func testRefusedNotificationIsReportedAndBookedOnceAllowed() async {
+        let key = addEvent(.notify)
+        center.submitError = UNError(.notificationsNotAllowed)
+        for _ in 0..<2 {
+            let refused = await manualStatus()
+            XCTAssertEqual(refused.phase, .refused)
+        }
+        XCTAssertFalse(engine.store.state.scheduled.keys.contains { $0.hasPrefix("ev:") })
+        let reflected = await engine.resyncAfterEventChange(key, reason: "override")
+        XCTAssertFalse(reflected)
+
+        center.submitError = nil
+        let booked = await manualStatus()
+        XCTAssertEqual(booked.phase, .done)
+        XCTAssertTrue(booked.changed, "通知だけを予約した回")
+        XCTAssertEqual(center.submitted.count, 1)
+        let same = await manualStatus()
+        XCTAssertFalse(same.changed)
+        XCTAssertEqual(center.submitted.count, 1, "受け付けた通知を2度予約しない")
+    }
+
+    /// ほかの予定が断られただけなら、変えた予定は反映できている
+    func testRefusalOfAnotherAlarmIsNotBlamedOnTheChangedEvent() async {
+        let key = addEvent(.notify)
+        addTimer("tm:other")
+        fake.refusesBooking = true
+        let reflected = await engine.resyncAfterEventChange(key, reason: "override")
+        XCTAssertTrue(reflected)
+        _ = addEvent(.alarm)
+        calendar.authorizationGranted = false
+        let unread = await engine.resyncAfterEventChange(key, reason: "override")
+        XCTAssertFalse(unread, "カレンダーを読めない回")
+    }
+
+    func testCancellationAloneCountsAsAChange() async {
+        _ = addEvent(.alarm)
+        _ = await manualStatus()
+        XCTAssertEqual(fake.booked.count, 1)
+        calendar.eventsToReturn = []
+        let cancelled = await manualStatus()
+        XCTAssertEqual(cancelled.phase, .done)
+        XCTAssertTrue(cancelled.changed)
+        XCTAssertEqual(fake.booked.count, 0)
+    }
+
+    /// 順番を待つ間に自動の再同期が予約を変えると、手動の回自身は何も変えない
+    func testChangeMadeWhileWaitingInTheQueueIsCounted() async throws {
+        addTimer("tm:overlap")
+        fake.holdsBooking = true
+        let automatic = Task { await engine.resync(reason: "automatic") }
+        for _ in 0..<2_000 where !fake.isHolding { try await Task.sleep(nanoseconds: 1_000_000) }
+        XCTAssertTrue(fake.isHolding)
+        let manual = Task { await manualStatus() }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        fake.holdsBooking = false
+        _ = await automatic.value
+        let status = await manual.value
+        XCTAssertEqual(status.phase, .done)
+        XCTAssertTrue(status.changed)
+    }
+
+    /// 時計のずれでやり直す前の試行が消した通知も数える
+    func testChangeMadeByAStaleAttemptIsCounted() async {
+        center.pending = ["notify-ev:gone"]
+        var jumped = false
+        engine.clockMillis = { [center] in
+            guard center?.removed.isEmpty == false, !jumped else { return Engine.nowMillis }
+            jumped = true
+            return Engine.nowMillis + 60_000
+        }
+        let status = await manualStatus()
+        XCTAssertTrue(jumped)
+        XCTAssertEqual(status.phase, .done)
+        XCTAssertTrue(status.changed)
     }
 
     /// 予定を読めない・予約を断られた・保存を書けなかった回を成功と記録すると、診断の「最後に裏で取り込んだ」が嘘になる。

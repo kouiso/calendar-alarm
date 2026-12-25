@@ -1,8 +1,11 @@
 package com.calendaralarm
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isOff
@@ -11,6 +14,7 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import com.calendaralarm.shared.model.AlarmState
 import com.calendaralarm.shared.model.EventAction
 import kotlinx.coroutines.CompletableDeferred
@@ -23,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 /** 予定の行のスイッチは、保存と再同期を待たずに切り替わる (#222) */
 @RunWith(RobolectricTestRunner::class)
@@ -167,11 +172,8 @@ class AgendaSwitchOptimisticTest : MainScaffoldTestBase() {
 
     /** 行を押して詳細を開き、[choice] を選ぶ */
     private fun choose(choice: String) {
-        // NOTE: 次のアラームの欄にも同じ題があるので、後に描かれる行の方を押す
-        val titles = compose.onAllNodesWithText("会議")
-        titles[titles.fetchSemanticsNodes().size - 1].performClick()
-        waitFor(hasText(choice))
-        compose.onNodeWithText(choice).performClick()
+        openDetail()
+        compose.onNodeWithText(choice).performSemanticsAction(SemanticsActions.OnClick)
     }
 
     @Test
@@ -221,6 +223,108 @@ class AgendaSwitchOptimisticTest : MainScaffoldTestBase() {
         assertEquals(0, pending())
     }
 
+    /** 最初の再同期を止めたまま [first] を選び、一覧を読み直す前に詳細を開き直して [checkAndPick] を行う */
+    private fun chooseTwice(first: String, checkAndPick: () -> Unit) {
+        val hold = CompletableDeferred<Unit>()
+        val reached = CompletableDeferred<Unit>()
+        repository.afterResyncReadForTest = {
+            reached.complete(Unit)
+            hold.await()
+        }
+        choose(first)
+        compose.waitUntil(5_000) { reached.isCompleted }
+        compose.waitUntil(5_000) { count(hasText("鳴らさない")) == 0 }
+        checkAndPick()
+        hold.complete(Unit)
+        waitFor(isToggleable() and isEnabled())
+    }
+
+    private fun openDetail() {
+        // NOTE: 次のアラームの欄にも同じ題があるので、後に描かれる行の方を押す
+        val titles = compose.onAllNodesWithText("会議")
+        titles[titles.fetchSemanticsNodes().size - 1].performClick()
+        waitFor(hasText("鳴らさない"))
+    }
+
+    @Test
+    fun `30分前を選んで開き直し通知のみを選んでも、30分前が残る`() {
+        showRow()
+        chooseTwice("30分前") {
+            openDetail()
+            compose.onNodeWithText("30分前").assertIsSelected()
+            compose.onNodeWithText("通知のみ").performClick()
+        }
+        val saved = runBlocking { db.eventOverrides().all().single() }
+        assertEquals(EventAction.NOTIFY.name to 30, saved.action to saved.minutesBefore)
+    }
+
+    @Test
+    fun `鳴らさないを選んで開き直しても、鳴らさないのまま見える`() {
+        showRow()
+        chooseTwice("鳴らさない") {
+            openDetail()
+            compose.onNodeWithText("鳴らさない").assertIsSelected()
+            assertEquals("鳴らさない予定に何分前は出さない", 0, count(hasText("10分前")))
+            compose.onNodeWithText("鳴らさない").performClick()
+        }
+        assertEquals(EventAction.MUTE.name, savedAction())
+        assertEquals(0, pending())
+    }
+
+    @Test
+    fun `追加の時刻を続けて選ぶと、両方残る`() {
+        showRow()
+        chooseTwice("+30分前") {
+            openDetail()
+            // NOTE: 横に送る列の先にあるので、位置を決めて押さずに直に押す
+            compose.onNodeWithText("+1時間前").performSemanticsAction(SemanticsActions.OnClick)
+        }
+        assertEquals("30,60", runBlocking { db.eventOverrides().all().single().extraOffsetsCsv })
+    }
+
+    @Test
+    fun `既定に戻すを選んで開き直すと、既定の値が見える`() {
+        showRow()
+        choose("鳴らさない")
+        waitFor(isToggleable() and isEnabled() and isOff())
+        chooseTwice("既定に戻す") {
+            openDetail()
+            compose.onNodeWithText("鳴らさない").assertIsNotSelected()
+            compose.onNodeWithText("30分前").performClick()
+        }
+        val saved = runBlocking { db.eventOverrides().all().single() }
+        assertEquals(null to 30, saved.action to saved.minutesBefore)
+        row().assertIsOn()
+    }
+
+    @Test
+    fun `反映できない知らせは、出ている途中で回転しても出し直し、開き直しただけなら出さない`() {
+        showRow()
+        repository.afterResyncReadForTest = { error("database is down") }
+        row().performClick()
+        waitFor(hasText(notBooked))
+        reopen(rotated = true)
+        waitFor(hasText(notBooked))
+        reopen()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertEquals(0, count(hasText(notBooked)))
+    }
+
+    @Test
+    fun `カレンダーの許可が外れていた時は、反映できていないと知らせて許可の画面へ行ける`() {
+        showRow()
+        permission = false
+        row().performClick()
+        waitFor(hasText(notBooked))
+        assertEquals(EventAction.MUTE.name, savedAction())
+        assertEquals("もう一度では直らない", 0, count(hasText("もう一度")))
+        // NOTE: 許可の足りない帯にも同じ「直す」があるので、知らせの中の物 (後に描かれる方) を押す
+        val fixes = compose.onAllNodesWithText("直す")
+        fixes[fixes.fetchSemanticsNodes().size - 1].performClick()
+        waitFor(hasText("権限"))
+    }
+
     /** BOARD_SHOT_DIR がある時だけ PNG を書き出す */
     private fun shotNotBooked(tag: String, dark: Boolean = false) {
         showRow(dark)
@@ -242,6 +346,25 @@ class AgendaSwitchOptimisticTest : MainScaffoldTestBase() {
     // NOTE: 200% では帯が高く、予定の行まで描かれるよう画面を高くする
     @Config(qualifiers = "en-w360dp-h1400dp-xhdpi", fontScale = 2f)
     fun `証跡 反映できない 英語の200パーセント`() = shotNotBooked("en-large-text")
+
+    /** BOARD_SHOT_DIR がある時だけ PNG を書き出す */
+    private fun shotReopened(dark: Boolean) {
+        showRow(dark)
+        chooseTwice("30分前") {
+            openDetail()
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.waitForIdle()
+            // NOTE: 詳細は別の窓に出るので、画面の側を撮っても写らない
+            val sheet = checkNotNull(ShadowDialog.getLatestDialog()?.window?.decorView)
+            BoardShot.saveView(sheet, "agenda-ja-detail-reopened-${if (dark) "dark" else "light"}")
+        }
+    }
+
+    @Test
+    fun `証跡 保存中に開き直した詳細 明`() = shotReopened(dark = false)
+
+    @Test
+    fun `証跡 保存中に開き直した詳細 暗`() = shotReopened(dark = true)
 
     /** BOARD_SHOT_DIR がある時だけ PNG を書き出す */
     private fun shot(tag: String, dark: Boolean = false) {

@@ -53,7 +53,7 @@ final class ManualSyncTests: XCTestCase {
 
     func testMissingPermissionIsNotReportedAsImported() async throws {
         let sync = ManualSync(minimumRunning: .zero)
-        sync.request { .done(Engine.ResyncResult(bookedIds: [], firstUnbookedMillis: [:], calendarRead: false, refusedCount: 1)) }
+        sync.request { .done(Engine.ResyncResult(bookedIds: [], firstUnbookedMillis: [:], calendarRead: false, refusedIds: ["ev:2"])) }
         try await waitUntilFinished(sync)
         XCTAssertEqual(sync.status.phase, .noCalendarPermission)
         XCTAssertNil(sync.status.finishedAt)
@@ -62,7 +62,7 @@ final class ManualSyncTests: XCTestCase {
 
     func testRefusedBookingIsNeverReportedAsImported() async throws {
         let sync = ManualSync(minimumRunning: .zero)
-        sync.request { .done(Engine.ResyncResult(bookedIds: ["ev:1"], firstUnbookedMillis: [:], refusedCount: 1, changed: true)) }
+        sync.request { .done(Engine.ResyncResult(bookedIds: ["ev:1"], firstUnbookedMillis: [:], refusedIds: ["ev:2"], changed: true)) }
         try await waitUntilFinished(sync)
         XCTAssertEqual(sync.status.phase, .refused)
         XCTAssertNil(sync.status.finishedAt)

@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.AlarmRepository
+import com.calendaralarm.data.EventSwitchTrouble
 import com.calendaralarm.data.ManualSyncStatus.Phase
 import com.calendaralarm.data.ResyncResult.CalendarRead
 import com.calendaralarm.data.SettingsRepository
@@ -22,9 +23,13 @@ import com.calendaralarm.shared.model.AccountSetting
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmState
 import com.calendaralarm.shared.model.EventAction
+import com.calendaralarm.shared.model.EventOverride
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +38,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -130,13 +136,13 @@ class ManualSyncTest {
         runBlocking { context.settingsDataStore.edit { it.clear() } }
     }
 
-    private fun repository(permission: Boolean = true, scheduler: AlarmScheduler = AlarmScheduler(context)) = AlarmRepository(
+    private fun repository(permission: Boolean = true, scheduler: AlarmScheduler = AlarmScheduler(context), appScope: CoroutineScope = scope) = AlarmRepository(
         db = db,
         scheduler = scheduler,
         calendarReader = CalendarContractReader(context),
         settings = settings,
         hasCalendarPermission = { permission },
-        appScope = scope,
+        appScope = appScope,
     )
 
     private suspend fun finished(repo: AlarmRepository = repository) =
@@ -250,10 +256,10 @@ class ManualSyncTest {
         val holds = List(2) { CompletableDeferred<Unit>() }
         val turn = AtomicInteger()
         repository.afterResyncReadForTest = { holds[turn.getAndIncrement()].await() }
-        repository.requestEventOverride(item, EventAction.MUTE, null, null)
+        repository.requestEventOverride(item, EventOverride(action = EventAction.MUTE))
         // NOTE: 前の回が先に再同期の順番を取ってから選び直す
         withTimeout(10_000) { while (turn.get() == 0) delay(10) }
-        repository.requestEventOverride(item, EventAction.NOTIFY, 10, null)
+        repository.requestEventOverride(item, EventOverride(action = EventAction.NOTIFY))
         holds[0].complete(Unit)
         val half = withTimeout(10_000) { repository.eventSwitches.first { it.finished == 1 } }
         assertEquals("後の回はまだ走っている", true, half.rows.values.single().saving)
@@ -262,6 +268,70 @@ class ManualSyncTest {
         withTimeout(10_000) { repository.eventSwitches.first { it.finished == 2 } }
         assertEquals("NOTIFY", db.eventOverrides().all().single().action)
         assertFalse(repository.eventSwitches.value.rows.values.single().saving)
+    }
+
+    @Test
+    fun `同じ項目を続けて選んだ時は、押した順に保存されて最後の値が残る`() = runBlocking {
+        val item = repository.upcomingEvents().first()
+        // NOTE: 最初に頼まれた仕事だけ遅れて始める。始まった順に保存する作りだと、前の値が後から上書きする
+        val first = AtomicBoolean(true)
+        val late = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                val wait = if (first.getAndSet(false)) 300L else 0L
+                scope.launch {
+                    delay(wait)
+                    block.run()
+                }
+            }
+        }
+        val repo = repository(appScope = CoroutineScope(scope.coroutineContext + late))
+        repo.requestEventOverride(item, EventOverride(minutesBefore = 10))
+        repo.requestEventOverride(item, EventOverride(minutesBefore = 30))
+        withTimeout(10_000) { repo.eventSwitches.first { it.finished == 2 } }
+        assertEquals(30, db.eventOverrides().all().single().minutesBefore)
+    }
+
+    @Test
+    fun `前の選択を保存できなかった時は、後の選択が済んでいても知らせる`() = runBlocking {
+        val item = repository.upcomingEvents().first()
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER refuse BEFORE INSERT ON event_overrides WHEN NEW.minutesBefore = 30 AND NEW.`action` IS NULL " +
+                "BEGIN SELECT RAISE(ABORT, 'disk is full'); END",
+        )
+        repository.requestEventOverride(item, EventOverride(minutesBefore = 30))
+        repository.requestEventOverride(item, EventOverride(action = EventAction.NOTIFY))
+        val done = withTimeout(10_000) { repository.eventSwitches.first { it.finished == 2 } }
+        assertEquals(EventSwitchTrouble.NOT_SAVED, repository.eventSwitchNotice.value?.trouble)
+        assertEquals("画面の値は DB と同じ", EventOverride(action = EventAction.NOTIFY), done.rows.values.single().override)
+    }
+
+    @Test
+    fun `順番を待つ間に自動の再同期が予約を変えた回も changed`() = runBlocking {
+        val hold = CompletableDeferred<Unit>()
+        val reached = CompletableDeferred<Unit>()
+        repository.afterResyncReadForTest = {
+            reached.complete(Unit)
+            hold.await()
+        }
+        val automatic = scope.launch { repository.resync("automatic") }
+        reached.await()
+        repository.requestManualSync()
+        hold.complete(Unit)
+        automatic.join()
+        assertTrue(finished().changed)
+        repository.requestManualSync()
+        assertFalse("何も変わらない回", finished().changed)
+    }
+
+    @Test
+    fun `鳴らさないの後に分だけ選んでも、鳴る事にはならない`() = runBlocking {
+        val item = repository.upcomingEvents().first()
+        repository.requestEventOverride(item, EventOverride(action = EventAction.MUTE))
+        repository.requestEventOverride(item, EventOverride(minutesBefore = 10))
+        val row = withTimeout(10_000) { repository.eventSwitches.first { it.finished == 2 } }.rows.values.single()
+        assertFalse(row.on)
+        assertEquals(EventOverride(action = EventAction.MUTE, minutesBefore = 10), row.override)
+        assertEquals(0, pendingEvents().size)
     }
 
     @Test

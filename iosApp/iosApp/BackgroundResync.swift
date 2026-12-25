@@ -122,7 +122,7 @@ enum BackgroundResync {
         case .done(let result):
             if !saved { return "save" }
             if !result.calendarRead { return "calendar" }
-            return result.refusedCount > 0 ? "refused" : nil
+            return result.refusedIds.isEmpty ? nil : "refused"
         }
     }
 }

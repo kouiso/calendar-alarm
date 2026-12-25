@@ -6,6 +6,7 @@ struct AgendaView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var center: PermissionCenter
     @EnvironmentObject var manualSync: ManualSync
+    @EnvironmentObject var toast: ToastCenter
     @State private var selected: DisplayEvent?
     @State private var weatherByLoc: [String: [WeatherService.Forecast]] = [:]
     /// 予報を取った時刻 (予定詳細の「地点・HH:mm の予報」)
@@ -192,7 +193,9 @@ struct AgendaView: View {
         let key = ev.event.instanceKey
         let ov = store.state.overrides[key]
         store.replaceOverride(instanceKey: key, with: overrideAfterRingSwitch(ov, on: on, defaultSilenced: ev.defaultSilenced))
-        Task { await engine.resync(reason: "event toggle") }
+        Task {
+            if await !engine.resyncAfterEventChange(key, reason: "event toggle") { toast.show(eventChangeNotBookedMessage) }
+        }
     }
 
     /// 週番号を出す設定の時だけ、その日の ISO 週番号を返す (#106)
