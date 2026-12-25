@@ -26,6 +26,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -302,18 +304,49 @@ fun NightIconButton(
     }
 }
 
+/** .sw の色。OFF は枠とつまみが --out で中は透ける。ON は --ac の地に --onac のつまみ */
+@Composable
+private fun nightSwitchColors(): SwitchColors {
+    val out = NightTokens.out
+    val on = MaterialTheme.colorScheme.primary
+    val onThumb = MaterialTheme.colorScheme.onPrimary
+    return SwitchDefaults.colors(
+        checkedThumbColor = onThumb,
+        checkedTrackColor = on,
+        checkedBorderColor = Color.Transparent,
+        uncheckedThumbColor = out,
+        uncheckedTrackColor = Color.Transparent,
+        uncheckedBorderColor = out,
+        // WHY: 押せない時の Material3 の既定は別の色になる。板は同じ色のまま全体を薄くする
+        disabledCheckedThumbColor = onThumb,
+        disabledCheckedTrackColor = on,
+        disabledCheckedBorderColor = Color.Transparent,
+        disabledUncheckedThumbColor = out,
+        disabledUncheckedTrackColor = Color.Transparent,
+        disabledUncheckedBorderColor = out,
+    )
+}
+
 /**
  * .sw: 52×32。Material3 の Switch は触れる範囲のために高さ 48 で場所を取り、板の間 2 や帯の高さ 78 が崩れるので、
- * 場所は見た目の 32 にする (触れる範囲は 48 のまま)
+ * 場所は見た目の 32 にする (触れる範囲は 48 のまま)。
+ * WHY: 行の高さをスイッチが決めている所では、場所が 32 だと上下の行のスイッチと触れる範囲が重なる。
+ * そこは modifier に minimumInteractiveComponentSize() を渡して 48 の場所を取る
  */
 @Composable
 fun NightSwitch(
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+    onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    Switch(checked = checked, onCheckedChange = onCheckedChange, modifier = modifier.height(32.dp), enabled = enabled)
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier.height(32.dp).alpha(if (enabled) 1f else 0.4f),
+        enabled = enabled,
+        colors = nightSwitchColors(),
+    )
 }
 
 /** .lnk: 幅いっぱい・高さ 44 以上・14sp Medium・--mu・背景なし */
