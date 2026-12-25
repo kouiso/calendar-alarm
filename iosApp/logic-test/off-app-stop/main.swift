@@ -141,5 +141,46 @@ check(OffAppStopPlan.decide(pending: [Row(id: "tm:norsv", triggerAtMillis: now -
                             nowMillis: now, stopped: [], bootMillis: bootedBefore) { _ in false }.consumed.isEmpty,
       "予約に失敗したまま残した行は、起動し続けていても止めた扱いにしない")
 
+// 起動時刻どうしの比較 (#136)
+let hour: Int64 = 3_600_000
+let reservedBoot: Int64 = now - 24 * hour
+func rangRow(reservedBootMillis: Int64?) -> [Row] {
+    [Row(id: "tm:rang", triggerAtMillis: now - 60_000, wasReserved: true, reservedAtMillis: now - hour,
+         reservedBootMillis: reservedBootMillis)]
+}
+func consumed(_ rows: [Row], stopped: Set<String> = [], boot: Int64?, lost: Bool = false) -> [String] {
+    OffAppStopPlan.decide(pending: rows, nowMillis: now, stopped: stopped, bootMillis: boot, lossDetected: lost) { _ in false }.consumed
+}
+check(consumed(rangRow(reservedBootMillis: reservedBoot), boot: reservedBoot) == ["tm:rang"],
+      "予約した時と起動時刻が同じなら、書き残しが無くても止めた扱い")
+check(consumed(rangRow(reservedBootMillis: now - 3 * hour), boot: now - 4 * hour).isEmpty,
+      "再起動のあと時計を戻して起動時刻が予約より前に見えても、予約した時の起動時刻と違えば止めた扱いにしない")
+check(consumed(rangRow(reservedBootMillis: reservedBoot), boot: reservedBoot + 30_000) == ["tm:rang"]
+      && consumed(rangRow(reservedBootMillis: reservedBoot), boot: reservedBoot - 30_000) == ["tm:rang"],
+      "起動時刻の差がちょうど 30 秒なら同じ起動")
+check(consumed(rangRow(reservedBootMillis: reservedBoot), boot: reservedBoot + 30_001).isEmpty
+      && consumed(rangRow(reservedBootMillis: reservedBoot), boot: reservedBoot - 30_001).isEmpty,
+      "起動時刻の差が 30 秒を 1 ms 超えたら別の起動")
+check(consumed(rangRow(reservedBootMillis: nil), boot: reservedBoot) == ["tm:rang"],
+      "起動時刻を持たない前の版の行は、予約した時刻で決める (更新の直後に鳴り直さない)")
+
+// OS が予約を消した証拠 (#136)
+check(consumed(rangRow(reservedBootMillis: reservedBoot), boot: reservedBoot, lost: true).isEmpty
+      && consumed(rangRow(reservedBootMillis: nil), boot: reservedBoot, lost: true).isEmpty,
+      "予約が消えた証拠がある回は、同じ起動でも止めた扱いにしない")
+check(consumed(rangRow(reservedBootMillis: reservedBoot), stopped: ["tm:rang"], boot: reservedBoot, lost: true) == ["tm:rang"],
+      "予約が消えた証拠がある回でも、書き残しのある行は止めた扱い")
+func evidence(futureReserved: Bool, watchMissing: Bool = false, live: Bool = false) -> OffAppStopPlan.LossEvidence {
+    OffAppStopPlan.lossEvidence(
+        pending: rangRow(reservedBootMillis: reservedBoot)
+            + [Row(id: "ev:next", triggerAtMillis: now + hour, wasReserved: futureReserved)],
+        nowMillis: now, watchMissing: watchMissing) { live && $0 == "ev:next" }
+}
+check(evidence(futureReserved: true) == .init(watchMissing: false, lostFutureIds: ["ev:next"]) && evidence(futureReserved: true).detected,
+      "先の予約が消えていれば証拠になる (鳴り終えた行は数えない)")
+check(!evidence(futureReserved: false).detected, "予約していない先の行は証拠にしない")
+check(!evidence(futureReserved: true, live: true).detected, "先の予約が残っていれば証拠にしない")
+check(evidence(futureReserved: false, watchMissing: true).detected, "見張りが無ければ、先の予約が1件も無くても証拠になる")
+
 if failures > 0 { print("\(failures) failed"); exit(1) }
 print("all passed")

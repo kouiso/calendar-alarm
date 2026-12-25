@@ -30,6 +30,21 @@ private final class OffAppStopFakeScheduler: AlarmScheduler {
     func unreservedPendingIds(_ scheduled: [String: ScheduledRecord]) async -> Set<String>? {
         ReservationGap.unreserved(scheduled) { booked.contains($0) }
     }
+
+    var watch: ReservationWatchState = .present
+    /// 見張りを置き直した時刻 (呼ばれた順)
+    var watchBookings: [Int64] = []
+    var watchRefused = false
+
+    var reservationWatchState: ReservationWatchState { watch }
+
+    func bookReservationWatch(atMillis: Int64) async throws {
+        // 本物と同じく、前の見張りを消してから入れ直す
+        watch = .missing
+        if watchRefused { throw SchedulerError.notAuthorized }
+        watchBookings.append(atMillis)
+        watch = .present
+    }
 }
 
 /// #61: アプリが止まっている間に鳴って、停止ボタンで止めたアラームを、次の resync で鳴らし直さない。
@@ -292,6 +307,226 @@ final class EngineOffAppStopTests: XCTestCase {
         // 停止済みの行はもう拾われないので、もう一度 resync しても二重に数えない
         await engine.resync(reason: "test")
         XCTAssertEqual(engine.store.state.offAppBootDismissedCount, 1)
+    }
+
+    // MARK: - 予約が消えた証拠と起動時刻 (#136)
+
+    private var hour: Int64 { 3_600_000 }
+
+    private func auditDetail(_ type: String) -> String? {
+        engine.store.state.audit.last { $0.type == type }?.detail
+    }
+
+    private func assertRecovered(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(audited("RECOVER", id), "拾い直していない", file: file, line: line)
+        XCTAssertFalse(audited("DISMISS_OFFAPP", id), "鳴っていない行を止めた扱いにした", file: file, line: line)
+        XCTAssertTrue(fake.scheduledIds.contains(id), "OS へ予約し直していない", file: file, line: line)
+    }
+
+    /// 1時間後に鳴るタイマー。[booked] が false なら、記録では予約済みなのに OS に無い
+    private func placeFutureRow(booked: Bool) -> String {
+        let id = "tm:offapp-future-\(UUID().uuidString.lowercased())"
+        let inst = AlarmInstanceDTO(id: id, triggerAtMillis: Engine.nowMillis + hour, title: id, kind: "TIMER")
+        engine.store.putScheduled(ScheduledRecord(instance: inst, state: .pending,
+                                                  alarmKitId: ReservationUUID.from(id).uuidString))
+        if booked { fake.booked.insert(id) }
+        return id
+    }
+
+    func testPutScheduledStampsBootTimeWithReservation() throws {
+        engine.bootMillis = 111
+        let id = placeRungRow(minutesAgo: 1)
+        var rec = try XCTUnwrap(engine.store.state.scheduled[id])
+        XCTAssertEqual(rec.reservedBootMillis, 111)
+
+        engine.bootMillis = 222
+        engine.store.putScheduled(rec)
+        XCTAssertEqual(engine.store.state.scheduled[id]?.reservedBootMillis, 111, "予約を入れ直していない更新で押し直した")
+        engine.store.putScheduled(rec, reserved: true)
+        XCTAssertEqual(engine.store.state.scheduled[id]?.reservedBootMillis, 222)
+
+        rec.alarmKitId = nil
+        engine.store.putScheduled(rec)
+        XCTAssertNil(engine.store.state.scheduled[id]?.reservedBootMillis)
+    }
+
+    /// 前の版の保存データには新しい項目が無い。読めずに全部初期化されると、アラームが丸ごと消える
+    func testSavedDataFromThePreviousVersionLoadsWithoutTheNewFields() throws {
+        let json = #"""
+        {"defaultMinutesBefore":7,"scheduled":{"tm:1":{"instance":{"id":"tm:1","triggerAtMillis":5,"title":"t","kind":"TIMER",
+        "snoozeMinutes":10,"minutesBefore":0,"snoozeSeq":0,"delivery":"ALARM","muteUntilUnlock":false},
+        "state":"PENDING","alarmKitId":"x","reservedAtMillis":3}}}
+        """#
+        let state = try JSONDecoder().decode(Store.Persisted.self, from: Data(json.utf8))
+        XCTAssertEqual(state.defaultMinutesBefore, 7)
+        XCTAssertEqual(state.scheduled["tm:1"]?.reservedAtMillis, 3)
+        XCTAssertNil(state.scheduled["tm:1"]?.reservedBootMillis)
+        XCTAssertNil(state.reservationWatchAtMillis)
+    }
+
+    func testWatchTimeSurvivesSaveAndLoad() throws {
+        engine.store.setReservationWatch(atMillis: 123)
+        XCTAssertEqual(engine.store.savedState()?.reservationWatchAtMillis, 123)
+    }
+
+    /// 再起動のあと時計を戻すと、起動時刻が予約した時刻より前に見える
+    func testClockSetBackAfterRebootIsNotTreatedAsStopped() async throws {
+        engine.bootMillis = Engine.nowMillis - 3 * hour
+        let id = placeRungRow(minutesAgo: 1, timer: true)
+        engine.bootMillis = Engine.nowMillis - 4 * hour
+
+        await engine.resync(reason: "test")
+
+        assertRecovered(id)
+    }
+
+    func testSameBootSessionStillDismissesWithoutStopRecord() async throws {
+        engine.bootMillis = Engine.nowMillis - 24 * hour
+        let id = placeRungRow(minutesAgo: 1, timer: true)
+        XCTAssertNotNil(engine.store.state.scheduled[id]?.reservedBootMillis)
+
+        await engine.resync(reason: "test")
+
+        assertDismissedOnly(id)
+        XCTAssertEqual(auditDetail("DISMISS_OFFAPP")?.hasSuffix("via=boot"), true)
+    }
+
+    /// 端末の時計を変えると起動時刻も動く。その後の resync で予約が残っているのを見ていれば、鳴って止めた行は鳴り直さない
+    func testStoppedAlarmIsNotRungAgainAfterAClockChange() async throws {
+        engine.store.reservedClockMillis = { Engine.nowMillis - 2 * 3_600_000 }
+        engine.bootMillis = Engine.nowMillis - 24 * hour
+        let id = placeFutureRow(booked: true)
+        let bootAfterClockChange = Engine.nowMillis - hour
+        engine.bootMillis = bootAfterClockChange
+        await engine.resync(reason: "time change")
+        XCTAssertEqual(engine.store.state.scheduled[id]?.reservedBootMillis, bootAfterClockChange)
+
+        engine.store.mutate { $0.scheduled[id]?.instance.triggerAtMillis = Engine.nowMillis - 60_000 }
+        fake.booked.remove(id)
+        await engine.resync(reason: "test")
+
+        assertDismissedOnly(id)
+    }
+
+    func testMissingWatchBlocksBootInference() async throws {
+        engine.bootMillis = Engine.nowMillis - 24 * hour
+        let id = placeRungRow(minutesAgo: 1, timer: true)
+        engine.store.setReservationWatch(atMillis: Engine.nowMillis - 24 * hour)
+        fake.watch = .missing
+
+        await engine.resync(reason: "test")
+
+        assertRecovered(id)
+        XCTAssertEqual(auditDetail("RESERVATION_LOST"), "見張り=無し 先の予約=0件")
+        XCTAssertNotNil(auditDetail("WATCH_BOOK"))
+        XCTAssertEqual(fake.watch, .present)
+    }
+
+    /// 証拠がある回でも、停止ボタンで止めた行は鳴り直さない
+    func testStopRecordWinsOverMissingWatch() async throws {
+        engine.bootMillis = Engine.nowMillis - 24 * hour
+        let id = placeRungRow(minutesAgo: 1, timer: true)
+        engine.store.setReservationWatch(atMillis: Engine.nowMillis - 24 * hour)
+        fake.watch = .missing
+        try await pressStop(id)
+
+        await engine.resync(reason: "test")
+
+        assertDismissedOnly(id)
+        XCTAssertNotNil(auditDetail("RESERVATION_LOST"))
+    }
+
+    func testLostFutureReservationBlocksBootInference() async throws {
+        engine.bootMillis = Engine.nowMillis - 24 * hour
+        let id = placeRungRow(minutesAgo: 1, timer: true)
+        let future = placeFutureRow(booked: false)
+
+        await engine.resync(reason: "test")
+
+        assertRecovered(id)
+        XCTAssertEqual(auditDetail("RESERVATION_LOST"), "見張り=有り 先の予約=1件")
+        XCTAssertTrue(fake.booked.contains(future))
+    }
+
+    /// 前の版から上げた直後は見張りがまだ無い。「消えた」と取り違えると、止めたアラームが鳴り直す
+    func testFirstWatchBookingIsNotLoss() async throws {
+        engine.bootMillis = Engine.nowMillis - 24 * hour
+        let id = placeRungRow(minutesAgo: 1, timer: true)
+        // 前の版の行の形
+        engine.store.mutate { $0.scheduled[id]?.reservedBootMillis = nil }
+        fake.watch = .missing
+
+        await engine.resync(reason: "test")
+
+        assertDismissedOnly(id)
+        XCTAssertNil(auditDetail("RESERVATION_LOST"))
+        XCTAssertNotNil(auditDetail("WATCH_BOOK"))
+        XCTAssertNotNil(engine.store.state.reservationWatchAtMillis)
+    }
+
+    /// 見張りを置けない端末で、置けなかった事を「OS が消した」と数えない
+    func testRefusedWatchBookingIsNotLossOnTheNextResync() async throws {
+        engine.bootMillis = Engine.nowMillis - 24 * hour
+        engine.store.setReservationWatch(atMillis: Engine.nowMillis - 91 * 24 * hour)
+        fake.watchRefused = true
+        await engine.resync(reason: "test")
+        XCTAssertNil(engine.store.state.reservationWatchAtMillis)
+        XCTAssertEqual(fake.watch, .missing)
+
+        let id = placeRungRow(minutesAgo: 1, timer: true)
+        await engine.resync(reason: "test")
+
+        assertDismissedOnly(id)
+        XCTAssertNil(auditDetail("RESERVATION_LOST"))
+        XCTAssertEqual(engine.store.state.audit.filter { $0.type == "WATCH_BOOK_ERR" }.count, 1)
+    }
+
+    /// 180日開かず見張り自身が鳴った後は、見張りが無くて当たり前
+    func testWatchThatAlreadyRangIsNotLoss() async throws {
+        engine.bootMillis = Engine.nowMillis - 200 * 24 * hour
+        let id = placeRungRow(minutesAgo: 1, timer: true)
+        engine.store.setReservationWatch(atMillis: Engine.nowMillis - 181 * 24 * hour)
+        fake.watch = .missing
+
+        await engine.resync(reason: "test")
+
+        assertDismissedOnly(id)
+        XCTAssertNil(auditDetail("RESERVATION_LOST"))
+        XCTAssertEqual(fake.watchBookings.count, 1)
+    }
+
+    func testWatchIsRenewedOnlyWhenLessThan90DaysAreLeft() async throws {
+        let day = 24 * hour
+        engine.store.setReservationWatch(atMillis: Engine.nowMillis - 89 * day)
+        await engine.resync(reason: "test")
+        XCTAssertEqual(fake.watchBookings, [])
+
+        engine.store.setReservationWatch(atMillis: Engine.nowMillis - 91 * day)
+        await engine.resync(reason: "test")
+        XCTAssertEqual(fake.watchBookings.count, 1)
+        let placed = try XCTUnwrap(engine.store.state.reservationWatchAtMillis)
+        XCTAssertEqual(fake.watchBookings.first, placed + 180 * day)
+        XCTAssertNil(auditDetail("RESERVATION_LOST"))
+    }
+
+    func testUnreadableWatchIsNotLoss() async throws {
+        engine.bootMillis = Engine.nowMillis - 24 * hour
+        let id = placeRungRow(minutesAgo: 1, timer: true)
+        engine.store.setReservationWatch(atMillis: Engine.nowMillis - 24 * hour)
+        fake.watch = .unreadable
+
+        await engine.resync(reason: "test")
+
+        assertDismissedOnly(id)
+        XCTAssertNil(auditDetail("RESERVATION_LOST"))
+        XCTAssertEqual(fake.watchBookings, [])
+    }
+
+    /// 見張りの題は、鳴ってしまった時に何の予約かを伝える。翻訳の表に無いと英語の端末で日本語のまま出る
+    func testWatchTitleHasEnglish() throws {
+        let path = try XCTUnwrap(Bundle(for: Engine.self).path(forResource: "en", ofType: "lproj"))
+        let en = try XCTUnwrap(Bundle(path: path))
+        XCTAssertEqual(en.localizedString(forKey: "アラームの予約の確認", value: "__missing__", table: nil), "Alarm booking check")
     }
 
     /// 予約に渡す設定に停止ボタンの intent が付いている。付け忘れると書き残しが残らず #61 が戻る

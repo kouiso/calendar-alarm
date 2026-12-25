@@ -27,7 +27,10 @@ final class Engine: ObservableObject {
 
     /// 端末の最終起動時刻。書き残しが無くても、起動し続けたまま消えた予約を止めた扱いにする判定に使う (#118)。
     /// テストが差し替える
-    var bootMillis: Int64? = SystemBoot.millis
+    var bootMillis: Int64? {
+        get { store.bootClockMillis() }
+        set { store.bootClockMillis = { newValue } }
+    }
 
     /// 展開に使う時間帯。試験が、流す時刻によらず現地の昼にするために差し替える
     var currentZone: () -> TimeZone = { .current }
@@ -340,15 +343,23 @@ final class Engine: ObservableObject {
         // アプリが見ていない間に停止ボタンで止められたアラームを先に終端化する (#61)。
         // 見逃し判定より前にやる: 先に見逃しにすると、止めたのに「見逃し」通知が出る。
         // 止めたかどうかは停止ボタンの intent の書き残しで決める。書き残しが付かない停止 (実機のロック画面スライド, #118) は、
-        // 予約した時刻から端末が起動し続けている (起動時刻 <= 予約した時刻) のに、鳴る時刻を過ぎて予約だけ消えた行を
-        // 止めた扱いにして拾う。予約のあとに再起動した行は決めない
+        // 予約があった時と同じ起動のまま、鳴る時刻を過ぎて予約だけ消えた行を止めた扱いにして拾う。予約のあとに再起動した行は決めない。
+        // OS が予約を消した証拠 (見張りか先の予約が無い) がある回は、書き残しの無い行を全部下の拾い直しに回す (#136)
         let stopLog = OffAppStopLog()
+        let watch = scheduler.reservationWatchState
         if let liveIds = scheduler.liveReservationIdsIfReadable {
             let rows = Self.offAppRows(s)
-            let decision = OffAppStopPlan.decide(pending: rows, nowMillis: now, stopped: Set(stopLog.entries.keys),
-                                                 bootMillis: bootMillis) {
-                liveIds.contains(ReservationUUID.from($0))
+            let isLive: (String) -> Bool = { liveIds.contains(ReservationUUID.from($0)) }
+            let watchMissing = watch == .missing
+                && ReservationWatch.isExpected(placedAtMillis: s.reservationWatchAtMillis, nowMillis: now)
+            let evidence = OffAppStopPlan.lossEvidence(pending: rows, nowMillis: now, watchMissing: watchMissing, isLive: isLive)
+            if evidence.detected {
+                store.audit("RESERVATION_LOST", "見張り=\(watchMissing ? "無し" : "有り") 先の予約=\(evidence.lostFutureIds.count)件")
             }
+            let boot = bootMillis
+            let decision = OffAppStopPlan.decide(pending: rows, nowMillis: now, stopped: Set(stopLog.entries.keys),
+                                                 bootMillis: boot, lossDetected: evidence.detected, isLive: isLive)
+            if let boot { store.confirmReservations(rows.map { $0.id }.filter(isLive), bootMillis: boot) }
             for id in decision.consumed {
                 guard let rec = store.state.scheduled[id] else { continue }
                 store.markState(id, .dismissed)
@@ -653,6 +664,7 @@ final class Engine: ObservableObject {
                 nearerIsWaiting: CapacityWait.isNearerWaiting(reserved: reserved, waiting: waitingMillis)))
         }
 
+        await renewReservationWatch(watch, nowMillis: now)
         store.pruneOldInstances(nowMillis: now)
         // 止めた・見逃したで鳴る予約が無くなった音はここで片付く
         removeUnusedSounds()
@@ -663,6 +675,30 @@ final class Engine: ObservableObject {
             inst.standaloneAlarmId.map { ($0, inst.triggerAtMillis) }
         }
         return ResyncResult(bookedIds: bookedIds, firstUnbookedMillis: Dictionary(unbooked, uniquingKeysWith: min))
+    }
+
+    /// 見張りの予約 (#136) を、無い時と残りが少ない時に置き直す。
+    /// WHY: 拾い直しより前に置くと、途中でアプリが終わった時に、次の resync で「予約が消えた」証拠だけが無くなり、
+    /// 鳴っていない行が止めた扱いになる。なので resync の終わりに呼ぶ
+    private func renewReservationWatch(_ watch: ReservationWatchState, nowMillis now: Int64) async {
+        switch watch {
+        case .unsupported, .unreadable: return
+        case .present where !ReservationWatch.needsRenewal(placedAtMillis: store.state.reservationWatchAtMillis, nowMillis: now): return
+        case .present, .missing: break
+        }
+        // WHY: 置き直しは前の見張りを先に消す。断られた時に前の時刻が残っていると、次からの resync が毎回
+        // 「OS が予約を消した」と取り違え、止めたアラームを鳴らし直す
+        store.setReservationWatch(atMillis: nil)
+        let at = now + ReservationWatch.leadMillis
+        do {
+            try await scheduler.bookReservationWatch(atMillis: at)
+            store.setReservationWatch(atMillis: now)
+            store.audit("WATCH_BOOK", "見張り @\(Self.hm(at))")
+        } catch {
+            // NOTE: 断られ続けると resync のたびに同じ行が増え、50件の記録が埋まる。続けて断られた分は書かない
+            let last = store.state.audit.last { $0.type.hasPrefix("WATCH_BOOK") }
+            if last?.type != "WATCH_BOOK_ERR" { store.audit("WATCH_BOOK_ERR", error.localizedDescription) }
+        }
     }
 
     /// 展開の [inst] (sa:<id>:<日付>:<HHmm>) と同じ回を指す、時刻が入る前の形の id (sa:<id>:<日付>) の行の id。
@@ -696,6 +732,7 @@ final class Engine: ObservableObject {
             OffAppStopPlan.Row(id: $0.instance.id, triggerAtMillis: $0.instance.triggerAtMillis,
                                wasReserved: $0.alarmKitId != nil,
                                reservedAtMillis: $0.reservedAtMillis,
+                               reservedBootMillis: $0.reservedBootMillis,
                                standaloneAlarmId: $0.instance.standaloneAlarmId)
         }
     }

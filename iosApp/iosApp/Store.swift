@@ -72,6 +72,8 @@ final class Store: ObservableObject {
         /// 「起動し続けた + 予約だけ消えた」で拾った (via=boot) 累計 (#136)。
         /// 監査ログ50件を超えると切れて数えられなくなるので永続カウンタで持つ
         var offAppBootDismissedCount: Int = 0
+        /// 見張りの予約を置いた時刻 (ms, #136)。nil = 置けていないので、無くても「OS が予約を消した」とは言えない
+        var reservationWatchAtMillis: Int64? = nil
         /// NOTE: 記録は50件で切れるので、診断に出す件数は別に持つ。nil は予約待ちなし (#263)
         var capacityWait: CapacityWait? = nil
         /// 停止・スヌーズ・鳴らずの記録 (7日分)。監査ログ (50件) や予約の行
@@ -507,23 +509,44 @@ final class Store: ObservableObject {
 
     /// 予約した時刻の時計。試験で「予約が過去」の行を作るために差し替える
     var reservedClockMillis: () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
+    /// 端末の起動時刻の読み口。読むたびに聞く (時計を変えると値が動くため)。試験で再起動を再現するために差し替える
+    var bootClockMillis: () -> Int64? = { SystemBoot.millis }
 
     /// 予約 id が新しく入った行 (初回・付け替え) と、OS へ予約を入れ直した直後 (`reserved: true`) には予約した時刻を押す。
     /// それ以外で同じ id のままなら前の時刻を引き継ぐ。呼び出し側が時刻を持ち回らなくても、再起動の前後を判定できるようにするため (#118)
     /// 同じ UUID で予約し直した時に前の時刻のままだと、再起動をまたいだ行を起動し続けた扱いにしてしまう
     func putScheduled(_ r: ScheduledRecord, reserved: Bool = false) {
         let reservedNow = reservedClockMillis()
+        let bootNow = bootClockMillis()
         mutate {
             var rec = r
             if rec.alarmKitId == nil {
                 rec.reservedAtMillis = nil
+                rec.reservedBootMillis = nil
             } else if !reserved, let old = $0.scheduled[r.instance.id], old.alarmKitId == rec.alarmKitId {
                 rec.reservedAtMillis = old.reservedAtMillis
+                rec.reservedBootMillis = old.reservedBootMillis
             } else {
                 rec.reservedAtMillis = reservedNow
+                rec.reservedBootMillis = bootNow
             }
             $0.scheduled[r.instance.id] = rec
         }
+    }
+
+    /// WHY: 起動時刻は端末の時計を変えると動く。予約した時の値のままだと、時計を直した後に鳴って止めたアラームが
+    /// 「予約のあとに再起動した」行に見えて鳴り直す。OS に予約が残っているのを見た時に、今の起動時刻へ揃える (#136)
+    func confirmReservations(_ ids: [String], bootMillis: Int64) {
+        let stale = ids.filter { state.scheduled[$0].map { $0.reservedBootMillis != bootMillis } ?? false }
+        guard !stale.isEmpty else { return }
+        mutate { s in
+            for id in stale { s.scheduled[id]?.reservedBootMillis = bootMillis }
+        }
+    }
+
+    func setReservationWatch(atMillis: Int64?) {
+        guard state.reservationWatchAtMillis != atMillis else { return }
+        mutate { $0.reservationWatchAtMillis = atMillis }
     }
     func removeScheduled(_ id: String) { mutate { $0.scheduled.removeValue(forKey: id) } }
 
@@ -644,6 +667,7 @@ extension Store.Persisted {
         scheduled = try c.decodeIfPresent([String: ScheduledRecord].self, forKey: .scheduled) ?? [:]
         audit = try c.decodeIfPresent([AuditEntry].self, forKey: .audit) ?? []
         offAppBootDismissedCount = try c.decodeIfPresent(Int.self, forKey: .offAppBootDismissedCount) ?? 0
+        reservationWatchAtMillis = try c.decodeIfPresent(Int64.self, forKey: .reservationWatchAtMillis)
         capacityWait = try c.decodeIfPresent(CapacityWait.self, forKey: .capacityWait)
         if let saved = try c.decodeIfPresent([AuditEntry].self, forKey: .ringHistory) {
             ringHistory = saved

@@ -37,10 +37,50 @@ protocol AlarmScheduler {
     func unreservedPendingIds(_ scheduled: [String: ScheduledRecord]) async -> Set<String>?
     /// NOTE: OS の予約の数を一覧で数えられない経路 (通知) は nil。0件と取り違えないため分ける (#263)
     var reservedCountIfKnown: Int? { get }
+    /// 見張りの予約 (#136) が OS にあるか
+    var reservationWatchState: ReservationWatchState { get }
+    /// 見張りの予約を [atMillis] に置き直す
+    func bookReservationWatch(atMillis: Int64) async throws
 }
 
 extension AlarmScheduler {
     var reservedCountIfKnown: Int? { nil }
+    var reservationWatchState: ReservationWatchState { .unsupported }
+    func bookReservationWatch(atMillis: Int64) async throws {}
+}
+
+enum ReservationWatchState: Equatable {
+    /// 予約の一覧を持たない経路 (通知)
+    case unsupported
+    /// 許可が無いか、一覧を読めない
+    case unreadable
+    case present
+    case missing
+}
+
+/// 見張りの予約 (#136)。ずっと先に置いたまま鳴らさない予約で、これが消えていれば OS が予約をまとめて消したと分かる。
+/// 鳴り終えて消えた予約と OS に消された予約は、一覧ではどちらも「無い」としか見えないため
+enum ReservationWatch {
+    static let instanceId = "__reservation_watch__"
+    static let leadMillis: Int64 = 180 * 86_400_000
+    /// 残りがこれを切ったら置き直す。アプリを使っている間に見張りが鳴らないようにするため
+    static let renewBelowMillis: Int64 = 90 * 86_400_000
+
+    /// 置いた見張りが今も OS にあるはずか。180日開かず見張りが鳴った後は、無くて当たり前なので false
+    static func isExpected(placedAtMillis: Int64?, nowMillis: Int64) -> Bool {
+        guard let placedAtMillis else { return false }
+        return nowMillis < placedAtMillis + leadMillis
+    }
+
+    static func needsRenewal(placedAtMillis: Int64?, nowMillis: Int64) -> Bool {
+        guard let placedAtMillis else { return true }
+        return placedAtMillis + leadMillis - nowMillis < renewBelowMillis
+    }
+
+    static func instance(atMillis: Int64) -> AlarmInstanceDTO {
+        AlarmInstanceDTO(id: instanceId, triggerAtMillis: atMillis,
+                         title: String(localized: "アラームの予約の確認"), kind: "STANDALONE")
+    }
 }
 
 /// 「PENDING なのに OS に予約が無い行」の判定。AlarmKit は iOS 26 以降でしか呼べず XCTest から届かないので、
@@ -111,6 +151,15 @@ final class AlarmKitScheduler: AlarmScheduler {
     var liveReservationIdsIfReadable: Set<UUID>? {
         guard authorizationGranted, let live = allAlarmsIfReadable else { return nil }
         return Set(live.map { $0.id })
+    }
+
+    var reservationWatchState: ReservationWatchState {
+        guard let live = liveReservationIdsIfReadable else { return .unreadable }
+        return live.contains(ReservationUUID.from(ReservationWatch.instanceId)) ? .present : .missing
+    }
+
+    func bookReservationWatch(atMillis: Int64) async throws {
+        _ = try await schedule(ReservationWatch.instance(atMillis: atMillis), sound: nil)
     }
 
     /// 鳴動中アラームを停止。

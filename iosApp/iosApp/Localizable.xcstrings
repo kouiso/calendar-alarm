@@ -648,6 +648,16 @@
         }
       }
     },
+    "アラームの予約の確認": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarm booking check"
+          }
+        }
+      }
+    },
     "アラームを許可すると、サイレントや集中モードでも鳴る。": {
       "localizations": {
         "en": {
