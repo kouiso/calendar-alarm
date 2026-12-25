@@ -87,6 +87,19 @@ final class ScreenShotTests: XCTestCase {
         }
     }
 
+    /// 保存データを読めない間の案内 (#260)
+    func testStoreUnreadNotice() async throws {
+        for language in ["ja", "en"] {
+            for (suffix, type) in [("normal", DynamicTypeSize.large), ("large-text", .accessibility5)] {
+                let view = StoreUnreadView()
+                    .environment(\.locale, Locale(identifier: language))
+                    .dynamicTypeSize(type)
+                try await shoot("store-unread-\(language)-\(suffix)-top", view, width: 320)
+                try await shoot("store-unread-\(language)-\(suffix)-end", view, width: 320, scrolledToEnd: true)
+            }
+        }
+    }
+
     func testSettingsThemeMark() async throws {
         for theme in ["default", "indigo"] {
             engine.store.setThemeId(theme)

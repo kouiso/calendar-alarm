@@ -86,7 +86,7 @@ struct TimerFace: View {
                             }
                             .contextMenu {
                                 Button("削除", role: .destructive) {
-                                    store.setTimerPresets(store.state.timerPresets.filter { $0 != p })
+                                    store.removeTimerPreset(p)
                                 }
                             }
                             .buttonStyle(.plain)
@@ -108,9 +108,7 @@ struct TimerFace: View {
                     Button("保存") {
                         let l = newPresetLabel.trimmingCharacters(in: .whitespaces)
                         if !l.isEmpty {
-                            store.setTimerPresets(
-                                store.state.timerPresets + [TimerPresetDTO(label: l, seconds: minutes * 60)]
-                            )
+                            store.addTimerPreset(TimerPresetDTO(label: l, seconds: minutes * 60))
                         }
                         newPresetLabel = ""
                     }

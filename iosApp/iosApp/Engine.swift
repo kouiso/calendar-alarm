@@ -109,7 +109,7 @@ final class Engine: ObservableObject {
 
     @available(iOS 26.0, *)
     private func reconcileAlarmKitState() {
-        guard let ak = scheduler as? AlarmKitScheduler else { return }
+        guard let ak = scheduler as? AlarmKitScheduler, store.loadIfUnread() else { return }
         // UUID→instanceId は全予約行を決定的 UUID で逆引き
         let live = Dictionary(uniqueKeysWithValues: ak.allAlarms.map { ($0.id, $0.state) })
         for (id, rec) in store.state.scheduled {
@@ -231,11 +231,15 @@ final class Engine: ObservableObject {
     /// - カレンダー読み取り失敗時は既存予約を維持 (「鳴らない」に倒さない)
     /// - PENDING のスヌーズ子インスタンスは desired に併合して残す
     /// - グレース幅を過ぎた PENDING は MISSED + 通知
-    /// 展開に失敗して予約を直せなかった時は nil を返す
+    /// 展開に失敗して予約を直せなかった時と、保存データをまだ読めない時は nil を返す
     @discardableResult
     func resync(reason: String) async -> ResyncResult? {
         var result: ResyncResult?
-        await runExclusively { result = await self.resyncNow(reason: reason) }
+        await runExclusively {
+            // WHY: 保存データを読めない間の空の状態で進むと、OS に入っている予約を「もう要らない」と見て取り消す
+            guard self.store.loadIfUnread() else { return }
+            result = await self.resyncNow(reason: reason)
+        }
         return result
     }
 
@@ -1019,6 +1023,8 @@ final class Engine: ObservableObject {
     /// 予約できたかを返す。診断画面のテストが、失敗したのに「10秒後に鳴ります」と出さないため
     @discardableResult
     func scheduleTimer(durationMillis: Int64, label: String) async -> Bool {
+        // WHY: 読めない間に予約すると、アプリに行が残らず、鳴る前に画面から取り消せないタイマーになる
+        guard store.loadIfUnread() else { return false }
         let inst = AlarmInstanceDTO(
             id: "tm:\(Self.nowMillis)",
             triggerAtMillis: Self.nowMillis + durationMillis,
