@@ -839,6 +839,26 @@ final class Engine: ObservableObject {
         Task { await self.runExclusively { await self.removeReservationWatchIfIdle() } }
     }
 
+    /// 鳴るまでがこれより短い予約だけの時は見張りを置かない。10秒後の鳴動テストのたびに、置いてすぐ外す事になるため
+    private static let watchWorthyMillis: Int64 = 30_000
+
+    /// 見張りの記録が無いまま、OS に入れた予約がある。
+    /// WHY: 記録があるのに見張りが OS に無い時は、置き直さず resync に任せる。ここで置くと「OS が予約を消した」証拠が消え、
+    /// 鳴っていない行が止めた扱いになる
+    private var lacksReservationWatch: Bool {
+        let after = clockMillis() + Self.watchWorthyMillis
+        return store.state.reservationWatchRingsAtMillis == nil && store.state.scheduled.values.contains {
+            $0.state == .pending && $0.alarmKitId != nil && $0.instance.triggerAtMillis > after
+        }
+    }
+
+    /// resync を通らずに OS へ予約した後に呼ぶ。見張りは最後の予約が無くなると外れるので、次の resync を待つと、
+    /// それまでに OS が予約を消しても気づけない。予約の列 (runExclusively) の中から呼ぶ
+    private func bookReservationWatchIfLacking() async {
+        guard lacksReservationWatch else { return }
+        await renewReservationWatch(scheduler.reservationWatchState, nowMillis: clockMillis())
+    }
+
     /// 見張りの記録を空にし、ディスクからも消えたら true。見張りを OS から消す前に必ず通す。
     /// WHY: 「記録はあるのに見張りが無い」ままアプリが終わると、次の resync が「OS が予約を消した」と取り違え、
     /// 止めたアラームを鳴らし直す。逆の「見張りはあるのに記録が無い」は、次の resync で置き直すか外すだけで済む
@@ -1003,6 +1023,7 @@ final class Engine: ObservableObject {
                     self.store.audit("SCHEDULE_ERR", "stop confirm \(next.id): \(error.localizedDescription)")
                 }
                 self.store.putScheduled(ScheduledRecord(instance: next, state: .pending, alarmKitId: rid, soundFile: sound), reserved: rid != nil)
+                await self.bookReservationWatchIfLacking()
             }
         }
     }
@@ -1134,6 +1155,7 @@ final class Engine: ObservableObject {
                     self.store.audit("SCHEDULE_ERR", "snooze \(next.id): \(error.localizedDescription)")
                 }
                 self.store.putScheduled(ScheduledRecord(instance: next, state: .pending, alarmKitId: rid, soundFile: sound), reserved: rid != nil)
+                await self.bookReservationWatchIfLacking()
             }
         }
     }
@@ -1232,6 +1254,10 @@ final class Engine: ObservableObject {
             let r = try await reserve(inst)
             store.putScheduled(ScheduledRecord(instance: inst, state: .pending, alarmKitId: r.id, soundFile: r.sound), reserved: true)
             store.audit("TIMER_SET", "\(durationMillis / 1000)s")
+            // 列の空きを待つと、resync の間は画面が「予約した」と出せない。見張りだけを後から列に入れる
+            if lacksReservationWatch {
+                Task { await self.runExclusively { await self.bookReservationWatchIfLacking() } }
+            }
             return true
         } catch {
             store.audit("SCHEDULE_ERR", "timer: \(error.localizedDescription)")
@@ -1291,6 +1317,7 @@ final class Engine: ObservableObject {
             // 記録を外した予約は、ここで予約し直さないとアプリを閉じたまま鳴らない
             await resyncNow(reason: "sound change lost \(lostIds.count)")
         }
+        await bookReservationWatchIfLacking()
         removeUnusedSounds()
         store.audit("SOUND", "\(AlarmSoundLibrary.currentDefault ?? "default"): \(count)件を入れ直し")
     }
