@@ -24,7 +24,14 @@ final class FakeNotificationCenter: NotificationCenterPort {
     var authorized = true
     var removed: [String] = []
     var added: [String] = []
-    func pendingRequestIds() async -> [String] { pending }
+    /// 一覧を取れなかった時。OS は失敗を返さず、空の一覧になる
+    var hidesPending = false
+    /// 一覧を聞かれた時に起きる事
+    var whileListing: (() -> Void)?
+    func pendingRequestIds() async -> [String] {
+        whileListing?()
+        return hidesPending ? [] : pending
+    }
     func delivered() async -> [(id: String, atMillis: Int64)] { deliveredList }
     func isAuthorized() async -> Bool { authorized }
     func removePending(_ ids: [String]) {
@@ -38,6 +45,10 @@ final class FakeNotificationCenter: NotificationCenterPort {
     func submit(_ request: UNNotificationRequest) async throws {
         if let submitError { throw submitError }
         submitted.append(request)
+        // WHY: 時刻のある依頼は OS の予約の一覧に載り、同じ識別子の前の予約と置き換わる。時刻の無い依頼はその場で届く
+        guard request.trigger != nil else { return }
+        pending.removeAll { $0 == request.identifier }
+        pending.append(request.identifier)
     }
 }
 

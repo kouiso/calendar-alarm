@@ -316,6 +316,112 @@ final class BackgroundResyncRunTests: XCTestCase {
         XCTAssertFalse(unread, "カレンダーを読めない回")
     }
 
+    /// 予定の動作を変えて、その予定の予約まで直せたかを返す
+    private func change(_ key: String, to action: EventAction) async -> Bool {
+        engine.store.updateOverride(instanceKey: key) { $0.action = action.rawValue }
+        return await engine.resyncAfterEventChange(key, reason: "override")
+    }
+
+    private func rows(_ key: String) -> [ScheduledRecord] {
+        engine.store.state.scheduled.values.filter { $0.instance.id.hasPrefix("ev:\(key):") }
+    }
+
+    /// 通知のみの行は受け付けた時に決着した扱いになる。動作を変えた後まで残ると、通知は消えてアラームも入らない (#222)
+    func testNotifyTurnedIntoAlarmIsBooked() async {
+        let key = addEvent(.notify)
+        _ = await manualStatus()
+        XCTAssertEqual(center.pending, ["notify-ev:\(key):b0"])
+        let reflected = await change(key, to: .alarm)
+        XCTAssertTrue(reflected)
+        XCTAssertEqual(fake.booked, ["ev:\(key):b0"])
+        XCTAssertEqual(center.pending, [])
+        XCTAssertEqual(rows(key).map { $0.state }, [.pending])
+    }
+
+    func testNotifyTurnedOffAndOnIsBookedAgain() async {
+        let key = addEvent(.notify)
+        _ = await manualStatus()
+        _ = await change(key, to: .mute)
+        XCTAssertEqual(center.pending, [])
+        let reflected = await change(key, to: .notify)
+        XCTAssertTrue(reflected)
+        XCTAssertEqual(center.pending, ["notify-ev:\(key):b0"])
+    }
+
+    func testNotifyMovedAwayAndBackIsBookedAgain() async {
+        let key = addEvent(.notify)
+        for minutes in [10, 30, 10] {
+            engine.store.updateOverride(instanceKey: key) { $0.minutesBefore = minutes }
+            let reflected = await engine.resyncAfterEventChange(key, reason: "override")
+            XCTAssertTrue(reflected)
+            XCTAssertEqual(center.pending, ["notify-ev:\(key):b\(minutes)"])
+        }
+    }
+
+    /// 終日の予定は、鳴らす時刻を変えても id が同じになる
+    func testNotifyOfAnAllDayEventFollowsTheNewTime() async throws {
+        let utc = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        engine.currentZone = { utc }
+        let day: Int64 = 86_400_000
+        let start = (Engine.nowMillis / day + 2) * day
+        let event = CalendarEventDTO(id: "e1", calendarId: "c1", title: "祝日", startMillis: start, endMillis: start + day, allDay: true)
+        calendar.eventsToReturn = [event]
+        engine.store.updateOverride(instanceKey: event.instanceKey) { $0.action = EventAction.notify.rawValue }
+        for minutes in [540, 600] {
+            engine.store.mutate { $0.calendarRules["c1"] = AlarmRuleDTO(allDayMinutes: minutes) }
+            _ = await manualStatus()
+            XCTAssertEqual(rows(event.instanceKey).map { $0.instance.triggerAtMillis }, [start + Int64(minutes) * 60_000])
+        }
+        XCTAssertEqual(center.submitted.count, 2)
+        XCTAssertEqual(center.pending.count, 1, "前の時刻の通知は置き換わる")
+    }
+
+    func testAlarmTurnedIntoNotifyStopsRinging() async {
+        let key = addEvent(.alarm)
+        _ = await manualStatus()
+        let reflected = await change(key, to: .notify)
+        XCTAssertTrue(reflected)
+        XCTAssertEqual(fake.booked, [])
+        XCTAssertEqual(center.pending, ["notify-ev:\(key):b0"])
+        XCTAssertEqual(rows(key).map { $0.state }, [.fired])
+        _ = await manualStatus()
+        XCTAssertEqual(center.submitted.count, 1)
+        XCTAssertFalse(engine.store.state.audit.contains { $0.type == "RESERVATION_LOST" || $0.type == "RECOVER" },
+                       "自分で外した予約を、OS が消したと数えない")
+    }
+
+    /// 先にアラームを消すと、通知を断られた時にどちらも残らない
+    func testAlarmStaysUntilTheNotificationIsAccepted() async {
+        let key = addEvent(.alarm)
+        _ = await manualStatus()
+        center.submitError = UNError(.notificationsNotAllowed)
+        for _ in 0..<2 {
+            let refused = await change(key, to: .notify)
+            XCTAssertFalse(refused)
+            XCTAssertEqual(fake.booked, ["ev:\(key):b0"])
+            XCTAssertEqual(rows(key).map { $0.state }, [.pending])
+        }
+        center.submitError = nil
+        let accepted = await change(key, to: .notify)
+        XCTAssertTrue(accepted)
+        XCTAssertEqual(fake.booked, [])
+        XCTAssertEqual(center.pending, ["notify-ev:\(key):b0"])
+    }
+
+    /// iOS 26 未満はアラームも通知で鳴らす。識別子が違うので、片方を消してもう片方が残る
+    func testActionChangesOnTheNotificationPath() async {
+        engine = Engine(scheduler: NotificationScheduler(port: center), store: Store(fileURL: storeURL), notifications: center,
+                        calendar: calendar)
+        let key = addEvent(.notify)
+        _ = await manualStatus()
+        for (action, expected) in [(EventAction.alarm, ["ev:\(key):b0"]), (.notify, ["notify-ev:\(key):b0"]), (.mute, []),
+                                   (.notify, ["notify-ev:\(key):b0"])] {
+            let reflected = await change(key, to: action)
+            XCTAssertTrue(reflected)
+            XCTAssertEqual(center.pending, expected, action.rawValue)
+        }
+    }
+
     func testCancellationAloneCountsAsAChange() async {
         _ = addEvent(.alarm)
         _ = await manualStatus()

@@ -489,7 +489,7 @@ final class Engine: ObservableObject {
 
         // 終端行は先に読む。同 id の蘇生防止と単発アラームの消費判定の両方で使う
         // (Android AlarmRepository.resync と同じ意味論)。
-        let terminalIds = Set(s.scheduled.values
+        var terminalIds = Set(s.scheduled.values
             .filter { Self.settledStates.contains($0.state) }
             .map { $0.instance.id })
         // 単発 (daysOfWeek 空) は一度終端に達したら二度と発行しない。
@@ -535,6 +535,14 @@ final class Engine: ObservableObject {
         // もう1本鳴り、これから鳴る分は取り消しと予約の間でアプリが終わると鳴らない
         for i in desired.indices {
             if let legacyId = Self.legacyRowId(sameOccurrenceAs: desired[i], in: s.scheduled) { desired[i].id = legacyId }
+        }
+        // WHY: 通知のみの行は、OS が受け付けた時点で .fired になる。動作や時刻を変えた後まで決着として扱うと、
+        // 通知は下の照合で消え、代わりのアラームも通知も入らない。鳴る前の行だけを外し、届いた通知は鳴り直さない (#222)
+        let outdated = Self.outdatedNotifyIds(s.scheduled, desired: desired, nowMillis: now)
+        if !outdated.isEmpty {
+            outdated.forEach { store.removeScheduled($0) }
+            terminalIds.subtract(outdated)
+            s = store.state
         }
         // 終了済み状態 (鳴動/停止/スヌーズ/見逃し) の同 id は蘇生させない。
         // 展開が同 id を再発行しても、ユーザーが「止めた」「スヌーズした」意味を守る。
@@ -648,9 +656,14 @@ final class Engine: ObservableObject {
                                                alarmKitId: nil, soundFile: rec.soundFile))
         }
 
+        // WHY: プランは id と時刻しか比べない。外さないと、通知のみに変えた予定がアラームのまま鳴る (#222)
+        let silenced = Set(desired.filter {
+            $0.delivery == EventAction.notify.rawValue && $0.triggerAtMillis > now
+                && store.state.scheduled[$0.id].map { $0.instance.delivery != EventAction.notify.rawValue } == true
+        }.map { $0.id })
         let plan = SharedDomain.plan(PlanRequest(
             desired: desired,
-            scheduled: store.pendingScheduled().filter { !unreserved.contains($0.key) },
+            scheduled: store.pendingScheduled().filter { !unreserved.contains($0.key) && !silenced.contains($0.key) },
             nowMillis: now
         )) ?? PlanResult(toSchedule: desired, toCancel: [], toFireNow: [])
 
@@ -801,6 +814,18 @@ final class Engine: ObservableObject {
 
     /// 決着した行の状態。展開が同じ回をまた出しても鳴らさない
     private static let settledStates: Set<InstanceState> = [.fired, .dismissed, .snoozed, .missed]
+
+    /// 受け付けた通知の行のうち、まだ鳴る前で、今の理想状態と動作か時刻が違う (または理想状態に無い) 行の id
+    private static func outdatedNotifyIds(_ scheduled: [String: ScheduledRecord], desired: [AlarmInstanceDTO],
+                                          nowMillis: Int64) -> [String] {
+        let wanted = Dictionary(desired.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return scheduled.values.map { $0 }.filter { rec in
+            guard rec.state == .fired, rec.instance.delivery == EventAction.notify.rawValue,
+                  rec.instance.triggerAtMillis > nowMillis else { return false }
+            let want = wanted[rec.instance.id]
+            return want?.delivery != rec.instance.delivery || want?.triggerAtMillis != rec.instance.triggerAtMillis
+        }.map { $0.instance.id }
+    }
 
     /// resync の計画に入れた行が、その後の待ちの間に鳴った・止めた・スヌーズしたか (計画には終わった行を入れていない)
     private func settledMeanwhile(_ id: String) -> Bool {
@@ -1518,6 +1543,12 @@ final class Engine: ObservableObject {
             // WHY: 断られた回を .fired で残すと使い切りに数えられ、許可を戻しても二度と予約されない
             store.audit("SCHEDULE_ERR", "\(inst.id): \(error.localizedDescription)")
             return false
+        }
+        // WHY: アラームから通知のみに変えた回は、通知を受け付けてもらった後に消す。先に消すと、断られた時に両方無くなる。
+        // 待つ間に鳴り始めたアラームは止めず、行もそのまま残す
+        if settledMeanwhile(inst.id) || alertingIds.contains(inst.id) { return true }
+        if let before = store.state.scheduled[inst.id], before.state == .pending, before.alarmKitId != nil {
+            await scheduler.cancel(instanceId: inst.id, reservationId: before.alarmKitId)
         }
         store.putScheduled(ScheduledRecord(instance: inst, state: .fired))
         bookingChanges += 1
