@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.ui.theme.NightButton
 import com.calendaralarm.ui.theme.NightIconRings
@@ -50,6 +51,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun PermissionAsker(repository: AlarmRepository, snackbar: SnackbarHostState, onGranted: (AppPermission) -> Unit = {}) {
     val context = LocalContext.current
+    val screen = LocalLifecycleOwner.current
     val tick = rememberResumeTick()
     var granted by remember { mutableStateOf(probePermissions(context)) }
     // 回転やプロセス再生成で同じ許可を頼み直さないよう保存する
@@ -104,7 +106,7 @@ fun PermissionAsker(repository: AlarmRepository, snackbar: SnackbarHostState, on
                     tone = askIconTone(retry = false, ready = true),
                     onCta = {
                         readyClosed = true
-                        scope.launch { scheduleTestRing(repository, context, snackbar) }
+                        scope.launch { scheduleTestRing(repository, context, snackbar, screen) }
                     },
                     onLater = { readyClosed = true },
                 )

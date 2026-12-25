@@ -27,7 +27,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.withStarted
+import androidx.lifecycle.flowWithLifecycle
 import com.calendaralarm.R
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.EventSwitchTrouble
@@ -40,6 +40,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 
 /** 画面の下の知らせ。画面を単体で出した時 (null) は何も出さない */
@@ -69,19 +71,27 @@ private class Notice(
 
 /**
  * [notice] を出す。前の知らせがあれば、消えるまで待ってから出る。
- * 画面に出た時に [claim] を呼び、false ならすぐ下げる (並んでいるもう1つの画面が先に出した)
+ * 画面に出た時に [claim] を呼び、false ならすぐ下げる (並んでいるもう1つの画面が先に出したか、もう古い)。
+ * ホームへ出たら下げ、同じ画面へ戻った時に、まだ見せていないか出た直後だった物だけを出し直す
  */
-private suspend fun SnackbarHostState.show(notice: Notice, screen: LifecycleOwner, claim: () -> Boolean): SnackbarResult = coroutineScope {
-    val watching = launch {
-        val shown = snapshotFlow { currentSnackbarData }.first { it?.visuals === notice }
-        // WHY: 画面がホームの後ろにいる間も順番は進む。見えていないのに「知らせた」にすると、そのまま閉じた時に失われる
-        screen.withStarted { if (!claim()) shown?.dismiss() }
-    }
-    try {
-        showSnackbar(notice)
-    } finally {
-        watching.cancel()
-    }
+private suspend fun SnackbarHostState.show(notice: Notice, screen: LifecycleOwner, claim: () -> Boolean): SnackbarResult {
+    var shownAt = QUEUED
+    // WHY: ホームの後ろでも知らせの時間は進む。出したままにすると、見えないまま消えて、戻っても出ない
+    return flow {
+        if (!shouldReshow(shownAt)) return@flow emit(SnackbarResult.Dismissed)
+        val answer = coroutineScope {
+            val watching = launch {
+                val shown = snapshotFlow { currentSnackbarData }.first { it?.visuals === notice }
+                if (shownAt != QUEUED || claim()) shownAt = SystemClock.elapsedRealtime() else shown?.dismiss()
+            }
+            try {
+                showSnackbar(notice)
+            } finally {
+                watching.cancel()
+            }
+        }
+        emit(answer)
+    }.flowWithLifecycle(screen.lifecycle).firstOrNull() ?: SnackbarResult.Dismissed
 }
 
 /** 押した瞬間に軽い振動を出してから [onClick] を呼ぶ。端末で触覚を切っている人には振動しない */
@@ -166,11 +176,15 @@ internal fun ManualSyncSnackbarEffect(
     }
 }
 
-/** 10秒後に鳴るテストを予約する。OS に断られたら [onRefused] を呼び、true が返った時だけ知らせる */
+/**
+ * 10秒後に鳴るテストを予約する。OS に断られたら [onRefused] を呼び、true が返った時だけ知らせる。
+ * 前の知らせが消えるのを待つ間に押し直される事があるので、画面に出る時にもう一度呼んで確かめる
+ */
 internal suspend fun scheduleTestRing(
     repository: AlarmRepository,
     context: Context,
     snackbar: SnackbarHostState?,
+    screen: LifecycleOwner,
     onRefused: () -> Boolean = { true },
 ) {
     val booked = repository.scheduleAdhoc(
@@ -179,7 +193,7 @@ internal suspend fun scheduleTestRing(
     if (booked || !onRefused()) return
     // WHY: 許可のせいでない時に許可を確かめさせると、直らない所を探し続ける
     val message = if (repository.canScheduleExact()) R.string.settings_test_ring_failed else R.string.settings_test_ring_refused
-    snackbar?.showSnackbar(context.getString(message))
+    snackbar?.show(Notice(context.getString(message), actionLabel = null), screen, claim = onRefused)
 }
 
 /** 予定ごとの変更が最後まで済まなかった時に知らせる。保存できたのに予約が前のままなら、その場で直しに行ける */

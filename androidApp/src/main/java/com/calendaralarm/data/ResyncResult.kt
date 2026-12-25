@@ -8,6 +8,8 @@ data class ResyncResult(
     val cancelled: Int,
     /** OS に予約を断られた回の id */
     val refusedIds: Set<String> = emptySet(),
+    /** 指定を付け替えた予定の、動く前のキー → 動いた後のキー */
+    val movedKeys: Map<String, String> = emptyMap(),
 ) {
     enum class CalendarRead { OK, NO_PERMISSION, FAILED }
 

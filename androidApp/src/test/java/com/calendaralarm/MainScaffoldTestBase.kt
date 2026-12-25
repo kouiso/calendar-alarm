@@ -175,6 +175,11 @@ abstract class MainScaffoldTestBase {
         checkNotNull(controller).pause().stop()
     }
 
+    /** ホームから、壊れずに残っていた同じ画面へ戻った時と同じ */
+    protected fun comeBack() {
+        checkNotNull(controller).start().resume()
+    }
+
     /** 設定の画面へ行って戻った時と同じ */
     protected fun leaveAndReturn() {
         checkNotNull(controller).pause().resume()

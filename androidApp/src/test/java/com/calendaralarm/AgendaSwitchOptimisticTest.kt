@@ -391,8 +391,38 @@ class AgendaSwitchOptimisticTest : MainScaffoldTestBase() {
         waitFor(hasText(notBooked))
     }
 
+    /** ホームにいる間に、並んだ知らせが2つとも出て消えるだけの時間を過ぎさせてから、同じ画面へ戻る */
+    private fun stayHomeAndComeBack() {
+        goHome()
+        repeat(3) {
+            compose.mainClock.advanceTimeBy(11_000)
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+            compose.settle()
+        }
+        comeBack()
+    }
+
     @Test
-    fun `取り込み直しの結果も、待っている間に閉じたら開き直した時に知らせる`() {
+    fun `ホームにいる間に時間が切れた知らせは、同じ画面へ戻った時に出す`() {
+        queueNotBooked()
+        stayHomeAndComeBack()
+        waitFor(hasText(notBooked))
+        assertEquals("もう見せた結果は出し直さない", 0, count(unreadable))
+        stayHomeAndComeBack()
+        repeat(5) { compose.settle() }
+        assertEquals("1回だけ", 0, count(hasText(notBooked)))
+    }
+
+    @Test
+    fun `ホームにいる間に時間が切れた取り込み直しの結果も、同じ画面へ戻った時に出す`() {
+        queueUnreadable()
+        stayHomeAndComeBack()
+        waitFor(unreadable)
+        assertEquals("もう見せた知らせは出し直さない", 0, count(hasText(notBooked)))
+    }
+
+    /** 「反映できていません」が出ていて、取り込み直しの結果が順番を待っている所まで進める */
+    private fun queueUnreadable() {
         showRow()
         MeetingProvider.broken = true
         row().performClick()
@@ -405,6 +435,11 @@ class AgendaSwitchOptimisticTest : MainScaffoldTestBase() {
         // NOTE: 結果が画面へ届いて、順番待ちに並ぶまで回す
         repeat(3) { compose.settle() }
         assertEquals("前の知らせが出ている間は待つ", 0, count(unreadable))
+    }
+
+    @Test
+    fun `取り込み直しの結果も、待っている間に閉じたら開き直した時に知らせる`() {
+        queueUnreadable()
         reopen()
         waitFor(unreadable)
         assertEquals("出し終えた知らせは出し直さない", 0, count(hasText(notBooked)))

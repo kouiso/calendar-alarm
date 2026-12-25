@@ -11,12 +11,14 @@ import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.AlarmRepository
+import com.calendaralarm.data.EventSwitchTrouble
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.calendar.CalendarContractReader
 import com.calendaralarm.data.db.AppDatabase
 import com.calendaralarm.data.db.EventOverrideEntity
 import com.calendaralarm.data.settingsDataStore
 import com.calendaralarm.engine.AlarmScheduler
+import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmState
 import com.calendaralarm.shared.model.EventAction
 import kotlinx.coroutines.CoroutineScope
@@ -156,6 +158,31 @@ class OverrideCarryResyncTest {
 
         assertEquals(emptySet<String>(), pendingIds())
         assertEquals(EventAction.MUTE.name, db.eventOverrides().all().single { it.instanceKey == "1:1:$moved" }.action)
+    }
+
+    /** 主催者が動かした予定を、動く前の一覧から変えた時に出る知らせ。[refuse] なら OS が予約を断る */
+    private suspend fun troubleAfterMove(refuse: Boolean): EventSwitchTrouble? {
+        val scheduler = object : AlarmScheduler(context) {
+            override fun schedule(instance: AlarmInstance) = !refuse && super.schedule(instance)
+        }
+        val moving = AlarmRepository(
+            db = db, scheduler = scheduler, calendarReader = CalendarContractReader(context), settings = settings,
+            hasCalendarPermission = { true }, appScope = scope,
+        )
+        OneEventProvider.eventStart = moved
+        val trouble = moving.setEventOverride("1:1:$start", null, 30).trouble
+        assertEquals(listOf("1:1:$moved"), db.eventOverrides().all().map { it.instanceKey })
+        return trouble
+    }
+
+    @Test
+    fun `動いた後の予定の予約を断られた時も、反映できていないと分かる`() = runBlocking {
+        assertEquals(EventSwitchTrouble.NOT_BOOKED, troubleAfterMove(refuse = true))
+    }
+
+    @Test
+    fun `動いた後の予定を予約できた時は、知らせない`() = runBlocking {
+        assertEquals(null, troubleAfterMove(refuse = false))
     }
 
     /** 再同期が予定を読んでいる最中に1回だけ起きる事 */

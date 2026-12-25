@@ -114,6 +114,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.calendaralarm.R
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
@@ -714,9 +715,10 @@ private fun RingStatusCard(
             // 鳴らない時の最終確認: 実際に10秒後に鳴らして経路全体を確かめる。全部 OK の時も出す
             val testScope = rememberCoroutineScope()
             val snackbar = LocalAppSnackbar.current
+            val screen = LocalLifecycleOwner.current
             TestRingButton(
                 onRing = { onRefused ->
-                    testScope.launch { scheduleTestRing(repository, context, snackbar, onRefused) }
+                    testScope.launch { scheduleTestRing(repository, context, snackbar, screen, onRefused) }
                 },
                 modifier = Modifier.padding(horizontal = 6.dp),
             )

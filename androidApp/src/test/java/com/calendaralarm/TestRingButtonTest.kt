@@ -5,9 +5,9 @@ import android.app.Application
 import android.app.NotificationManager
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -24,6 +24,8 @@ import com.calendaralarm.ui.TestRingButton
 import com.calendaralarm.ui.scheduleTestRing
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -95,7 +97,7 @@ class TestRingButtonTest : MainScaffoldTestBase() {
     private val failed = "テストを予約できませんでした。もう一度押してください。"
 
     /** 予約を断る端末で、断る答えが返る時を回ごとに選べるボタンを出す。戻り値の i 番目を開けると、その回が断られる */
-    private fun showSlowlyRefusing(rounds: Int): List<CompletableDeferred<Unit>> {
+    private fun showSlowlyRefusing(rounds: Int, host: SnackbarHostState = SnackbarHostState()): List<CompletableDeferred<Unit>> {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         refuseAlarms = true
         gate.complete(Unit)
@@ -104,14 +106,13 @@ class TestRingButtonTest : MainScaffoldTestBase() {
         val waitingFor = answers.iterator()
         activity.setContent {
             CalendarAlarmTheme(darkTheme = false) {
-                val host = remember { SnackbarHostState() }
                 val presses = rememberCoroutineScope()
                 Column {
                     TestRingButton(onRing = { onRefused ->
                         val answer = waitingFor.next()
                         presses.launch {
                             answer.await()
-                            scheduleTestRing(repository, activity, host) { onRefused().also { refusals++ } }
+                            scheduleTestRing(repository, activity, host, activity) { onRefused().also { refusals++ } }
                         }
                     })
                     SnackbarHost(host)
@@ -169,6 +170,29 @@ class TestRingButtonTest : MainScaffoldTestBase() {
         }
         repeat(5) { compose.settle() }
         assertEquals("後の回が失敗したように見える", 0, count(hasText(failed)))
+    }
+
+    @Test
+    fun `断られた知らせが順番を待つ間に押し直したら、前の回の知らせは出さない`() {
+        val host = SnackbarHostState()
+        val answers = showSlowlyRefusing(rounds = 2, host)
+        val earlier = CoroutineScope(Dispatchers.Main).launch { host.showSnackbar("前の知らせ", duration = SnackbarDuration.Indefinite) }
+        waitFor(hasText("前の知らせ"))
+        press()
+        answers[0].complete(Unit)
+        waitFor(hasText(idle))
+        repeat(5) { compose.settle() }
+        press()
+        earlier.cancel()
+        compose.waitUntil(5_000) {
+            compose.settle()
+            count(hasText("前の知らせ")) == 0
+        }
+        repeat(5) { compose.settle() }
+        assertEquals("後の回が失敗したように見える", 0, count(hasText(failed)))
+        assertEquals("後の回の待ち", 1, count(hasText(waiting)))
+        answers[1].complete(Unit)
+        waitFor(hasText(failed))
     }
 
     @Test
