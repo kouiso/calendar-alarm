@@ -326,6 +326,29 @@ final class StoreResyncWiringTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(share, 0.01, "読めるようになっても案内のまま")
     }
 
+    /// 共有されたメールの本文は、保存データを読めない間は消さずに残し、読めた後に1回だけ渡す
+    func testSharedMailWaitsUntilTheSavedDataCanBeRead() throws {
+        _ = try placeSavedData(timer: "tm:unread-test")
+        let locked = LockedFile()
+        let store = Store(fileURL: storeURL, read: locked.read)
+        let mail = dir.appendingPathComponent("mail-share.txt")
+        try Data("mail body".utf8).write(to: mail)
+        var inbox = SharedMailInbox(file: mail)
+
+        XCTAssertNil(inbox.opened(isUnread: store.isUnread))
+        XCTAssertEqual(try String(contentsOf: mail, encoding: .utf8), "mail body", "読めない間に本文を消した")
+
+        locked.locked = false
+        XCTAssertTrue(store.loadIfUnread())
+        XCTAssertEqual(inbox.becameReadable(), "mail body")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: mail.path))
+
+        // 開かれていないのに、読めただけで本文を取らない
+        try Data("next".utf8).write(to: mail)
+        XCTAssertNil(inbox.becameReadable())
+        XCTAssertEqual(inbox.opened(isUnread: store.isUnread), "next")
+    }
+
     private func pixels(of window: UIWindow) throws -> [UInt8] {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

@@ -181,8 +181,7 @@ struct RootView: View {
 
     /// 共有拡張経由で届いたメール本文。非nilで確認シートを表示する。
     @State private var mailImportText: String? = nil
-    /// 保存データを読めない間に、共有拡張から開かれた
-    @State private var mailWaiting = false
+    @State private var sharedMail = SharedMailInbox()
 
     var body: some View {
         Group {
@@ -202,14 +201,10 @@ struct RootView: View {
         }
         .onOpenURL { url in
             guard url.scheme == "calendaralarm-import" else { return }
-            // NOTE: 本文のファイルは読むと消す。案内を出している間に読むと、確認の画面を出せないまま失う
-            if store.isUnread { mailWaiting = true } else { loadSharedMail() }
+            if let text = sharedMail.opened(isUnread: store.isUnread) { mailImportText = text }
         }
         .onChange(of: store.isUnread) { _, unread in
-            if !unread, mailWaiting {
-                mailWaiting = false
-                loadSharedMail()
-            }
+            if !unread, let text = sharedMail.becameReadable() { mailImportText = text }
         }
     }
 
@@ -263,18 +258,6 @@ struct RootView: View {
         }
     }
 
-    /// 共有拡張が App Group に置いた mail-share.txt を読む。
-    private func loadSharedMail() {
-        guard let dir = FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: "group.com.calendaralarm.ios")
-        else { return }
-        let file = dir.appendingPathComponent("mail-share.txt")
-        guard let text = try? String(contentsOf: file, encoding: .utf8),
-              !text.isEmpty else { return }
-        try? FileManager.default.removeItem(at: file)
-        mailImportText = text
-    }
-
     private var mainTabs: some View {
         ZStack {
             // カスタム背景 (元アプリの背景画像設定)
@@ -322,6 +305,44 @@ struct RootView: View {
     }
 
     @State private var tab = 0
+}
+
+/// 共有拡張が App Group に置いた mail-share.txt の受け取り。返した本文を RootView が確認シートに出す
+struct SharedMailInbox {
+    private var file: () -> URL? = {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.calendaralarm.ios")?
+            .appendingPathComponent("mail-share.txt")
+    }
+    /// 保存データを読めない間に、共有拡張から開かれた
+    private var waiting = false
+
+    init() {}
+
+    /// 試験の差し替え口。アプリは使わない
+    init(file: URL) { self.file = { file } }
+
+    /// 共有拡張から開かれた。今出す本文を返す
+    mutating func opened(isUnread: Bool) -> String? {
+        // NOTE: 本文のファイルは読むと消す。案内を出している間に読むと、確認の画面を出せないまま失う
+        if isUnread {
+            waiting = true
+            return nil
+        }
+        return take()
+    }
+
+    /// 保存データを読めるようになった。待たせていた本文があれば返す
+    mutating func becameReadable() -> String? {
+        guard waiting else { return nil }
+        waiting = false
+        return take()
+    }
+
+    private func take() -> String? {
+        guard let file = file(), let text = try? String(contentsOf: file, encoding: .utf8), !text.isEmpty else { return nil }
+        try? FileManager.default.removeItem(at: file)
+        return text
+    }
 }
 
 /// 保存データを読めない間の案内。読めたら RootView が普通の画面に替える
