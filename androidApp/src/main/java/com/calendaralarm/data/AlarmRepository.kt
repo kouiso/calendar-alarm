@@ -1441,7 +1441,6 @@ class AlarmRepository(
         // 障害で予定アラームが全部キャンセルされるのを防ぐ。
         var keepPendingEvents = googleTypes == null
         var calendarRead = ResyncResult.CalendarRead.OK
-        var movedKeys = emptyMap<String, String>()
         // スヌーズ中インスタンスの親がまだ「鳴らすべき」かの判定に使う。
         // 読み取り失敗時は空のまま (keepPendingEvents 経路で保護される)。
         var liveEventKeys = emptySet<String>()
@@ -1562,7 +1561,7 @@ class AlarmRepository(
             if (expanded != null) {
                 pendingCarry?.let {
                     applyOverrideCarry(overrideRows, it)
-                    movedKeys = it.moved
+                    movedKeys.update { known -> known.mapValues { (_, key) -> it.moved[key] ?: key } + it.moved }
                 }
                 applyPrefBinding(prefBinding)
                 // イベント由来インスタンスは固有のスヌーズ設定を持たないため
@@ -1609,7 +1608,7 @@ class AlarmRepository(
             // WHY: RESYNC で書くと、診断の「最後の同期」がカレンダーを見ていない予約を指す
             applyDecision(decision, reason, action = if (googleTypes == null) "SAVE_REARM" else "RESYNC")
         }
-        return Rebooked(announcing, ResyncResult(calendarRead, applied.added, applied.cancelled, applied.refusedIds, movedKeys))
+        return Rebooked(announcing, ResyncResult(calendarRead, applied.added, applied.cancelled, applied.refusedIds))
     }
 
     /** 試験用の差込口: 再同期が全行を読んだ直後に呼ぶ (#232 の競合の再現) */
@@ -2018,6 +2017,12 @@ class AlarmRepository(
         }
     }
 
+    /**
+     * 指定を付け替えた予定の、動く前のキー → 今のキー。
+     * WHY: 付け替えは先に走っていた再同期で済んでいる事がある。1回分の結果だけでは分からない
+     */
+    private val movedKeys = MutableStateFlow(emptyMap<String, String>())
+
     private val eventChangeLock = Mutex()
 
     /** @property saved 保存した後の指定。保存できなければ null */
@@ -2041,14 +2046,15 @@ class AlarmRepository(
             runCatching { audit("ERROR", "$reason: ${e.javaClass.simpleName}") }
         }
         val result = booked.getOrNull()
-        // WHY: 予定の時刻が動いていると、指定は動いた後のキーへ移り、断られた予約もそのキーで返る
-        val bookedKey = result?.movedKeys?.get(instanceKey) ?: instanceKey
+        // WHY: 予定の時刻が動いていると、指定は動いた後のキーへ移り、断られた予約もそのキーで返る。
+        // 予定が元の時刻へ戻っている事もあるので、頼まれたキーも見る
+        val prefixes = listOfNotNull(instanceKey, movedKeys.value[instanceKey]).map { "ev:$it:" }
         val trouble = when {
             saved.isFailure -> EventSwitchTrouble.NOT_SAVED
             // NOTE: カレンダーを読めなかった再同期は、予定の予約を前のまま残す
             result == null || result.calendar == ResyncResult.CalendarRead.FAILED -> EventSwitchTrouble.NOT_BOOKED
             result.calendar == ResyncResult.CalendarRead.NO_PERMISSION -> EventSwitchTrouble.NO_CALENDAR_PERMISSION
-            result.refusedIds.any { it.startsWith("ev:$bookedKey:") } -> EventSwitchTrouble.NOT_BOOKED
+            result.refusedIds.any { id -> prefixes.any(id::startsWith) } -> EventSwitchTrouble.NOT_BOOKED
             else -> null
         }
         return EventChange(saved.getOrNull(), trouble)

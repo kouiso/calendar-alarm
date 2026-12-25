@@ -160,15 +160,19 @@ class OverrideCarryResyncTest {
         assertEquals(EventAction.MUTE.name, db.eventOverrides().all().single { it.instanceKey == "1:1:$moved" }.action)
     }
 
-    /** 主催者が動かした予定を、動く前の一覧から変えた時に出る知らせ。[refuse] なら OS が予約を断る */
-    private suspend fun troubleAfterMove(refuse: Boolean): EventSwitchTrouble? {
-        val scheduler = object : AlarmScheduler(context) {
+    /** [refuse] なら OS が予約を断る */
+    private fun repositoryWithScheduler(refuse: Boolean) = AlarmRepository(
+        db = db,
+        scheduler = object : AlarmScheduler(context) {
             override fun schedule(instance: AlarmInstance) = !refuse && super.schedule(instance)
-        }
-        val moving = AlarmRepository(
-            db = db, scheduler = scheduler, calendarReader = CalendarContractReader(context), settings = settings,
-            hasCalendarPermission = { true }, appScope = scope,
-        )
+        },
+        calendarReader = CalendarContractReader(context), settings = settings,
+        hasCalendarPermission = { true }, appScope = scope,
+    )
+
+    /** 主催者が動かした予定を、動く前の一覧から変えた時に出る知らせ */
+    private suspend fun troubleAfterMove(refuse: Boolean): EventSwitchTrouble? {
+        val moving = repositoryWithScheduler(refuse)
         OneEventProvider.eventStart = moved
         val trouble = moving.setEventOverride("1:1:$start", null, 30).trouble
         assertEquals(listOf("1:1:$moved"), db.eventOverrides().all().map { it.instanceKey })
@@ -183,6 +187,29 @@ class OverrideCarryResyncTest {
     @Test
     fun `動いた後の予定を予約できた時は、知らせない`() = runBlocking {
         assertEquals(null, troubleAfterMove(refuse = false))
+    }
+
+    @Test
+    fun `先に走った再同期が指定を付け替えていても、断られた事が分かる`() = runBlocking {
+        val refusing = repositoryWithScheduler(refuse = true)
+        refusing.setEventOverride("1:1:$start", null, 30)
+        // 動く前の一覧を開いたまま、主催者が2回動かした
+        for (at in listOf(moved, moved + 3_600_000L)) {
+            OneEventProvider.eventStart = at
+            refusing.resync("event moved")
+        }
+        assertEquals(EventSwitchTrouble.NOT_BOOKED, refusing.setEventOverride("1:1:$start", null, null).trouble)
+    }
+
+    @Test
+    fun `動いた予定が元の時刻へ戻った後に断られた時も分かる`() = runBlocking {
+        val refusing = repositoryWithScheduler(refuse = true)
+        refusing.setEventOverride("1:1:$start", null, 30)
+        OneEventProvider.eventStart = moved
+        refusing.resync("event moved")
+        db.eventOverrides().delete("1:1:$moved")
+        OneEventProvider.eventStart = start
+        assertEquals(EventSwitchTrouble.NOT_BOOKED, refusing.setEventOverride("1:1:$start", null, 30).trouble)
     }
 
     /** 再同期が予定を読んでいる最中に1回だけ起きる事 */

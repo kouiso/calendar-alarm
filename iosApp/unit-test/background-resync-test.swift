@@ -370,6 +370,33 @@ final class BackgroundResyncRunTests: XCTestCase {
         XCTAssertFalse(reflected)
     }
 
+    /// 動く前の一覧を開いたまま主催者が動かし、[starts] の順に再同期が付け替えた後で、元のキーの予定を変えた回の答え
+    private func refusedChangeAfterMoves(to starts: [Int64], from key: String) async -> Bool {
+        fake.refusesBooking = true
+        for start in starts {
+            calendar.eventsToReturn = [CalendarEventDTO(id: "e1", calendarId: "c1", title: "会議", startMillis: start,
+                                                        endMillis: start + 3_600_000, allDay: false)]
+            _ = await engine.resync(reason: "event moved")
+        }
+        return await engine.resyncAfterEventChange(key, reason: "override")
+    }
+
+    func testRefusalIsReportedWhenEarlierResyncsCarriedTheOverride() async {
+        let key = addEvent(.alarm)
+        let start = Engine.nowMillis + 5 * 3_600_000
+        let reflected = await refusedChangeAfterMoves(to: [start, start + 3_600_000], from: key)
+        XCTAssertFalse(reflected)
+    }
+
+    func testRefusalIsReportedWhenTheEventMovedBack() async throws {
+        let key = addEvent(.alarm)
+        let original = try XCTUnwrap(calendar.eventsToReturn.first).startMillis
+        _ = await refusedChangeAfterMoves(to: [original + 3_600_000], from: key)
+        engine.store.removeOverride(instanceKey: "c1:e1:\(original + 3_600_000)")
+        let reflected = await refusedChangeAfterMoves(to: [original], from: key)
+        XCTAssertFalse(reflected)
+    }
+
     func testBookingAfterTheEventMovedIsReflected() async {
         let reflected = await changeAfterMove(refused: false)
         XCTAssertTrue(reflected)
