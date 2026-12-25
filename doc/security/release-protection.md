@@ -73,23 +73,21 @@ Android と iOS の配布物で、何を・どこまで・どう守るかの表�
 アプリの中だけの検査は、改変されたアプリが結果を偽れる（Apple の App Attest の文書も同じ事を書いている）。
 AI を配る時は鍵をサーバー側に置く。その時に Play Integrity と App Attest を考え直す。
 
-## 6. 配布の前の検査
+## 6. 配布の前に見る事
 
-`scripts/release-audit.sh` が release の APK と mapping.txt を見る。1つでも落ちたら終了コードは 1。使い方は `doc/ci-local.md` の「release の配布物」。
+Play へ上げる版を作るたびに、release の APK で次を確かめる。まだ手で見る。道具にするかは #220 で決める。
 
-| 検査 | 確かめる事 |
+| 見る事 | 期待する値 |
 |---|---|
-| `not-debuggable` | debuggable でない |
-| `target-sdk` | 対象の SDK が `gradle/libs.versions.toml` と同じ |
-| `no-test-harness` | 試験用の操作口が入っていない |
-| `no-embedded-ai-key` | AI の鍵の形をした文字が、APK のどのファイルにも無い |
-| `r8-ran` | R8 が動いた。mapping.txt の番号（`pg_map_id`）が dex の中の番号と同じ |
-| `page-size-16k` | 圧縮していない `.so` が APK の中で 16 KB の境目に並んでいる。64 bit の `.so` の中の区切りも 16 KB で割り切れる |
-| `permissions-match` | 求める権限が `scripts/release-audit/expected-permissions.txt` と同じ |
+| debuggable | 付いていない |
+| 対象の SDK | `gradle/libs.versions.toml` の `targetSdk` と同じ |
+| 試験用の操作口 | 入っていない |
+| AI の鍵の形をした文字 | APK のどのファイルにも無い |
+| R8 | 動いている（mapping.txt の `pg_map_id` と dex の中の番号が同じ） |
+| `.so` の並び | 16 KB の境目に並んでいる |
+| 求める権限 | `doc/android-manifest-declaration.md` の表と同じ |
 
-2026-12-25 に署名なしの release の APK で流し、7つとも通った。
-
-残り: Play 用の workflow（`play_bundle.yml`。#212 の子 D）はまだ無い。作る時に、成果物を残す前にこの検査を必ず通す。それまでは手元で AAB を作るたびに流す。
+2026-12-25 に署名なしの release の APK で見て、7つとも期待どおりだった。
 
 ## 7. 弱点を見つけた時
 

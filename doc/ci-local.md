@@ -79,22 +79,6 @@ bash scripts/ci.sh android-release
 
 成果物は `androidApp/build/outputs/bundle/release/androidApp-release.aab`。
 
-Play へ上げる前に、同じビルドの APK を検査する（#220）。
-
-```bash
-bash scripts/ci.sh release-audit \
-  androidApp/build/outputs/apk/release/androidApp-release-unsigned.apk \
-  androidApp/build/outputs/mapping/release/mapping.txt
-```
-
-- 署名の4つの環境変数を渡したビルドでは、APK の名前が `androidApp-release.apk` になる。署名そのものは検査しない
-- 検査は7つ。一覧は `doc/security/release-protection.md` の6節。検査ごとに `PASS <名前>` か `FAIL <名前>: <理由>` を出す
-- 終了コードは、全部通れば 0、1つでも落ちれば 1、引数・APK・道具が無ければ 2
-- 道具は `ANDROID_HOME` の一番新しい build-tools の `aapt2` と `zipalign`、それと `python3`。別の物を使う時は `AAPT2`・`ZIPALIGN` で渡す
-- `permissions-match` が落ちたら、増えた権限の出どころを調べて `doc/android-manifest-declaration.md` に行を足し、`scripts/release-audit/expected-permissions.txt` を直す
-- `page-size-16k` が落ちた時は、出力の行で直す所が分かれる。`LOAD alignment` の行なら、その `.so` を持つ依存を上げる。`BAD` の行なら、APK の詰め方なので Android Gradle Plugin の設定を見る。検査は外さない
-- 検査器の試験は `bash scripts/test-release-audit.sh`（SDK の道具は偽物。`python3` は要る）。CI では `ci-contract.yml` が回す
-
 ## Emulator の各レーン
 
 CI と同じ API 36、google_apis、x86_64 の emulator を準備する (API 35 を確かめる時は 35 の emulator)。
@@ -139,7 +123,7 @@ bash scripts/test-ci-contract.sh
 - どの OS でも: `go install github.com/go-task/task/v3/cmd/task@latest`
 - そのほか: <https://taskfile.dev/installation/>
 
-`scripts/ci.sh`・`scripts/ios-logic-test.sh`・`scripts/ios-notify-ahead-test.sh`・`scripts/emulator/**`・`scripts/test-ci-contract.sh`・`scripts/release-audit.sh`・`scripts/release-audit/**`・`scripts/test-release-audit.sh`・`Taskfile.yml` を変える PR では、
+`scripts/ci.sh`・`scripts/ios-logic-test.sh`・`scripts/ios-notify-ahead-test.sh`・`scripts/emulator/**`・`scripts/test-ci-contract.sh`・`Taskfile.yml` を変える PR では、
 CI の `CI contract test` workflow（`.github/workflows/ci-contract.yml`、go-task 3.40.1 を固定）が同じ検査を回す。
 
 契約検査では Gradle、Xcode、実デバイス呼出しを代替する。

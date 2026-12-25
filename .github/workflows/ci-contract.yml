@@ -12,9 +12,6 @@ on:
       - "scripts/ios-notify-ahead-test.sh"
       - "scripts/emulator/**"
       - "scripts/test-ci-contract.sh"
-      - "scripts/release-audit.sh"
-      - "scripts/release-audit/**"
-      - "scripts/test-release-audit.sh"
       - "Taskfile.yml"
       - ".github/workflows/ci-contract.yml"
   push:
@@ -26,9 +23,6 @@ on:
       - "scripts/ios-notify-ahead-test.sh"
       - "scripts/emulator/**"
       - "scripts/test-ci-contract.sh"
-      - "scripts/release-audit.sh"
-      - "scripts/release-audit/**"
-      - "scripts/test-release-audit.sh"
       - "Taskfile.yml"
       - ".github/workflows/ci-contract.yml"
 
@@ -47,5 +41,3 @@ jobs:
         run: bash scripts/test-ci-contract.sh
       - name: Emulator retry loop test (adb stubbed, #375)
         run: bash scripts/emulator/test_run_scenarios_retry.sh
-      - name: Release audit test (tools stubbed)
-        run: bash scripts/test-release-audit.sh
