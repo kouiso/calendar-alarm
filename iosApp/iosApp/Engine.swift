@@ -754,7 +754,9 @@ final class Engine: ObservableObject {
     /// 止めたアラームを鳴らし直す。逆の「見張りはあるのに記録が無い」は、次の resync で置き直すか外すだけで済む
     private func forgetReservationWatch() -> Bool {
         store.setReservationWatch(ringsAtMillis: nil)
-        return store.savedState()?.reservationWatchRingsAtMillis == nil
+        // NOTE: 読めない時は、空にできたか分からない。見張りを消さない側に倒す
+        guard let saved = store.savedState() else { return false }
+        return saved.reservationWatchRingsAtMillis == nil
     }
 
     private func auditWatchRefused(_ detail: String) {

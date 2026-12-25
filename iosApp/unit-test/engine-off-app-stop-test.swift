@@ -561,6 +561,27 @@ final class EngineOffAppStopTests: XCTestCase {
         XCTAssertEqual(fake.watch, .present)
     }
 
+    /// 保存データを読めない時は、記録を空にできたか分からない。見張りだけ外すと、次に「OS が消した」と取り違える
+    func testWatchStaysWhileTheSavedDataCannotBeRead() async throws {
+        let ringsAt = Engine.nowMillis + 179 * 24 * hour
+        engine.store.setReservationWatch(ringsAtMillis: ringsAt)
+        engine.store.flush()
+        for lockedFromLaunch in [false, true] {
+            var locked = lockedFromLaunch
+            let store = Store(fileURL: storeURL) { url in
+                if locked { throw CocoaError(.fileReadNoPermission) }
+                return try Data(contentsOf: url)
+            }
+            locked = true
+            let relaunched = Engine(scheduler: fake, store: store)
+
+            await relaunched.resync(reason: "test")
+
+            XCTAssertEqual(fake.watch, .present, "起動の時から読めない=\(lockedFromLaunch)")
+            XCTAssertEqual(fake.watchBookings, [])
+        }
+    }
+
     /// 見張りは本当に鳴ることがあるので、夜中に置いても鳴るのは現地の昼12時
     func testWatchRingsAtLocalNoonAbout180DaysLater() throws {
         for name in ["Asia/Tokyo", "America/Los_Angeles", "Pacific/Auckland", "Asia/Kathmandu"] {
