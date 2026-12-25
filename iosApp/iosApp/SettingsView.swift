@@ -1034,7 +1034,7 @@ struct Chips<T: Hashable>: View {
     // LocalizedStringKey で返すと Text がカタログの訳を引く。String だとリテラル表示になる
     let label: (T) -> LocalizedStringKey
     var body: some View {
-        HStack(spacing: 6) {
+        _FlowLayout {
             ForEach(items, id: \.self) { item in
                 let on = item == current
                 Button { onSelect(item) } label: {
@@ -1056,7 +1056,7 @@ struct MultiChips<T: Hashable>: View {
     let onToggle: (T) -> Void
     let label: (T) -> LocalizedStringKey
     var body: some View {
-        HStack(spacing: 6) {
+        _FlowLayout {
             ForEach(items, id: \.self) { item in
                 let on = isOn(item)
                 Button { onToggle(item) } label: {

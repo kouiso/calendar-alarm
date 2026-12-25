@@ -80,6 +80,7 @@
 		D2F71B9D368217654F47B9C9 /* preset_bell.caf in Resources */ = {isa = PBXBuildFile; fileRef = 2DD6E79FBFC46CEDCF7F7BF7 /* preset_bell.caf */; };
 		D5FE40480C851F233EFBA4B6 /* plex_sans_jp_light.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 93E52D4230819F38EC3DE33A /* plex_sans_jp_light.ttf */; };
 		E710C0FCC3752DD55B30D5BC /* engine-off-app-stop-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3DB907D283B90CDEE0E5F06 /* engine-off-app-stop-test.swift */; };
+		F80482DAFCE18F31A2826D2E /* settings-chips-wrap-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91A7042FEAD9342E52818FED /* settings-chips-wrap-test.swift */; };
 		FD5F5F9529EEDE44FE18F446 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C4B1C1CFBE436D31467257B /* Models.swift */; };
 		FF30D6737C2B689164562259 /* repeat-anchor-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6464B22E89509B51558CFD5 /* repeat-anchor-test.swift */; };
 /* End PBXBuildFile section */
@@ -160,6 +161,7 @@
 		8F79430D8F7A26E16D219C72 /* next-ring-day-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "next-ring-day-test.swift"; sourceTree = "<group>"; };
 		8F807783AB9DBAED390B2C82 /* engine-capacity-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "engine-capacity-test.swift"; sourceTree = "<group>"; };
 		90ED19FA826B4A1503E171A1 /* MailShareExt.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = MailShareExt.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		91A7042FEAD9342E52818FED /* settings-chips-wrap-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "settings-chips-wrap-test.swift"; sourceTree = "<group>"; };
 		93E52D4230819F38EC3DE33A /* plex_sans_jp_light.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = plex_sans_jp_light.ttf; sourceTree = "<group>"; };
 		982C5C9DA1E0E6814EDAD684 /* AlarmKitScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmKitScheduler.swift; sourceTree = "<group>"; };
 		9A431831DE81C49A75897127 /* AgendaViewsIOS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgendaViewsIOS.swift; sourceTree = "<group>"; };
@@ -255,6 +257,7 @@
 				AECCA8E3197BA59E900D5152 /* ringing-localization-test.swift */,
 				FF88FE737D7DF6DAF9D183AD /* ringing-window-render-test.swift */,
 				6314AE2E5588D2541B98964B /* screen-shot-test.swift */,
+				91A7042FEAD9342E52818FED /* settings-chips-wrap-test.swift */,
 				9A536D4B75357BDBC102BE24 /* shared-decision-table-test.swift */,
 				6CF0A04B53494A2C1258428E /* snooze-presets-test.swift */,
 				EC57415F555C051174EC87CF /* store-resync-wiring-test.swift */,
@@ -606,6 +609,7 @@
 				8BC62EA88163A9C19DEA60E3 /* ringing-localization-test.swift in Sources */,
 				5A07798B1780DD37A04D83F4 /* ringing-window-render-test.swift in Sources */,
 				7D6824287F17BB9DE8BEFE1C /* screen-shot-test.swift in Sources */,
+				F80482DAFCE18F31A2826D2E /* settings-chips-wrap-test.swift in Sources */,
 				0A8CB4DB71C3A04E16014A70 /* shared-decision-table-test.swift in Sources */,
 				62477EB76C5B27D505648E4F /* snooze-presets-test.swift in Sources */,
 				B2658AEBE538AC1FF330C4D9 /* store-resync-wiring-test.swift in Sources */,

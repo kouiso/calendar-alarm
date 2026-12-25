@@ -34,7 +34,8 @@ final class ScreenShotTests: XCTestCase {
     }
 
     private func shoot<V: View>(
-        _ name: String, _ view: V, height: CGFloat = 852, style: UIUserInterfaceStyle = .light
+        _ name: String, _ view: V, width: CGFloat = 393, height: CGFloat = 852, style: UIUserInterfaceStyle = .light,
+        scrolledToEnd: Bool = false
     ) async throws {
         let root = view
             .environmentObject(engine)
@@ -44,7 +45,7 @@ final class ScreenShotTests: XCTestCase {
         // NOTE: 場面 (scene) に属さない窓は iOS 26 では何も描かれない
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let shown = UIWindow(windowScene: scene)
-        shown.frame = CGRect(x: 0, y: 0, width: 393, height: height)
+        shown.frame = CGRect(x: 0, y: 0, width: width, height: height)
         shown.windowLevel = .alert + 1
         shown.overrideUserInterfaceStyle = style
         shown.rootViewController = UIHostingController(rootView: root)
@@ -52,10 +53,38 @@ final class ScreenShotTests: XCTestCase {
         window?.isHidden = true
         window = shown
         try await Task.sleep(nanoseconds: 1_500_000_000)
+        if scrolledToEnd, let scroll = scrollView(in: shown) {
+            let bottom = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
+            scroll.setContentOffset(CGPoint(x: 0, y: max(bottom, -scroll.adjustedContentInset.top)), animated: false)
+            try await Task.sleep(nanoseconds: 500_000_000)
+        }
         let image = UIGraphicsImageRenderer(bounds: shown.bounds).image { _ in
             XCTAssertTrue(shown.drawHierarchy(in: shown.bounds, afterScreenUpdates: true), name)
         }
         try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: "\(outDir)/\(name).png"))
+    }
+
+    private func scrollView(in view: UIView) -> UIScrollView? {
+        if let scroll = view as? UIScrollView { return scroll }
+        return view.subviews.lazy.compactMap { self.scrollView(in: $0) }.first
+    }
+
+    /// 選ぶ札が狭い幅と大きい文字で折り返す事の証跡 (#204)。320pt は、画面表示を拡大した iPhone の幅
+    func testSettingsChipsOnNarrowScreen() async throws {
+        engine.store.setCalendars([
+            CalendarSource(id: "work", name: "仕事", accountName: "work@example.com", color: 0),
+            CalendarSource(id: "home", name: "家", accountName: "work@example.com", color: 0),
+        ])
+        for language in ["ja", "en"] {
+            for (suffix, type) in [("normal", DynamicTypeSize.large), ("large-text", .accessibility2)] {
+                let view = SettingsView()
+                    .environment(\.locale, Locale(identifier: language))
+                    .dynamicTypeSize(type)
+                try await shoot("settings-narrow-\(language)-\(suffix)-top", view, width: 320, height: 2600)
+                // NOTE: カレンダーごとの札は画面の下の方にあり、上から撮った画像には入らない
+                try await shoot("settings-narrow-\(language)-\(suffix)-end", view, width: 320, height: 2600, scrolledToEnd: true)
+            }
+        }
     }
 
     func testSettingsThemeMark() async throws {

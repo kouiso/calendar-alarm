@@ -411,10 +411,17 @@ struct _FlowLayout: Layout {
         var x: CGFloat = 0, y: CGFloat = 0, lineH: CGFloat = 0
         var maxX: CGFloat = 0
         for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
-            if x + s.width > maxW && x > 0 { x = 0; y += lineH + 6; lineH = 0 }
-            if let b = bounds { v.place(at: CGPoint(x: b.minX + x, y: b.minY + y), proposal: .unspecified) }
-            x += s.width + 6; lineH = max(lineH, s.height); maxX = max(maxX, x)
+            var size = ProposedViewSize.unspecified
+            var s = v.sizeThatFits(size)
+            // WHY: 大きい文字では札1枚でも幅を超える。幅を渡して札の中で改行させないと、右端が画面の外に隠れる (#204)
+            if s.width > maxW {
+                size = ProposedViewSize(width: maxW, height: nil)
+                s = CGSize(width: maxW, height: v.sizeThatFits(size).height)
+            }
+            // NOTE: 置く時の幅は測った時の幅と同じ値で来る。端数の差で改行の位置が変わらないよう 0.5 の余裕を置く
+            if x + s.width > maxW + 0.5 && x > 0 { x = 0; y += lineH + 6; lineH = 0 }
+            if let b = bounds { v.place(at: CGPoint(x: b.minX + x, y: b.minY + y), proposal: size) }
+            maxX = max(maxX, x + s.width); x += s.width + 6; lineH = max(lineH, s.height)
         }
         return (CGSize(width: maxX, height: y + lineH), true)
     }
