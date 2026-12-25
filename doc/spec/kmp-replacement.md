@@ -342,6 +342,22 @@ iOS は AlarmKit の予約上限 (約 64 件) と繰り返しが週次のみと�
 - 0件は空のまま保存する。鳴動画面に「スヌーズ時間を選ぶ」を出さない。大きい「スヌーズ」は残る
 - 0件の時、7つ以上の時、大きいボタンモードの時 (Android だけ。§7.2) は、選んだ分数が鳴動画面にどう出るかを設定の札の下に書く
 
+### 7.5.2 鳴らし方の言葉 (#224)
+
+設定・カレンダーの行・予定の詳細で同じ言葉を使う。Android は `strings.xml` の鍵、iOS は `EventAction.label` と `Localizable.xcstrings` から引く。
+
+| 意味 | 日本語 | 英語 (Android) | 英語 (iOS) | Android の鍵 |
+|---|---|---|---|---|
+| 全画面で鳴らす | アラーム | Alarm | Alarms | `action_alarm` |
+| 音なしの通知だけ出す | 通知のみ | Notify only | Notify only | `action_notify` |
+| 何もしない | 鳴らさない | Don't ring | Don't ring | `action_mute` |
+| 見出し: 開始時刻の鳴らし方 | 予定の開始 | Event start | Event start | `action_label_start` |
+| 見出し: 予定に付いたリマインダーの鳴らし方 | 「○分前」の通知 | Reminder | Reminder notification | `action_label_reminder` |
+| 見出し: 終日の予定 | 終日 | All day | All day | `agenda_all_day` |
+| 見出し: 鳴らす早さ | 何分前に鳴らすか | How early to ring | How early to ring | `settings_minutes_before_title` |
+
+英語の2か所 (Alarm / Alarms、Reminder / Reminder notification) は OS で違う。2026-12-25 時点でそろえていない。
+
 ## 7.6 音量・「徐々に大きく」・鳴動持続時間 (#148)
 
 **Android のみ**。iOS は AlarmKit に音量・徐々に大きく・鳴動持続時間の指定が無く、OS 管轄のため対象外 (`parity-audit.md` F-4、G1)。

@@ -85,7 +85,7 @@ struct EventDetailSheet: View {
             Image(systemName: action == .mute ? "bell.slash" : "bell.fill")
                 .foregroundStyle(action == .mute ? .secondary : NightTheme.indigo)
             Spacer()
-            ForEach([(EventAction.alarm, LocalizedStringKey("アラーム")), (.notify, LocalizedStringKey("通知のみ")), (.mute, LocalizedStringKey("鳴らさない"))], id: \.0) { a, label in
+            ForEach(EventAction.allCases, id: \.self) { a in
                 Button {
                     store.setOverride(
                         instanceKey: ev.instanceKey, action: a,
@@ -93,7 +93,7 @@ struct EventDetailSheet: View {
                         extras: a == .mute ? nil : ov.extraOffsets)
                     Task { await engine.resync(reason: "override") }
                 } label: {
-                    Text(label)
+                    Text(a.label)
                         .font(NightTheme.font(12, weight: .medium))
                         .padding(.horizontal, 12).padding(.vertical, 7)
                         .background(action == a ? NightTheme.indigo : Color(uiColor: .tertiarySystemGroupedBackground),

@@ -117,6 +117,27 @@ final class ScreenShotTests: XCTestCase {
         }
     }
 
+    /// 鳴らし方の3択の言葉 (#224)。開いたカレンダーの行と予定の詳細
+    func testEventActionWords() async throws {
+        engine.store.setCalendars([CalendarSource(id: "work", name: "仕事", accountName: "work@example.com", color: 0)])
+        let start = Int64(Date().addingTimeInterval(3600).timeIntervalSince1970 * 1000)
+        let event = CalendarEventDTO(id: "e", calendarId: "work", title: "会議", startMillis: start, endMillis: start + 3_600_000, allDay: false)
+        let display = DisplayEvent(event: event, calendarName: "仕事", calendarColor: 0, muted: false, effectiveMinutes: 0)
+        for language in ["ja", "en"] {
+            let locale = Locale(identifier: language)
+            for (suffix, type) in [("normal", DynamicTypeSize.large), ("large-text", .accessibility2)] {
+                try await shoot(
+                    "calendar-row-\(language)-\(suffix)",
+                    SettingsView(startsWithExpandedCalendar: "work").environment(\.locale, locale).dynamicTypeSize(type),
+                    width: 360, height: 2600, scrolledToEnd: true)
+                try await shoot(
+                    "event-detail-\(language)-\(suffix)",
+                    EventDetailSheet(display: display, weather: nil, weatherAt: nil).environment(\.locale, locale).dynamicTypeSize(type),
+                    width: 360)
+            }
+        }
+    }
+
     func testSettingsThemeMark() async throws {
         for theme in ["default", "indigo"] {
             engine.store.setThemeId(theme)

@@ -9,7 +9,7 @@ struct SettingsView: View {
     @EnvironmentObject var engine: Engine
     @EnvironmentObject var store: Store
     @EnvironmentObject var center: PermissionCenter
-    @State private var expandedCal: String? = nil
+    @State private var expandedCal: String?
     @State private var showPerms = false
     @State private var showLog = false
     @State private var showRingLog = false
@@ -22,14 +22,14 @@ struct SettingsView: View {
     @State private var weatherLocDraft = ""
     @State private var showExtraReminderSheet = false
 
-    // 鳴らし方の3択と終日を鳴らさない選択の言葉は、予定の詳細と Android でそろえる (#224)。
-    // LocalizedStringKey にして、Text が Localizable.xcstrings の英訳を引けるようにする
-    private let actionOptions: [(EventAction, LocalizedStringKey)] =
-        [(.alarm, "アラーム"), (.notify, "通知のみ"), (.mute, "鳴らさない")]
+    init(startsWithExpandedCalendar id: String? = nil) {
+        _expandedCal = State(initialValue: id)
+    }
 
     private let minutesOptions = [0, 5, 10, 15, 30]
     private let snoozeOptions = [5, 10, 15]
-    private let allDayOptions: [(String, Int)] = [("鳴らさない", -1), ("8:00", 480), ("9:00", 540), ("12:00", 720)]
+    /// -1 = 終日の予定を鳴らさない
+    private let allDayOptions = [-1, 480, 540, 720]
 
     var body: some View {
         NavigationStack {
@@ -312,20 +312,20 @@ struct SettingsView: View {
                             IconRow("alarm.fill") {
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text("予定の開始").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                                    Chips(items: actionOptions.map(\.0),
+                                    Chips(items: EventAction.allCases,
                                           current: EventAction(rawValue: store.state.defaultStartAction) ?? .alarm) { a in
                                         store.setDefaultStartAction(a)
-                                    } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
+                                    } label: { $0.label }
                                 }
                             }
                             // 「○分前」の通知の既定アクション
                             IconRow("bell.fill") {
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text("「○分前」の通知").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                                    Chips(items: actionOptions.map(\.0),
+                                    Chips(items: EventAction.allCases,
                                           current: EventAction(rawValue: store.state.defaultReminderAction) ?? .alarm) { a in
                                         store.setDefaultReminderAction(a)
-                                    } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
+                                    } label: { $0.label }
                                 }
                             }
                             // タイトルコード
@@ -762,11 +762,11 @@ struct SettingsView: View {
                     IconRow("calendar.badge.clock") {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("終日").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                            Chips(items: allDayOptions.map(\.1), current: rule.allDayMinutes) { m in
+                            Chips(items: allDayOptions, current: rule.allDayMinutes) { m in
                                 var r = rule; r.allDayMinutes = m
                                 store.setCalendarRule(cal.id, r)
                             } label: { m in
-                                m < 0 ? "鳴らさない" : "\(m / 60):00"
+                                m < 0 ? EventAction.mute.label : "\(m / 60):00"
                             }
                         }
                     }
@@ -775,21 +775,21 @@ struct SettingsView: View {
                     IconRow("alarm.fill") {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("予定の開始").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                            Chips(items: actionOptions.map(\.0),
+                            Chips(items: EventAction.allCases,
                                   current: EventAction(rawValue: rule.startAction) ?? .alarm) { a in
                                 var r = rule; r.startAction = a.rawValue
                                 store.setCalendarRule(cal.id, r)
-                            } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
+                            } label: { $0.label }
                         }
                     }
                     IconRow("bell.badge.fill") {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("「○分前」の通知").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                            Chips(items: actionOptions.map(\.0),
+                            Chips(items: EventAction.allCases,
                                   current: EventAction(rawValue: rule.reminderAction) ?? .alarm) { a in
                                 var r = rule; r.reminderAction = a.rawValue
                                 store.setCalendarRule(cal.id, r)
-                            } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
+                            } label: { $0.label }
                         }
                     }
                 }
@@ -1020,6 +1020,18 @@ struct IconBtn: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 17)).foregroundStyle(NightTheme.indigo)
+        }
+    }
+}
+
+extension EventAction {
+    /// 鳴らし方の3択の言葉 (#224)。設定と予定の詳細が同じ言葉を出す
+    // NOTE: LocalizedStringKey で返すと、Text が Localizable.xcstrings の英訳を引く
+    var label: LocalizedStringKey {
+        switch self {
+        case .alarm: "アラーム"
+        case .notify: "通知のみ"
+        case .mute: "鳴らさない"
         }
     }
 }

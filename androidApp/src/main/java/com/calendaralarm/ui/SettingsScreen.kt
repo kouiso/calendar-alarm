@@ -1034,7 +1034,8 @@ internal fun CalendarRow(
                         selected = chosenMinutes == null,
                         onClick = { onChange(true, null, null, null, null) },
                         label = {
-                            Text(stringResource(R.string.settings_default_minutes_label, leadLabel(defaultMinutes)), maxLines = 1)
+                            // WHY: 英語と大きい文字では1行に入らない。行数を止めると「何分前」が切れるので折り返す
+                            Text(stringResource(R.string.settings_default_minutes_label, leadLabel(defaultMinutes)))
                         },
                         modifier = Modifier.padding(end = 4.dp),
                     )
@@ -2528,7 +2529,6 @@ internal fun AccountHeader(
                                     null -> stringResource(R.string.settings_default_minutes_label, leadLabel(appDefaultMinutes))
                                     else -> leadLabel(m)
                                 },
-                                maxLines = 1,
                             )
                         },
                         modifier = Modifier.padding(end = 4.dp),
