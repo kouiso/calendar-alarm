@@ -44,6 +44,7 @@ class AgendaStringsTest {
         Text(R.string.agenda_week_number, "第44週", 44),
         Text(R.string.minutes_before, "10分前", 10),
         Text(R.string.agenda_switch_failed, "変更できませんでした。もう一度押してください。"),
+        Text(R.string.agenda_switch_not_booked, "変更は保存しましたが、アラームに反映できていません。"),
         Text(R.string.settings_test_ring_pending, "10秒後に鳴ります"),
         Text(R.string.settings_weather_saved, "地点を保存しました"),
         Text(R.string.settings_weather_cleared, "地点を消しました。天気は出しません。"),
@@ -55,7 +56,8 @@ class AgendaStringsTest {
         Text(R.string.sync_done_same, "取り込み直しました。変更はありません。"),
         Text(R.string.sync_no_permission, "カレンダーの許可が無いので、予定を取り込めません。"),
         Text(R.string.sync_no_permission_action, "直す"),
-        Text(R.string.sync_failed, "カレンダーを読めませんでした。前の予約はそのままです。"),
+        Text(R.string.sync_unreadable, "カレンダーを読めませんでした。前の予約はそのままです。"),
+        Text(R.string.sync_failed, "取り込み直せませんでした。もう一度押してください。"),
         Text(R.string.sync_failed_action, "もう一度"),
         Text(R.string.sync_slow, "取り込みに時間がかかっています。終わったら知らせます。"),
     )

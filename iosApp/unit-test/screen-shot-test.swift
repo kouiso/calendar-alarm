@@ -159,6 +159,7 @@ final class ScreenShotTests: XCTestCase {
             ("idle", ManualSyncStatus()), ("running", ManualSyncStatus(phase: .running, finishedAt: at)),
             ("done", ManualSyncStatus(phase: .done, finishedAt: at)), ("failed", ManualSyncStatus(phase: .failed, finishedAt: at)),
             ("no-permission", ManualSyncStatus(phase: .noCalendarPermission, finishedAt: at)),
+            ("done-today", ManualSyncStatus(phase: .done, finishedAt: Date())),
         ]
         for language in ["ja", "en"] {
             let locale = Locale(identifier: language)
@@ -189,6 +190,7 @@ final class ScreenShotTests: XCTestCase {
         let messages: [(String, LocalizedStringResource)] = [
             ("done", "取り込み直しました。"), ("no-permission", "カレンダーの許可が無いので、予定を取り込めません。"),
             ("slow", "取り込みに時間がかかっています。終わったら知らせます。"),
+            ("test-ring-refused", "テストを予約できませんでした。許可を確かめてから、もう一度押してください。"),
         ]
         for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
             try await shoot("agenda-sync-idle-\(suffix)", AgendaView(), width: 320, style: style)

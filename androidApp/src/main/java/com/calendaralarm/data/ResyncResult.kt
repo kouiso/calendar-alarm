@@ -19,5 +19,11 @@ data class ManualSyncStatus(
     val finishedAtMillis: Long? = null,
     val changed: Boolean = false,
 ) {
-    enum class Phase { IDLE, RUNNING, DONE, NO_CALENDAR_PERMISSION, FAILED }
+    enum class Phase {
+        IDLE, RUNNING, DONE, NO_CALENDAR_PERMISSION,
+        /** カレンダーを読めなかった。前の予約は残っている */
+        CALENDAR_UNREADABLE,
+        /** 途中で落ちた。どこまで予約し直したかは分からない */
+        FAILED,
+    }
 }

@@ -76,6 +76,25 @@ final class ManualSyncTests: XCTestCase {
         XCTAssertEqual(Set(texts).count, 3)
     }
 
+    func testNoteShowsTheDateOnceTheDayHasChanged() throws {
+        let at = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 24, hour: 14, minute: 5)))
+        func note(hoursLater: Double) -> LocalizedStringKey? {
+            CalendarActionRows(status: ManualSyncStatus(phase: .done, finishedAt: at), onResync: {}, onAbout: {},
+                               today: at.addingTimeInterval(hoursLater * 3600)).note
+        }
+        let time = Date.FormatStyle.dateTime.hour().minute()
+        XCTAssertEqual(note(hoursLater: 9), "取り込み直しました（\(at, format: time)）")
+        XCTAssertEqual(note(hoursLater: 10), "取り込み直しました（\(at, format: time.month(.defaultDigits).day())）")
+        XCTAssertNotEqual(note(hoursLater: 9), note(hoursLater: 10))
+    }
+
+    func testSavedAlarmNoticeReplacesTheSyncResult() {
+        let toast = ToastCenter()
+        toast.show("取り込み直しました。")
+        toast.show(text: "明日 7:00 に鳴ります")
+        XCTAssertEqual(toast.text, "明日 7:00 に鳴ります")
+    }
+
     func testLaterToastIsNotHiddenByTheEarlierOne() async throws {
         let toast = ToastCenter(visible: .milliseconds(400))
         toast.show("地点を保存しました")

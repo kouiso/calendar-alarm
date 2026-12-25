@@ -6,6 +6,7 @@ import android.content.Context
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Bundle
 import android.provider.CalendarContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -22,6 +23,7 @@ import com.calendaralarm.data.calendar.CalendarContractReader
 import com.calendaralarm.data.db.AppDatabase
 import com.calendaralarm.data.settingsDataStore
 import com.calendaralarm.engine.AlarmScheduler
+import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -100,6 +102,9 @@ abstract class MainScaffoldTestBase {
     private var controller: ActivityController<ComponentActivity>? = null
     protected var permission = true
 
+    /** true = OS がアラームの予約を断る */
+    protected var refuseAlarms = false
+
     /** 再同期を途中で待たせる門 */
     protected val gate = CompletableDeferred<Unit>()
 
@@ -126,11 +131,25 @@ abstract class MainScaffoldTestBase {
 
     protected fun show(dark: Boolean = false) {
         RuntimeEnvironment.setQualifiers(if (dark) "+night" else "+notnight")
+        val scheduler = object : AlarmScheduler(context) {
+            override fun schedule(instance: AlarmInstance) = !refuseAlarms && super.schedule(instance)
+        }
         repository = AlarmRepository(
-            db = db, scheduler = AlarmScheduler(context), calendarReader = CalendarContractReader(context), settings = settings,
+            db = db, scheduler = scheduler, calendarReader = CalendarContractReader(context), settings = settings,
             hasCalendarPermission = { permission }, appScope = scope, restoreGate = gate,
         )
-        val shown = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        open(state = null, dark)
+    }
+
+    /** 画面を閉じて、同じプロセスのまま開き直す。[rotated] なら画面の回転と同じく、画面の状態を引き継ぐ */
+    protected fun reopen(rotated: Boolean = false) {
+        val state = Bundle()
+        checkNotNull(controller).pause().stop().saveInstanceState(state).destroy()
+        open(state.takeIf { rotated }, dark = false)
+    }
+
+    private fun open(state: Bundle?, dark: Boolean) {
+        val shown = Robolectric.buildActivity(ComponentActivity::class.java).let { if (state == null) it.setup() else it.setup(state) }
         controller = shown
         activity = shown.get()
         activity.setContent { CalendarAlarmTheme(darkTheme = dark) { MainScaffold(repository, settings) } }

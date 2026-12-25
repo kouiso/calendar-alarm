@@ -33,6 +33,7 @@
     <string name="agenda_switch_calendar_off">カレンダーが鳴らさない設定です。設定のカレンダー欄で変えられます</string>
     <string name="agenda_switch_event_fallback">予定</string>
     <string name="agenda_switch_failed">変更できませんでした。もう一度押してください。</string>
+    <string name="agenda_switch_not_booked">変更は保存しましたが、アラームに反映できていません。</string>
     <string name="agenda_switch_ring_for">%1$sで鳴らす</string>
     <string name="agenda_time_range">%1$s〜%2$s</string>
     <string name="agenda_today">今日</string>
@@ -267,7 +268,6 @@
     <string name="settings_calendar_add_account_note">端末の設定が開きます。Google や Outlook のアカウントを足すと、カレンダーがここに並びます。</string>
     <string name="settings_calendar_resync">今すぐ取り込み直す</string>
     <string name="settings_calendar_resync_done">取り込み直しました（%1$s）</string>
-    <string name="settings_calendar_resync_failed">取り込み直せませんでした。もう一度押してください。</string>
     <string name="settings_calendar_resyncing">取り込み直しています…</string>
     <string name="settings_calendar_row_all_day">終日は%1$s</string>
     <string name="settings_default_minutes_label">既定（%1$s）</string>
@@ -303,6 +303,7 @@
     <string name="settings_health_open_permissions">権限の一覧を開く（全部許可・項目ごとに切替）</string>
     <string name="settings_health_test_ring">テストで鳴らす（10秒後）</string>
     <string name="settings_test_ring_pending">10秒後に鳴ります</string>
+    <string name="settings_test_ring_refused">テストを予約できませんでした。許可を確かめてから、もう一度押してください。</string>
     <string name="settings_health_title">鳴動の状態</string>
     <string name="settings_ignore_dnd_hint_off">おやすみモード中は鳴らさず、通知だけ残す</string>
     <string name="settings_ignore_dnd_preview_lead">オフにすると</string>
@@ -381,7 +382,8 @@
     <string name="sync_done_same">取り込み直しました。変更はありません。</string>
     <string name="sync_no_permission">カレンダーの許可が無いので、予定を取り込めません。</string>
     <string name="sync_no_permission_action">直す</string>
-    <string name="sync_failed">カレンダーを読めませんでした。前の予約はそのままです。</string>
+    <string name="sync_unreadable">カレンダーを読めませんでした。前の予約はそのままです。</string>
+    <string name="sync_failed">取り込み直せませんでした。もう一度押してください。</string>
     <string name="sync_failed_action">もう一度</string>
     <string name="sync_slow">取り込みに時間がかかっています。終わったら知らせます。</string>
     <string name="tab_agenda">予定</string>

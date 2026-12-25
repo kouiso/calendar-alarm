@@ -316,6 +316,7 @@ internal fun MainScaffold(
     // WHY: 画面ごとに置くと、タブを替えた時に結果の知らせが消える
     val snackbar = remember { SnackbarHostState() }
     ManualSyncSnackbarEffect(repository, snackbar, onFixPermission = { nav.navigate("permissions") { launchSingleTop = true } })
+    com.calendaralarm.ui.EventSwitchSnackbarEffect(repository, snackbar)
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },

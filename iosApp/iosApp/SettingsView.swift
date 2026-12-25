@@ -600,7 +600,9 @@ struct SettingsView: View {
                 Divider().padding(.vertical, 8)
                 // 鳴らない時の最終確認: 10秒後に実際に鳴らして経路全体を確かめる。全部 OK の時も出す
                 TestRingButton {
-                    Task { await engine.scheduleTimer(durationMillis: TestRingButton.delayMillis, label: "テスト鳴動") }
+                    await engine.scheduleTimer(durationMillis: TestRingButton.delayMillis, label: "テスト鳴動")
+                } onRefused: {
+                    toast.show("テストを予約できませんでした。許可を確かめてから、もう一度押してください。")
                 }
                 Divider().padding(.vertical, 8)
                 HStack {
@@ -992,6 +994,8 @@ struct CalendarActionRows: View {
     let status: ManualSyncStatus
     let onResync: () -> Void
     let onAbout: () -> Void
+    /// 今日の回かを決める日。開いたまま日付が変わったら替える
+    @State var today = Date()
     @State private var presses = 0
 
     /// WHY: 走っている間に前の回の結果が残っていると、もう終わったように見える
@@ -1002,7 +1006,9 @@ struct CalendarActionRows: View {
         case .failed: return "取り込み直せませんでした。もう一度押してください。"
         case .done:
             guard let at = status.finishedAt else { return nil }
-            return "取り込み直しました（\(at, format: .dateTime.hour().minute())）"
+            let time = Date.FormatStyle.dateTime.hour().minute()
+            let sameDay = Calendar.current.isDate(at, inSameDayAs: today)
+            return "取り込み直しました（\(at, format: sameDay ? time : time.month(.defaultDigits).day())）"
         }
     }
 
@@ -1014,6 +1020,9 @@ struct CalendarActionRows: View {
             onResync()
         }
         .sensoryFeedback(.impact(weight: .light), trigger: presses)
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
+            today = Date()
+        }
         ActionRow(icon: "info.circle", title: "取り込みについて", action: onAbout)
     }
 }

@@ -41,7 +41,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,6 +65,7 @@ import com.calendaralarm.R
 import com.calendaralarm.engine.alarmTitle
 import com.calendaralarm.shared.logic.AlarmExpander
 import com.calendaralarm.data.AlarmRepository
+import com.calendaralarm.data.EventSwitch
 import com.calendaralarm.shared.logic.WeekCalendar
 import com.calendaralarm.shared.model.CalendarEvent
 import com.calendaralarm.shared.model.EventAction
@@ -154,29 +154,20 @@ fun AgendaScreen(
     val fetchDays = if (viewMode == ViewMode.MONTH) 42 else 14
     val resyncCount by repository.resyncCount.collectAsState()
     val manualSync by repository.manualSync.collectAsState()
-    // 保存と再同期が終わるまで見せる、行のスイッチの押した後の値。キーは予定のキー (#222)
-    val optimistic = remember { mutableStateMapOf<String, Boolean>() }
-    // 保存が済んで、次に一覧を読み直したら [optimistic] から外してよいキー
-    val settled = remember { mutableSetOf<String>() }
-    val snackbar = LocalAppSnackbar.current
-    LaunchedEffect(refreshKey, fetchDays, resyncCount) {
-        // WHY: 読み直す前に外すと、古い一覧の値へ一度戻って見える
-        val saved = settled.toSet()
-        fun showSaved() {
-            optimistic -= saved
-            settled -= saved
-        }
+    val switches by repository.eventSwitches.collectAsState()
+    LaunchedEffect(refreshKey, fetchDays, resyncCount, switches.finished) {
+        // WHY: 読む前に済んでいた分だけを、読めた時にだけ外す。先に外すと、古い一覧の値へ戻って見える
+        val saved = repository.eventSwitches.value.rows.filterValues { !it.saving }
         val loaded = try {
             repository.upcomingEvents(days = fetchDays)
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
             // WHY: 端末のカレンダーを読めない間も再同期のたびにここへ来る。投げると画面ごと落ちるので、前の一覧のまま次を待つ
             Log.w("AgendaScreen", "予定を読み直せない: ${e.javaClass.simpleName}")
-            showSaved()
             return@LaunchedEffect
         }
         items = loaded
-        showSaved()
+        repository.forgetSavedSwitches(saved)
         // WHY: 時刻が動くと予定のキーが変わる。古い予定の詳細で選んでも効かないので閉じる (#283)
         if (selected?.let { openedEventIsGone(it.event.instanceKey, loaded) } == true) selected = null
     }
@@ -334,23 +325,8 @@ fun AgendaScreen(
                         items = filtered,
                         onSelect = { selected = it },
                         // 行の右端のスイッチ: その予定だけ鳴らす／鳴らさないを決める (#51 PR2)
-                        onToggle = { item, on ->
-                            val key = item.event.instanceKey
-                            optimistic[key] = on
-                            scope.launch {
-                                val result = runCatching { repository.setEventSwitch(item, on) }
-                                currentCoroutineContext().ensureActive()
-                                result.onSuccess {
-                                    settled += key
-                                    refreshKey++
-                                }.onFailure { e ->
-                                    Log.w("AgendaScreen", "予定のスイッチを変えられない: ${e.javaClass.simpleName}")
-                                    optimistic -= key
-                                    snackbar?.showSnackbar(context.getString(R.string.agenda_switch_failed))
-                                }
-                            }
-                        },
-                        optimistic = optimistic,
+                        onToggle = repository::requestEventSwitch,
+                        switches = switches.rows,
                         showWeekNumbers = settings?.showWeekNumbers == true,
                     )
                     ViewMode.MONTH -> MonthView(
@@ -476,7 +452,7 @@ internal fun AgendaList(
     onSelect: (AlarmRepository.AgendaItem) -> Unit,
     onToggle: ((AlarmRepository.AgendaItem, Boolean) -> Unit)? = null,
     showWeekNumbers: Boolean = false,
-    optimistic: Map<String, Boolean> = emptyMap(),
+    switches: Map<String, EventSwitch> = emptyMap(),
 ) {
     val grouped = items.groupBy { eventDate(it.event) }
     LazyColumn {
@@ -491,8 +467,8 @@ internal fun AgendaList(
                                 item,
                                 onClick = { onSelect(item) },
                                 onToggle = onToggle?.let { t -> { on: Boolean -> t(item, on) } },
-                                checked = switchChecked(item, optimistic),
-                                saving = item.event.instanceKey in optimistic,
+                                checked = switchChecked(item, switches),
+                                saving = switches[item.event.instanceKey]?.saving == true,
                             )
                         }
                     }
@@ -504,8 +480,8 @@ internal fun AgendaList(
 }
 
 /** 行のスイッチの値。保存の途中は押した後の値、それ以外は一覧の値 */
-internal fun switchChecked(item: AlarmRepository.AgendaItem, optimistic: Map<String, Boolean>): Boolean =
-    optimistic[item.event.instanceKey] ?: !item.muted
+internal fun switchChecked(item: AlarmRepository.AgendaItem, switches: Map<String, EventSwitch>): Boolean =
+    switches[item.event.instanceKey]?.on ?: !item.muted
 
 /** 予定がない時の画面。検索中は題だけ出す (板の .empty: 題 16/500、説明 13・行の高さ 20) */
 @Composable

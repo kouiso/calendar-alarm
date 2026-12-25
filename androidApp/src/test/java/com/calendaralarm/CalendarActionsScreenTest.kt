@@ -194,7 +194,7 @@ class CalendarActionsScreenTest {
         waitFor("仕事")
         CalendarsProvider.broken = true
         compose.onNodeWithText("今すぐ取り込み直す").performClick()
-        waitFor("取り込み直せませんでした。もう一度押してください。")
+        waitFor("カレンダーを読めませんでした。前の予約はそのままです。")
         // NOTE: 一覧の読み直しは失敗の表示より後に裏で終わる。落ちるならここで落ちる
         repeat(20) {
             Thread.sleep(25)

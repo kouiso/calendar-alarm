@@ -1348,6 +1348,16 @@
         }
       }
     },
+    "テストを予約できませんでした。許可を確かめてから、もう一度押してください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not schedule the test. Check the permissions, then tap again."
+          }
+        }
+      }
+    },
     "地点を保存しました": {
       "localizations": {
         "en": {

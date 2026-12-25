@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import com.calendaralarm.R
 import com.calendaralarm.data.AlarmRepository
+import com.calendaralarm.data.EventSwitchTrouble
 import com.calendaralarm.data.ManualSyncStatus
 import com.calendaralarm.data.ManualSyncStatus.Phase
 import com.calendaralarm.ui.theme.NightIconButton
@@ -33,6 +34,9 @@ import kotlinx.coroutines.delay
 internal val LocalAppSnackbar: ProvidableCompositionLocal<SnackbarHostState?> = staticCompositionLocalOf { null }
 
 private val SLOW_AFTER = 10.seconds
+
+/** 一番長い知らせが出ている長さ。これより古い物は、回転の後でも出し直さない */
+private val RESHOW_WITHIN = 10.seconds
 
 /** 押した瞬間に軽い振動を出してから [onClick] を呼ぶ。端末で触覚を切っている人には振動しない */
 @Composable
@@ -67,6 +71,7 @@ internal fun manualSyncMessageRes(status: ManualSyncStatus): Int? = when (status
     Phase.IDLE, Phase.RUNNING -> null
     Phase.DONE -> if (status.changed) R.string.sync_done_changed else R.string.sync_done_same
     Phase.NO_CALENDAR_PERMISSION -> R.string.sync_no_permission
+    Phase.CALENDAR_UNREADABLE -> R.string.sync_unreadable
     Phase.FAILED -> R.string.sync_failed
 }
 
@@ -80,24 +85,27 @@ internal fun ManualSyncSnackbarEffect(
     val status by repository.manualSync.collectAsState()
     val context = LocalContext.current
     val fixPermission by rememberUpdatedState(onFixPermission)
-    // WHY: 画面の回転で同じ知らせを出し直さない
-    var toldAtMillis by rememberSaveable { mutableStateOf<Long?>(null) }
-    var toldSlow by rememberSaveable { mutableStateOf(false) }
+    // WHY: 出ている途中で画面が回転すると知らせごと消える。回転でだけ引き継がれるここに、出し始めた時刻を残して出し直す
+    var showingSince by rememberSaveable { mutableStateOf(0L) }
     LaunchedEffect(status, host) {
         if (status.phase == Phase.RUNNING) {
-            if (toldSlow) return@LaunchedEffect
+            showingSince = 0L
             delay(SLOW_AFTER)
-            toldSlow = true
+            if (!repository.claimSlowManualSyncNotice()) return@LaunchedEffect
             host.showSnackbar(context.getString(R.string.sync_slow))
             return@LaunchedEffect
         }
-        toldSlow = false
         val message = manualSyncMessageRes(status) ?: return@LaunchedEffect
-        if (status.finishedAtMillis == toldAtMillis) return@LaunchedEffect
-        toldAtMillis = status.finishedAtMillis
+        val finishedAt = status.finishedAtMillis ?: return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        if (repository.claimManualSyncNotice(finishedAt)) {
+            showingSince = now
+        } else if (now - showingSince !in 0..RESHOW_WITHIN.inWholeMilliseconds) {
+            return@LaunchedEffect
+        }
         val action = when (status.phase) {
             Phase.NO_CALENDAR_PERMISSION -> R.string.sync_no_permission_action
-            Phase.FAILED -> R.string.sync_failed_action
+            Phase.CALENDAR_UNREADABLE, Phase.FAILED -> R.string.sync_failed_action
             else -> null
         }
         val answer = host.showSnackbar(
@@ -106,7 +114,29 @@ internal fun ManualSyncSnackbarEffect(
             // WHY: ボタンを付けた時の既定は消えない知らせで、後の知らせが順番待ちのまま出なくなる
             duration = if (action == null) SnackbarDuration.Short else SnackbarDuration.Long,
         )
+        showingSince = 0L
         if (answer != SnackbarResult.ActionPerformed) return@LaunchedEffect
-        if (status.phase == Phase.FAILED) repository.requestManualSync() else fixPermission()
+        if (status.phase == Phase.NO_CALENDAR_PERMISSION) fixPermission() else repository.requestManualSync()
+    }
+}
+
+/** 予定の行のスイッチが最後まで済まなかった時に知らせる。保存できたのに予約が前のままなら、その場で取り込み直せる */
+@Composable
+internal fun EventSwitchSnackbarEffect(repository: AlarmRepository, host: SnackbarHostState) {
+    val context = LocalContext.current
+    LaunchedEffect(repository, host) {
+        for (trouble in repository.eventSwitchTroubles) {
+            when (trouble) {
+                EventSwitchTrouble.NOT_SAVED -> host.showSnackbar(context.getString(R.string.agenda_switch_failed))
+                EventSwitchTrouble.NOT_BOOKED -> {
+                    val answer = host.showSnackbar(
+                        message = context.getString(R.string.agenda_switch_not_booked),
+                        actionLabel = context.getString(R.string.sync_failed_action),
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (answer == SnackbarResult.ActionPerformed) repository.requestManualSync()
+                }
+            }
+        }
     }
 }

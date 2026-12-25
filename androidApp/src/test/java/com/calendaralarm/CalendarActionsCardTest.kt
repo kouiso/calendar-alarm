@@ -21,6 +21,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.calendaralarm.ui.AboutImportDialog
+import com.calendaralarm.data.ManualSyncStatus
+import com.calendaralarm.data.ManualSyncStatus.Phase
 import com.calendaralarm.ui.CalendarActionsCard
 import com.calendaralarm.ui.addAccountIntent
 import com.calendaralarm.ui.openAddAccount
@@ -53,9 +55,9 @@ class CalendarActionsCardTest {
         compose.waitForIdle()
     }
 
-    private fun showCard(resyncing: Boolean = false, lastResyncAtMillis: Long? = null, resyncFailed: Boolean = false) = show {
+    private fun showCard(phase: Phase = Phase.IDLE, finishedAtMillis: Long? = null, nowMillis: Long = 0L) = show {
         CalendarActionsCard(
-            resyncing, lastResyncAtMillis, resyncFailed,
+            ManualSyncStatus(phase, finishedAtMillis), nowMillis,
             onAddAccount = { calls += "add" }, onResync = { calls += "resync" }, onAbout = { calls += "about" },
         )
     }
@@ -77,7 +79,7 @@ class CalendarActionsCardTest {
 
     @Test
     fun `取り込み中は言葉が変わり、押しても呼ばれない`() {
-        showCard(resyncing = true, lastResyncAtMillis = 0L)
+        showCard(Phase.RUNNING, finishedAtMillis = 0L)
         compose.onNodeWithText("取り込み直しています…").assertIsNotEnabled().performClick()
         assertEquals(emptyList<String>(), calls)
         assertEquals("前の回の結果は出さない", 0, count("取り込み直しました"))
@@ -85,16 +87,38 @@ class CalendarActionsCardTest {
 
     @Test
     fun `取り込みに失敗した時は行の下に1行出る`() {
-        showCard(resyncFailed = true, lastResyncAtMillis = 0L)
+        showCard(Phase.FAILED, finishedAtMillis = 0L)
         assertEquals(1, count("取り込み直せませんでした。もう一度押してください。"))
         assertEquals("前の回の成功と並べない", 0, count("取り込み直しました"))
     }
 
     @Test
     fun `取り込みが終わった時は行の下に時刻が出る`() {
-        showCard(lastResyncAtMillis = 0L)
+        showCard(Phase.DONE, finishedAtMillis = 0L)
         assertEquals(1, count("取り込み直しました（"))
         assertEquals(0, count("取り込み直せませんでした"))
+    }
+
+    @Test
+    fun `同じ日の回は、時刻だけ出る`() {
+        val noon = 12 * 3_600_000L - java.util.TimeZone.getDefault().getOffset(0L)
+        showCard(Phase.DONE, finishedAtMillis = noon, nowMillis = noon + 11 * 3_600_000L)
+        assertEquals("同じ日", 0, count("1/1"))
+        assertEquals(1, count("取り込み直しました（"))
+    }
+
+    @Test
+    fun `日付が変わった後は、日付と時刻が出る`() {
+        val noon = 12 * 3_600_000L - java.util.TimeZone.getDefault().getOffset(0L)
+        showCard(Phase.DONE, finishedAtMillis = noon, nowMillis = noon + 13 * 3_600_000L)
+        assertEquals(1, count("取り込み直しました（1/1 "))
+    }
+
+    @Test
+    fun `許可が無い時は、押し直しを勧めず許可が無い事を出す`() {
+        showCard(Phase.NO_CALENDAR_PERMISSION, finishedAtMillis = 0L)
+        assertEquals(1, count("カレンダーの許可が無いので、予定を取り込めません。"))
+        assertEquals(0, count("もう一度押してください"))
     }
 
     @Test

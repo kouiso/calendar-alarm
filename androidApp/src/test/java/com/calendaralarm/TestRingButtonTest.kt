@@ -1,5 +1,6 @@
 package com.calendaralarm
 
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -41,6 +42,20 @@ class TestRingButtonTest : MainScaffoldTestBase() {
         assertEquals("連打で増えない", 1, timers())
         compose.mainClock.advanceTimeBy(10_500)
         waitFor(hasText(idle))
+    }
+
+    @Test
+    fun `予約を断られた時は、鳴ると言わずに知らせる`() {
+        refuseAlarms = true
+        gate.complete(Unit)
+        show()
+        compose.onNodeWithText("設定").performClick()
+        waitFor(hasText(idle))
+        compose.onNode(hasText(idle) and hasClickAction()).performClick()
+        waitFor(hasText("テストを予約できませんでした。許可を確かめてから、もう一度押してください。"))
+        assertEquals("鳴ると言わない", 0, count(hasText(waiting)))
+        compose.onNode(hasText(idle) and hasClickAction()).assertIsEnabled()
+        assertEquals(0, timers())
     }
 
     /** BOARD_SHOT_DIR がある時だけ PNG を書き出す */

@@ -38,7 +38,7 @@ class SettingsStringsTest {
         Text(R.string.settings_calendar_add_account_note, "端末の設定が開きます。Google や Outlook のアカウントを足すと、カレンダーがここに並びます。"),
         Text(R.string.settings_calendar_resync, "今すぐ取り込み直す"),
         Text(R.string.settings_calendar_resync_done, "取り込み直しました（8:00）", "8:00"),
-        Text(R.string.settings_calendar_resync_failed, "取り込み直せませんでした。もう一度押してください。"),
+        Text(R.string.settings_test_ring_refused, "テストを予約できませんでした。許可を確かめてから、もう一度押してください。"),
         Text(R.string.settings_calendar_resyncing, "取り込み直しています…"),
         Text(R.string.settings_calendar_row_all_day, "終日は8:00", "8:00"),
         Text(R.string.settings_default_minutes_label, "既定（10分前）", "10分前"),

@@ -78,6 +78,50 @@ class ManualSyncScreenTest : MainScaffoldTestBase() {
         assertEquals(0, count(hasText("取り込みに時間がかかっています。終わったら知らせます。")))
     }
 
+    @Test
+    fun `例外で終わった時は、前の予約がそのままとは言わない`() {
+        gate.complete(Unit)
+        show()
+        repository.afterResyncReadForTest = { error("database is down") }
+        press()
+        waitFor(hasText("取り込み直せませんでした。もう一度押してください。"))
+        assertEquals(0, count(hasText("前の予約はそのまま", substring = true)))
+    }
+
+    @Test
+    fun `結果を見た後に画面を開き直しても、古い知らせは出ない`() {
+        gate.complete(Unit)
+        show()
+        MeetingProvider.broken = true
+        press()
+        val failed = hasText("カレンダーを読めませんでした。前の予約はそのままです。")
+        waitFor(failed)
+        reopen()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertEquals(0, count(failed))
+        assertEquals(0, count(hasText("もう一度")))
+    }
+
+    @Test
+    fun `知らせが出ている間に回転しても、同じ知らせが残る`() {
+        gate.complete(Unit)
+        show()
+        MeetingProvider.broken = true
+        press()
+        val failed = hasText("カレンダーを読めませんでした。前の予約はそのままです。")
+        waitFor(failed)
+        reopen(rotated = true)
+        waitFor(failed)
+        compose.mainClock.advanceTimeBy(12_000)
+        compose.waitForIdle()
+        assertEquals("時間が来たら消える", 0, count(failed))
+        reopen(rotated = true)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertEquals("消えた後の回転では出ない", 0, count(failed))
+    }
+
     /** BOARD_SHOT_DIR がある時だけ PNG を書き出す */
     private fun shots(tag: String, dark: Boolean = false) {
         val mode = if (dark) "dark" else "light"
@@ -106,7 +150,7 @@ class ManualSyncScreenTest : MainScaffoldTestBase() {
         compose.mainClock.advanceTimeBy(12_000)
         compose.waitForIdle()
         MeetingProvider.broken = true
-        result("failed", R.string.sync_failed)
+        result("unreadable", R.string.sync_unreadable)
         MeetingProvider.broken = false
         permission = false
         result("no-permission", R.string.sync_no_permission)

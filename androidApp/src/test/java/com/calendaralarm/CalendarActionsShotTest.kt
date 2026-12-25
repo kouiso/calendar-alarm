@@ -13,6 +13,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.dp
 import com.calendaralarm.ui.AboutImportDialog
+import com.calendaralarm.data.ManualSyncStatus
+import com.calendaralarm.data.ManualSyncStatus.Phase
 import com.calendaralarm.ui.CalendarActionsCard
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -64,9 +66,11 @@ class CalendarActionsShotTest {
     private fun shotStates(tag: String) {
         val noon = 12 * 3_600_000L - java.util.TimeZone.getDefault().getOffset(0L)
         for (dark in listOf(false, true)) {
-            shot("actions-$tag-running", dark) { CalendarActionsCard(true, null, false, {}, {}, {}) }
-            shot("actions-$tag-done", dark) { CalendarActionsCard(false, noon, false, {}, {}, {}) }
-            shot("actions-$tag-failed", dark) { CalendarActionsCard(false, noon, true, {}, {}, {}) }
+            shot("actions-$tag-running", dark) { CalendarActionsCard(ManualSyncStatus(Phase.RUNNING), noon, {}, {}, {}) }
+            shot("actions-$tag-done", dark) { CalendarActionsCard(ManualSyncStatus(Phase.DONE, noon), noon, {}, {}, {}) }
+            shot("actions-$tag-done-yesterday", dark) { CalendarActionsCard(ManualSyncStatus(Phase.DONE, noon), noon + 86_400_000L, {}, {}, {}) }
+            shot("actions-$tag-failed", dark) { CalendarActionsCard(ManualSyncStatus(Phase.FAILED, noon), noon, {}, {}, {}) }
+            shot("actions-$tag-no-permission", dark) { CalendarActionsCard(ManualSyncStatus(Phase.NO_CALENDAR_PERMISSION, noon), noon, {}, {}, {}) }
         }
     }
 

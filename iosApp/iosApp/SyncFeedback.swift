@@ -98,8 +98,10 @@ final class ToastCenter: ObservableObject {
     /// 引数は試験の差し替え口。アプリは渡さない
     init(visible: Duration = .seconds(3)) { self.visible = visible }
 
-    func show(_ message: LocalizedStringResource) {
-        let shown = String(localized: message)
+    func show(_ message: LocalizedStringResource) { show(text: String(localized: message)) }
+
+    /// 訳し終えた言葉を出す。前の知らせが出ていれば替える
+    func show(text shown: String) {
         text = shown
         UIAccessibility.post(notification: .announcement, argument: shown)
         hiding?.cancel()
@@ -129,7 +131,9 @@ struct ToastView: View {
 /// 「テストで鳴らす」。押してから鳴るまでの10秒は押せず、待っている事を言葉で出す
 struct TestRingButton: View {
     static let delayMillis: Int64 = 10_000
-    let onRing: () -> Void
+    /// 予約できたかを返す
+    let onRing: @MainActor () async -> Bool
+    let onRefused: () -> Void
     // WHY: 別のタブへ移ると設定の画面は作り直される。@State だと、待っている間でも戻れば押せてしまう
     @SceneStorage("testRingAtMillis") private var ringAtMillis = 0.0
 
@@ -137,7 +141,12 @@ struct TestRingButton: View {
         let waiting = ringAtMillis != 0
         Button {
             ringAtMillis = Double(Engine.nowMillis + Self.delayMillis)
-            onRing()
+            Task {
+                if await onRing() { return }
+                // WHY: 予約できないまま「10秒後に鳴ります」と出し続けると、鳴らない理由を探せない
+                ringAtMillis = 0
+                onRefused()
+            }
         } label: {
             HStack {
                 Image(systemName: "bell.and.waves.left.and.right").frame(width: 22).foregroundStyle(.secondary)

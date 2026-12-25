@@ -116,7 +116,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.calendaralarm.R
 import com.calendaralarm.data.AlarmRepository
-import com.calendaralarm.data.ManualSyncStatus
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.db.CalendarPrefEntity
 import com.calendaralarm.data.db.AuditLogEntity
@@ -443,10 +442,8 @@ fun SettingsScreen(
         }
         item {
             CalendarActionsCard(
-                resyncing = manualSync.phase == ManualSyncStatus.Phase.RUNNING,
-                lastResyncAtMillis = manualSync.finishedAtMillis.takeIf { manualSync.phase == ManualSyncStatus.Phase.DONE },
-                resyncFailed = manualSync.phase == ManualSyncStatus.Phase.FAILED ||
-                    manualSync.phase == ManualSyncStatus.Phase.NO_CALENDAR_PERMISSION,
+                status = manualSync,
+                nowMillis = remember(resumeTick, manualSync) { System.currentTimeMillis() },
                 onAddAccount = { openAddAccount(context) },
                 onResync = withPressHaptic { repository.requestManualSync() },
                 onAbout = { showAboutImport = true },
@@ -717,15 +714,19 @@ private fun RingStatusCard(
             // 鳴らない時の最終確認: 実際に10秒後に鳴らして経路全体を確かめる。全部 OK の時も出す
             val testScope = rememberCoroutineScope()
             val testTitle = stringResource(R.string.ask_test_ring_label)
+            val snackbar = LocalAppSnackbar.current
             TestRingButton(
-                onRing = {
+                onRing = { onRefused ->
                     testScope.launch {
-                        repository.scheduleAdhoc(
+                        val booked = repository.scheduleAdhoc(
                             AlarmExpander.timerInstance(
                                 durationMillis = TEST_RING_DELAY_MS,
                                 now = Clock.System.now(),
                             ).copy(title = testTitle),
                         )
+                        if (booked) return@launch
+                        onRefused()
+                        snackbar?.showSnackbar(context.getString(R.string.settings_test_ring_refused))
                     }
                 },
                 modifier = Modifier.padding(horizontal = 6.dp),
@@ -1724,7 +1725,7 @@ private const val TEST_RING_DELAY_MS = 10_000L
 
 /** 「テストで鳴らす」。押してから鳴るまでの10秒は押せず、待っている事を言葉で出す (#222) */
 @Composable
-private fun TestRingButton(onRing: () -> Unit, modifier: Modifier = Modifier) {
+private fun TestRingButton(onRing: (onRefused: () -> Unit) -> Unit, modifier: Modifier = Modifier) {
     // WHY: 設定は流せる一覧なので、remember だと行が外れて戻った時に、待っている間でも押せてしまう
     var ringAtMillis by rememberSaveable { mutableStateOf(0L) }
     androidx.compose.runtime.LaunchedEffect(ringAtMillis) {
@@ -1736,7 +1737,8 @@ private fun TestRingButton(onRing: () -> Unit, modifier: Modifier = Modifier) {
     TextButton(
         onClick = {
             ringAtMillis = System.currentTimeMillis() + TEST_RING_DELAY_MS
-            onRing()
+            // WHY: 予約を断られたまま「10秒後に鳴ります」と出し続けると、鳴らない理由を探せない
+            onRing { ringAtMillis = 0L }
         },
         enabled = !waiting,
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },

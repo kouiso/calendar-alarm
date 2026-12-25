@@ -4,11 +4,10 @@ import SwiftUI
 struct AlarmsView: View {
     @EnvironmentObject var engine: Engine
     @EnvironmentObject var store: Store
+    @EnvironmentObject var toast: ToastCenter
     @State private var editing: StandaloneAlarmDTO? = nil
     @State private var editingNew = false
     @State private var deleteTarget: StandaloneAlarmDTO? = nil
-    /// 保存の直後に下へ3秒出す知らせ (#281)
-    @State private var savedNotice: String? = nil
     @State private var noticeTask: Task<Void, Never>? = nil
     /// 開いたまま日付が変わったら「明日」を「今日」に直すため、1分ごとに描き直す
     @State private var clockTick = Date()
@@ -59,14 +58,6 @@ struct AlarmsView: View {
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .onReceive(Self.minuteTimer) { clockTick = $0 }
-            .overlay(alignment: .bottom) {
-                if let savedNotice {
-                    SavedNoticeCapsule(text: savedNotice) {
-                        noticeTask?.cancel()
-                        self.savedNotice = nil
-                    }
-                }
-            }
         }
         .sheet(item: $editing) { a in
             AlarmEditView(alarm: a, isNew: editingNew, onSaved: { announceSaved($0) })
@@ -179,13 +170,11 @@ struct AlarmsView: View {
         // NOTE: 「1回のみ」は予約の間に鳴り終わるとオフになるので、保存した時の値を先に読む
         let enabled = store.state.standaloneAlarms.first { $0.id == alarmId }?.enabled ?? false
         noticeTask?.cancel()
-        savedNotice = nil
         noticeTask = Task {
             let resync = await engine.resync(reason: "alarm save")
             if Task.isCancelled { return }
-            savedNotice = AlarmSavedNotice.of(alarmId: alarmId, enabled: enabled, engine: engine, after: resync).text
-            try? await Task.sleep(for: .seconds(3))
-            if !Task.isCancelled { savedNotice = nil }
+            // WHY: この画面だけの帯を別に出すと、取り込み直しの結果の帯と同じ所に重なる
+            toast.show(text: AlarmSavedNotice.of(alarmId: alarmId, enabled: enabled, engine: engine, after: resync).text)
         }
     }
 }

@@ -34,6 +34,8 @@ import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.InviteStatus
 import com.calendaralarm.ui.AboutImportDialog
 import com.calendaralarm.ui.AccountHeader
+import com.calendaralarm.data.ManualSyncStatus
+import com.calendaralarm.data.ManualSyncStatus.Phase
 import com.calendaralarm.ui.CalendarActionsCard
 import com.calendaralarm.ui.CalendarRow
 import com.calendaralarm.ui.DefaultSnoozeBlock
@@ -165,11 +167,11 @@ class SettingRowLayoutTest {
 
     /** カレンダーの3つの操作 (#218)。結果の1行が出ている時も、言葉が切れず 48dp の高さで押せる */
     private fun assertCalendarActionsReadable() {
-        val (res, right) = showInCard { CalendarActionsCard(false, null, resyncFailed = true, {}, {}, {}) }
+        val (res, right) = showInCard { CalendarActionsCard(ManualSyncStatus(Phase.FAILED), 0L, {}, {}, {}) }
         val titles = listOf(R.string.settings_calendar_add_account, R.string.settings_calendar_resync, R.string.settings_calendar_about)
             .map { res.getString(it) }
         assertAllShown(
-            titles + listOf(R.string.settings_calendar_add_account_note, R.string.settings_calendar_resync_failed).map { res.getString(it) },
+            titles + listOf(R.string.settings_calendar_add_account_note, R.string.sync_failed).map { res.getString(it) },
             right,
         )
         titles.forEach { title ->

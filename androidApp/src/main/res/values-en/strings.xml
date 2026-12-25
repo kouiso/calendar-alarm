@@ -32,6 +32,7 @@
     <string name="agenda_switch_calendar_off">This calendar is set not to ring. Change it under Calendars in Settings</string>
     <string name="agenda_switch_event_fallback">event</string>
     <string name="agenda_switch_failed">Could not change. Tap again.</string>
+    <string name="agenda_switch_not_booked">Your change was saved, but your alarms are not updated yet.</string>
     <string name="agenda_switch_ring_for">Ring for %1$s</string>
     <string name="agenda_time_range">%1$s–%2$s</string>
     <string name="agenda_today">Today</string>
@@ -273,7 +274,6 @@
     <string name="settings_calendar_add_account_note">Opens the device settings. Add a Google or Outlook account and its calendars appear here.</string>
     <string name="settings_calendar_resync">Import again now</string>
     <string name="settings_calendar_resync_done">Imported again (%1$s)</string>
-    <string name="settings_calendar_resync_failed">Could not import. Tap again.</string>
     <string name="settings_calendar_resyncing">Importing…</string>
     <string name="settings_calendar_row_all_day">All day: %1$s</string>
     <string name="settings_default_minutes_label">Default (%1$s)</string>
@@ -309,6 +309,7 @@
     <string name="settings_health_open_permissions">Open permissions (allow all or one by one)</string>
     <string name="settings_health_test_ring">Test ring (in 10 seconds)</string>
     <string name="settings_test_ring_pending">Rings in 10 seconds</string>
+    <string name="settings_test_ring_refused">Could not schedule the test. Check the permissions, then tap again.</string>
     <string name="settings_health_title">Ringing status</string>
     <string name="settings_ignore_dnd_hint_off">No ring during Do Not Disturb; only a notification is left</string>
     <string name="settings_ignore_dnd_preview_lead">If you turn it off</string>
@@ -387,7 +388,8 @@
     <string name="sync_done_same">Imported again. Nothing changed.</string>
     <string name="sync_no_permission">Calendar permission is missing, so events cannot be imported.</string>
     <string name="sync_no_permission_action">Fix</string>
-    <string name="sync_failed">Could not read the calendar. Existing alarms were kept.</string>
+    <string name="sync_unreadable">Could not read the calendar. Existing alarms were kept.</string>
+    <string name="sync_failed">Could not import. Tap again.</string>
     <string name="sync_failed_action">Retry</string>
     <string name="sync_slow">Importing is taking a while. You will be told when it finishes.</string>
     <string name="tab_agenda">Agenda</string>

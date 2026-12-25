@@ -27,7 +27,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -123,7 +122,8 @@ class ManualSyncTest {
     // DataStore は同じ JVM の他の試験クラスと共有されるので、設定を残さない
     @After
     fun tearDown() {
-        scope.cancel()
+        // WHY: 裏の再同期が記録を書いている途中で DB を閉じると、関係の無い試験が失敗する
+        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
         db.close()
         runBlocking { context.settingsDataStore.edit { it.clear() } }
     }
@@ -187,14 +187,14 @@ class ManualSyncTest {
     }
 
     @Test
-    fun `カレンダーを読めなかった時は FAILED で、前の予約は残る`() = runBlocking {
+    fun `カレンダーを読めなかった時は CALENDAR_UNREADABLE で、前の予約は残る`() = runBlocking {
         settings.setAccountSetting("work@example.com", AccountSetting(minutesBefore = 15))
         repository.resync("first")
         val before = pendingEvents().map { it.id }
         assertEquals(1, before.size)
         ManualSyncProvider.calendarsReadable = false
         repository.requestManualSync()
-        assertEquals(Phase.FAILED, finished().phase)
+        assertEquals(Phase.CALENDAR_UNREADABLE, finished().phase)
         assertEquals(before, pendingEvents().map { it.id })
     }
 
@@ -223,6 +223,39 @@ class ManualSyncTest {
         scope.coroutineContext.job.cancelAndJoin()
         assertEquals(Phase.RUNNING, repository.manualSync.value.phase)
         assertNull(db.auditLog().latestByAction("ERROR"))
+    }
+
+    @Test
+    fun `別の行のスイッチは並んで保存され、同じ行の2回目は前の回が終わるまで受け付けない`() = runBlocking {
+        val item = repository.upcomingEvents().first()
+        val other = item.copy(event = item.event.copy(id = "2"))
+        val hold = CompletableDeferred<Unit>()
+        repository.afterResyncReadForTest = { hold.await() }
+        repository.requestEventSwitch(item, on = false)
+        repository.requestEventSwitch(other, on = false)
+        repository.requestEventSwitch(item, on = true)
+        assertEquals(listOf(false, false), repository.eventSwitches.value.rows.values.map { it.on })
+        hold.complete(Unit)
+        val done = withTimeout(10_000) { repository.eventSwitches.first { it.finished == 2 } }
+        assertEquals(setOf(item.event.instanceKey, other.event.instanceKey), db.eventOverrides().all().filter { it.action == "MUTE" }.map { it.instanceKey }.toSet())
+        assertTrue(done.rows.values.none { it.saving })
+        assertEquals("切った予定の予約", 0, pendingEvents().size)
+    }
+
+    @Test
+    fun `一覧を読んでいる間に押し直した行は、読み終わっても忘れない`() = runBlocking {
+        val item = repository.upcomingEvents().first()
+        repository.requestEventSwitch(item, on = false)
+        val old = withTimeout(10_000) { repository.eventSwitches.first { it.finished == 1 } }.rows
+        val hold = CompletableDeferred<Unit>()
+        repository.afterResyncReadForTest = { hold.await() }
+        repository.requestEventSwitch(item, on = true)
+        repository.forgetSavedSwitches(old)
+        assertEquals(true, repository.eventSwitches.value.rows[item.event.instanceKey]?.on)
+        hold.complete(Unit)
+        val saved = withTimeout(10_000) { repository.eventSwitches.first { it.finished == 2 } }.rows
+        repository.forgetSavedSwitches(saved)
+        assertTrue(repository.eventSwitches.value.rows.isEmpty())
     }
 
     @Test

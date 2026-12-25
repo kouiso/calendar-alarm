@@ -42,20 +42,25 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.calendaralarm.R
+import com.calendaralarm.data.ManualSyncStatus
+import com.calendaralarm.data.ManualSyncStatus.Phase
+import kotlinx.datetime.Instant
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 
 /**
  * カレンダーの欄の最後に置く3つの操作 (#218)。
- * @param lastResyncAtMillis null = アプリを開いてから、まだ取り込み直していないか、最後の回ができなかった
+ * @param nowMillis 今日の回かを決める今の時刻
  */
 @Composable
 internal fun CalendarActionsCard(
-    resyncing: Boolean,
-    lastResyncAtMillis: Long?,
-    resyncFailed: Boolean,
+    status: ManualSyncStatus,
+    nowMillis: Long,
     onAddAccount: () -> Unit,
     onResync: () -> Unit,
     onAbout: () -> Unit,
 ) {
+    val resyncing = status.phase == Phase.RUNNING
     Card(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
@@ -71,17 +76,8 @@ internal fun CalendarActionsCard(
             ActionRow(
                 Icons.Default.Refresh,
                 stringResource(if (resyncing) R.string.settings_calendar_resyncing else R.string.settings_calendar_resync),
-                note = when {
-                    // WHY: 走っている間に前の回の結果が残っていると、もう終わったように見える
-                    resyncing -> null
-                    resyncFailed -> stringResource(R.string.settings_calendar_resync_failed)
-                    lastResyncAtMillis != null -> stringResource(
-                        R.string.settings_calendar_resync_done,
-                        DateTimeText.format(LocalContext.current, DatePattern.TIME, lastResyncAtMillis),
-                    )
-                    else -> null
-                },
-                noteColor = if (resyncFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                note = resyncNote(status, nowMillis),
+                noteColor = if (status.phase == Phase.DONE) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                 running = resyncing,
                 // WHY: 結果は押した後に遅れて出る。読み上げを使う人には、行の言葉が変わった事を知らせないと伝わらない
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -90,6 +86,22 @@ internal fun CalendarActionsCard(
             ActionRow(Icons.Default.Info, stringResource(R.string.settings_calendar_about), onClick = onAbout)
         }
     }
+}
+
+// WHY: 走っている間に前の回の結果が残っていると、もう終わったように見えるので、RUNNING では何も出さない
+@Composable
+private fun resyncNote(status: ManualSyncStatus, nowMillis: Long): String? {
+    val finishedAt = status.finishedAtMillis
+    if (status.phase != Phase.DONE || finishedAt == null) return manualSyncMessageRes(status)?.let { stringResource(it) }
+    val context = LocalContext.current
+    val tz = TimeZone.currentSystemDefault()
+    fun day(millis: Long) = Instant.fromEpochMilliseconds(millis).toLocalDateTime(tz).date
+    val at = if (day(finishedAt) == day(nowMillis)) {
+        DateTimeText.format(context, DatePattern.TIME, finishedAt)
+    } else {
+        DateTimeText.dateTime(context, DatePattern.SHORT_DATE, finishedAt)
+    }
+    return stringResource(R.string.settings_calendar_resync_done, at)
 }
 
 @Composable
@@ -149,7 +161,9 @@ internal val ADD_ACCOUNT_TYPES: Array<String> = arrayOf(
     "com.google.android.gm.exchange",
     "com.exchange",
     "com.google",
-    // NOTE: 端末の dumpsys account に出る Outlook アプリの型。カレンダーの account_type も同じ
+    // NOTE: Outlook アプリの型。公開されている端末の dumpsys account の記録2つに、この名前で出ている
+    // https://github.com/MatheusNeves119/LogForensic/blob/9ee17c9c3ba7b439c8fb8e9e63fc32dd44e73805/logs/account.txt
+    // https://github.com/faztricknew-cyber/dekcah/blob/b75e7e7f0994c59a58d4331ba1a6a1e515131fbe/evidence/realme_dumpsys_account_user0.txt
     "com.microsoft.office.outlook.USER_ACCOUNT",
     "com.microsoft.office.outlook.account",
 )

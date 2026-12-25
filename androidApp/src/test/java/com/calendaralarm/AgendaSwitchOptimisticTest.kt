@@ -1,18 +1,22 @@
 package com.calendaralarm
 
-import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isOff
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.calendaralarm.shared.model.AlarmState
+import com.calendaralarm.shared.model.EventAction
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -29,13 +33,20 @@ class AgendaSwitchOptimisticTest : MainScaffoldTestBase() {
     private fun showRow(dark: Boolean = false) {
         gate.complete(Unit)
         show(dark)
+        // WHY: 先に予約を作っておかないと、「予約が消えた」が何もしなくても成り立つ
+        runBlocking { repository.resync("seed") }
         waitFor(isToggleable())
         row().assertIsOn()
+        assertEquals("押す前の予約", 1, pending())
     }
 
     private fun pending() = runBlocking {
         db.scheduledInstances().all().count { it.state == AlarmState.PENDING.name && it.id.startsWith("ev:") }
     }
+
+    private fun savedAction() = runBlocking { db.eventOverrides().all().singleOrNull()?.action }
+
+    private val notBooked = "変更は保存しましたが、アラームに反映できていません。"
 
     @Test
     fun `行のスイッチは保存が終わる前に切り替わる`() {
@@ -43,35 +54,131 @@ class AgendaSwitchOptimisticTest : MainScaffoldTestBase() {
         val hold = CompletableDeferred<Unit>()
         repository.afterResyncReadForTest = { hold.await() }
         row().performClick()
-        compose.waitForIdle()
-        row().assertIsOff().assertIsNotEnabled()
+        // NOTE: 押した値は画面の外を通って戻るので、描き直しまで回す。hold を開けるまで保存は終わらない
+        waitFor(isToggleable() and isOff())
+        row().assertIsNotEnabled()
         hold.complete(Unit)
         waitFor(isToggleable() and isEnabled())
         row().assertIsOff()
         assertEquals("切った予定の予約", 0, pending())
         repository.afterResyncReadForTest = null
         row().performClick()
-        compose.waitForIdle()
-        row().assertIsOn()
+        waitFor(isToggleable() and isOn())
         waitFor(isToggleable() and isEnabled())
         row().assertIsOn()
         assertEquals("入れ直した予定の予約", 1, pending())
     }
 
     @Test
-    fun `変更できなかった時は元に戻して知らせる`() {
+    fun `押してすぐタブを替えても、保存と予約が最後まで済む`() {
+        showRow()
+        val hold = CompletableDeferred<Unit>()
+        val reached = CompletableDeferred<Unit>()
+        repository.afterResyncReadForTest = {
+            reached.complete(Unit)
+            hold.await()
+        }
+        row().performClick()
+        compose.waitUntil(5_000) { reached.isCompleted }
+        compose.onNodeWithText("タイマー").performClick()
+        // NOTE: 予定の画面が片付くまで回す。片付く前に門を開けると、画面と一緒に切れる作りを見逃す
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertEquals("予定の画面が残っている", 0, count(isToggleable()))
+        hold.complete(Unit)
+        compose.waitUntil(5_000) { pending() == 0 }
+        assertEquals(EventAction.MUTE.name, savedAction())
+        compose.onNodeWithText("予定").performClick()
+        waitFor(isToggleable() and isEnabled())
+        row().assertIsOff()
+    }
+
+    @Test
+    fun `途中でタブを替えて戻っても、押した後の値のまま待つ`() {
+        showRow()
+        val hold = CompletableDeferred<Unit>()
+        repository.afterResyncReadForTest = { hold.await() }
+        row().performClick()
+        compose.onNodeWithText("タイマー").performClick()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        compose.onNodeWithText("予定").performClick()
+        waitFor(isToggleable())
+        row().assertIsOff().assertIsNotEnabled()
+        hold.complete(Unit)
+        waitFor(isToggleable() and isEnabled())
+        row().assertIsOff()
+    }
+
+    @Test
+    fun `保存できなかった時は、画面も DB も予約も元のままで知らせる`() {
+        showRow()
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER refuse BEFORE INSERT ON event_overrides BEGIN SELECT RAISE(ABORT, 'disk is full'); END",
+        )
+        row().performClick()
+        waitFor(hasText("変更できませんでした。もう一度押してください。"))
+        waitFor(isToggleable() and isEnabled())
+        row().assertIsOn()
+        assertNull(savedAction())
+        assertEquals(1, pending())
+    }
+
+    @Test
+    fun `保存は済んで予約だけ直せなかった時は、保存した値を見せて、もう一度で予約が追いつく`() {
         showRow()
         repository.afterResyncReadForTest = { error("database is down") }
         row().performClick()
-        waitFor(hasText("変更できませんでした。もう一度押してください。"))
-        row().assertIsOn().assertIsEnabled()
+        waitFor(hasText(notBooked))
+        waitFor(isToggleable() and isEnabled())
+        row().assertIsOff()
+        assertEquals(EventAction.MUTE.name, savedAction())
+        assertEquals("予約はまだ残っている", 1, pending())
+        repository.afterResyncReadForTest = null
+        compose.onNodeWithText("もう一度").performClick()
+        compose.waitUntil(5_000) { pending() == 0 }
+        row().assertIsOff()
     }
+
+    @Test
+    fun `カレンダーを読めず一覧を読み直せない間も、保存した値のまま見せる`() {
+        showRow()
+        MeetingProvider.broken = true
+        row().performClick()
+        waitFor(hasText(notBooked))
+        waitFor(isToggleable() and isEnabled())
+        row().assertIsOff()
+        assertEquals(EventAction.MUTE.name, savedAction())
+    }
+
+    /** BOARD_SHOT_DIR がある時だけ PNG を書き出す */
+    private fun shotNotBooked(tag: String, dark: Boolean = false) {
+        showRow(dark)
+        repository.afterResyncReadForTest = { error("database is down") }
+        row().performClick()
+        waitFor(hasText(activity.getString(R.string.agenda_switch_not_booked)))
+        compose.mainClock.advanceTimeBy(500)
+        compose.waitForIdle()
+        BoardShot.save(activity, "agenda-$tag-switch-not-booked-${if (dark) "dark" else "light"}")
+    }
+
+    @Test
+    fun `証跡 反映できない 日本語 明`() = shotNotBooked("ja")
+
+    @Test
+    fun `証跡 反映できない 日本語 暗`() = shotNotBooked("ja", dark = true)
+
+    @Test
+    // NOTE: 200% では帯が高く、予定の行まで描かれるよう画面を高くする
+    @Config(qualifiers = "en-w360dp-h1400dp-xhdpi", fontScale = 2f)
+    fun `証跡 反映できない 英語の200パーセント`() = shotNotBooked("en-large-text")
 
     /** BOARD_SHOT_DIR がある時だけ PNG を書き出す */
     private fun shot(tag: String, dark: Boolean = false) {
         showRow(dark)
         repository.afterResyncReadForTest = { awaitCancellation() }
         row().performClick()
+        waitFor(isToggleable() and isOff())
         compose.mainClock.advanceTimeBy(500)
         compose.waitForIdle()
         BoardShot.save(activity, "agenda-$tag-switch-pressed-${if (dark) "dark" else "light"}")
