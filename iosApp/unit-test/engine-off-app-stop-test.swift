@@ -13,7 +13,10 @@ private final class OffAppStopFakeScheduler: AlarmScheduler {
     /// schedule が呼ばれた順の instanceId
     var scheduledIds: [String] = []
 
+    var refusesBooking = false
+
     func schedule(_ inst: AlarmInstanceDTO, sound: String?) async throws -> String? {
+        if refusesBooking { throw SchedulerError.notAuthorized }
         booked.insert(inst.id)
         scheduledIds.append(inst.id)
         return ReservationUUID.from(inst.id).uuidString
@@ -25,7 +28,7 @@ private final class OffAppStopFakeScheduler: AlarmScheduler {
     func cancel(instanceId: String, reservationId: String?) async {
         if instanceId == ReservationWatch.instanceId {
             beforeWatchCancel?()
-            watch = .missing
+            if !watchCancelRefused { watch = .missing }
         }
         booked.remove(instanceId)
     }
@@ -55,6 +58,8 @@ private final class OffAppStopFakeScheduler: AlarmScheduler {
     /// 見張りを置き直した時刻 (呼ばれた順)
     var watchBookings: [Int64] = []
     var watchRefused = false
+    /// 取り消しを断っても、本物と同じく何も返さない
+    var watchCancelRefused = false
     /// 予約は成功と返るのに、一覧に載らない
     var watchVanishes = false
 
@@ -568,6 +573,171 @@ final class EngineOffAppStopTests: XCTestCase {
 
         XCTAssertEqual(engine.store.savedState()?.reservationWatchRingsAtMillis, ringsAt, "試験の前提: 保存は失敗している")
         XCTAssertEqual(fake.watch, .present)
+        XCTAssertEqual(engine.store.state.reservationWatchRingsAtMillis, ringsAt, "残した見張りの記録を失った")
+    }
+
+    /// 見張りがもう無いのに記録を戻すと、保存できない間の resync が毎回「OS が消した」と数え、止めたアラームが鳴り直す
+    func testVanishedWatchIsCountedAsLossOnlyOnceWhileSavingFails() async throws {
+        engine.bootMillis = Engine.nowMillis - 24 * hour
+        engine.store.setReservationWatch(ringsAtMillis: Engine.nowMillis + 179 * 24 * hour)
+        engine.store.flush()
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: storeURL.deletingLastPathComponent().path)
+        fake.watch = .missing
+        await engine.resync(reason: "test")
+        XCTAssertNotNil(auditDetail("RESERVATION_LOST"))
+
+        let id = placeRungRow(minutesAgo: 1, timer: true)
+        await engine.resync(reason: "test")
+
+        assertDismissedOnly(id)
+    }
+
+    /// 外せなかった見張りを「外した」と記録せず、次の resync でまた外す
+    func testRefusedWatchRemovalIsReportedAndRetried() async throws {
+        engine.store.setReservationWatch(ringsAtMillis: Engine.nowMillis + 179 * 24 * hour)
+        fake.watchCancelRefused = true
+        await engine.resync(reason: "test")
+        await engine.resync(reason: "test")
+        XCTAssertNil(auditDetail("WATCH_CANCEL"))
+        XCTAssertEqual(engine.store.state.audit.filter { $0.type == "WATCH_CANCEL_ERR" }.count, 1)
+
+        fake.watchCancelRefused = false
+        await engine.resync(reason: "test")
+        XCTAssertNotNil(auditDetail("WATCH_CANCEL"))
+        XCTAssertEqual(fake.watch, .missing)
+    }
+
+    /// 最後の予約を取り消した後にアプリを開かなくても、見張りだけが残って鳴らない
+    func testCancellingTheLastReservationRemovesTheWatch() async throws {
+        engine.store.setReservationWatch(ringsAtMillis: Engine.nowMillis + 179 * 24 * hour)
+        let first = placeFutureRow(booked: true)
+        let last = placeFutureRow(booked: true)
+
+        await engine.cancelInstance(first)
+        XCTAssertEqual(fake.watch, .present, "まだ守る予約がある")
+        await engine.cancelInstance(last)
+
+        XCTAssertEqual(fake.watch, .missing)
+        XCTAssertNil(engine.store.state.reservationWatchRingsAtMillis)
+    }
+
+    func testStoppingTheLastAlarmRemovesTheWatch() async throws {
+        // 鳴動画面で止めた時
+        engine.store.setReservationWatch(ringsAtMillis: Engine.nowMillis + 179 * 24 * hour)
+        let id = placeRungRow(minutesAgo: 0, timer: true)
+        engine.store.markState(id, .fired)
+        engine.dismiss(try XCTUnwrap(engine.store.state.scheduled[id]?.instance))
+        try await waitForWatchRemoval()
+
+        // OS の画面で止めたのを見つけた時
+        fake.watch = .present
+        engine.store.setReservationWatch(ringsAtMillis: Engine.nowMillis + 179 * 24 * hour)
+        engine.store.markState(id, .fired)
+        engine.store.flush()
+        var locked = true
+        let store = Store(fileURL: storeURL) { url in
+            if locked { throw CocoaError(.fileReadNoPermission) }
+            return try Data(contentsOf: url)
+        }
+        let waking = Engine(scheduler: fake, store: store)
+        locked = false
+        store.loadIfUnread()
+        try await waitForWatchRemoval()
+        XCTAssertEqual(waking.store.state.scheduled[id]?.state, .dismissed)
+    }
+
+    private func waitForWatchRemoval(file: StaticString = #filePath, line: UInt = #line) async throws {
+        let deadline = Date().addingTimeInterval(5)
+        while fake.watch != .missing, Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertEqual(fake.watch, .missing, "見張りが残っている", file: file, line: line)
+    }
+
+    // MARK: - 日付をまたいで見つけた予約の消失 (#136)
+
+    /// 東京の 2026-12-23 (水) 23:50 に鳴るアラームを、23:00 の resync で予約した所まで進める。行の id を返す
+    private func bookLateEveningAlarm(repeatMode: String) async throws -> (alarmId: Int64, rowId: String) {
+        let tokyo = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        engine.currentZone = { tokyo }
+        setClock(minutesAfterMidnight: -60)
+        engine.bootMillis = midnight - 48 * hour
+        let alarmId = engine.store.upsertAlarm(StandaloneAlarmDTO(
+            hour: 23, minute: 50, daysOfWeek: repeatMode == "WEEKLY" ? ["WEDNESDAY"] : [], label: "late", repeatMode: repeatMode))
+        await engine.resync(reason: "test")
+        let row = try XCTUnwrap(engine.store.state.scheduled.values.first { $0.instance.triggerAtMillis == midnight - 10 * 60_000 })
+        XCTAssertTrue(fake.booked.contains(row.instance.id), "試験の前提: 予約できている")
+        return (alarmId, row.instance.id)
+    }
+
+    /// 東京の 2026-12-24 0:00
+    private let midnight: Int64 = 1_798_038_000_000
+
+    private func setClock(minutesAfterMidnight minutes: Int64) {
+        let at = midnight + minutes * 60_000
+        engine.clockMillis = { at }
+    }
+
+    private func loseAllReservations() {
+        fake.booked = []
+        fake.scheduledIds = []
+        fake.watch = .missing
+    }
+
+    func testReservationLostBeforeMidnightIsRungAgainAfterMidnight() async throws {
+        for mode in ["WEEKLY", "ONCE"] {
+            let (alarmId, rowId) = try await bookLateEveningAlarm(repeatMode: mode)
+            loseAllReservations()
+            setClock(minutesAfterMidnight: 5)
+
+            await engine.resync(reason: "test")
+
+            XCTAssertTrue(fake.scheduledIds.contains(rowId), "\(mode): 鳴らし直していない")
+            XCTAssertEqual(engine.store.state.scheduled[rowId]?.state, .pending)
+            if mode == "ONCE" {
+                XCTAssertEqual(engine.store.state.scheduled.values.filter { $0.instance.standaloneAlarmId == alarmId }.count, 1,
+                               "1回のみのアラームを次の日にも入れた")
+            }
+
+            // 鳴り始める前にもう一度走っても取り消さない
+            await engine.resync(reason: "test")
+            XCTAssertTrue(fake.booked.contains(rowId), "\(mode): 鳴らし直しの予約を取り消した")
+            engine.store.mutate { $0.scheduled = [:]; $0.standaloneAlarms = [] }
+            fake.booked = []
+        }
+    }
+
+    /// 鳴らし直しも断られたら、行を残して見逃しとして知らせる
+    func testReservationLostBeforeMidnightIsReportedMissedWhenItCannotRing() async throws {
+        let (_, rowId) = try await bookLateEveningAlarm(repeatMode: "WEEKLY")
+        loseAllReservations()
+        fake.refusesBooking = true
+        setClock(minutesAfterMidnight: 5)
+        await engine.resync(reason: "test")
+        XCTAssertEqual(engine.store.state.scheduled[rowId]?.state, .pending)
+
+        setClock(minutesAfterMidnight: 51)
+        await engine.resync(reason: "test")
+
+        XCTAssertEqual(engine.store.state.scheduled[rowId]?.state, .missed)
+        XCTAssertEqual(engine.store.state.audit.last { $0.type == "MISSED" }?.instanceId, rowId)
+    }
+
+    /// 0時を過ぎてから時刻を変えた・切ったアラームは、前の日の時刻では鳴らさない
+    func testReservationLostBeforeMidnightIsNotRungAfterTheAlarmChanged() async throws {
+        for enabled in [true, false] {
+            let (alarmId, rowId) = try await bookLateEveningAlarm(repeatMode: "WEEKLY")
+            loseAllReservations()
+            setClock(minutesAfterMidnight: 5)
+            _ = engine.store.upsertAlarm(StandaloneAlarmDTO(
+                id: alarmId, enabled: enabled, hour: enabled ? 7 : 23, minute: enabled ? 0 : 50, daysOfWeek: ["WEDNESDAY"],
+                label: "late", repeatMode: "WEEKLY"))
+
+            await engine.resync(reason: "test")
+
+            XCTAssertFalse(fake.scheduledIds.contains(rowId), "enabled=\(enabled)")
+            XCTAssertNil(engine.store.state.scheduled[rowId])
+            engine.store.mutate { $0.scheduled = [:]; $0.standaloneAlarms = [] }
+            fake.booked = []
+        }
     }
 
     /// 保存データを読めない時は、記録を空にできたか分からない。見張りだけ外すと、次に「OS が消した」と取り違える
