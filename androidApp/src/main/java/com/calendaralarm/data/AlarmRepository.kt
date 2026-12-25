@@ -238,10 +238,10 @@ class AlarmRepository(
     /** 押した行のスイッチ。タブを替えて戻っても、押した後の値を見せるために画面の外で持つ (#222) */
     val eventSwitches: StateFlow<EventSwitches> = eventSwitchState.asStateFlow()
 
-    private val eventSwitchNoticeState = MutableStateFlow<EventSwitchNotice?>(null)
+    private val eventSwitchNoticeState = MutableStateFlow(emptyList<EventSwitchNotice>())
 
-    /** 最後まで済まなかった変更の知らせ。出し終えても残り、出したかは [claimEventSwitchNotice] で見る */
-    val eventSwitchNotice: StateFlow<EventSwitchNotice?> = eventSwitchNoticeState.asStateFlow()
+    /** 最後まで済まなかった変更の知らせ。先頭から1つずつ出し、出し終えたら [finishEventSwitchNotice] で外す */
+    val eventSwitchNotices: StateFlow<List<EventSwitchNotice>> = eventSwitchNoticeState.asStateFlow()
 
     private val toldEventSwitch = AtomicReference<EventSwitchNotice?>(null)
 
@@ -250,6 +250,15 @@ class AlarmRepository(
 
     /** [notice] を「知らせた」にする。初めてなら true */
     fun claimEventSwitchNotice(notice: EventSwitchNotice): Boolean = toldEventSwitch.getAndSet(notice) !== notice
+
+    /** [notice] を出し終えた。次に待っている知らせが先頭になる */
+    fun finishEventSwitchNotice(notice: EventSwitchNotice) =
+        eventSwitchNoticeState.update { it.filterNot { waiting -> waiting === notice } }
+
+    /** WHY: まだ見せていない別の予定の知らせを上書きすると、その予定が鳴らない事に気づけない。同じ文の物は1つにまとめる */
+    private fun postEventSwitchNotice(trouble: EventSwitchTrouble) = eventSwitchNoticeState.update { waiting ->
+        waiting.filterNot { eventSwitchTold(it) || it.trouble == trouble } + EventSwitchNotice(trouble)
+    }
 
     /** 行のスイッチの保存と再同期を始める。同じ予定の前の回が走っている間は何もしない */
     fun requestEventSwitch(item: AgendaItem, on: Boolean) {
@@ -297,7 +306,7 @@ class AlarmRepository(
             // NOTE: 選び直した後でも、前の選択を保存できなかった事は知らせる。後の回は触った項目しか保存しない。
             // 予約の失敗は後の回がやり直すので、最後の回の分だけ知らせる
             if (done.trouble != null && (latest || done.trouble == EventSwitchTrouble.NOT_SAVED)) {
-                eventSwitchNoticeState.value = EventSwitchNotice(done.trouble)
+                postEventSwitchNotice(done.trouble)
             }
         }
     }
@@ -1608,7 +1617,7 @@ class AlarmRepository(
             // WHY: RESYNC で書くと、診断の「最後の同期」がカレンダーを見ていない予約を指す
             applyDecision(decision, reason, action = if (googleTypes == null) "SAVE_REARM" else "RESYNC")
         }
-        return Rebooked(announcing, ResyncResult(calendarRead, applied.added, applied.cancelled, applied.refusedIds))
+        return Rebooked(announcing, ResyncResult(calendarRead, applied.added, applied.cancelled, applied.refusedIds, movedKeys.value))
     }
 
     /** 試験用の差込口: 再同期が全行を読んだ直後に呼ぶ (#232 の競合の再現) */
@@ -2048,7 +2057,7 @@ class AlarmRepository(
         val result = booked.getOrNull()
         // WHY: 予定の時刻が動いていると、指定は動いた後のキーへ移り、断られた予約もそのキーで返る。
         // 予定が元の時刻へ戻っている事もあるので、頼まれたキーも見る
-        val prefixes = listOfNotNull(instanceKey, movedKeys.value[instanceKey]).map { "ev:$it:" }
+        val prefixes = listOfNotNull(instanceKey, result?.movedKeys?.get(instanceKey)).map { "ev:$it:" }
         val trouble = when {
             saved.isFailure -> EventSwitchTrouble.NOT_SAVED
             // NOTE: カレンダーを読めなかった再同期は、予定の予約を前のまま残す

@@ -283,13 +283,17 @@ final class Engine: ObservableObject {
         var outcome = ResyncOutcome.failed(.unread)
         // WHY: 順番を待つ間に前の回が予約を変えると、この回は「変更はありません」になる。時計のずれでやり直した分も同じ
         let changesBefore = bookingChanges
+        // WHY: 順番を放した後に読むと、次の回がまた付け替えた後のキーになり、この回が断られた回の id と合わない
+        var movedKeys: [String: String] = [:]
         await runExclusively {
             // WHY: 保存データを読めない間の空の状態で進むと、OS に入っている予約を「もう要らない」と見て取り消す
             guard self.store.loadIfUnread() else { return }
             outcome = await self.resyncNow(reason: reason)
+            movedKeys = self.movedKeys
         }
         guard case .done(var result) = outcome else { return outcome }
         result.changed = bookingChanges != changesBefore
+        result.movedKeys = movedKeys
         return .done(result)
     }
 
@@ -298,7 +302,7 @@ final class Engine: ObservableObject {
         guard case .done(let result) = await resyncOutcome(reason: reason) else { return false }
         // WHY: 予定の時刻が動いていると、指定は動いた後のキーへ移り、断られた予約もそのキーで返る。
         // 予定が元の時刻へ戻っている事もあるので、頼まれたキーも見る
-        let prefixes = [instanceKey, movedKeys[instanceKey]].compactMap { $0 }.map { "ev:\($0):" }
+        let prefixes = [instanceKey, result.movedKeys[instanceKey]].compactMap { $0 }.map { "ev:\($0):" }
         return result.calendarRead
             && !result.refusedIds.union(result.waitingIds).contains { id in prefixes.contains { id.hasPrefix($0) } }
     }
@@ -325,6 +329,8 @@ final class Engine: ObservableObject {
         var waitingIds: Set<String> = []
         /// 頼んでから終わるまでの間に、予約を入れた・入れ直した・取り消した回が1つでもあった
         var changed = false
+        /// この回が終わった時の、動く前のキー → 今のキー
+        var movedKeys: [String: String] = [:]
     }
 
     private func runExclusively(_ body: @escaping @MainActor () async -> Void) async {

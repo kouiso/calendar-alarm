@@ -161,13 +161,13 @@ class OverrideCarryResyncTest {
     }
 
     /** [refuse] なら OS が予約を断る */
-    private fun repositoryWithScheduler(refuse: Boolean) = AlarmRepository(
+    private fun repositoryWithScheduler(refuse: Boolean, afterResync: (suspend () -> Unit)? = null) = AlarmRepository(
         db = db,
         scheduler = object : AlarmScheduler(context) {
             override fun schedule(instance: AlarmInstance) = !refuse && super.schedule(instance)
         },
         calendarReader = CalendarContractReader(context), settings = settings,
-        hasCalendarPermission = { true }, appScope = scope,
+        hasCalendarPermission = { true }, appScope = scope, onScheduleChanged = afterResync,
     )
 
     /** 主催者が動かした予定を、動く前の一覧から変えた時に出る知らせ */
@@ -199,6 +199,24 @@ class OverrideCarryResyncTest {
             refusing.resync("event moved")
         }
         assertEquals(EventSwitchTrouble.NOT_BOOKED, refusing.setEventOverride("1:1:$start", null, null).trouble)
+    }
+
+    @Test
+    fun `結果を見る前に次の再同期がまた付け替えても、断られた事が分かる`() = runBlocking {
+        lateinit var refusing: AlarmRepository
+        var again = false
+        refusing = repositoryWithScheduler(refuse = true) {
+            if (again) {
+                again = false
+                OneEventProvider.eventStart = moved + 3_600_000L
+                refusing.resync("event moved again")
+            }
+        }
+        refusing.setEventOverride("1:1:$start", null, 30)
+        OneEventProvider.eventStart = moved
+        again = true
+        assertEquals(EventSwitchTrouble.NOT_BOOKED, refusing.setEventOverride("1:1:$start", null, null).trouble)
+        assertEquals(listOf("1:1:${moved + 3_600_000L}"), db.eventOverrides().all().map { it.instanceKey })
     }
 
     @Test

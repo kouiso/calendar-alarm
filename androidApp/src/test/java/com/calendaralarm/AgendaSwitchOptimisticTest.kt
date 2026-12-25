@@ -332,7 +332,7 @@ class AgendaSwitchOptimisticTest : MainScaffoldTestBase() {
         val unreadable = hasText("カレンダーを読めませんでした。前の予約はそのままです。")
         waitFor(unreadable)
         row().performClick()
-        compose.waitUntil(5_000) { repository.eventSwitchNotice.value != null }
+        compose.waitUntil(5_000) { repository.eventSwitchNotices.value.isNotEmpty() }
         compose.waitForIdle()
         assertEquals("前の知らせが出ている間は待つ", 0, count(hasText(notBooked)))
         ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
@@ -348,7 +348,7 @@ class AgendaSwitchOptimisticTest : MainScaffoldTestBase() {
         compose.onNode(hasContentDescription(activity.getString(R.string.sync_now))).performClick()
         waitFor(hasText("カレンダーを読めませんでした。前の予約はそのままです。"))
         row().performClick()
-        compose.waitUntil(5_000) { repository.eventSwitchNotice.value != null }
+        compose.waitUntil(5_000) { repository.eventSwitchNotices.value.isNotEmpty() }
         compose.waitForIdle()
         ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
         reopen(rotated = true)
@@ -364,9 +364,26 @@ class AgendaSwitchOptimisticTest : MainScaffoldTestBase() {
         compose.onNode(hasContentDescription(activity.getString(R.string.sync_now))).performClick()
         waitFor(unreadable)
         row().performClick()
-        compose.waitUntil(5_000) { repository.eventSwitchNotice.value != null }
+        compose.waitUntil(5_000) { repository.eventSwitchNotices.value.isNotEmpty() }
         compose.waitForIdle()
         assertEquals("前の知らせが出ている間は待つ", 0, count(hasText(notBooked)))
+    }
+
+    @Test
+    fun `待っている知らせは、別の予定を保存できなかった知らせで消えず、順に出る`() {
+        queueNotBooked()
+        MeetingProvider.broken = false
+        val other = runBlocking { repository.upcomingEvents().first() }.let { it.copy(event = it.event.copy(id = "999")) }
+        MeetingProvider.broken = true
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER refuse BEFORE INSERT ON event_overrides BEGIN SELECT RAISE(ABORT, 'disk is full'); END",
+        )
+        repository.requestEventOverride(other, EventOverride(minutesBefore = 30))
+        compose.waitUntil(5_000) { repository.eventSwitchNotices.value.size == 2 }
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        waitFor(hasText(notBooked))
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        waitFor(hasText(activity.getString(R.string.agenda_switch_failed)))
     }
 
     @Test

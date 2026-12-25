@@ -301,7 +301,7 @@ class ManualSyncTest {
         repository.requestEventOverride(item, EventOverride(minutesBefore = 30))
         repository.requestEventOverride(item, EventOverride(action = EventAction.NOTIFY))
         val done = withTimeout(10_000) { repository.eventSwitches.first { it.finished == 2 } }
-        assertEquals(EventSwitchTrouble.NOT_SAVED, repository.eventSwitchNotice.value?.trouble)
+        assertEquals(EventSwitchTrouble.NOT_SAVED, repository.eventSwitchNotices.value.single().trouble)
         assertEquals("画面の値は DB と同じ", EventOverride(action = EventAction.NOTIFY), done.rows.values.single().override)
     }
 

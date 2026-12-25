@@ -199,15 +199,22 @@ internal suspend fun scheduleTestRing(
 /** 予定ごとの変更が最後まで済まなかった時に知らせる。保存できたのに予約が前のままなら、その場で直しに行ける */
 @Composable
 internal fun EventSwitchSnackbarEffect(repository: AlarmRepository, host: SnackbarHostState, onFixPermission: () -> Unit) {
-    val latest by repository.eventSwitchNotice.collectAsState()
+    val notices by repository.eventSwitchNotices.collectAsState()
+    val next = notices.firstOrNull()
     val context = LocalContext.current
     val screen = LocalLifecycleOwner.current
     val fixPermission by rememberUpdatedState(onFixPermission)
     var showingSince by rememberSaveable { mutableStateOf(0L) }
-    LaunchedEffect(latest, host) {
-        val notice = latest ?: return@LaunchedEffect
+    LaunchedEffect(next, host) {
+        val notice = next ?: return@LaunchedEffect
         val reshow = shouldReshow(showingSince)
-        if (repository.eventSwitchTold(notice) && !reshow) return@LaunchedEffect
+        // WHY: 並んでいるもう1つの画面がまだ出しているかもしれない。消える頃まで待って次へ進む
+        suspend fun finishAfterOther() {
+            delay(RESHOW_WITHIN)
+            repository.finishEventSwitchNotice(notice)
+        }
+        if (repository.eventSwitchTold(notice) && !reshow) return@LaunchedEffect finishAfterOther()
+        var mine = false
         showingSince = QUEUED
         val (message, action) = when (notice.trouble) {
             EventSwitchTrouble.NOT_SAVED -> R.string.agenda_switch_failed to null
@@ -216,9 +223,12 @@ internal fun EventSwitchSnackbarEffect(repository: AlarmRepository, host: Snackb
         }
         val answer = host.show(Notice(context.getString(message), action?.let(context::getString)), screen) {
             showingSince = SystemClock.elapsedRealtime()
-            repository.claimEventSwitchNotice(notice) || reshow
+            mine = repository.claimEventSwitchNotice(notice) || reshow
+            mine
         }
         showingSince = 0L
+        if (!mine) return@LaunchedEffect finishAfterOther()
+        repository.finishEventSwitchNotice(notice)
         if (answer != SnackbarResult.ActionPerformed) return@LaunchedEffect
         if (notice.trouble == EventSwitchTrouble.NO_CALENDAR_PERMISSION) fixPermission() else repository.requestManualSync()
     }
