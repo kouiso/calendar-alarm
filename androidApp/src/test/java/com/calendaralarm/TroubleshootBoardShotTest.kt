@@ -6,13 +6,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.ui.TroubleshootingContent
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,8 +31,9 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "ja-w360dp-h740dp-notnight-mdpi")
 class TroubleshootBoardShotTest {
+    @OptIn(ExperimentalTestApi::class)
     @get:Rule
-    val compose = createEmptyComposeRule()
+    val compose = createEmptyComposeRule(effectContext = StandardTestDispatcher())
 
     @Test
     fun 列1と列2() {
@@ -50,11 +52,10 @@ class TroubleshootBoardShotTest {
                     }
                 }
             }
-            compose.waitForIdle()
+            compose.settle()
             compose.onNodeWithTag("troubleshoot_calendar").assertExists()
             BoardShot.save(controller.get(), "trouble-col1-$theme")
-            compose.onNodeWithTag("troubleshoot_list").performScrollToNode(hasTestTag("share_log_row"))
-            compose.waitForIdle()
+            compose.scrollIntoView(hasTestTag("share_log_row"))
             BoardShot.save(controller.get(), "trouble-col2-$theme")
             controller.pause().stop().destroy()
         }

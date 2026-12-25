@@ -22,7 +22,8 @@ import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.datetime.DateTimeUnit
@@ -64,8 +65,8 @@ class AlarmSavedToastTest {
         val id = runBlocking { repository.upsertStandaloneAlarm(alarm.copy(label = "試験")) }
         val toastsAtDone = mutableListOf<String>()
         var done = 0
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        activity.setContent {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        controller.get().setContent {
             CalendarAlarmTheme(darkTheme = false) {
                 AlarmEditScreen(repository, app.container.settings, id, onDone = {
                     if (ShadowToast.shownToastCount() > 0) toastsAtDone += ShadowToast.getTextOfLatestToast()
@@ -78,6 +79,8 @@ class AlarmSavedToastTest {
         compose.waitUntil(5_000) { done > 0 }
         assertEquals(1, done)
         assertEquals("知らせは1回", 1, ShadowToast.shownToastCount())
+        // WHY: 画面が記録を読んでいる途中で DB を閉じると、その読み取りが落ちて、関係の無い試験が失敗する
+        controller.pause().stop().destroy()
         return toastsAtDone
     }
 
@@ -138,7 +141,7 @@ class AlarmSavedToastTest {
                 savedToasts(StandaloneAlarm(hour = passed.hour, minute = passed.minute), denied),
             )
         } finally {
-            scope.cancel()
+            runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             db.close()
         }
     }
