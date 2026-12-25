@@ -50,6 +50,7 @@ final class SnoozePresetsTests: XCTestCase {
         store.toggleSnoozePreset(90)
         store.toggleSnoozePreset(90)
         XCTAssertEqual(store.state.snoozePresets, [1, 5, 10, 15, 20, 30, 45, 60])
+        XCTAssertTrue(store.flush(), "保存できていない")
         XCTAssertEqual(Store(fileURL: url).state.snoozePresets, [1, 5, 10, 15, 20, 30, 45, 60])
     }
 
