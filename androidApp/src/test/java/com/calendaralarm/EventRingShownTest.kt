@@ -144,6 +144,19 @@ class EventRingShownTest {
         }
     }
 
+    @Test
+    fun `指定を変えた直後の値は、どの組でも読み直した後と同じ`() = forEachSetting { name, items ->
+        // NOTE: 指定だけが違う予定が overrides の順に並ぶ。変えた後の予定が、読み直した後の値になる
+        cases.indices.chunked(overrides.size).forEach { same ->
+            for (before in same) for (after in same) {
+                assertEquals(
+                    "$name ${cases[before]} -> ${cases[after].override}",
+                    items.getValue(after).muted, items.getValue(before).mutedWith(cases[after].override),
+                )
+            }
+        }
+    }
+
     private companion object {
         val start = System.currentTimeMillis() + 3 * 3_600_000L
         val overrides = (listOf(null) + EventAction.entries).flatMap { action ->

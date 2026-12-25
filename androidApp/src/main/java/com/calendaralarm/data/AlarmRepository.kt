@@ -428,6 +428,33 @@ class AlarmRepository(
             db.auditLog().missedSinceFlow(now - com.calendaralarm.shared.logic.RingStatus.MISSED_WINDOW_MILLIS)
         }.distinctUntilChanged()
 
+    /** 予定の鳴る時刻を決める設定。予約の展開と同じ関数に渡す */
+    data class RingInputs(
+        /** カレンダーかアカウントを鳴らさない設定 */
+        val off: Boolean = false,
+        val rule: AlarmRule = AlarmRule(),
+        val titleCodes: TitleCodeSettings = TitleCodeSettings(),
+        val inviteFilter: InviteFilter = InviteFilter(),
+        val eventTypeFilter: EventTypeFilter = EventTypeFilter(),
+        val commonExtraOffsets: List<Int> = emptyList(),
+        val importEventReminders: Boolean = false,
+        val defaultMinutesBefore: Int = 0,
+        val muteAll: Boolean = false,
+        val zone: TimeZone = TimeZone.currentSystemDefault(),
+    ) {
+        fun plan(event: CalendarEvent, override: EventOverride?): AlarmExpander.EventRingPlan? = AlarmExpander.planRings(
+            event, rule, override, titleCodes, commonExtraOffsets, importEventReminders, defaultMinutesBefore, zone,
+        )
+
+        /** 予定ごとの指定が [override] の時に鳴る時刻。鳴らない予定は空 */
+        fun ringTimes(event: CalendarEvent, override: EventOverride?): List<AlarmExpander.PlannedRing> =
+            if (off || !AlarmExpander.passesEventFilters(event, override, inviteFilter, eventTypeFilter)) {
+                emptyList()
+            } else {
+                AlarmExpander.ringTimes(plan(event, override), muteAll)
+            }
+    }
+
     /** アジェンダ画面用: イベント + 有効な鳴動ルールと解決済みアクション。 */
     data class AgendaItem(
         val event: com.calendaralarm.shared.model.CalendarEvent,
@@ -475,6 +502,8 @@ class AlarmRepository(
         val defaultAction: EventAction = startAction,
         val defaultMinutesBefore: Int = minutesBefore,
         val defaultExtraOffsets: List<Int> = effectiveExtraOffsets,
+        /** 指定を変えた直後に、鳴るかを計算し直すための設定 */
+        val ringInputs: RingInputs = RingInputs(),
     ) {
         /** 詳細で [override] が付いた後の値を見せる。鳴る時刻は前の指定で出した物なので外す */
         fun shownWith(override: EventOverride): AgendaItem = copy(
@@ -487,11 +516,7 @@ class AlarmRepository(
         )
 
         /** 予定ごとの指定を [override] にした時に、何も鳴らないか */
-        fun mutedWith(override: EventOverride): Boolean {
-            if (lockedByCalendar) return true
-            // NOTE: defaultSilenced は、すべてミュートで外れるアラームを数えない
-            return override.action?.silenced() ?: if (muteAll) restoreSilenced else defaultSilenced
-        }
+        fun mutedWith(override: EventOverride): Boolean = ringInputs.ringTimes(event, override).isEmpty()
 
         /** 予定ごとの指定では鳴るようにできない (スイッチを押せなくする) */
         val lockedByCalendar: Boolean get() = calendarOff || accountOff || allDayOff
@@ -595,17 +620,18 @@ class AlarmRepository(
             val follow = AlarmExpander.followsCalendarReminders(rule, override)
             val reminderTriggers = effectiveExtras.isNotEmpty() ||
                 ((appSettings.importEventReminders || follow) && ev.calendarReminderMinutes.any { it >= 0 })
-            // この予定が何時に鳴るかと、どこから来た時刻か (#482)。展開と同じ規則で並べる。
-            // 鳴らない予定 (カレンダー・アカウントを切った・絞り込みで外れる) は空
-            val muted = pref?.enabled == false || allDayOff || accountOff ||
-                !AlarmExpander.passesEventFilters(ev, override, appSettings.inviteFilter, appSettings.eventTypeFilter)
-            val plan = AlarmExpander.planRings(
-                ev, rule, override, appSettings.titleCodes, appSettings.extraReminderOffsets,
-                appSettings.importEventReminders, appSettings.defaultMinutesBefore,
-                TimeZone.currentSystemDefault(),
+            val ringInputs = RingInputs(
+                off = pref?.enabled == false || accountOff,
+                rule = rule,
+                titleCodes = appSettings.titleCodes,
+                inviteFilter = appSettings.inviteFilter,
+                eventTypeFilter = appSettings.eventTypeFilter,
+                commonExtraOffsets = appSettings.extraReminderOffsets,
+                importEventReminders = appSettings.importEventReminders,
+                defaultMinutesBefore = appSettings.defaultMinutesBefore,
+                muteAll = appSettings.muteAll,
             )
-            val startTrigger = plan?.hasStartTrigger != false
-            val ringTimes = if (muted) emptyList() else AlarmExpander.ringTimes(plan, appSettings.muteAll)
+            val startTrigger = ringInputs.plan(ev, override)?.hasStartTrigger != false
             AgendaItem(
                 event = ev,
                 calendarName = sources[ev.calendarId]?.name ?: ev.calendarId,
@@ -623,7 +649,9 @@ class AlarmRepository(
                 hasReminderTriggers = reminderTriggers,
                 hasStartTrigger = startTrigger,
                 muteAll = appSettings.muteAll,
-                ringTimes = ringTimes,
+                // この予定が何時に鳴るかと、どこから来た時刻か (#482)
+                ringTimes = ringInputs.ringTimes(ev, override),
+                ringInputs = ringInputs,
                 defaultSilenced = AlarmExpander.silencedWithoutOverride(
                     ev, rule, appSettings.titleCodes, appSettings.inviteFilter, appSettings.eventTypeFilter,
                     // 何分前などの個別指定は ON でも残すので、リマインダー側の時刻は指定の分まで数える
