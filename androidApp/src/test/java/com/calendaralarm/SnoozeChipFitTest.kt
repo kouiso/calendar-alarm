@@ -112,7 +112,8 @@ class SnoozeChipFitTest(private val lang: String, private val fontScale: Float) 
         }
         val stopBefore = boundsOf(SemanticsMatcher.expectValue(SemanticsProperties.TestTag, SLIDE_TRACK_TAG))
         compose.onNodeWithTag(SNOOZE_CHOOSE_TAG).performClick()
-        compose.waitForIdle()
+        // WHY: 停止のつまみは設定を読む前から出る。札は設定が届いてから出るので、6枚そろうまで待つ
+        compose.waitUntil("札が6枚そろう", 5_000) { labels.all { compose.onAllNodes(chip(it), useUnmergedTree = true).fetchSemanticsNodes().size == 1 } }
         assertEquals(
             "停止の位置は札を開いても動かない", stopBefore,
             boundsOf(SemanticsMatcher.expectValue(SemanticsProperties.TestTag, SLIDE_TRACK_TAG)),

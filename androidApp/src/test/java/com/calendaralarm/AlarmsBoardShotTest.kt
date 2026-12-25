@@ -11,10 +11,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.shared.model.AlarmInstance
@@ -29,6 +30,7 @@ import com.calendaralarm.ui.theme.NightPageTitle
 import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import org.junit.Rule
@@ -49,8 +51,9 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "ja-w360dp-h740dp-notnight-mdpi")
 class AlarmsBoardShotTest {
+    @OptIn(ExperimentalTestApi::class)
     @get:Rule
-    val compose = createEmptyComposeRule()
+    val compose = createEmptyComposeRule(effectContext = StandardTestDispatcher())
 
     private fun inBothThemes(content: @Composable () -> Unit, shoot: (activity: ComponentActivity, theme: String) -> Unit) {
         for (dark in listOf(true, false)) {
@@ -61,7 +64,7 @@ class AlarmsBoardShotTest {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
                 }
             }
-            compose.waitForIdle()
+            compose.settle()
             shoot(controller.get(), if (dark) "dark" else "light")
             controller.pause().stop().destroy()
         }
@@ -109,10 +112,9 @@ class AlarmsBoardShotTest {
             content = { AlarmEditScreen(app.container.repository, app.container.settings, garbage.id, onDone = {}) },
         ) { activity, theme ->
             compose.waitUntil(5_000) { compose.onAllNodesWithText("11/3").fetchSemanticsNodes().isNotEmpty() }
-            compose.waitForIdle()
+            compose.settle()
             BoardShot.save(activity, "alarms-edit-$theme")
-            compose.onNodeWithText("保存").performScrollTo()
-            compose.waitForIdle()
+            compose.scrollIntoView(hasText("保存"))
             BoardShot.save(activity, "alarms-edit-bottom-$theme")
         }
     }

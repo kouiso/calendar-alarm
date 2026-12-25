@@ -8,11 +8,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -20,7 +23,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -38,6 +40,7 @@ import com.calendaralarm.ui.theme.NIGHT_TOP_BAR_BACK_TAG
 import com.calendaralarm.ui.theme.NightChip
 import com.calendaralarm.ui.theme.NightDayCircle
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import org.junit.Assert.assertEquals
@@ -55,8 +58,9 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "ja-w360dp-h740dp-notnight-mdpi")
 class AlarmsShapeTest {
+    @OptIn(ExperimentalTestApi::class)
     @get:Rule
-    val compose = createEmptyComposeRule()
+    val compose = createEmptyComposeRule(effectContext = StandardTestDispatcher())
 
     private val app get() = ApplicationProvider.getApplicationContext<CalendarAlarmApp>()
 
@@ -65,7 +69,7 @@ class AlarmsShapeTest {
         activity.setContent {
             CalendarAlarmTheme(darkTheme = false) { Surface(color = MaterialTheme.colorScheme.background) { content() } }
         }
-        compose.waitForIdle()
+        compose.settle()
     }
 
     private fun waitForText(text: String) = compose.waitUntil(5_000) {
@@ -113,7 +117,7 @@ class AlarmsShapeTest {
         compose.onNode(isToggleable()).performClick()
         compose.onNodeWithContentDescription("削除").performClick()
         compose.onNodeWithTag(ALARM_CARD_TAG).performTouchInput { click(Offset(20f, 20f)) }
-        compose.waitForIdle()
+        compose.settle()
         assertEquals(listOf("toggle false", "delete", "edit"), log)
     }
 
@@ -185,20 +189,20 @@ class AlarmsShapeTest {
         assertEquals("帯の上の余白", 26f, back.top.value, 0.5f)
         assertEquals("戻るの左の余白", 12f, back.left.value, 0.5f)
 
-        val once = compose.onNodeWithText("1回").performScrollTo().bounds()
+        val once = compose.scrollIntoView(hasText("1回")).bounds()
         val weekly = compose.onNodeWithText("曜日").bounds()
         assertEquals("面の左 16 と中の余白 16", 32f, once.left.value, 0.5f)
         assertEquals("札の間", 8f, (weekly.left - once.right).value, 0.5f)
         assertEquals("札の高さ", 40f, once.height.value, 0.5f)
 
         compose.onNodeWithText("曜日").performClick()
-        compose.waitForIdle()
-        val days = listOf("日", "月", "火", "水", "木", "金", "土").map { compose.onNodeWithText(it).performScrollTo().bounds() }
+        compose.settle()
+        val days = listOf("日", "月", "火", "水", "木", "金", "土").map { compose.scrollIntoView(hasText(it)).bounds() }
         assertEquals("1行に並ぶ", 1, days.map { it.top }.distinct().size)
         days.zipWithNext { a, b -> assertEquals("曜日の間", 6f, (b.left - a.right).value, 0.5f) }
 
         compose.onNodeWithText("火").performClick()
-        compose.waitForIdle()
+        compose.settle()
         assertEquals(true, compose.onNodeWithText("火").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
         assertEquals(false, compose.onNodeWithText("水").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
     }
@@ -208,10 +212,10 @@ class AlarmsShapeTest {
     @Config(qualifiers = "ja-w320dp-h640dp-notnight-mdpi")
     fun 幅320でも曜日の丸は7つとも面の中に収まり選べる() {
         showEdit()
-        compose.onNodeWithText("曜日").performScrollTo().performClick()
-        compose.waitForIdle()
+        compose.scrollIntoView(hasText("曜日")).performClick()
+        compose.settle()
         for (label in listOf("日", "月", "火", "水", "木", "金", "土")) {
-            val circle = compose.onNodeWithText(label).performScrollTo().bounds()
+            val circle = compose.scrollIntoView(hasText(label)).bounds()
             assertEquals("$label の幅", 36f, circle.width.value, 0.5f)
             assertEquals("$label の高さ", 36f, circle.height.value, 0.5f)
             assertTrue("$label の右端 ${circle.right}", circle.right.value <= 288.5f)
@@ -220,7 +224,7 @@ class AlarmsShapeTest {
         val lastRow = compose.onNodeWithText("土").bounds()
         assertEquals("行の間", 6f, (lastRow.top - firstRow.bottom).value, 0.5f)
         compose.onNodeWithText("土").performClick()
-        compose.waitForIdle()
+        compose.settle()
         assertEquals(true, compose.onNodeWithText("土").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
     }
 
@@ -228,11 +232,11 @@ class AlarmsShapeTest {
     fun 下の面は3本の線で区切り保存は高さ52() {
         showEdit()
         assertEquals(3, compose.onAllNodesWithTag(NIGHT_DIVIDER_TAG).fetchSemanticsNodes().size)
-        assertEquals("スヌーズの札", 36f, compose.onNodeWithText("10分").performScrollTo().bounds().height.value, 0.5f)
+        assertEquals("スヌーズの札", 36f, compose.scrollIntoView(hasText("10分")).bounds().height.value, 0.5f)
         for (label in listOf("休止日を追加", "音を選ぶ")) {
-            assertEquals(label, 44f, compose.onNodeWithContentDescription(label).performScrollTo().bounds().height.value, 0.5f)
+            assertEquals(label, 44f, compose.scrollIntoView(hasContentDescription(label)).bounds().height.value, 0.5f)
         }
-        val save = compose.onNodeWithText("保存").performScrollTo().assertHasClickAction().bounds()
+        val save = compose.scrollIntoView(hasText("保存")).assertHasClickAction().bounds()
         assertEquals(52f, save.height.value, 0.5f)
         assertEquals(16f, save.left.value, 0.5f)
         assertEquals(344f, save.right.value, 0.5f)
@@ -249,12 +253,12 @@ class AlarmsShapeTest {
         }
         showEdit(alarmId = 5)
         waitForText("11/26")
-        val chips = dates.map { compose.onNodeWithText("${it.monthNumber}/${it.dayOfMonth}").performScrollTo().bounds() }
+        val chips = dates.map { compose.scrollIntoView(hasText("${it.monthNumber}/${it.dayOfMonth}")).bounds() }
         chips.forEach { assertTrue("札の右端 ${it.right} が面の外", it.right.value <= 328.5f) }
         assertTrue("2行以上に折り返す", chips.last().top > chips.first().top || chips.map { it.left }.distinct().size < chips.size)
 
-        compose.onNodeWithText("11/21").performScrollTo().performClick()
-        compose.waitForIdle()
+        compose.scrollIntoView(hasText("11/21")).performClick()
+        compose.settle()
         assertEquals(0, compose.onAllNodesWithText("11/21").fetchSemanticsNodes().size)
         assertEquals(1, compose.onAllNodesWithText("11/22").fetchSemanticsNodes().size)
     }
