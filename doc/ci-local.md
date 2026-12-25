@@ -90,10 +90,10 @@ bash scripts/ci.sh release-audit \
 - 署名の4つの環境変数を渡したビルドでは、APK の名前が `androidApp-release.apk` になる。署名そのものは検査しない
 - 検査は7つ。一覧は `doc/security/release-protection.md` の6節。検査ごとに `PASS <名前>` か `FAIL <名前>: <理由>` を出す
 - 終了コードは、全部通れば 0、1つでも落ちれば 1、引数・APK・道具が無ければ 2
-- 道具は `ANDROID_HOME` の一番新しい build-tools の `aapt2` と `zipalign`。別の物を使う時は `AAPT2`・`ZIPALIGN` で渡す
+- 道具は `ANDROID_HOME` の一番新しい build-tools の `aapt2` と `zipalign`、それと `python3`。別の物を使う時は `AAPT2`・`ZIPALIGN` で渡す
 - `permissions-match` が落ちたら、増えた権限の出どころを調べて `doc/android-manifest-declaration.md` に行を足し、`scripts/release-audit/expected-permissions.txt` を直す
-- `page-size-16k` が落ちたら、出力に出た `.so` を持つ依存を上げる。検査は外さない
-- 検査器の試験は `bash scripts/test-release-audit.sh`（道具は偽物。SDK は要らない）。CI では `ci-contract.yml` が回す
+- `page-size-16k` が落ちた時は、出力の行で直す所が分かれる。`LOAD alignment` の行なら、その `.so` を持つ依存を上げる。`BAD` の行なら、APK の詰め方なので Android Gradle Plugin の設定を見る。検査は外さない
+- 検査器の試験は `bash scripts/test-release-audit.sh`（SDK の道具は偽物。`python3` は要る）。CI では `ci-contract.yml` が回す
 
 ## Emulator の各レーン
 

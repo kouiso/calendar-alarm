@@ -9,7 +9,7 @@ Android と iOS の配布物で、何を・どこまで・どう守るかの表�
 
 | 守る物 | 置き場 | 誰が読めるか | 漏れた時に起きる事 |
 |---|---|---|---|
-| 署名の鍵（Android のアップロード鍵、Apple の証明書と秘密鍵） | Android はビルドの時に環境変数で渡す。repo には無い。Apple は証明書用の別の repo（fastlane match が暗号化して置く）と、ビルドする Mac のキーチェーン | 持ち主と、持ち主が渡したビルド環境 | 他人が本物と同じ署名の版を作れる。鍵の取り替えが要る |
+| 署名の鍵（Android のアップロード鍵、Apple の証明書と秘密鍵） | Android はビルドの時に環境変数で渡す。repo には無い。Apple は証明書用の別の repo（fastlane match が暗号化して置く）と、ビルドする Mac のキーチェーン | 持ち主と、持ち主が渡したビルド環境 | 他人が持ち主の名前で更新を上げたり、本物に見える版を作ったりする恐れがある。鍵の取り替えが要る |
 | API の鍵（OpenRouter） | ビルドする人の手元の環境変数か Gradle の引数。repo には無い | 鍵を渡した本人。鍵を入れて作った配布物を持つ人も読める | 他人の利用が持ち主の請求に乗る。鍵を無効にして作り直す |
 | 利用者の端末の中のデータ（予定・設定・鳴動の記録・Google のトークン） | アプリ専用の領域。Google のトークンはアプリの保存領域に書かず、使う時に Google Play 開発者サービスから受け取る | 端末の利用者。バックアップを有効にした人は、その人自身のバックアップ先にも入る | 予定の題や場所から利用者の行動が分かる |
 
@@ -37,7 +37,7 @@ Android と iOS の配布物で、何を・どこまで・どう守るかの表�
 - R8 を通した版でも鳴動と停止が動く事を、PR の emulator の試験（`fix-minified`）で見る
 - release は debuggable でない。試験用の操作口は CI の中だけで差し込み、repo のビルドには入らない（`scripts/emulator/inject_harness.sh`）
 - release の AI の鍵は、環境変数や引数で渡されても空に固定する。鍵が要る印刷の受け口も release では無効にする（`androidApp/build.gradle.kts`）
-- 外から呼べる部品は5つ。通知の読み取りと印刷の受け口は OS だけが持つ権限で守る。再起動と時刻変更の受け口は、受けた合図が決めた物かを確かめる。共有の受け口（`MainActivity`）は本文を 6000 字で切る
+- アプリ自身の部品で、外から呼べる物は5つ（ライブラリが足す物は別。合成後の manifest で見る）。通知の読み取りと印刷の受け口は OS だけが持つ権限で守る。再起動と時刻変更の受け口は、受けた合図が決めた物かを確かめる。共有の受け口（`MainActivity`）は本文を 6000 字で切る
 - 通信先は全部 `https://`
 - ログ（`Log.w`・`Log.e`）に出すのは固定の文・予約の ID・例外。トークンを渡している所は無い
 - Google の設定ファイルを入れたビルドでは、例外を Crashlytics へ送る
@@ -82,9 +82,9 @@ AI を配る時は鍵をサーバー側に置く。その時に Play Integrity �
 | `not-debuggable` | debuggable でない |
 | `target-sdk` | 対象の SDK が `gradle/libs.versions.toml` と同じ |
 | `no-test-harness` | 試験用の操作口が入っていない |
-| `no-embedded-ai-key` | AI の鍵の形をした文字が dex に無い |
-| `r8-ran` | R8 が動いた（mapping.txt が空でない） |
-| `page-size-16k` | 圧縮していない `.so` が APK の中で 16 KB の境目に並んでいる |
+| `no-embedded-ai-key` | AI の鍵の形をした文字が、APK のどのファイルにも無い |
+| `r8-ran` | R8 が動いた。mapping.txt の番号（`pg_map_id`）が dex の中の番号と同じ |
+| `page-size-16k` | 圧縮していない `.so` が APK の中で 16 KB の境目に並んでいる。64 bit の `.so` の中の区切りも 16 KB で割り切れる |
 | `permissions-match` | 求める権限が `scripts/release-audit/expected-permissions.txt` と同じ |
 
 2026-12-25 に署名なしの release の APK で流し、7つとも通った。

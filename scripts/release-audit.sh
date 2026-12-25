@@ -18,6 +18,7 @@ find_tool() {
 }
 aapt2="$(find_tool aapt2 "${AAPT2:-}")" || exit 2
 zipalign="$(find_tool zipalign "${ZIPALIGN:-}")" || exit 2
+command -v python3 >/dev/null || { echo 'python3 not found' >&2; exit 2; }
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -47,18 +48,29 @@ elif grep -qF 'com.calendaralarm.emu' "$work/xmltree"; then fail no-test-harness
 else pass no-test-harness; fi
 
 # NOTE: 鍵の頭の文字の出典は https://openrouter.ai/docs/api/reference/authentication（sk-or-v1- で始まる）
-if ! read_apk dex unzip -p "$apk" 'classes*.dex'; then fail no-embedded-ai-key 'could not read the dex files'
+# WHY: dex だけを見ると、リソースや assets に入った鍵を見逃す
+if ! read_apk contents unzip -p "$apk"; then fail no-embedded-ai-key 'could not read the APK contents'
 else
-  hits="$(grep -a -c 'sk-or-' "$work/dex" || true)"
+  hits="$(grep -a -c 'sk-or-' "$work/contents" || true)"
   if [ "$hits" = 0 ]; then pass no-embedded-ai-key; else fail no-embedded-ai-key "$hits line(s) look like an OpenRouter key"; fi
 fi
 
-if [ -s "$mapping" ]; then pass r8-ran; else fail r8-ran 'mapping.txt is missing or empty'; fi
+# WHY: 前のビルドの mapping.txt が残っていても空ではないので、R8 が dex に残す番号と同じかを見る
+map_id="$(sed -n '/^#/!q; s/^# pg_map_id: \([0-9a-f]\{1,\}\)$/\1/p' "$mapping" 2>/dev/null || true)"
+if [ -z "$map_id" ]; then fail r8-ran 'mapping.txt is missing or has no pg_map_id'
+elif ! read_apk dex unzip -p "$apk" 'classes*.dex'; then fail r8-ran 'could not read the dex files'
+elif grep -a -q "\"pg-map-id\":\"$map_id\"" "$work/dex"; then pass r8-ran
+else fail r8-ran 'mapping.txt is not from the build of this APK'; fi
 
-if "$zipalign" -c -P 16 -v 4 "$apk" > "$work/zipalign" 2>&1; then pass page-size-16k
+zip_aligned=true
+elf_aligned=true
+"$zipalign" -c -P 16 -v 4 "$apk" > "$work/zipalign" 2>&1 || zip_aligned=false
+python3 "$root/scripts/release-audit/elf-align.py" "$apk" > "$work/elf" 2>&1 || elf_aligned=false
+if $zip_aligned && $elf_aligned; then pass page-size-16k
 else
-  fail page-size-16k 'zipalign rejected the APK'
-  grep -F 'BAD' "$work/zipalign" || tail -n 5 "$work/zipalign"
+  fail page-size-16k "zip aligned: $zip_aligned, .so aligned: $elf_aligned"
+  if ! $zip_aligned; then grep -F 'BAD' "$work/zipalign" || tail -n 5 "$work/zipalign"; fi
+  if ! $elf_aligned; then tail -n 20 "$work/elf"; fi
 fi
 
 expected="$root/scripts/release-audit/expected-permissions.txt"
