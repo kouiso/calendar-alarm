@@ -24,7 +24,7 @@ struct AlarmsView: View {
                             .font(NightTheme.font(30, weight: .semibold))
                         Spacer()
                         Button {
-                            editing = StandaloneAlarmDTO(hour: 8, minute: 0)
+                            editing = store.newAlarmDraft
                             editingNew = true
                         } label: {
                             Image(systemName: "plus")

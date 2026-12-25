@@ -54,6 +54,14 @@ final class SnoozePresetsTests: XCTestCase {
         XCTAssertEqual(Store(fileURL: url).state.snoozePresets, [1, 5, 10, 15, 20, 30, 45, 60])
     }
 
+    /// 新しいアラームのスヌーズは、設定の「いつものスヌーズ」から始まる (#217)
+    func testNewAlarmStartsWithDefaultSnooze() {
+        let store = Store(fileURL: url)
+        XCTAssertEqual(store.newAlarmDraft.snoozeMinutes, 10)
+        store.setDefaultSnooze(15)
+        XCTAssertEqual(store.newAlarmDraft.snoozeMinutes, 15)
+    }
+
     /// 鳴動画面に並べるのは保存した一覧の先頭 6 件まで。空なら空で、固定の一覧には戻らない (#107)
     func testOnRingingScreenUsesSavedListCappedAtSix() {
         XCTAssertEqual(SnoozePresets.onRingingScreen([]), [])

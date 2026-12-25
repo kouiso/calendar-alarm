@@ -59,13 +59,14 @@ class SnoozePresetsRingingTest {
 
     @Test
     fun `選択肢が空なら鳴動画面にスヌーズ時間を選ぶが出ない`() {
-        launch(emptyList())
-        // WHY: 設定は非同期に届く。届いた後にも出ない事を見るため、しばらく見続ける
-        val end = System.currentTimeMillis() + 500
-        while (System.currentTimeMillis() < end) {
-            compose.waitForIdle()
-            assertEquals(0, compose.onAllNodesWithTag(SNOOZE_CHOOSE_TAG).fetchSemanticsNodes().size)
-            Thread.sleep(20)
+        // WHY: 設定は遅れて届く。届く前だけを見て通らないよう、一度出してから全部外す
+        launch(SnoozePresetChoices.defaults)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithTag(SNOOZE_CHOOSE_TAG).fetchSemanticsNodes().isNotEmpty()
+        }
+        runBlocking { app.container.settings.setSnoozePresets(emptyList()) }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithTag(SNOOZE_CHOOSE_TAG).fetchSemanticsNodes().isEmpty()
         }
     }
 

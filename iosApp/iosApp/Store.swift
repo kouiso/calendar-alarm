@@ -260,6 +260,10 @@ final class Store: ObservableObject {
         mutate { $0.followCalendarReminders = v }
         scheduleSettingsChanged("follow calendar")
     }
+    /// 新しく作るアラームの初期値。スヌーズは「いつものスヌーズ」から始める (#217)
+    var newAlarmDraft: StandaloneAlarmDTO {
+        StandaloneAlarmDTO(hour: 8, minute: 0, snoozeMinutes: state.defaultSnoozeMinutes)
+    }
     func setDefaultSnooze(_ v: Int) {
         mutate { $0.defaultSnoozeMinutes = v }
         scheduleSettingsChanged("default")
