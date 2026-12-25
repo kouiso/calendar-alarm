@@ -190,7 +190,8 @@ struct SavedNoticeCapsule: View {
                 .font(NightTheme.font(13))
                 .foregroundStyle(NightTheme.nightBg)
                 .padding(.horizontal, 18).padding(.vertical, 12)
-                .background(NightTheme.onNight, in: Capsule())
+                // WHY: Capsule は行が増えるほど角が丸くなり、大きい文字で3行になると文字の端が帯の外へ出る
+                .background(NightTheme.onNight, in: RoundedRectangle(cornerRadius: 22))
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16).padding(.bottom, 12)

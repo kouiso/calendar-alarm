@@ -175,8 +175,9 @@ final class ScreenShotTests: XCTestCase {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(Color(uiColor: .systemGroupedBackground))
                 .environment(\.locale, locale)
-                try await shoot("calendar-actions-\(language)-\(state)-light", rows, width: 320, height: 200)
-                try await shoot("calendar-actions-\(language)-\(state)-dark", rows, width: 320, height: 200, style: .dark)
+                // NOTE: 低いと行が押しつぶされ、上下に流せる本物の画面と違う絵になる
+                try await shoot("calendar-actions-\(language)-\(state)-light", rows, width: 320, height: 320)
+                try await shoot("calendar-actions-\(language)-\(state)-dark", rows, width: 320, height: 320, style: .dark)
                 try await shoot(
                     "calendar-actions-\(language)-\(state)-large-text",
                     rows.dynamicTypeSize(.accessibility2), width: 320, height: 420)
