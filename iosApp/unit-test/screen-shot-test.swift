@@ -217,6 +217,11 @@ final class ScreenShotTests: XCTestCase {
                 // 320pt は、画面表示を拡大した iPhone の幅 (#204)
                 try await shoot("alarm-edit-\(mode)-\(suffix)", AlarmEditView(alarm: alarm, isNew: false).dynamicTypeSize(type), width: 320)
             }
+            let log = [("MISSED", "朝の打ち合わせ"), ("DISMISS", "買い物")].enumerated().map { i, row in
+                AuditEntry(id: Int64(i), atMillis: shown[0].event.startMillis, type: row.0, detail: "", title: row.1)
+            }
+            try await shoot("date-ring-log-\(suffix)", VStack { ForEach(log) { RingLogRow(entry: $0) } }.padding().dynamicTypeSize(type),
+                            width: 360, height: 300)
             try await shoot("settings-reminder-\(suffix)", ExtraReminderSheet(existing: [], onAdd: { _ in }).dynamicTypeSize(type), width: 360)
         }
     }
