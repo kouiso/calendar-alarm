@@ -76,6 +76,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = isMinifyEnabled
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // WHY: 配布物に入れた鍵は取り出せるので、渡されても空にする (#220)。AI を配る時は鍵をサーバー側に置く
+            buildConfigField("String", "OPENROUTER_API_KEY", "\"\"")
+            resValue("bool", "mail_print_service_enabled", "false")
         }
         // 停止 E2E 専用 (#220)。release と同じ R8 (縮小・難読化・最適化・リソース縮小) で作る。
         // debuggable な variant では R8 が debug モードで動き、名前が変わらない。そのため debuggable にせず、

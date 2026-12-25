@@ -36,7 +36,7 @@ Android と iOS の配布物で、何を・どこまで・どう守るかの表�
 - release は R8（縮小・難読化・最適化）を通す。公開 repo なので中身を隠す効き目は無く、狙いは大きさと速さ（`androidApp/build.gradle.kts`）
 - R8 を通した版でも鳴動と停止が動く事を、PR の emulator の試験（`fix-minified`）で見る
 - release は debuggable でない。試験用の操作口は CI の中だけで差し込み、repo のビルドには入らない（`scripts/emulator/inject_harness.sh`）
-- AI の鍵は、渡さないビルドでは空になる。release で必ず空に固定するのは未実装（#220 の子 G2）
+- release の AI の鍵は、環境変数や引数で渡されても空に固定する。鍵が要る印刷の受け口も release では無効にする（`androidApp/build.gradle.kts`）
 - 外から呼べる部品は5つ。通知の読み取りと印刷の受け口は OS だけが持つ権限で守る。再起動と時刻変更の受け口は、受けた合図が決めた物かを確かめる。共有の受け口（`MainActivity`）は本文を 6000 字で切る
 - 通信先は全部 `https://`
 - ログ（`Log.w`・`Log.e`）に出すのは固定の文・予約の ID・例外。トークンを渡している所は無い
