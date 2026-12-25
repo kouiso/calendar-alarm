@@ -1712,9 +1712,12 @@ internal fun ThemeSwatchRow(
 
 internal const val TEST_RING_DELAY_MS = 10_000L
 
-/** 「テストで鳴らす」。押してから鳴るまでの10秒は押せず、待っている事を言葉で出す (#222) */
+/**
+ * 「テストで鳴らす」。押してから鳴るまでの10秒は押せず、待っている事を言葉で出す (#222)。
+ * [onRing] へ渡す関数は、断られた時に呼ぶ。もう次の回が始まっていて、知らせると紛らわしい時は false を返す
+ */
 @Composable
-internal fun TestRingButton(onRing: (onRefused: () -> Unit) -> Unit, modifier: Modifier = Modifier) {
+internal fun TestRingButton(onRing: (onRefused: () -> Boolean) -> Unit, modifier: Modifier = Modifier) {
     // WHY: 設定は流せる一覧なので、remember だと行が外れて戻った時に、待っている間でも押せてしまう
     var ringAtMillis by rememberSaveable { mutableStateOf(0L) }
     androidx.compose.runtime.LaunchedEffect(ringAtMillis) {
@@ -1728,8 +1731,12 @@ internal fun TestRingButton(onRing: (onRefused: () -> Unit) -> Unit, modifier: M
             val mine = System.currentTimeMillis() + TEST_RING_DELAY_MS
             ringAtMillis = mine
             // WHY: 予約を断られたまま「10秒後に鳴ります」と出し続けると、鳴らない理由を探せない。
-            // 遅れて断られた前の回は、押し直した後の回の待ちを消さない
-            onRing { if (ringAtMillis == mine) ringAtMillis = 0L }
+            // 遅れて断られた前の回は、押し直した後の回の待ちを消さず、失敗したようにも見せない
+            onRing {
+                val replaced = ringAtMillis != mine && ringAtMillis != 0L
+                if (!replaced) ringAtMillis = 0L
+                !replaced
+            }
         },
         enabled = !waiting,
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },

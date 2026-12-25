@@ -242,7 +242,7 @@ struct RootView: View {
             PermissionAskSheet(permission: p, retry: asker.isRetry(p), needsSettings: permissions.states[p] == .denied) { action in
                 Task { await asker.handle(action, for: p, center: permissions, engine: engine) }
             }
-            .showsToast(toast)
+            .showsToast(toast, at: .top)
             .presentationDetents([.medium])
         }
         .sheet(isPresented: Binding(
@@ -254,7 +254,7 @@ struct RootView: View {
             } onClose: {
                 asker.showReady = false
             }
-            .showsToast(toast)
+            .showsToast(toast, at: .top)
             .presentationDetents([.medium])
         }
         .task { await asker.advance(center: permissions, engine: engine) }

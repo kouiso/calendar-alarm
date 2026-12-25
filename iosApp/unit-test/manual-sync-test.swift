@@ -144,8 +144,43 @@ final class ManualSyncTests: XCTestCase {
     }
 
     /// 予約がとても遅い時は、押せるようになった後に前の回の答えが返る
-    func testRefusalOfAnEarlierPressKeepsTheLaterOneWaiting() {
-        XCTAssertEqual(TestRingButton.afterRefusal(waitingFor: 200, refused: 100), 200)
-        XCTAssertEqual(TestRingButton.afterRefusal(waitingFor: 200, refused: 200), 0)
+    func testLateRefusalOfAnEarlierPressIsSilentAndKeepsTheLaterOneWaiting() async {
+        var ringAt = 0.0
+        let mark = Binding(get: { ringAt }, set: { ringAt = $0 })
+        var answers: [CheckedContinuation<Engine.TimerBooking, Never>] = []
+        var told: [String] = []
+        func press(now: Int64) -> Task<Void, Never> {
+            TestRingButton.press(mark, now: now) {
+                await withCheckedContinuation { answers.append($0) }
+            } onRefused: {
+                told.append(String(localized: $0))
+            }
+        }
+        let first = press(now: 0)
+        while answers.isEmpty { await Task.yield() }
+        // 10秒が過ぎて押せるようになり、もう一度押した
+        ringAt = 0
+        let second = press(now: 20_000)
+        while answers.count < 2 { await Task.yield() }
+        answers[0].resume(returning: .failed)
+        await first.value
+        XCTAssertEqual(ringAt, 30_000, "後の回の待ち")
+        XCTAssertEqual(told, [], "後の回が失敗したように見える")
+        answers[1].resume(returning: .refusedForPermission)
+        await second.value
+        XCTAssertEqual(ringAt, 0)
+        XCTAssertEqual(told, [String(localized: TestRingButton.refusedMessage)])
+    }
+
+    func testLateRefusalIsToldWhenNotPressedAgain() async {
+        var ringAt = 0.0
+        var told: [String] = []
+        await TestRingButton.press(Binding(get: { ringAt }, set: { ringAt = $0 }), now: 0) {
+            ringAt = 0
+            return .failed
+        } onRefused: {
+            told.append(String(localized: $0))
+        }.value
+        XCTAssertEqual(told, [String(localized: TestRingButton.failedMessage)])
     }
 }

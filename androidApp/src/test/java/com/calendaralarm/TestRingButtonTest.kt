@@ -4,6 +4,11 @@ import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
@@ -16,7 +21,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.shared.model.AlarmState
 import com.calendaralarm.ui.ASK_CTA_TAG
 import com.calendaralarm.ui.TestRingButton
+import com.calendaralarm.ui.scheduleTestRing
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -81,29 +89,80 @@ class TestRingButtonTest : MainScaffoldTestBase() {
         assertEquals(0, timers())
     }
 
-    /** 予約がとても遅い時は、押せるようになった後に前の回の答えが返る */
-    @Test
-    fun `前の回が断られても、押し直した回の待ちは消さない`() {
+    /** 断られた事がボタンへ届いた回数 */
+    private var refusals = 0
+
+    private val failed = "テストを予約できませんでした。もう一度押してください。"
+
+    /** 予約を断る端末で、断る答えが返る時を回ごとに選べるボタンを出す。戻り値の i 番目を開けると、その回が断られる */
+    private fun showSlowlyRefusing(rounds: Int): List<CompletableDeferred<Unit>> {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        refuseAlarms = true
         gate.complete(Unit)
         show()
-        val refusals = mutableListOf<() -> Unit>()
-        activity.setContent { CalendarAlarmTheme(darkTheme = false) { TestRingButton(onRing = { refusals += it }) } }
-        fun press() {
-            waitFor(hasText(idle))
-            compose.onNode(hasText(idle) and hasClickAction()).performClick()
-            waitFor(hasText(waiting))
+        val answers = List(rounds) { CompletableDeferred<Unit>() }
+        val waitingFor = answers.iterator()
+        activity.setContent {
+            CalendarAlarmTheme(darkTheme = false) {
+                val host = remember { SnackbarHostState() }
+                val presses = rememberCoroutineScope()
+                Column {
+                    TestRingButton(onRing = { onRefused ->
+                        val answer = waitingFor.next()
+                        presses.launch {
+                            answer.await()
+                            scheduleTestRing(repository, activity, host) { onRefused().also { refusals++ } }
+                        }
+                    })
+                    SnackbarHost(host)
+                }
+            }
         }
+        return answers
+    }
+
+    /** 押して、待つ10秒が過ぎるまで進める */
+    private fun pressAndLetTimePass() {
         press()
         val pressedBy = System.currentTimeMillis()
         compose.mainClock.advanceTimeBy(10_500)
         // WHY: 回は押した時刻で見分ける。試験の時計だけを進めると、2回が同じミリ秒になりうる
         compose.waitUntil(5_000) { System.currentTimeMillis() > pressedBy }
-        press()
-        refusals[0]()
-        compose.settle()
-        assertEquals(1, count(hasText(waiting)))
-        refusals[1]()
         waitFor(hasText(idle))
+    }
+
+    private fun press() {
+        waitFor(hasText(idle))
+        compose.onNode(hasText(idle) and hasClickAction()).performClick()
+        waitFor(hasText(waiting))
+    }
+
+    /** 予約がとても遅い時は、押せるようになった後に前の回の答えが返る */
+    @Test
+    fun `前の回が遅れて断られても、押し直した回の待ちを消さず、知らせも出さない`() {
+        val answers = showSlowlyRefusing(rounds = 2)
+        pressAndLetTimePass()
+        press()
+        answers[0].complete(Unit)
+        compose.waitUntil(5_000) {
+            compose.settle()
+            refusals == 1
+        }
+        // NOTE: 知らせは断られた後に出る。出るならここまでに出ている
+        repeat(5) { compose.settle() }
+        assertEquals("後の回の待ち", 1, count(hasText(waiting)))
+        assertEquals("後の回が失敗したように見える", 0, count(hasText(failed)))
+        answers[1].complete(Unit)
+        waitFor(hasText(failed))
+        waitFor(hasText(idle))
+    }
+
+    @Test
+    fun `遅れて断られても、押し直していなければ知らせる`() {
+        val answers = showSlowlyRefusing(rounds = 1)
+        pressAndLetTimePass()
+        answers[0].complete(Unit)
+        waitFor(hasText(failed))
     }
 
     /** Robolectric は全画面の許可を付けられないので、付いている端末にする */

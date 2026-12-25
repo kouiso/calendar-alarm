@@ -166,18 +166,17 @@ internal fun ManualSyncSnackbarEffect(
     }
 }
 
-/** 10秒後に鳴るテストを予約する。OS に断られたら [onRefused] を呼んでから知らせる */
+/** 10秒後に鳴るテストを予約する。OS に断られたら [onRefused] を呼び、true が返った時だけ知らせる */
 internal suspend fun scheduleTestRing(
     repository: AlarmRepository,
     context: Context,
     snackbar: SnackbarHostState?,
-    onRefused: () -> Unit = {},
+    onRefused: () -> Boolean = { true },
 ) {
     val booked = repository.scheduleAdhoc(
         AlarmExpander.timerInstance(TEST_RING_DELAY_MS, Clock.System.now(), label = context.getString(R.string.ask_test_ring_label)),
     )
-    if (booked) return
-    onRefused()
+    if (booked || !onRefused()) return
     // WHY: 許可のせいでない時に許可を確かめさせると、直らない所を探し続ける
     val message = if (repository.canScheduleExact()) R.string.settings_test_ring_failed else R.string.settings_test_ring_refused
     snackbar?.showSnackbar(context.getString(message))

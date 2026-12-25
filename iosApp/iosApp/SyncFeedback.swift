@@ -145,8 +145,11 @@ struct ToastView: View {
 
 extension View {
     /// シートの中にも知らせを出す。WHY: 下タブの上の帯は、シートの後ろに隠れたまま消える
-    func showsToast(_ center: ToastCenter) -> some View {
-        overlay(alignment: .bottom) { ToastView(center: center).padding(.bottom, 16) }
+    /// 下端に押す物があるシートは [edge] を上にする。帯が重なると、押しても帯が消えるだけになる
+    func showsToast(_ center: ToastCenter, at edge: VerticalEdge = .bottom) -> some View {
+        overlay(alignment: edge == .top ? .top : .bottom) {
+            ToastView(center: center).padding(edge == .top ? .top : .bottom, 16)
+        }
     }
 }
 
@@ -164,14 +167,7 @@ struct TestRingButton: View {
     var body: some View {
         let waiting = ringAtMillis != 0
         Button {
-            let mine = Double(Engine.nowMillis + Self.delayMillis)
-            ringAtMillis = mine
-            Task {
-                guard let message = Self.message(for: await onRing()) else { return }
-                // WHY: 予約できないまま「10秒後に鳴ります」と出し続けると、鳴らない理由を探せない
-                ringAtMillis = Self.afterRefusal(waitingFor: ringAtMillis, refused: mine)
-                onRefused(message)
-            }
+            Self.press($ringAtMillis, now: Engine.nowMillis, onRing: onRing, onRefused: onRefused)
         } label: {
             HStack {
                 Image(systemName: "bell.and.waves.left.and.right").frame(width: 22).foregroundStyle(.secondary)
@@ -199,6 +195,21 @@ struct TestRingButton: View {
         }
     }
 
-    /// [refused] の回を断られた後の印。遅れて断られた前の回は、押し直した後の回 [current] の待ちを消さない
-    static func afterRefusal(waitingFor current: Double, refused: Double) -> Double { current == refused ? 0 : current }
+    /// 押した時の動き。[ringAt] は待っている回の鳴る時刻で、0 なら待っていない
+    @MainActor @discardableResult
+    static func press(
+        _ ringAt: Binding<Double>, now: Int64,
+        onRing: @escaping @MainActor () async -> Engine.TimerBooking, onRefused: @escaping (LocalizedStringResource) -> Void
+    ) -> Task<Void, Never> {
+        let mine = Double(now + delayMillis)
+        ringAt.wrappedValue = mine
+        return Task {
+            guard let message = message(for: await onRing()) else { return }
+            // WHY: 遅れて断られた前の回が、押し直した後の回の待ちを消したり、失敗したように見せたりしない
+            guard ringAt.wrappedValue == mine || ringAt.wrappedValue == 0 else { return }
+            // WHY: 予約できないまま「10秒後に鳴ります」と出し続けると、鳴らない理由を探せない
+            ringAt.wrappedValue = 0
+            onRefused(message)
+        }
+    }
 }
