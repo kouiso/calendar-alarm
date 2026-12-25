@@ -1,0 +1,23 @@
+package com.calendaralarm.data
+
+/** 再同期1回の結果 (#222) */
+data class ResyncResult(
+    val calendar: CalendarRead,
+    /** 新しく予約した数と、時刻を変えて予約し直した数。OS に断られた分は入れない */
+    val added: Int,
+    val cancelled: Int,
+) {
+    enum class CalendarRead { OK, NO_PERMISSION, FAILED }
+
+    val changed: Boolean get() = added > 0 || cancelled > 0
+}
+
+/** 手動の取り込み直しの状態。自動の再同期は入れない (#222) */
+data class ManualSyncStatus(
+    val phase: Phase = Phase.IDLE,
+    /** 最後に終わった時刻。走っている間は前の値のまま */
+    val finishedAtMillis: Long? = null,
+    val changed: Boolean = false,
+) {
+    enum class Phase { IDLE, RUNNING, DONE, NO_CALENDAR_PERMISSION, FAILED }
+}

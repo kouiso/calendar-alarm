@@ -3,6 +3,7 @@ package com.calendaralarm.ui
 import android.accounts.AccountManager
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import android.content.Intent
 import android.content.res.Resources
 import android.net.Uri
@@ -113,6 +114,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.calendaralarm.R
 import com.calendaralarm.data.AlarmRepository
+import com.calendaralarm.data.ManualSyncStatus
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.db.CalendarPrefEntity
 import com.calendaralarm.data.db.AuditLogEntity
@@ -135,8 +137,9 @@ import com.calendaralarm.ui.theme.NightBanner
 import com.calendaralarm.ui.theme.NightSwitch
 import com.calendaralarm.ui.theme.StatusColors
 import com.google.android.gms.auth.api.identity.Identity
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.time.Clock
@@ -171,32 +174,18 @@ fun SettingsScreen(
         calendars = repository.calendarSources()
         calPrefs = repository.calendarPrefsFlowList().associateBy { it.calendarId }
     }
-    androidx.compose.runtime.LaunchedEffect(resumeTick) { reloadCalendars() }
-
-    // WHY: 行の中で持つと、画面を流して行が外れた時に取り込み中の印と結果が消える
-    var resyncing by remember { mutableStateOf(false) }
-    var lastResyncAt by remember { mutableStateOf<Long?>(null) }
-    var resyncFailed by remember { mutableStateOf(false) }
-    var showAboutImport by rememberSaveable { mutableStateOf(false) }
-    fun resyncNow() {
-        if (resyncing) return
-        resyncing = true
-        resyncFailed = false
-        scope.launch {
-            try {
-                repository.resync("manual")
-                reloadCalendars()
-                lastResyncAt = System.currentTimeMillis()
-            } catch (e: CancellationException) {
-                // WHY: 画面を離れた時の打ち切りは失敗ではない
-                throw e
-            } catch (e: Exception) {
-                resyncFailed = true
-            } finally {
-                resyncing = false
-            }
+    val manualSync by repository.manualSync.collectAsState()
+    // 取り込み直しが終わった時も、増えたカレンダーが並ぶよう読み直す
+    androidx.compose.runtime.LaunchedEffect(resumeTick, manualSync.finishedAtMillis) {
+        try {
+            reloadCalendars()
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            // WHY: 読めずに終わった取り込み直しの後にもここへ来る。投げると画面ごと落ちて、失敗の知らせが見えない
+            Log.w("SettingsScreen", "カレンダーを読み直せない: ${e.javaClass.simpleName}")
         }
     }
+    var showAboutImport by rememberSaveable { mutableStateOf(false) }
     if (showAboutImport) AboutImportDialog { showAboutImport = false }
 
     LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
@@ -441,11 +430,12 @@ fun SettingsScreen(
         }
         item {
             CalendarActionsCard(
-                resyncing = resyncing,
-                lastResyncAtMillis = lastResyncAt,
-                resyncFailed = resyncFailed,
+                resyncing = manualSync.phase == ManualSyncStatus.Phase.RUNNING,
+                lastResyncAtMillis = manualSync.finishedAtMillis.takeIf { manualSync.phase == ManualSyncStatus.Phase.DONE },
+                resyncFailed = manualSync.phase == ManualSyncStatus.Phase.FAILED ||
+                    manualSync.phase == ManualSyncStatus.Phase.NO_CALENDAR_PERMISSION,
                 onAddAccount = { openAddAccount(context) },
-                onResync = ::resyncNow,
+                onResync = withPressHaptic { repository.requestManualSync() },
                 onAbout = { showAboutImport = true },
             )
         }

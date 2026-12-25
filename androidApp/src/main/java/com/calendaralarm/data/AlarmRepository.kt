@@ -71,7 +71,9 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeSource
 
 /**
  * 鳴動ドメインの統合リポジトリ。
@@ -166,6 +168,41 @@ class AlarmRepository(
 
     /** 再同期が終わるたびに変わる。開いたままの画面が、動いた予定を読み直すのに使う */
     val resyncCount: StateFlow<Int> = resyncs.asStateFlow()
+
+    private val manualSyncState = MutableStateFlow(ManualSyncStatus())
+
+    /** 手動の取り込み直しの状態。予定と設定の画面が同じ物を見る (#222) */
+    val manualSync: StateFlow<ManualSyncStatus> = manualSyncState.asStateFlow()
+
+    /** 手動の取り込み直しを始める。走っている最中なら何もせず false を返す */
+    fun requestManualSync(): Boolean {
+        do {
+            val before = manualSyncState.value
+            if (before.phase == ManualSyncStatus.Phase.RUNNING) return false
+        } while (!manualSyncState.compareAndSet(before, before.copy(phase = ManualSyncStatus.Phase.RUNNING)))
+        // WHY: 画面のスコープで走らせると、画面を離れた時に取り消しだけ済んで予約が済んでいない状態で止まる
+        appScope.launch {
+            val began = TimeSource.Monotonic.markNow()
+            val result = runCatching { resync("manual") }
+            currentCoroutineContext().ensureActive()
+            result.exceptionOrNull()?.let { e ->
+                // WHY: 記録も同じ DB に書く。DB の失敗でここも投げると、走っている印のまま固まる
+                runCatching { audit("ERROR", "manual resync: ${e.javaClass.simpleName}") }
+            }
+            // WHY: すぐ終わった時に、走っている印がちらついて見えないようにする
+            delay(MANUAL_SYNC_MIN_RUNNING - began.elapsedNow())
+            manualSyncState.value = ManualSyncStatus(
+                phase = when (result.getOrNull()?.calendar) {
+                    ResyncResult.CalendarRead.OK -> ManualSyncStatus.Phase.DONE
+                    ResyncResult.CalendarRead.NO_PERMISSION -> ManualSyncStatus.Phase.NO_CALENDAR_PERMISSION
+                    ResyncResult.CalendarRead.FAILED, null -> ManualSyncStatus.Phase.FAILED
+                },
+                finishedAtMillis = nowMillis(),
+                changed = result.getOrNull()?.changed == true,
+            )
+        }
+        return true
+    }
 
     /** これから鳴る行。今すぐ鳴らす予約が断られた時刻のアラームは、鳴らないので入れない */
     fun pendingFlow(): Flow<List<AlarmInstance>> =
@@ -1168,7 +1205,7 @@ class AlarmRepository(
      * 全ソースを再展開して予約を理想状態に合わせる。
      * カレンダー権限が無くても単発アラームは展開する（部分動作を優先）。
      */
-    suspend fun resync(reason: String) = withContext(Dispatchers.IO) {
+    suspend fun resync(reason: String): ResyncResult = withContext(Dispatchers.IO) {
         // 復元後の削除が済むまで待つ (#269)。門は削除と印の消費だけで開く
         restoreGate?.await()
         // WHY: 下の通信が長引いても、見逃しは先に知らせる
@@ -1176,10 +1213,11 @@ class AlarmRepository(
         val googleTypes = runCatching { googleTypesForResync() }
         // WHY: runCatching は打ち切りも受け取る。読み取りの失敗と取り違えて先へ進めない
         currentCoroutineContext().ensureActive()
-        val announcing = rebook(reason, googleTypes)
-        listOfNotNull(early, announcing).joinAll()
+        val rebooked = rebook(reason, googleTypes)
+        listOfNotNull(early, rebooked.announcing).joinAll()
         resyncs.update { it + 1 }
         onScheduleChanged?.invoke()
+        rebooked.result
     }
 
     /** 再同期が読む予定の範囲を必ず覆う幅で引く。14日先の鳴動に、画面で選べる前倒しの上限 (31日未満) と、[rebookLock] を待つ間の1日を足す */
@@ -1194,15 +1232,17 @@ class AlarmRepository(
         )
     }
 
+    /** @property announcing 見逃しの知らせの仕事。見逃しが無ければ null */
+    private class Rebooked(val announcing: Job?, val result: ResyncResult)
+
     /**
      * 予約を理想状態に合わせる。時計は順番が来てから読む。
      * @param googleTypes 先に引いた Google の予定の種類。null ならカレンダーを読まず、予定の予約はそのまま残す
-     * @return 見逃しの知らせの仕事。見逃しが無ければ null
      */
-    private suspend fun rebook(reason: String, googleTypes: Result<Map<String, String>>?): Job? =
+    private suspend fun rebook(reason: String, googleTypes: Result<Map<String, String>>?): Rebooked =
         rebookLock.withLock { expandAndApply(reason, Clock.System.now(), googleTypes) }
 
-    private suspend fun expandAndApply(reason: String, now: Instant, googleTypes: Result<Map<String, String>>?): Job? {
+    private suspend fun expandAndApply(reason: String, now: Instant, googleTypes: Result<Map<String, String>>?): Rebooked {
         // 差分計算は desired に無い PENDING を CANCELLED に倒すため、期限切れを
         // 先に MISSED 化しないと「鳴らせなかった」事実が通知も状態も残さず消える。
         // boot/時刻変更/手動/アプリ起動のどの入口からでも必ずここを通る。
@@ -1229,6 +1269,7 @@ class AlarmRepository(
         // 権限剥奪・プロバイダ障害) では既存の EVENT 予約を維持し、一時的な
         // 障害で予定アラームが全部キャンセルされるのを防ぐ。
         var keepPendingEvents = googleTypes == null
+        var calendarRead = ResyncResult.CalendarRead.OK
         // スヌーズ中インスタンスの親がまだ「鳴らすべき」かの判定に使う。
         // 読み取り失敗時は空のまま (keepPendingEvents 経路で保護される)。
         var liveEventKeys = emptySet<String>()
@@ -1355,7 +1396,10 @@ class AlarmRepository(
             } else {
                 audit("ERROR", "カレンダー読み取り失敗: 既存の予定アラームを維持")
                 keepPendingEvents = true
+                calendarRead = ResyncResult.CalendarRead.FAILED
             }
+        } else if (googleTypes != null) {
+            calendarRead = ResyncResult.CalendarRead.NO_PERMISSION
         }
 
         // 待っている鳴動のうち、もう展開されない予定を取り消す。終了済みの同 id を除く前の展開で判断する
@@ -1367,7 +1411,7 @@ class AlarmRepository(
         // 読んだ時にもう取り消し (CANCELLED) だった行は今までどおり、理想状態にあれば予約し直す (スイッチを ON に戻した時など)。
         // 読み取りの後にできた PENDING の行 (スヌーズの子など) は、この再同期では触らない (次の再同期で扱う)。
         // 再同期の全体はロックに入れない: カレンダーを読む間に停止ボタンが待たされるため
-        ringTransitionLock.withLock {
+        val (added, cancelled) = ringTransitionLock.withLock {
             val decision = ScheduleReconciler.reconcile(
                 ScheduleReconciler.Input(
                     nowMillis = now.toEpochMilliseconds(),
@@ -1390,7 +1434,7 @@ class AlarmRepository(
             // WHY: RESYNC で書くと、診断の「最後の同期」がカレンダーを見ていない予約を指す
             applyDecision(decision, reason, action = if (googleTypes == null) "SAVE_REARM" else "RESYNC")
         }
-        return announcing
+        return Rebooked(announcing, ResyncResult(calendarRead, added, cancelled))
     }
 
     /** 試験用の差込口: 再同期が全行を読んだ直後に呼ぶ (#232 の競合の再現) */
@@ -1402,8 +1446,10 @@ class AlarmRepository(
     /**
      * [ScheduleReconciler] の決定を DB と AlarmManager へ適用する。
      * 順番は 取り消し → 予約 → SKIPPED → 今すぐ鳴らす。
+     * @return 新しく予約した数と、取り消した数
      */
-    private suspend fun applyDecision(d: ScheduleReconciler.Decision, reason: String, action: String) {
+    private suspend fun applyDecision(d: ScheduleReconciler.Decision, reason: String, action: String): Pair<Int, Int> {
+        var added = 0
         for (id in d.cancel) {
             scheduler.cancel(id)
             setState(id, AlarmState.CANCELLED)
@@ -1418,6 +1464,8 @@ class AlarmRepository(
             d.arm.forEach {
                 val accepted = scheduler.schedule(it)
                 noteAccepted(it, accepted)
+                // NOTE: arm には差分の無い予約も入るので、変わった物だけを数える
+                if (accepted && it.id in d.changedIds) added++
                 if (!accepted) {
                     audit("EXACT_DENIED", it.id)
                     setState(it.id, AlarmState.CANCELLED)
@@ -1440,7 +1488,7 @@ class AlarmRepository(
         for (fire in d.fireNow) {
             db.scheduledInstances().upsert(listOf(ScheduledInstanceEntity.of(fire)))
             val accepted = scheduler.schedule(fire.copy(triggerAtMillis = Clock.System.now().toEpochMilliseconds()))
-            if (!accepted) audit("EXACT_DENIED", fire.id)
+            if (accepted) added++ else audit("EXACT_DENIED", fire.id)
             noteAccepted(fire, accepted)
         }
         audit(
@@ -1448,6 +1496,7 @@ class AlarmRepository(
             "via=${ResyncRoute.of(reason)} reason=$reason +${d.changedIds.size + d.fireNow.size + d.skip.size} -${d.cancel.size} fire=${d.fireNow.size + d.skip.size}",
         )
         appScope.launch { pruneOldLogs() }
+        return added to d.cancel.size
     }
 
     /** 鳴動中にプロセスが殺された後の再起動用: 鳴動猶予内の最新 FIRED を返す。 */
@@ -1894,6 +1943,7 @@ class AlarmRepository(
         /** 待ちが複数ある時の発火のずらし幅。同じ時刻に重ねず、押し出しの順を安定させる */
         private const val REARM_STAGGER_MS = 500L
         private const val TAG = "AlarmRepository"
+        private val MANUAL_SYNC_MIN_RUNNING = 400.milliseconds
 
         /** 「最近の鳴動」に出す結果 (停止・スヌーズ・鳴らず)。鳴った (FIRE) は必ずどれかと対になるので出さない */
         val RING_OUTCOME_ACTIONS = listOf("DISMISS", "SNOOZE", "MISS")

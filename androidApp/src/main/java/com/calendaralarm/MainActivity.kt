@@ -12,12 +12,15 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,6 +40,8 @@ import com.calendaralarm.ai.ShareImport
 import com.calendaralarm.ui.AgendaScreen
 import com.calendaralarm.ui.AlarmEditScreen
 import com.calendaralarm.ui.AlarmsScreen
+import com.calendaralarm.ui.LocalAppSnackbar
+import com.calendaralarm.ui.ManualSyncSnackbarEffect
 import com.calendaralarm.ui.NightTabBar
 import com.calendaralarm.ui.NightTabItem
 import com.calendaralarm.ui.SettingsScreen
@@ -301,15 +306,19 @@ private val tabs = listOf(
 )
 
 @Composable
-private fun MainScaffold(
+internal fun MainScaffold(
     repository: com.calendaralarm.data.AlarmRepository,
     settings: com.calendaralarm.data.SettingsRepository,
 ) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
+    // WHY: 画面ごとに置くと、タブを替えた時に結果の知らせが消える
+    val snackbar = remember { SnackbarHostState() }
+    ManualSyncSnackbarEffect(repository, snackbar, onFixPermission = { nav.navigate("permissions") { launchSingleTop = true } })
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             if (current != "alarm_edit") {
                 // Night UI: 画面の下に付く帯 (板 .tab。高さ 72・上に hair の線)
@@ -323,55 +332,57 @@ private fun MainScaffold(
             }
         },
     ) { padding ->
-        NavHost(
-            navController = nav,
-            startDestination = "agenda",
-            modifier = Modifier.padding(padding),
-        ) {
-            composable("agenda") {
-                AgendaScreen(
-                    repository,
-                    onOpenPermissions = { nav.navigate("permissions") },
-                    onOpenTroubleshooting = { nav.navigate("troubleshoot") },
-                )
-            }
-            composable("alarms") {
-                AlarmsScreen(
-                    repository = repository,
-                    settings = settings,
-                    onEdit = { id -> nav.navigate("alarm_edit?id=$id") },
-                )
-            }
-            composable("alarm_edit?id={id}") { entry ->
-                val id = entry.arguments?.getString("id")?.toLongOrNull() ?: 0L
-                AlarmEditScreen(
-                    repository = repository,
-                    settings = settings,
-                    alarmId = id,
-                    onDone = { nav.popBackStack() },
-                )
-            }
-            composable("timer") { TimerScreen(repository, settings) }
-            composable("settings") {
-                SettingsScreen(
-                    repository, settings,
-                    onOpenPermissions = { nav.navigate("permissions") },
-                    onOpenTroubleshooting = { nav.navigate("troubleshoot") },
-                )
-            }
-            composable("permissions") {
-                val permScope = androidx.compose.runtime.rememberCoroutineScope()
-                com.calendaralarm.ui.PermissionsScreen(
-                    onBack = { nav.popBackStack() },
-                    onGranted = { p ->
-                        if (p == com.calendaralarm.ui.AppPermission.CALENDAR) {
-                            permScope.launch { repository.resync("calendar granted") }
-                        }
-                    },
-                )
-            }
-            composable("troubleshoot") {
-                com.calendaralarm.ui.TroubleshootingScreen(repository, settings, onBack = { nav.popBackStack() })
+        CompositionLocalProvider(LocalAppSnackbar provides snackbar) {
+            NavHost(
+                navController = nav,
+                startDestination = "agenda",
+                modifier = Modifier.padding(padding),
+            ) {
+                composable("agenda") {
+                    AgendaScreen(
+                        repository,
+                        onOpenPermissions = { nav.navigate("permissions") },
+                        onOpenTroubleshooting = { nav.navigate("troubleshoot") },
+                    )
+                }
+                composable("alarms") {
+                    AlarmsScreen(
+                        repository = repository,
+                        settings = settings,
+                        onEdit = { id -> nav.navigate("alarm_edit?id=$id") },
+                    )
+                }
+                composable("alarm_edit?id={id}") { entry ->
+                    val id = entry.arguments?.getString("id")?.toLongOrNull() ?: 0L
+                    AlarmEditScreen(
+                        repository = repository,
+                        settings = settings,
+                        alarmId = id,
+                        onDone = { nav.popBackStack() },
+                    )
+                }
+                composable("timer") { TimerScreen(repository, settings) }
+                composable("settings") {
+                    SettingsScreen(
+                        repository, settings,
+                        onOpenPermissions = { nav.navigate("permissions") },
+                        onOpenTroubleshooting = { nav.navigate("troubleshoot") },
+                    )
+                }
+                composable("permissions") {
+                    val permScope = androidx.compose.runtime.rememberCoroutineScope()
+                    com.calendaralarm.ui.PermissionsScreen(
+                        onBack = { nav.popBackStack() },
+                        onGranted = { p ->
+                            if (p == com.calendaralarm.ui.AppPermission.CALENDAR) {
+                                permScope.launch { repository.resync("calendar granted") }
+                            }
+                        },
+                    )
+                }
+                composable("troubleshoot") {
+                    com.calendaralarm.ui.TroubleshootingScreen(repository, settings, onBack = { nav.popBackStack() })
+                }
             }
         }
     }

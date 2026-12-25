@@ -33,7 +33,6 @@
     <string name="agenda_switch_calendar_off">カレンダーが鳴らさない設定です。設定のカレンダー欄で変えられます</string>
     <string name="agenda_switch_event_fallback">予定</string>
     <string name="agenda_switch_ring_for">%1$sで鳴らす</string>
-    <string name="agenda_sync">同期</string>
     <string name="agenda_time_range">%1$s〜%2$s</string>
     <string name="agenda_today">今日</string>
     <string name="agenda_tomorrow">明日</string>
@@ -373,6 +372,15 @@
     <string name="share_to_event">予定に変換</string>
     <string name="sync_channel">同期</string>
     <string name="sync_running">カレンダーを同期しています</string>
+    <string name="sync_now">予定を取り込み直す</string>
+    <string name="sync_in_progress">取り込み直しています</string>
+    <string name="sync_done_changed">取り込み直しました。アラームを更新しました。</string>
+    <string name="sync_done_same">取り込み直しました。変更はありません。</string>
+    <string name="sync_no_permission">カレンダーの許可が無いので、予定を取り込めません。</string>
+    <string name="sync_no_permission_action">直す</string>
+    <string name="sync_failed">カレンダーを読めませんでした。前の予約はそのままです。</string>
+    <string name="sync_failed_action">もう一度</string>
+    <string name="sync_slow">取り込みに時間がかかっています。終わったら知らせます。</string>
     <string name="tab_agenda">予定</string>
     <string name="tab_alarms">アラーム</string>
     <string name="tab_settings">設定</string>

@@ -72,11 +72,11 @@ class SyncWorker(
         private const val NOTIFICATION_ID = 3001
 
         /**
-         * UI・レシーバ・ContentObserver からの即時同期要求。
+         * レシーバ・ContentObserver からの即時同期要求。
          * 同名の単発 Work を置き換えるので、カレンダー変更が連発しても
          * 実行は最後の1回にデバウンスされる。
          */
-        fun enqueueNow(context: Context, reason: String = "manual") {
+        fun enqueueNow(context: Context, reason: String) {
             // expedited 化: ブート/パッケージ更新/カレンダー変更の直後は
             // AlarmManager 側の予約が無い空白になる。非 expedited だと
             // スタンバイバケットや Doze で再同期が長時間遅延されて

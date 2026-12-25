@@ -39,11 +39,19 @@ class AgendaStringsTest {
         Text(R.string.agenda_switch_calendar_off, "カレンダーが鳴らさない設定です。設定のカレンダー欄で変えられます"),
         Text(R.string.agenda_switch_event_fallback, "予定"),
         Text(R.string.agenda_switch_ring_for, "定例で鳴らす", "定例"),
-        Text(R.string.agenda_sync, "同期"),
         Text(R.string.agenda_today, "今日"),
         Text(R.string.agenda_tomorrow, "明日"),
         Text(R.string.agenda_week_number, "第44週", 44),
         Text(R.string.minutes_before, "10分前", 10),
+        Text(R.string.sync_now, "予定を取り込み直す"),
+        Text(R.string.sync_in_progress, "取り込み直しています"),
+        Text(R.string.sync_done_changed, "取り込み直しました。アラームを更新しました。"),
+        Text(R.string.sync_done_same, "取り込み直しました。変更はありません。"),
+        Text(R.string.sync_no_permission, "カレンダーの許可が無いので、予定を取り込めません。"),
+        Text(R.string.sync_no_permission_action, "直す"),
+        Text(R.string.sync_failed, "カレンダーを読めませんでした。前の予約はそのままです。"),
+        Text(R.string.sync_failed_action, "もう一度"),
+        Text(R.string.sync_slow, "取り込みに時間がかかっています。終わったら知らせます。"),
     )
 
     private fun permissions(count: Int) =

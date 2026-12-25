@@ -1,0 +1,225 @@
+package com.calendaralarm
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.provider.CalendarContract
+import androidx.datastore.preferences.core.edit
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.calendaralarm.data.AlarmRepository
+import com.calendaralarm.data.ManualSyncStatus.Phase
+import com.calendaralarm.data.ResyncResult.CalendarRead
+import com.calendaralarm.data.SettingsRepository
+import com.calendaralarm.data.calendar.CalendarContractReader
+import com.calendaralarm.data.db.AppDatabase
+import com.calendaralarm.data.settingsDataStore
+import com.calendaralarm.engine.AlarmScheduler
+import com.calendaralarm.shared.model.AccountSetting
+import com.calendaralarm.shared.model.AlarmInstance
+import com.calendaralarm.shared.model.AlarmState
+import kotlin.time.Clock
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** 手動の取り込み直しの状態と、再同期の結果 (#222) */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ManualSyncTest {
+
+    private lateinit var context: Context
+    private lateinit var db: AppDatabase
+    private lateinit var settings: SettingsRepository
+    private lateinit var scope: CoroutineScope
+    private lateinit var repository: AlarmRepository
+    private val start = Clock.System.now().toEpochMilliseconds() + 3 * 3_600_000L
+
+    /** カレンダー1件 (work@example.com) と、その予定1件だけを返す端末カレンダー */
+    private class ManualSyncProvider : ContentProvider() {
+        companion object {
+            var eventStart = 0L
+            /** false = カレンダー一覧だけ空で返す (一覧の読み取り失敗) */
+            var calendarsReadable = true
+        }
+        override fun onCreate() = true
+        override fun query(
+            uri: Uri, projection: Array<out String>?, selection: String?,
+            selectionArgs: Array<out String>?, sortOrder: String?,
+        ): Cursor {
+            val path = uri.path.orEmpty()
+            val row: Map<String, Any?>? = when {
+                path.contains("instances") -> mapOf(
+                    CalendarContract.Instances.EVENT_ID to 1L,
+                    CalendarContract.Instances.CALENDAR_ID to 1L,
+                    CalendarContract.Instances.TITLE to "会議",
+                    CalendarContract.Instances.DESCRIPTION to "",
+                    CalendarContract.Instances.EVENT_LOCATION to "",
+                    CalendarContract.Instances.BEGIN to eventStart,
+                    CalendarContract.Instances.END to eventStart + 3_600_000L,
+                    CalendarContract.Instances.ALL_DAY to 0,
+                    CalendarContract.Instances.SELF_ATTENDEE_STATUS to CalendarContract.Attendees.ATTENDEE_STATUS_NONE,
+                    CalendarContract.Instances.ORGANIZER to null,
+                    CalendarContract.Instances.AVAILABILITY to CalendarContract.Events.AVAILABILITY_BUSY,
+                )
+                path.contains("calendars") && calendarsReadable -> mapOf(
+                    CalendarContract.Calendars._ID to 1L,
+                    CalendarContract.Calendars.CALENDAR_DISPLAY_NAME to "仕事",
+                    CalendarContract.Calendars.ACCOUNT_NAME to "work@example.com",
+                    CalendarContract.Calendars.CALENDAR_COLOR to 0,
+                    CalendarContract.Calendars.IS_PRIMARY to 1,
+                    CalendarContract.Calendars.VISIBLE to 1,
+                )
+                else -> null
+            }
+            val cols = (projection ?: emptyArray()).map { it }.toTypedArray()
+            val c = MatrixCursor(cols)
+            row?.let { r -> c.addRow(cols.map { r[it] }.toTypedArray()) }
+            return c
+        }
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
+    }
+
+    @Before
+    fun setup() {
+        context = ApplicationProvider.getApplicationContext()
+        runBlocking { context.settingsDataStore.edit { it.clear() } }
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        settings = SettingsRepository(context)
+        ManualSyncProvider.eventStart = start
+        ManualSyncProvider.calendarsReadable = true
+        Robolectric.buildContentProvider(ManualSyncProvider::class.java).create(CalendarContract.AUTHORITY)
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        repository = repository()
+    }
+
+    // DataStore は同じ JVM の他の試験クラスと共有されるので、設定を残さない
+    @After
+    fun tearDown() {
+        scope.cancel()
+        db.close()
+        runBlocking { context.settingsDataStore.edit { it.clear() } }
+    }
+
+    private fun repository(permission: Boolean = true, scheduler: AlarmScheduler = AlarmScheduler(context)) = AlarmRepository(
+        db = db,
+        scheduler = scheduler,
+        calendarReader = CalendarContractReader(context),
+        settings = settings,
+        hasCalendarPermission = { permission },
+        appScope = scope,
+    )
+
+    private suspend fun finished(repo: AlarmRepository = repository) =
+        withTimeout(10_000) { repo.manualSync.first { it.phase != Phase.IDLE && it.phase != Phase.RUNNING } }
+
+    private suspend fun pendingEvents() =
+        db.scheduledInstances().all().filter { it.state == AlarmState.PENDING.name && it.id.startsWith("ev:") }
+
+    @Test
+    fun `取り込み直しは走っている間 RUNNING で、終わると DONE と時刻が入る`() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        repository.afterResyncReadForTest = { gate.await() }
+        assertEquals(Phase.IDLE, repository.manualSync.value.phase)
+        assertTrue(repository.requestManualSync())
+        assertEquals(Phase.RUNNING, repository.manualSync.value.phase)
+        assertNull(repository.manualSync.value.finishedAtMillis)
+        gate.complete(Unit)
+        val status = finished()
+        assertEquals(Phase.DONE, status.phase)
+        assertTrue("予約が増えた回", status.changed)
+        assertNotNull(status.finishedAtMillis)
+    }
+
+    @Test
+    fun `走っている最中の2回目は受け付けず、再同期は1回だけ`() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        repository.afterResyncReadForTest = { gate.await() }
+        assertTrue(repository.requestManualSync())
+        assertFalse(repository.requestManualSync())
+        gate.complete(Unit)
+        finished()
+        val manual = db.auditLog().recentList(100).filter { it.action == "RESYNC" && "reason=manual " in it.detail }
+        assertEquals(1, manual.size)
+        assertTrue("終わった後は、また押せる", repository.requestManualSync())
+    }
+
+    @Test
+    fun `すぐ終わっても、走っている印は400ミリ秒より短くならない`() = runBlocking {
+        val began = System.nanoTime()
+        repository.requestManualSync()
+        finished()
+        assertTrue((System.nanoTime() - began) / 1_000_000 >= 400)
+    }
+
+    @Test
+    fun `カレンダーの権限が無い時は NO_CALENDAR_PERMISSION`() = runBlocking {
+        val repo = repository(permission = false)
+        repo.requestManualSync()
+        assertEquals(Phase.NO_CALENDAR_PERMISSION, finished(repo).phase)
+    }
+
+    @Test
+    fun `カレンダーを読めなかった時は FAILED で、前の予約は残る`() = runBlocking {
+        settings.setAccountSetting("work@example.com", AccountSetting(minutesBefore = 15))
+        repository.resync("first")
+        val before = pendingEvents().map { it.id }
+        assertEquals(1, before.size)
+        ManualSyncProvider.calendarsReadable = false
+        repository.requestManualSync()
+        assertEquals(Phase.FAILED, finished().phase)
+        assertEquals(before, pendingEvents().map { it.id })
+    }
+
+    @Test
+    fun `再同期が例外で終わった時も FAILED になり、もう一度押せる`() = runBlocking {
+        repository.afterResyncReadForTest = { error("database is down") }
+        repository.requestManualSync()
+        assertEquals(Phase.FAILED, finished().phase)
+        repository.afterResyncReadForTest = null
+        assertTrue(repository.requestManualSync())
+        assertEquals(Phase.DONE, withTimeout(10_000) { repository.manualSync.first { it.phase == Phase.DONE } }.phase)
+    }
+
+    @Test
+    fun `resync は予約を足した時に changed を返す`() = runBlocking {
+        val first = repository.resync("first")
+        assertEquals(CalendarRead.OK, first.calendar)
+        assertEquals(1, first.added)
+        assertTrue(first.changed)
+        assertFalse(repository.resync("second").changed)
+    }
+
+    @Test
+    fun `予約を断られた分は、足した数に入れない`() = runBlocking {
+        val refusing = object : AlarmScheduler(context) {
+            override fun schedule(instance: AlarmInstance) = false
+        }
+        val denied = repository(scheduler = refusing).resync("denied")
+        assertEquals(0, denied.added)
+        assertFalse(denied.changed)
+    }
+}

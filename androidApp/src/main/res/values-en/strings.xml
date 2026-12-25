@@ -32,7 +32,6 @@
     <string name="agenda_switch_calendar_off">This calendar is set not to ring. Change it under Calendars in Settings</string>
     <string name="agenda_switch_event_fallback">event</string>
     <string name="agenda_switch_ring_for">Ring for %1$s</string>
-    <string name="agenda_sync">Sync</string>
     <string name="agenda_time_range">%1$s–%2$s</string>
     <string name="agenda_today">Today</string>
     <string name="agenda_tomorrow">Tomorrow</string>
@@ -379,6 +378,15 @@
     <string name="share_to_event">Turn into an event</string>
     <string name="sync_channel">Sync</string>
     <string name="sync_running">Syncing your calendar</string>
+    <string name="sync_now">Import events again</string>
+    <string name="sync_in_progress">Importing</string>
+    <string name="sync_done_changed">Imported again. Alarms were updated.</string>
+    <string name="sync_done_same">Imported again. Nothing changed.</string>
+    <string name="sync_no_permission">Calendar permission is missing, so events cannot be imported.</string>
+    <string name="sync_no_permission_action">Fix</string>
+    <string name="sync_failed">Could not read the calendar. Existing alarms were kept.</string>
+    <string name="sync_failed_action">Retry</string>
+    <string name="sync_slow">Importing is taking a while. You will be told when it finishes.</string>
     <string name="tab_agenda">Agenda</string>
     <string name="tab_alarms">Alarms</string>
     <string name="tab_settings">Settings</string>

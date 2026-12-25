@@ -43,7 +43,7 @@ import com.calendaralarm.R
 
 /**
  * カレンダーの欄の最後に置く3つの操作 (#218)。
- * @param lastResyncAtMillis null = この画面を開いてから、まだ取り込み直していない
+ * @param lastResyncAtMillis null = アプリを開いてから、まだ取り込み直していないか、最後の回ができなかった
  */
 @Composable
 internal fun CalendarActionsCard(

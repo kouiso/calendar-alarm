@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.WbCloudy
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -66,7 +65,6 @@ import com.calendaralarm.R
 import com.calendaralarm.engine.alarmTitle
 import com.calendaralarm.shared.logic.AlarmExpander
 import com.calendaralarm.data.AlarmRepository
-import com.calendaralarm.data.sync.SyncWorker
 import com.calendaralarm.shared.logic.WeekCalendar
 import com.calendaralarm.shared.model.CalendarEvent
 import com.calendaralarm.shared.model.EventAction
@@ -154,6 +152,7 @@ fun AgendaScreen(
     // 月表示は今月を埋めるため42日分、それ以外は14日分を取る
     val fetchDays = if (viewMode == ViewMode.MONTH) 42 else 14
     val resyncCount by repository.resyncCount.collectAsState()
+    val manualSync by repository.manualSync.collectAsState()
     LaunchedEffect(refreshKey, fetchDays, resyncCount) {
         val loaded = try {
             repository.upcomingEvents(days = fetchDays)
@@ -268,11 +267,10 @@ fun AgendaScreen(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
                 )
-                NightIconButton(
-                    Icons.Default.Refresh,
-                    contentDescription = stringResource(R.string.agenda_sync),
+                SyncIconButton(
+                    manualSync,
                     onClick = {
-                        SyncWorker.enqueueNow(context)
+                        repository.requestManualSync()
                         refreshKey++
                     },
                 )
