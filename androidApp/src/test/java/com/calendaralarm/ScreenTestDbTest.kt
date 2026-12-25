@@ -31,12 +31,23 @@ class ScreenTestDbTest {
                 runCatching { rows.count }.fold(counted::complete, counted::completeExceptionally)
             }
         }
-        assertTrue(reading.await(10, TimeUnit.SECONDS))
-        val closing = thread { testDb.close() }
-        closing.join(500)
-        resume.countDown()
-        assertEquals(1, counted.get(10, TimeUnit.SECONDS))
-        closing.join(10_000)
-        assertFalse("閉じ終わっていない", closing.isAlive)
+        val closing = thread(start = false) { testDb.close() }
+        try {
+            assertTrue(reading.await(10, TimeUnit.SECONDS))
+            closing.start()
+            // WHY: 決まった時間だけ待つと、混んだ時は閉じ始める前に進み、待たずに閉じる作りを見逃す
+            val limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while (closing.isAlive && closing.state != Thread.State.TIMED_WAITING && System.nanoTime() < limit) Thread.onSpinWait()
+            assertEquals("読み取りを待っていない", Thread.State.TIMED_WAITING, closing.state)
+            assertTrue("読み取りの途中で閉じた", testDb.db.isOpen)
+            resume.countDown()
+            assertEquals(1, counted.get(10, TimeUnit.SECONDS))
+            closing.join(10_000)
+            assertFalse("閉じていない", testDb.db.isOpen)
+        } finally {
+            resume.countDown()
+            closing.join(10_000)
+            testDb.close()
+        }
     }
 }

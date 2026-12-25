@@ -42,9 +42,12 @@ final class FakeNotificationCenter: NotificationCenterPort {
     /// submit に渡された依頼。NotificationScheduler が OS に何を予約するかをそのまま見る
     var submitted: [UNNotificationRequest] = []
     var submitError: Error?
+    /// 依頼を受け付けた後に起きる事
+    var afterSubmit: ((UNNotificationRequest) -> Void)?
     func submit(_ request: UNNotificationRequest) async throws {
         if let submitError { throw submitError }
         submitted.append(request)
+        defer { afterSubmit?(request) }
         // WHY: 時刻のある依頼は OS の予約の一覧に載り、同じ識別子の前の予約と置き換わる。時刻の無い依頼はその場で届く
         guard request.trigger != nil else { return }
         pending.removeAll { $0 == request.identifier }

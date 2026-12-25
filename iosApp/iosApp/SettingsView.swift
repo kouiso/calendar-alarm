@@ -265,7 +265,7 @@ struct SettingsView: View {
                                 Button {
                                     store.setWeatherLocation(weatherLocDraft)
                                     let cleared = weatherLocDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                    toast.show(cleared ? "地点を消しました。天気は出しません。" : "地点を保存しました")
+                                    toast.show(cleared ? "地点を消しました。この地点の天気は出しません。" : "地点を保存しました")
                                 } label: {
                                     Text("保存").font(NightTheme.font(13)).foregroundStyle(NightTheme.indigo)
                                 }
@@ -425,6 +425,7 @@ struct SettingsView: View {
                                 ExtraReminderSheet(existing: store.state.extraReminderOffsets) { m in
                                     store.addExtraReminderOffset(m)
                                 }
+                                .showsToast(toast)
                             }
                         }
                     }
@@ -501,7 +502,7 @@ struct SettingsView: View {
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .sheet(isPresented: $showCodes) {
-                TitleCodesSheet()
+                TitleCodesSheet().showsToast(toast)
             }
             .alert("取り込みについて", isPresented: $showImportHelp) {
                 Button("OK") {}
@@ -600,9 +601,9 @@ struct SettingsView: View {
                 Divider().padding(.vertical, 8)
                 // 鳴らない時の最終確認: 10秒後に実際に鳴らして経路全体を確かめる。全部 OK の時も出す
                 TestRingButton {
-                    await engine.scheduleTimer(durationMillis: TestRingButton.delayMillis, label: "テスト鳴動")
+                    await engine.bookTimer(durationMillis: TestRingButton.delayMillis, label: "テスト鳴動")
                 } onRefused: {
-                    toast.show(TestRingButton.refusedMessage)
+                    toast.show($0)
                 }
                 Divider().padding(.vertical, 8)
                 HStack {
@@ -639,6 +640,7 @@ struct SettingsView: View {
                     ToolbarItem(placement: .topBarTrailing) { Button("閉じる") { showRingLog = false } }
                 }
             }
+            .showsToast(toast)
         }
     }
 

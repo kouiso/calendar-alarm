@@ -299,11 +299,13 @@ fun SettingsScreen(
                         )
                         TextButton(
                             onClick = {
+                                // WHY: 保存を待つ間も欄は書き替えられる。後で読むと、保存した物と違う言葉を出す
+                                val saved = loc
                                 scope.launch {
-                                    settings.setWeatherLocation(loc)
+                                    settings.setWeatherLocation(saved)
                                     snackbar?.showSnackbar(
                                         context.getString(
-                                            if (loc.isBlank()) R.string.settings_weather_cleared else R.string.settings_weather_saved,
+                                            if (saved.isBlank()) R.string.settings_weather_cleared else R.string.settings_weather_saved,
                                         ),
                                     )
                                 }
@@ -1712,7 +1714,7 @@ internal const val TEST_RING_DELAY_MS = 10_000L
 
 /** 「テストで鳴らす」。押してから鳴るまでの10秒は押せず、待っている事を言葉で出す (#222) */
 @Composable
-private fun TestRingButton(onRing: (onRefused: () -> Unit) -> Unit, modifier: Modifier = Modifier) {
+internal fun TestRingButton(onRing: (onRefused: () -> Unit) -> Unit, modifier: Modifier = Modifier) {
     // WHY: 設定は流せる一覧なので、remember だと行が外れて戻った時に、待っている間でも押せてしまう
     var ringAtMillis by rememberSaveable { mutableStateOf(0L) }
     androidx.compose.runtime.LaunchedEffect(ringAtMillis) {
@@ -1723,9 +1725,11 @@ private fun TestRingButton(onRing: (onRefused: () -> Unit) -> Unit, modifier: Mo
     val waiting = ringAtMillis != 0L
     TextButton(
         onClick = {
-            ringAtMillis = System.currentTimeMillis() + TEST_RING_DELAY_MS
-            // WHY: 予約を断られたまま「10秒後に鳴ります」と出し続けると、鳴らない理由を探せない
-            onRing { ringAtMillis = 0L }
+            val mine = System.currentTimeMillis() + TEST_RING_DELAY_MS
+            ringAtMillis = mine
+            // WHY: 予約を断られたまま「10秒後に鳴ります」と出し続けると、鳴らない理由を探せない。
+            // 遅れて断られた前の回は、押し直した後の回の待ちを消さない
+            onRing { if (ringAtMillis == mine) ringAtMillis = 0L }
         },
         enabled = !waiting,
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },

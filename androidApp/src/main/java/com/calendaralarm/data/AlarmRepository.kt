@@ -223,6 +223,9 @@ class AlarmRepository(
     private val toldManualSyncAt = AtomicReference<Long?>(null)
     private val slowManualSyncTold = AtomicBoolean(false)
 
+    /** [finishedAtMillis] に終わった回を、もう知らせたか */
+    fun manualSyncTold(finishedAtMillis: Long): Boolean = toldManualSyncAt.get() == finishedAtMillis
+
     /** [finishedAtMillis] に終わった回を「知らせた」にする。初めてなら true */
     fun claimManualSyncNotice(finishedAtMillis: Long): Boolean =
         toldManualSyncAt.getAndSet(finishedAtMillis) != finishedAtMillis
@@ -241,6 +244,9 @@ class AlarmRepository(
     val eventSwitchNotice: StateFlow<EventSwitchNotice?> = eventSwitchNoticeState.asStateFlow()
 
     private val toldEventSwitch = AtomicReference<EventSwitchNotice?>(null)
+
+    /** [notice] を、もう知らせたか */
+    fun eventSwitchTold(notice: EventSwitchNotice): Boolean = toldEventSwitch.get() === notice
 
     /** [notice] を「知らせた」にする。初めてなら true */
     fun claimEventSwitchNotice(notice: EventSwitchNotice): Boolean = toldEventSwitch.getAndSet(notice) !== notice
@@ -267,11 +273,7 @@ class AlarmRepository(
     private fun launchEventChange(item: AgendaItem, reason: String, change: (EventOverride) -> EventOverride) {
         val key = item.event.instanceKey
         fun row(override: EventOverride, saving: Boolean) = EventSwitch(
-            on = when {
-                item.switchLocked -> !item.muted
-                override.action != null -> !override.muted
-                else -> !item.defaultSilenced
-            },
+            on = !item.mutedWith(override),
             saving = saving,
             override = override,
         )
@@ -481,6 +483,13 @@ class AlarmRepository(
             ringTimes = emptyList(),
             override = override,
         )
+
+        /** 予定ごとの指定を [override] にした時に、何も鳴らないか */
+        fun mutedWith(override: EventOverride): Boolean {
+            if (lockedByCalendar) return true
+            // NOTE: defaultSilenced は、すべてミュートで外れるアラームを数えない
+            return override.action?.silenced() ?: if (muteAll) restoreSilenced else defaultSilenced
+        }
 
         /** 予定ごとの指定では鳴るようにできない (スイッチを押せなくする) */
         val lockedByCalendar: Boolean get() = calendarOff || accountOff || allDayOff
@@ -1123,6 +1132,9 @@ class AlarmRepository(
         if (booked) onScheduleChanged?.invoke()
         booked
     }
+
+    /** 正確なアラームの許可があるか。予約を断られた時に、許可を確かめてもらうかを決める */
+    fun canScheduleExact(): Boolean = scheduler.canScheduleExact()
 
     /** 行を書いて予約する。onScheduleChanged は呼ばない (呼び出し側がロックを放してから呼ぶ)。予約まで通ったら true */
     private suspend fun writeAdhoc(instance: AlarmInstance): Boolean {

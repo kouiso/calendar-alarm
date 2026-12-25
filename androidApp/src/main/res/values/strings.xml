@@ -303,6 +303,7 @@
     <string name="settings_health_open_permissions">権限の一覧を開く（全部許可・項目ごとに切替）</string>
     <string name="settings_health_test_ring">テストで鳴らす（10秒後）</string>
     <string name="settings_test_ring_pending">10秒後に鳴ります</string>
+    <string name="settings_test_ring_failed">テストを予約できませんでした。もう一度押してください。</string>
     <string name="settings_test_ring_refused">テストを予約できませんでした。許可を確かめてから、もう一度押してください。</string>
     <string name="settings_health_title">鳴動の状態</string>
     <string name="settings_ignore_dnd_hint_off">おやすみモード中は鳴らさず、通知だけ残す</string>
@@ -541,7 +542,7 @@
     <string name="settings_weather_title">天気を出す</string>
     <string name="settings_weather_location_title">天気の地点</string>
     <string name="settings_weather_saved">地点を保存しました</string>
-    <string name="settings_weather_cleared">地点を消しました。天気は出しません。</string>
+    <string name="settings_weather_cleared">地点を消しました。この地点の天気は出しません。</string>
     <string name="settings_weather_header_hint">予定の画面の上に、今日の天気を出します</string>
     <string name="settings_weather_alarm_screen_hint">アラームが鳴っている画面に、天気を出します</string>
     <!-- 予定ごとの鳴る時刻と出どころ (#482) -->

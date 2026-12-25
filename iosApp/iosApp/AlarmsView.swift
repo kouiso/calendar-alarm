@@ -61,6 +61,7 @@ struct AlarmsView: View {
         }
         .sheet(item: $editing) { a in
             AlarmEditView(alarm: a, isNew: editingNew, onSaved: { announceSaved($0) })
+                .showsToast(toast)
         }
         .alert("このアラームを削除する?", isPresented: .constant(deleteTarget != nil), presenting: deleteTarget) { a in
             Button("削除", role: .destructive) {

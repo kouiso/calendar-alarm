@@ -309,6 +309,7 @@
     <string name="settings_health_open_permissions">Open permissions (allow all or one by one)</string>
     <string name="settings_health_test_ring">Test ring (in 10 seconds)</string>
     <string name="settings_test_ring_pending">Rings in 10 seconds</string>
+    <string name="settings_test_ring_failed">Could not schedule the test. Tap again.</string>
     <string name="settings_test_ring_refused">Could not schedule the test. Check the permissions, then tap again.</string>
     <string name="settings_health_title">Ringing status</string>
     <string name="settings_ignore_dnd_hint_off">No ring during Do Not Disturb; only a notification is left</string>
@@ -549,7 +550,7 @@
     <string name="settings_weather_title">Show weather</string>
     <string name="settings_weather_location_title">Weather location</string>
     <string name="settings_weather_saved">Location saved</string>
-    <string name="settings_weather_cleared">Location cleared. Weather is hidden.</string>
+    <string name="settings_weather_cleared">Location cleared. Weather for it is hidden.</string>
     <string name="settings_weather_header_hint">Shows today’s weather at the top of the events screen</string>
     <string name="settings_weather_alarm_screen_hint">Shows the weather on the ringing alarm screen</string>
     <!-- When each event rings and where the time comes from (#482) -->

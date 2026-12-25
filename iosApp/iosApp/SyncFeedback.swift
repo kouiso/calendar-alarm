@@ -103,11 +103,15 @@ struct SyncButton: View {
 @MainActor
 final class ToastCenter: ObservableObject {
     @Published private(set) var text: String?
-    private var hiding: Task<Void, Never>?
+    private(set) var hiding: Task<Void, Never>?
     private let visible: Duration
+    private let wait: (Duration) async throws -> Void
 
     /// 引数は試験の差し替え口。アプリは渡さない
-    init(visible: Duration = .seconds(3)) { self.visible = visible }
+    init(visible: Duration = .seconds(3), wait: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+        self.visible = visible
+        self.wait = wait
+    }
 
     func show(_ message: LocalizedStringResource) { show(text: String(localized: message)) }
 
@@ -118,7 +122,7 @@ final class ToastCenter: ObservableObject {
         hiding?.cancel()
         hiding = Task {
             // WHY: 次の知らせに替わった後、前の知らせの時間切れで消さない
-            guard (try? await Task.sleep(for: visible)) != nil else { return }
+            guard (try? await wait(visible)) != nil else { return }
             text = nil
         }
     }
@@ -139,25 +143,34 @@ struct ToastView: View {
     }
 }
 
+extension View {
+    /// シートの中にも知らせを出す。WHY: 下タブの上の帯は、シートの後ろに隠れたまま消える
+    func showsToast(_ center: ToastCenter) -> some View {
+        overlay(alignment: .bottom) { ToastView(center: center).padding(.bottom, 16) }
+    }
+}
+
 /// 「テストで鳴らす」。押してから鳴るまでの10秒は押せず、待っている事を言葉で出す
 struct TestRingButton: View {
     static let delayMillis: Int64 = 10_000
     static let refusedMessage: LocalizedStringResource = "テストを予約できませんでした。許可を確かめてから、もう一度押してください。"
-    /// 予約できたかを返す
-    let onRing: @MainActor () async -> Bool
-    let onRefused: () -> Void
+    static let failedMessage: LocalizedStringResource = "テストを予約できませんでした。もう一度押してください。"
+    let onRing: @MainActor () async -> Engine.TimerBooking
+    /// 予約できなかった時に、出す言葉を渡す
+    let onRefused: (LocalizedStringResource) -> Void
     // WHY: 別のタブへ移ると設定の画面は作り直される。@State だと、待っている間でも戻れば押せてしまう
     @SceneStorage("testRingAtMillis") private var ringAtMillis = 0.0
 
     var body: some View {
         let waiting = ringAtMillis != 0
         Button {
-            ringAtMillis = Double(Engine.nowMillis + Self.delayMillis)
+            let mine = Double(Engine.nowMillis + Self.delayMillis)
+            ringAtMillis = mine
             Task {
-                if await onRing() { return }
+                guard let message = Self.message(for: await onRing()) else { return }
                 // WHY: 予約できないまま「10秒後に鳴ります」と出し続けると、鳴らない理由を探せない
-                ringAtMillis = 0
-                onRefused()
+                ringAtMillis = Self.afterRefusal(waitingFor: ringAtMillis, refused: mine)
+                onRefused(message)
             }
         } label: {
             HStack {
@@ -176,4 +189,16 @@ struct TestRingButton: View {
             ringAtMillis = 0
         }
     }
+
+    /// 予約できなかった時に出す言葉。予約できた時は nil
+    static func message(for booking: Engine.TimerBooking) -> LocalizedStringResource? {
+        switch booking {
+        case .booked: return nil
+        case .refusedForPermission: return refusedMessage
+        case .failed: return failedMessage
+        }
+    }
+
+    /// [refused] の回を断られた後の印。遅れて断られた前の回は、押し直した後の回 [current] の待ちを消さない
+    static func afterRefusal(waitingFor current: Double, refused: Double) -> Double { current == refused ? 0 : current }
 }

@@ -25,6 +25,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withStarted
 import com.calendaralarm.R
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.EventSwitchTrouble
@@ -64,11 +67,15 @@ private class Notice(
     override val duration = if (actionLabel == null) SnackbarDuration.Short else SnackbarDuration.Long
 }
 
-/** [notice] を出し、画面に出た時に [onShown] を呼ぶ。前の知らせがあれば、消えるまで待ってから出る */
-private suspend fun SnackbarHostState.show(notice: Notice, onShown: () -> Unit): SnackbarResult = coroutineScope {
+/**
+ * [notice] を出す。前の知らせがあれば、消えるまで待ってから出る。
+ * 画面に出た時に [claim] を呼び、false ならすぐ下げる (並んでいるもう1つの画面が先に出した)
+ */
+private suspend fun SnackbarHostState.show(notice: Notice, screen: LifecycleOwner, claim: () -> Boolean): SnackbarResult = coroutineScope {
     val watching = launch {
-        snapshotFlow { currentSnackbarData?.visuals }.first { it === notice }
-        onShown()
+        val shown = snapshotFlow { currentSnackbarData }.first { it?.visuals === notice }
+        // WHY: 画面がホームの後ろにいる間も順番は進む。見えていないのに「知らせた」にすると、そのまま閉じた時に失われる
+        screen.withStarted { if (!claim()) shown?.dismiss() }
     }
     try {
         showSnackbar(notice)
@@ -124,6 +131,7 @@ internal fun ManualSyncSnackbarEffect(
 ) {
     val status by repository.manualSync.collectAsState()
     val context = LocalContext.current
+    val screen = LocalLifecycleOwner.current
     val fixPermission by rememberUpdatedState(onFixPermission)
     // WHY: 出ている途中で画面が回転すると知らせごと消える。回転でだけ引き継がれるここに、出し始めた時刻を残して出し直す
     var showingSince by rememberSaveable { mutableStateOf(0L) }
@@ -137,7 +145,9 @@ internal fun ManualSyncSnackbarEffect(
         }
         val message = manualSyncMessageRes(status) ?: return@LaunchedEffect
         val finishedAt = status.finishedAtMillis ?: return@LaunchedEffect
-        if (!repository.claimManualSyncNotice(finishedAt) && !shouldReshow(showingSince)) return@LaunchedEffect
+        // WHY: 「知らせた」は画面に出た時に付ける。ここで付けると、順番を待つ間に画面を閉じた時に失われる
+        val reshow = shouldReshow(showingSince)
+        if (repository.manualSyncTold(finishedAt) && !reshow) return@LaunchedEffect
         showingSince = QUEUED
         val needsPermission = status.phase == Phase.NO_CALENDAR_PERMISSION ||
             status.phase == Phase.REFUSED && status.refusedForPermission
@@ -146,8 +156,9 @@ internal fun ManualSyncSnackbarEffect(
             status.phase == Phase.DONE -> null
             else -> R.string.sync_failed_action
         }
-        val answer = host.show(Notice(context.getString(message), action?.let(context::getString))) {
+        val answer = host.show(Notice(context.getString(message), action?.let(context::getString)), screen) {
             showingSince = SystemClock.elapsedRealtime()
+            repository.claimManualSyncNotice(finishedAt) || reshow
         }
         showingSince = 0L
         if (answer != SnackbarResult.ActionPerformed) return@LaunchedEffect
@@ -167,7 +178,9 @@ internal suspend fun scheduleTestRing(
     )
     if (booked) return
     onRefused()
-    snackbar?.showSnackbar(context.getString(R.string.settings_test_ring_refused))
+    // WHY: 許可のせいでない時に許可を確かめさせると、直らない所を探し続ける
+    val message = if (repository.canScheduleExact()) R.string.settings_test_ring_failed else R.string.settings_test_ring_refused
+    snackbar?.showSnackbar(context.getString(message))
 }
 
 /** 予定ごとの変更が最後まで済まなかった時に知らせる。保存できたのに予約が前のままなら、その場で直しに行ける */
@@ -175,19 +188,22 @@ internal suspend fun scheduleTestRing(
 internal fun EventSwitchSnackbarEffect(repository: AlarmRepository, host: SnackbarHostState, onFixPermission: () -> Unit) {
     val latest by repository.eventSwitchNotice.collectAsState()
     val context = LocalContext.current
+    val screen = LocalLifecycleOwner.current
     val fixPermission by rememberUpdatedState(onFixPermission)
     var showingSince by rememberSaveable { mutableStateOf(0L) }
     LaunchedEffect(latest, host) {
         val notice = latest ?: return@LaunchedEffect
-        if (!repository.claimEventSwitchNotice(notice) && !shouldReshow(showingSince)) return@LaunchedEffect
+        val reshow = shouldReshow(showingSince)
+        if (repository.eventSwitchTold(notice) && !reshow) return@LaunchedEffect
         showingSince = QUEUED
         val (message, action) = when (notice.trouble) {
             EventSwitchTrouble.NOT_SAVED -> R.string.agenda_switch_failed to null
             EventSwitchTrouble.NOT_BOOKED -> R.string.agenda_switch_not_booked to R.string.sync_failed_action
             EventSwitchTrouble.NO_CALENDAR_PERMISSION -> R.string.agenda_switch_not_booked to R.string.sync_no_permission_action
         }
-        val answer = host.show(Notice(context.getString(message), action?.let(context::getString))) {
+        val answer = host.show(Notice(context.getString(message), action?.let(context::getString)), screen) {
             showingSince = SystemClock.elapsedRealtime()
+            repository.claimEventSwitchNotice(notice) || reshow
         }
         showingSince = 0L
         if (answer != SnackbarResult.ActionPerformed) return@LaunchedEffect

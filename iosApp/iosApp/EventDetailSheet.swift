@@ -63,8 +63,7 @@ struct EventDetailSheet: View {
                 }
             }
         }
-        // WHY: 下タブの上の帯は、このシートの後ろに隠れる
-        .overlay(alignment: .bottom) { ToastView(center: toast).padding(.bottom, 16) }
+        .showsToast(toast)
         .presentationDetents([.medium, .large])
     }
 

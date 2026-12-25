@@ -122,14 +122,30 @@ final class ManualSyncTests: XCTestCase {
         XCTAssertEqual(toast.text, "明日 7:00 に鳴ります")
     }
 
-    func testLaterToastIsNotHiddenByTheEarlierOne() async throws {
-        let toast = ToastCenter(visible: .milliseconds(400))
+    /// 前の知らせの時間切れは、次の知らせに替わった後に来る
+    func testLaterToastIsNotHiddenByTheEarlierOne() async {
+        var timeouts: [CheckedContinuation<Void, Never>] = []
+        let toast = ToastCenter(wait: { _ in
+            await withCheckedContinuation { timeouts.append($0) }
+            try Task.checkCancellation()
+        })
         toast.show("地点を保存しました")
-        try await Task.sleep(for: .milliseconds(250))
+        let first = toast.hiding
+        while timeouts.isEmpty { await Task.yield() }
         toast.show("取り込み直しました。変更はありません。")
-        try await Task.sleep(for: .milliseconds(250))
+        let second = toast.hiding
+        while timeouts.count < 2 { await Task.yield() }
+        timeouts[0].resume()
+        await first?.value
         XCTAssertEqual(toast.text, String(localized: "取り込み直しました。変更はありません。"))
-        try await Task.sleep(for: .milliseconds(400))
+        timeouts[1].resume()
+        await second?.value
         XCTAssertNil(toast.text)
+    }
+
+    /// 予約がとても遅い時は、押せるようになった後に前の回の答えが返る
+    func testRefusalOfAnEarlierPressKeepsTheLaterOneWaiting() {
+        XCTAssertEqual(TestRingButton.afterRefusal(waitingFor: 200, refused: 100), 200)
+        XCTAssertEqual(TestRingButton.afterRefusal(waitingFor: 200, refused: 200), 0)
     }
 }

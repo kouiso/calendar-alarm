@@ -1,9 +1,14 @@
 package com.calendaralarm
 
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
@@ -17,7 +22,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import com.calendaralarm.shared.model.AlarmState
+import com.calendaralarm.data.db.EventOverrideEntity
 import com.calendaralarm.shared.model.EventAction
+import com.calendaralarm.shared.model.EventOverride
+import com.calendaralarm.ui.EventSwitchSnackbarEffect
+import com.calendaralarm.ui.ManualSyncSnackbarEffect
+import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -343,6 +353,122 @@ class AgendaSwitchOptimisticTest : MainScaffoldTestBase() {
         ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
         reopen(rotated = true)
         waitFor(hasText(notBooked))
+    }
+
+    private val unreadable = hasText("カレンダーを読めませんでした。前の予約はそのままです。")
+
+    /** 取り込み直しの結果が出ていて、「反映できていません」が順番を待っている所まで進める */
+    private fun queueNotBooked() {
+        showRow()
+        MeetingProvider.broken = true
+        compose.onNode(hasContentDescription(activity.getString(R.string.sync_now))).performClick()
+        waitFor(unreadable)
+        row().performClick()
+        compose.waitUntil(5_000) { repository.eventSwitchNotice.value != null }
+        compose.waitForIdle()
+        assertEquals("前の知らせが出ている間は待つ", 0, count(hasText(notBooked)))
+    }
+
+    @Test
+    fun `並んで待っている間に画面を閉じても、開き直した時に知らせる`() {
+        queueNotBooked()
+        reopen()
+        waitFor(hasText(notBooked))
+        assertEquals("出し終えた結果は出し直さない", 0, count(unreadable))
+        reopen()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertEquals("1回だけ", 0, count(hasText(notBooked)))
+    }
+
+    @Test
+    fun `画面を見ていない間に順番が来た知らせは、開き直した時に出す`() {
+        queueNotBooked()
+        goHome()
+        compose.mainClock.advanceTimeBy(15_000)
+        compose.waitForIdle()
+        reopen()
+        waitFor(hasText(notBooked))
+    }
+
+    @Test
+    fun `取り込み直しの結果も、待っている間に閉じたら開き直した時に知らせる`() {
+        showRow()
+        MeetingProvider.broken = true
+        row().performClick()
+        waitFor(hasText(notBooked))
+        compose.onNode(hasContentDescription(activity.getString(R.string.sync_now))).performClick()
+        compose.waitUntil(5_000) {
+            compose.settle()
+            repository.manualSync.value.finishedAtMillis != null
+        }
+        // NOTE: 結果が画面へ届いて、順番待ちに並ぶまで回す
+        repeat(3) { compose.settle() }
+        assertEquals("前の知らせが出ている間は待つ", 0, count(unreadable))
+        reopen()
+        waitFor(unreadable)
+        assertEquals("出し終えた知らせは出し直さない", 0, count(hasText(notBooked)))
+    }
+
+    @Test
+    fun `画面が2つ並んでいても、1つの結果は片方だけに出す`() {
+        showRow()
+        repository.afterResyncReadForTest = { error("database is down") }
+        activity.setContent {
+            CalendarAlarmTheme(darkTheme = false) {
+                Column {
+                    repeat(2) {
+                        val host = remember { SnackbarHostState() }
+                        EventSwitchSnackbarEffect(repository, host, onFixPermission = {})
+                        ManualSyncSnackbarEffect(repository, host, onFixPermission = {})
+                        SnackbarHost(host)
+                    }
+                }
+            }
+        }
+        repository.requestEventSwitch(runBlocking { repository.upcomingEvents().single() }, on = false)
+        waitFor(hasText(notBooked))
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertEquals(1, count(hasText(notBooked)))
+        compose.mainClock.advanceTimeBy(15_000)
+        compose.waitForIdle()
+        repository.requestManualSync()
+        val failed = hasText("取り込み直せませんでした。もう一度押してください。")
+        waitFor(failed)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertEquals(1, count(failed))
+    }
+
+    /** すべてミュート中に [chosen] を選んだ直後の行の値が、読み直した後の値と同じで [on] になる */
+    private fun assertMutedRow(default: EventAction, saved: EventAction?, chosen: EventOverride, on: Boolean) {
+        runBlocking {
+            settings.setDefaultStartAction(default)
+            settings.setMuteAll(true)
+            val key = repository.upcomingEvents().single().event.instanceKey
+            db.eventOverrides().upsert(EventOverrideEntity(key, saved?.name, null))
+        }
+        val item = runBlocking { repository.upcomingEvents().single() }
+        repository.requestEventOverride(item, chosen)
+        assertEquals("$default/$saved/$chosen", on, repository.eventSwitches.value.rows.values.single().on)
+        compose.waitUntil(5_000) {
+            compose.settle()
+            repository.eventSwitches.value.rows.isEmpty()
+        }
+        assertEquals("読み直した後", on, !runBlocking { repository.upcomingEvents().single() }.muted)
+    }
+
+    @Test
+    fun `すべてミュート中に詳細で選んだ直後も、鳴るかは読み直した後と同じに見せる`() {
+        showRow()
+        val minutes = EventOverride(minutesBefore = 30)
+        assertMutedRow(EventAction.NOTIFY, EventAction.ALARM, minutes, on = false)
+        assertMutedRow(EventAction.NOTIFY, null, minutes, on = true)
+        assertMutedRow(EventAction.ALARM, EventAction.NOTIFY, minutes, on = true)
+        assertMutedRow(EventAction.ALARM, null, minutes, on = false)
+        assertMutedRow(EventAction.ALARM, null, EventOverride(action = EventAction.NOTIFY), on = true)
+        assertMutedRow(EventAction.ALARM, EventAction.NOTIFY, EventOverride(action = EventAction.MUTE), on = false)
     }
 
     @Test

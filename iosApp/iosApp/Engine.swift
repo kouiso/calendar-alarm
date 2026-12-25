@@ -745,9 +745,21 @@ final class Engine: ObservableObject {
                 refusedForPermission = refusedForPermission || Self.isMissingPermission(error)
             }
         }
-        // WHY: アラームから通知のみに変えた回は、枠を1つ空ける。時刻の順のままだと、それより早い枠待ちがこの回では入らない。
-        // ほかの通知は枠に関わらないので、過ぎた時刻のアラームより先には回さない
-        for inst in plan.toSchedule where silenced.contains(inst.id) && !settledMeanwhile(inst.id) {
+        /// NOTE: 過ぎた時刻の依頼は、OS が受け付けても届かない。待つ間に過ぎた回はその場で出す
+        func bookFutureNotification(_ inst: AlarmInstanceDTO) async {
+            await bookNotification(inst, atMillis: inst.triggerAtMillis > clockMillis() ? inst.triggerAtMillis : nil)
+        }
+        // 未来分は時刻順 (スヌーズ子を最優先)
+        let future = plan.toSchedule
+            .filter { !fireNowIds.contains($0.id) && !silenced.contains($0.id) && $0.triggerAtMillis > now }
+            .sorted { ($0.snoozeSeq > 0 ? Int64.min : $0.triggerAtMillis) < ($1.snoozeSeq > 0 ? Int64.min : $1.triggerAtMillis) }
+        // WHY: アラームから通知のみに変えた回は、枠を1つ空ける。時刻の順のままだと、それより早い枠待ちがこの回では入らない
+        // WHY: OS の通知の枠があふれると、遠い物から捨てられる。アラームを消した後で早い通知を入れると、替わりの通知が捨てられて
+        // 何も鳴らない。ほかの通知を先に全部入れ、変えた回は早い順に直す。変えた回が無ければ、過ぎた時刻のアラームを待たせない
+        let notifiedFirst = silenced.isEmpty ? [] : future.filter { $0.delivery == EventAction.notify.rawValue }
+        for inst in notifiedFirst where !settledMeanwhile(inst.id) { await bookFutureNotification(inst) }
+        let switched = plan.toSchedule.filter { silenced.contains($0.id) }.sorted { $0.triggerAtMillis < $1.triggerAtMillis }
+        for inst in switched where !settledMeanwhile(inst.id) {
             await bookNotification(inst, atMillis: inst.triggerAtMillis)
         }
 
@@ -793,19 +805,15 @@ final class Engine: ObservableObject {
             }
         }
 
-        // 未来分を時刻順に capacity まで予約 (スヌーズ子を最優先)
-        let future = plan.toSchedule
-            .filter { !fireNowIds.contains($0.id) && !silenced.contains($0.id) && $0.triggerAtMillis > now }
-            .sorted { ($0.snoozeSeq > 0 ? Int64.min : $0.triggerAtMillis) < ($1.snoozeSeq > 0 ? Int64.min : $1.triggerAtMillis) }
+        // 未来分を時刻順に capacity まで予約
         var waiting: [AlarmInstanceDTO] = []
         var refused: [AlarmInstanceDTO] = []
         for inst in future where !settledMeanwhile(inst.id) {
             if inst.delivery == EventAction.notify.rawValue {
                 // NOTIFY は AlarmKit 枠を消費せず UN 通知として時刻指定で予約する。
                 // 発火時にアプリ側のコールバックは要らない — 記録は発火済み扱いで残し、
-                // 展開が同 id を再生しても terminalIds が蘇生を防ぐ。
-                // NOTE: 過ぎた時刻の依頼は、OS が受け付けても届かない。待つ間に過ぎた回はその場で出す
-                await bookNotification(inst, atMillis: inst.triggerAtMillis > clockMillis() ? inst.triggerAtMillis : nil)
+                // 展開が同 id を再生しても terminalIds が蘇生を防ぐ
+                if silenced.isEmpty { await bookFutureNotification(inst) }
                 continue
             }
             // NOTE: 時刻だけ変わった予約は OS の中で置き換わり、枠は増えない。待たせると前の時刻で鳴る
@@ -1427,11 +1435,18 @@ final class Engine: ObservableObject {
 
     // MARK: - タイマー
 
+    /// タイマーを予約した結果。許可のせいで断られた時だけ、許可を確かめてもらう
+    enum TimerBooking { case booked, refusedForPermission, failed }
+
     /// 予約できたかを返す。診断画面のテストが、失敗したのに「10秒後に鳴ります」と出さないため
     @discardableResult
     func scheduleTimer(durationMillis: Int64, label: String) async -> Bool {
+        await bookTimer(durationMillis: durationMillis, label: label) == .booked
+    }
+
+    func bookTimer(durationMillis: Int64, label: String) async -> TimerBooking {
         // WHY: 読めない間に予約すると、アプリに行が残らず、鳴る前に画面から取り消せないタイマーになる
-        guard store.loadIfUnread() else { return false }
+        guard store.loadIfUnread() else { return .failed }
         let inst = AlarmInstanceDTO(
             id: "tm:\(Self.nowMillis)",
             triggerAtMillis: Self.nowMillis + durationMillis,
@@ -1446,10 +1461,10 @@ final class Engine: ObservableObject {
             if lacksReservationWatch {
                 Task { await self.runExclusively { await self.bookReservationWatchIfLacking() } }
             }
-            return true
+            return .booked
         } catch {
             store.audit("SCHEDULE_ERR", "timer: \(error.localizedDescription)")
-            return false
+            return Self.isMissingPermission(error) ? .refusedForPermission : .failed
         }
     }
 

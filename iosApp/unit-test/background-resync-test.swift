@@ -610,9 +610,10 @@ final class BackgroundResyncRunTests: XCTestCase {
             engine.store.putScheduled(ScheduledRecord(
                 instance: AlarmInstanceDTO(id: id, triggerAtMillis: at, title: id, kind: "TIMER"), state: .pending))
         }
-        center.whileListing = { [center] in
-            if center?.pending.contains("notify-ev:\(key):b0") == true { time += 20_000 }
-        }
+        let first = CalendarEventDTO(id: "e3", calendarId: "c1", title: "体操", startMillis: time + 8_000, endMillis: time + 3_600_000, allDay: false)
+        calendar.eventsToReturn.append(first)
+        engine.store.updateOverride(instanceKey: first.instanceKey) { $0.action = EventAction.notify.rawValue }
+        center.afterSubmit = { if $0.identifier == "notify-ev:\(first.instanceKey):b0" { time += 20_000 } }
         _ = await change(key, to: .notify)
         XCTAssertGreaterThan(fake.bookedAtMillis["tm:due"] ?? 0, time)
         XCTAssertGreaterThan(fake.bookedAtMillis["tm:soon"] ?? 0, time)
@@ -651,6 +652,34 @@ final class BackgroundResyncRunTests: XCTestCase {
         let accepted = await change(key, to: .notify)
         XCTAssertTrue(accepted)
         XCTAssertEqual(fake.booked, [])
+    }
+
+    /// 先にアラームを消した後で早い通知を入れると、OS は入れたばかりの遠い通知を捨て、その回は何も鳴らない
+    func testSwitchedAlarmIsNotLostToAnEarlierNotificationOfTheSameResync() async throws {
+        for earlierWasAlarm in [false, true] {
+            let key = addEvent(.alarm)
+            let id = "ev:\(key):b0"
+            _ = await manualStatus()
+            center.pending = (0..<63).map { "other-\($0)" }
+            center.afterSubmit = { [center] _ in
+                guard let center, center.pending.count > 64 else { return }
+                center.pending.removeAll { $0 == "notify-\(id)" }
+            }
+            let start = try XCTUnwrap(calendar.eventsToReturn.first).startMillis - 3_600_000
+            let earlier = CalendarEventDTO(id: "e0", calendarId: "c1", title: "朝会", startMillis: start, endMillis: start + 60_000, allDay: false)
+            calendar.eventsToReturn.append(earlier)
+            if earlierWasAlarm { _ = await manualStatus() }
+            engine.store.updateOverride(instanceKey: earlier.instanceKey) { $0.action = EventAction.notify.rawValue }
+            _ = await change(key, to: .notify)
+            XCTAssertTrue(center.pending.contains("notify-ev:\(earlier.instanceKey):b0"))
+            XCTAssertTrue(center.pending.contains("notify-\(id)") || fake.booked.contains(id), "通知もアラームも無い")
+
+            center.afterSubmit = nil
+            center.pending = []
+            for row in engine.store.state.scheduled.keys { engine.store.removeScheduled(row) }
+            engine.store.removeOverride(instanceKey: earlier.instanceKey)
+            fake.booked = []
+        }
     }
 
     /// 一覧を取れない時は、通知が入ったと確かめられない。鳴る方を残し、通知は下げる
@@ -813,6 +842,12 @@ final class BackgroundResyncRunTests: XCTestCase {
         await asker.ringTest(engine: engine, toast: toast)
         XCTAssertFalse(asker.showReady)
         XCTAssertEqual(toast.text, String(localized: TestRingButton.refusedMessage))
+
+        // 許可のせいでない時に許可を確かめさせると、直らない所を探し続ける
+        struct Broken: Error {}
+        fake.refusal = Broken()
+        await asker.ringTest(engine: engine, toast: toast)
+        XCTAssertEqual(toast.text, String(localized: TestRingButton.failedMessage))
 
         toast.dismiss()
         asker.showReady = true

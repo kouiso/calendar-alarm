@@ -17,6 +17,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.datastore.preferences.core.edit
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
@@ -149,7 +150,9 @@ abstract class MainScaffoldTestBase {
     /** 画面を閉じて、同じプロセスのまま開き直す。[rotated] なら画面の回転と同じく、画面の状態を引き継ぐ */
     protected fun reopen(rotated: Boolean = false) {
         val state = Bundle()
-        checkNotNull(controller).pause().stop().saveInstanceState(state).destroy()
+        val shown = checkNotNull(controller)
+        if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) shown.pause().stop()
+        shown.saveInstanceState(state).destroy()
         open(state.takeIf { rotated }, dark = false)
     }
 
@@ -165,6 +168,11 @@ abstract class MainScaffoldTestBase {
             }
         }
         waitFor(hasContentDescription(activity.getString(R.string.sync_now)))
+    }
+
+    /** ホームへ出た時と同じ。画面は壊れずに残る */
+    protected fun goHome() {
+        checkNotNull(controller).pause().stop()
     }
 
     /** 設定の画面へ行って戻った時と同じ */

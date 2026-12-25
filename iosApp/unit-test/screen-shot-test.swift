@@ -194,7 +194,8 @@ final class ScreenShotTests: XCTestCase {
             ("refused", "予約できなかったアラームがあります。"),
             ("refused-permission", "予約できなかったアラームがあります。許可を確かめてください。"), ("no-permission", "カレンダーの許可が無いので、予定を取り込めません。"),
             ("slow", "取り込みに時間がかかっています。終わったら知らせます。"),
-            ("test-ring-refused", TestRingButton.refusedMessage),
+            ("test-ring-refused", TestRingButton.refusedMessage), ("test-ring-failed", TestRingButton.failedMessage),
+            ("weather-cleared", "地点を消しました。この地点の天気は出しません。"),
         ]
         for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
             try await shoot("agenda-sync-idle-\(suffix)", AgendaView(), width: 320, style: style)
@@ -206,6 +207,9 @@ final class ScreenShotTests: XCTestCase {
                     "toast-\(state)-large-text-\(suffix)",
                     ToastView(center: toast).dynamicTypeSize(.accessibility2), width: 320, height: 320, style: style)
             }
+            let overSheet = ToastCenter(visible: .seconds(60))
+            overSheet.show("取り込み直しました。変更はありません。")
+            try await shoot("toast-over-sheet-\(suffix)", TitleCodesSheet().showsToast(overSheet), width: 320, style: style)
             for phase in [ManualSyncStatus.Phase.idle, .running] {
                 try await shoot(
                     "sync-button-\(phase)-\(suffix)", SyncButton(status: ManualSyncStatus(phase: phase)) {},

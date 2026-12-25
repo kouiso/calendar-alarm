@@ -1398,6 +1398,16 @@
         }
       }
     },
+    "テストを予約できませんでした。もう一度押してください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not schedule the test. Tap again."
+          }
+        }
+      }
+    },
     "地点を保存しました": {
       "localizations": {
         "en": {
@@ -1408,12 +1418,12 @@
         }
       }
     },
-    "地点を消しました。天気は出しません。": {
+    "地点を消しました。この地点の天気は出しません。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Location cleared. Weather is hidden."
+            "value": "Location cleared. Weather for it is hidden."
           }
         }
       }

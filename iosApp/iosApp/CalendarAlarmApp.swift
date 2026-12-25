@@ -242,6 +242,7 @@ struct RootView: View {
             PermissionAskSheet(permission: p, retry: asker.isRetry(p), needsSettings: permissions.states[p] == .denied) { action in
                 Task { await asker.handle(action, for: p, center: permissions, engine: engine) }
             }
+            .showsToast(toast)
             .presentationDetents([.medium])
         }
         .sheet(isPresented: Binding(
@@ -253,6 +254,7 @@ struct RootView: View {
             } onClose: {
                 asker.showReady = false
             }
+            .showsToast(toast)
             .presentationDetents([.medium])
         }
         .task { await asker.advance(center: permissions, engine: engine) }
@@ -270,6 +272,7 @@ struct RootView: View {
         ) {
             if let text = mailImportText {
                 MailImportSheet(rawText: text) { _ in mailImportText = nil }
+                    .showsToast(toast)
             }
         }
     }

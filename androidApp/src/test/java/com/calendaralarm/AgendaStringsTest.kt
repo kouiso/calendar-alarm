@@ -47,7 +47,7 @@ class AgendaStringsTest {
         Text(R.string.agenda_switch_not_booked, "変更は保存しましたが、アラームに反映できていません。"),
         Text(R.string.settings_test_ring_pending, "10秒後に鳴ります"),
         Text(R.string.settings_weather_saved, "地点を保存しました"),
-        Text(R.string.settings_weather_cleared, "地点を消しました。天気は出しません。"),
+        Text(R.string.settings_weather_cleared, "地点を消しました。この地点の天気は出しません。"),
         Text(R.string.settings_background_failed, "画像を読み込めませんでした"),
         Text(R.string.trouble_rechecked, "点検し直しました"),
         Text(R.string.sync_now, "予定を取り込み直す"),

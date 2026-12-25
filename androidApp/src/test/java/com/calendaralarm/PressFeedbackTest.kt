@@ -26,12 +26,16 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.app.ActivityOptionsCompat
+import androidx.datastore.preferences.core.edit
+import com.calendaralarm.data.settingsDataStore
 import com.calendaralarm.ui.AiRunLabel
 import com.calendaralarm.ui.LocalAppSnackbar
 import com.calendaralarm.ui.TroubleshootingScreen
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -70,7 +74,29 @@ class PressFeedbackTest : MainScaffoldTestBase() {
         assertEquals("東京", runBlocking { settings.flow.first().weatherLocation })
         compose.mainClock.advanceTimeBy(6_000)
         saveLocation(" ")
-        waitFor(hasText("地点を消しました。天気は出しません。"))
+        waitFor(hasText("地点を消しました。この地点の天気は出しません。"))
+    }
+
+    @Test
+    fun `天気の地点を保存している間に欄を書き替えても、押した時の地点を保存して知らせる`() {
+        openSettings()
+        val hold = CompletableDeferred<Unit>()
+        val holding = CompletableDeferred<Unit>()
+        // NOTE: 設定の書き込みは1つずつ進む。先の書き込みを止めて、保存を待たせる
+        scope.launch {
+            context.settingsDataStore.edit {
+                holding.complete(Unit)
+                hold.await()
+            }
+        }
+        compose.waitUntil(5_000) { holding.isCompleted }
+        saveLocation("東京")
+        compose.waitForIdle()
+        compose.onNode(location).performTextReplacement("")
+        compose.waitForIdle()
+        hold.complete(Unit)
+        waitFor(hasText("地点を保存しました"))
+        assertEquals("東京", runBlocking { settings.flow.first().weatherLocation })
     }
 
     @Test
