@@ -108,6 +108,8 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             all {
+                // WHY: Gradle の既定の 512MB では、Robolectric で画面を描く試験が増えて OutOfMemoryError になる
+                it.maxHeapSize = "2g"
                 // このマシンの egress は repo.maven.apache.org が 429 を返すため GCS ミラーへ
                 it.systemProperty(
                     "robolectric.dependency.repo.url",
