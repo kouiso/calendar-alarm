@@ -14,9 +14,10 @@ final class SettingsChipsWrapTests: XCTestCase {
             .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
     }
 
-    /// NOTE: 字の幅が試験を流す端末の言語で変わらないよう、訳の表に無い短い字を札にする
+    /// NOTE: 字の幅が試験を流す端末の言語で変わらないよう、訳の表に無い短い字を札にする。
+    /// 1行の HStack に戻ると、札の中が2行に潰れる (札1枚の約1.6倍の高さ) ので、札2行と間 6pt の高さと合わない
     private func plainChips(_ items: [Int]) -> some View {
-        Chips(items: items, current: -1, onSelect: { _ in }, label: { _ in "chip label" })
+        Chips(items: items, current: -1, onSelect: { _ in }, label: { _ in "chip chip" })
     }
 
     private func minuteChips(_ language: String) -> some View {
@@ -28,20 +29,20 @@ final class SettingsChipsWrapTests: XCTestCase {
     func testSixChipsWrapWithinTheWidth() {
         let six = size(plainChips(minutes))
         XCTAssertLessThanOrEqual(six.width, width + 1)
-        XCTAssertGreaterThan(six.height, size(plainChips([0, 5])).height * 1.5)
+        XCTAssertEqual(six.height, size(plainChips([5])).height * 2 + 6, accuracy: 1)
     }
 
     func testThreeChipsStayOnOneRow() {
-        XCTAssertEqual(size(plainChips([5, 10, 15])).height, size(plainChips([0, 5])).height, accuracy: 1)
+        XCTAssertEqual(size(plainChips([5, 10, 15])).height, size(plainChips([5])).height, accuracy: 1)
     }
 
     func testMultiChipsWrapWithinTheWidth() {
         func chips(_ items: [Int]) -> some View {
-            MultiChips(items: items, isOn: { _ in true }, onToggle: { _ in }, label: { _ in "chip label" })
+            MultiChips(items: items, isOn: { _ in true }, onToggle: { _ in }, label: { _ in "chip chip" })
         }
         let six = size(chips(minutes))
         XCTAssertLessThanOrEqual(six.width, width + 1)
-        XCTAssertGreaterThan(six.height, size(chips([0, 5])).height * 1.5)
+        XCTAssertEqual(six.height, size(chips([5])).height * 2 + 6, accuracy: 1)
     }
 
     func testChipsStayInsideTheWidthInBothLanguagesAndLargeText() {
