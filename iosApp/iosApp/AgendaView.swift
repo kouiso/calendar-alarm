@@ -274,7 +274,6 @@ struct WeatherHeaderRow: View {
 // MARK: - 部品
 
 /// 予定画面の次のアラーム欄 (#51 PR2 で小さくした): タイトルと時刻を1段に、下に鳴動の状態を1行。
-/// アラーム一覧の大きい欄 (NextAlarmBanner) はそのまま
 struct AgendaNextAlarmCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let instance: AlarmInstanceDTO?
@@ -415,39 +414,6 @@ struct RingStatusSummary {
         case .noAlarm: return String(localized: "予約中のアラームはありません")
         case .ready: return String(localized: "鳴る準備ができています")
         }
-    }
-}
-
-/// Night UI hero card: accent-soft 背景 r28 + Outfit 64 時刻 + ドット+タイトル
-struct NextAlarmBanner: View {
-    // WHY: 渡される値は変わらないので、読んでおかないと 12/24時間を切り替えて戻った時に描き直されない
-    @Environment(\.locale) private var locale
-    let instance: AlarmInstanceDTO
-    let accent: Color
-    var body: some View {
-        let _ = locale
-        VStack(alignment: .leading, spacing: 6) {
-            Text("次のアラーム")
-                .font(NightTheme.font(12, weight: .semibold))
-                .tracking(1)
-                .foregroundStyle(accent)
-            Text(DateText.string(.time, millis: instance.triggerAtMillis))
-                .font(NightTheme.numFont(64, weight: .light))
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .tracking(-2)
-                .foregroundStyle(NightTheme.onNight)
-            HStack(spacing: 8) {
-                Circle().fill(accent).frame(width: 8, height: 8)
-                Text(instance.title)
-                    .font(NightTheme.font(15))
-                    .foregroundStyle(NightTheme.muted)
-                    .lineLimit(1)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 22).padding(.vertical, 18)
-        .background(accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 28))
     }
 }
 

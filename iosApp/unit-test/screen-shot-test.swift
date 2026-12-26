@@ -570,6 +570,26 @@ final class ScreenShotTests: XCTestCase {
         }
     }
 
+    /// 板のアラームのタブと編集の列 (#341)
+    func testAlarmsBoardColumns() async throws {
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("board-alarms-empty-\(suffix)", AlarmsView(), width: 360, height: 740, style: style)
+        }
+        let weekdays: Set<String> = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
+        let wake = StandaloneAlarmDTO(hour: 7, minute: 0, daysOfWeek: weekdays, label: "起床", repeatMode: "WEEKLY")
+        var trash = StandaloneAlarmDTO(hour: 8, minute: 30, daysOfWeek: ["TUESDAY", "FRIDAY"], label: "ゴミ出し", repeatMode: "WEEKLY")
+        trash.exceptions = [AlarmEditView.dateKey(Date().addingTimeInterval(20 * 86_400))]
+        let pill = StandaloneAlarmDTO(enabled: false, hour: 22, minute: 30, label: "薬", repeatMode: "ONCE")
+        for alarm in [wake, trash, pill] { _ = engine.store.upsertAlarm(alarm) }
+        await engine.resync(reason: "screen shot")
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("board-alarms-\(suffix)", AlarmsView(), width: 360, height: 740, style: style)
+            try await shoot("board-alarm-edit-\(suffix)", AlarmEditView(alarm: trash, isNew: false), width: 360, height: 740, style: style)
+            try await shoot("board-alarm-edit-end-\(suffix)", AlarmEditView(alarm: trash, isNew: false),
+                            width: 360, height: 740, style: style, scrolledToEnd: true)
+        }
+    }
+
     func testSettingsThemeMark() async throws {
         for theme in ["default", "indigo"] {
             engine.store.setThemeId(theme)

@@ -648,6 +648,16 @@
         }
       }
     },
+    "アラーム追加": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add alarm"
+          }
+        }
+      }
+    },
     "アラーム（鳴らし方）": {
       "localizations": {
         "en": {
@@ -1200,6 +1210,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Skip dates"
+          }
+        }
+      }
+    },
+    "休止日を足す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a skipped date"
           }
         }
       }
@@ -1830,6 +1850,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Next tomorrow %@"
+          }
+        }
+      }
+    },
+    "次のアラーム %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next alarm %@ %@"
           }
         }
       }

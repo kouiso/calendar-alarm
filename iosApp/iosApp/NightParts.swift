@@ -96,6 +96,57 @@ struct NightPageTitle: View {
     }
 }
 
+/// 板 .card: 1つのまとまりの面
+struct NightCard<Content: View>: View {
+    var padding = EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16)
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(padding)
+            .background(NightTheme.nightSurface, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(NightTheme.hair, lineWidth: 1))
+    }
+}
+
+/// 板 .d: 曜日の丸
+struct NightDayCircle: View {
+    let label: String
+    let selected: Bool
+    let palette: AppPalette
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(label)
+                .font(NightTheme.font(13, weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected ? palette.onAccent : NightTheme.onNight)
+                .padding(4)
+                .frame(minWidth: 36, minHeight: 36)
+                .background(selected ? palette.accent : NightTheme.raised, in: Capsule())
+                // NOTE: 丸の間は6なので、隣と重ならない所まで押せる所を広げる
+                .contentShape(Rectangle().inset(by: -3))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// 板 .sk: 押せない小さい札
+struct NightBadge: View {
+    let text: Text
+
+    var body: some View {
+        text
+            .font(NightTheme.font(11))
+            .foregroundStyle(NightTheme.muted)
+            .padding(.horizontal, 8)
+            .frame(minHeight: 22)
+            .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(NightTheme.border, lineWidth: 1))
+    }
+}
+
 /// 板 .card.ls: 行を並べる面
 struct NightListCard<Content: View>: View {
     @ViewBuilder let content: Content
