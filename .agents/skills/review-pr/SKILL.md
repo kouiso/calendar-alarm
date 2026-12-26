@@ -976,7 +976,9 @@ Procedure:
    AND MUST NOT post the finding set while a debate round is unfinished. Posting after R1 while any
    verdict is `REFUTED` posts a half-finished debate — run R2 first. If W ≥ 1 after R3, list each as
    `レビュアー異議あり: <finding-id> <1行>` in the Phase 3d summary and in the review text（位置は Step build-v の1）;
-   post the findings that stay uncontested and do not Approve.
+   post every finding, contested ones included, and do not Approve. 異議が残った指摘も落とさない。行に付けられる物は
+   インラインで、無い物は本文に投稿し、文の最後に「別のレビュアーの異議: <1行>」を書く。重さと件数は、
+   ほかの指摘と同じに数える（異議のある MUST も Phase 3e の MUST に入れる）。
 
 Fallback: Codex unavailable (binary absent / auth failure / 429 / cap reached / 600s-bound expiry ×2 on the same round — after the first expiry, retry that round once before declaring unavailable) → run the same rounds on a fresh read-only Claude subagent (model set explicitly) and name it in the summary line. Both unavailable → proceed with the parent's review only, but state the fallback explicitly in the Phase 3d summary, retaining any verdicts/NEW findings already validated from completed rounds. Findings still contested at the moment of fallback count toward `unresolved W` — step 9's Approve block applies to them exactly as if R3 had ended contested. NEVER silently skip 2d.
 
@@ -1496,12 +1498,12 @@ If SHA matches → proceed.
 
 **Step 2 — Post.**
 - New threads: one `POST /repos/<O>/<R>/pulls/<N>/reviews`。`body` は build-v のとおり、1の行（推奨するマージ順は除く）・件数（インライン N件・本文 N件）・付ける行が無い指摘（UI が未確認なら、その旨と確かめる道筋も1文足す。未解決の異議があれば、それも本文に書く）。`commit_id` は Phase 1 で取った `headRefOid`。`comments[]` は path / line / side / body（複数行は start_line / start_side も）。`event` は MUST か SHOULD があれば `REQUEST_CHANGES`、無ければ `COMMENT`。自分の PR など `REQUEST_CHANGES` が使えない時は `COMMENT`。pending にしない。
-- 判定に数える must・should が、重複で drop した分・新しいスレッドを立てなかった分・bot のスレッドへの返信に回した分・前の review の本文だけに書いてある、行が無い分（ほかの人や bot が書いた分も。2e）だけで、新しいスレッドが 0 件の時も、review は出す（`comments[]` は空、`event` は上と同じ規則）。既存スレッドがある分は、新しいスレッドの有無に関わらず、1件以上あれば本文に `must N 件・should N 件（既存スレッドと重複: <thread URL>）` と書く。前の review の本文だけに書いてある、行が無い分はこの N に入れず、2e の1行（題と前の review の URL）で書く。返信の endpoint は review を作らないので、返信だけでは判定が残らない。
+- 判定に数える must・should が、付ける行が無く本文だけに書く新しい指摘・重複で drop した分・新しいスレッドを立てなかった分・bot のスレッドへの返信に回した分・前の review の本文だけに書いてある、行が無い分（ほかの人や bot が書いた分も。2e）だけで、新しいスレッドが 0 件の時も、review は出す（`comments[]` は空、`event` は上と同じ規則）。既存スレッドがある分は、新しいスレッドの有無に関わらず、1件以上あれば本文に `must N 件・should N 件（既存スレッドと重複: <thread URL>）` と書く。前の review の本文だけに書いてある、行が無い分はこの N に入れず、2e の1行（題と前の review の URL）で書く。返信の endpoint は review を作らないので、返信だけでは判定が残らない。
 - Reply to an existing bot thread (from Phase 3b.5): REST `POST /repos/<O>/<R>/pulls/<N>/comments/<COMMENT_ID>/replies` with `@<author>` mention.
 
 **Step 3 — Report.** `投稿済み: <1 行 title> — <thread URL>` を1件ずつ。最後に件数。指摘の本文は Step 1 で書いたので、ここでは並べ直さん。
 
-**Post-post verification**: 投稿した review を id で読み戻し、`state` が `PENDING` でない事と、「今回新しく出す指摘の件数 = インラインの件数（`GET /pulls/<N>/reviews/<REVIEW_ID>/comments?per_page=100` を `gh api --paginate` で全ページ取る）+ `body` だけの件数」になる事を確かめる。1つの指摘を別々のコメントで付けた時はコメントの数で数え（行の範囲に付けた1件は1件）、既存スレッドへの返信と前の review から残る指摘（ほかの人や bot が本文だけに書いた、行が無い分も。2e でインラインに付けた物は数える）は数えない。足りない分は1つの review にまとめて `event: COMMENT` で出し直す（最初の判定は残る）。出し直した時は、両方の review の件数を足して比べる。`PENDING` なら `POST /pulls/<N>/reviews/<REVIEW_ID>/events` に `event` を渡して submit する。
+**Post-post verification**: 投稿した review を id で読み戻し、`state` が `PENDING` でない事と、「今回新しく出す指摘の件数 = インラインの件数（`GET /pulls/<N>/reviews/<REVIEW_ID>/comments?per_page=100` を `gh api --paginate` で全ページ取る）+ `body` だけの件数」になる事を確かめる。1つの指摘を別々のコメントで付けた時はコメントの数で数え（行の範囲に付けた1件は1件）、既存スレッドへの返信と前の review から残る指摘（ほかの人や bot が本文だけに書いた、行が無い分も。2e でインラインに付けた物は数える）は数えない。足りない分は1つの review にまとめて `event: COMMENT` で出し直す（最初の判定は残る。`commit_id` は最初の review と同じにする）。出し直した時は、両方の review の件数を足して比べる。`PENDING` なら `POST /pulls/<N>/reviews/<REVIEW_ID>/events` に `event` を渡して submit する。
 
 #### Phase 4b — Approve sub-flow (when Phase 3e takes the Approve branch)
 
@@ -1599,6 +1601,7 @@ After all comments / Approve body are posted:
    longer contains the file at all.
    貼り直しの review は、Approve の後でも必ず `event: COMMENT` にし、`commit_id` は動いた後の head にする。新しい差分を全部読み直していない head へ `APPROVE` を付けない。この review の `body` には「head が <old>→<new> に動いたので貼り直した」の1行を書く。
 2. **投稿済み整合**: Phase 3c の処理（残置 / 返信 / 旧 pending の取り込みと削除）が済んでいるか、投稿後に取り直して確かめる
+3. **貼り直した時の読み戻し**: 1 で新しい review を出した時は、その review も id で読み戻す。`state` が `PENDING` でない事と、投稿の前に貼り直すと決めた件数が「今のインラインの件数 + `body` だけの件数」と合う事を確かめる。足りない分は `event: COMMENT`、貼り直した review と同じ `commit_id` で出し直す。
 
 Fix any issues immediately（投稿済みコメントは書き換えず、返信で直す。着地しなかった物だけ消して貼り直す）。
 
