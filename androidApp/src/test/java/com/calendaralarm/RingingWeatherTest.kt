@@ -3,6 +3,7 @@ package com.calendaralarm
 import com.calendaralarm.engine.loadRingingWeather
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -48,6 +49,19 @@ class RingingWeatherTest {
         val got = runBlocking { loadRingingWeather<String>(delays) { calls++; throw IOException("offline") } }
         assertNull(got)
         assertEquals(delays.size + 1, calls)
+    }
+
+    @Test
+    fun loadsAgainWhenTheAnswerNeverComes() {
+        var calls = 0
+        val got = runBlocking {
+            loadRingingWeather(delays, loadTimeoutMs = 50) {
+                calls++
+                if (calls == 1) awaitCancellation() else "clear"
+            }
+        }
+        assertEquals("clear", got)
+        assertEquals(2, calls)
     }
 
     @Test

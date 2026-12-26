@@ -1279,7 +1279,7 @@ phase_337() {
     adb logcat -c
     ring_shot "weather417-emu-ring-locked-$place" activity locked event
     log "weather417 $place: $(adb logcat -d -v time -s RingingWeather 2>/dev/null | grep -c '天気を取れない') failed loads"
-    adb logcat -d -v time -s RingingWeather 2>/dev/null | tail -8
+    adb logcat -d -v time 2>/dev/null | grep -E 'RingingWeather|Displayed com.calendaralarm|Skipped [0-9]+ frames|ActivityTaskManager: START.*Ringing' | tail -30 || true
   done
   SKY=()
   harness THEME --es id forest >/dev/null
