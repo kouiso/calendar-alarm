@@ -96,10 +96,10 @@ import com.calendaralarm.ui.theme.NightTokens
 import com.calendaralarm.ui.theme.NightType
 import com.calendaralarm.ui.theme.StatusColors
 import com.calendaralarm.ui.theme.nightHeroRings
+import kotlin.time.Instant
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
 import kotlinx.datetime.TimeZone

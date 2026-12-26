@@ -55,9 +55,9 @@ import com.calendaralarm.ui.theme.NightPageTitle
 import com.calendaralarm.ui.theme.NightSwitch
 import com.calendaralarm.ui.theme.NightTokens
 import com.calendaralarm.ui.theme.NightType
+import kotlin.time.Instant
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -300,7 +300,7 @@ private fun repeatLabel(alarm: StandaloneAlarm): String =
         RepeatMode.ONCE -> stringResource(R.string.repeat_once)
         RepeatMode.MONTHLY -> {
             val day = alarm.repeatAnchorMillis?.let {
-                Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).dayOfMonth
+                Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).day
             }
             if (day != null) stringResource(R.string.repeat_monthly_day, day) else stringResource(R.string.repeat_monthly)
         }

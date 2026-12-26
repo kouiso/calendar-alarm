@@ -60,6 +60,7 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
+import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 
@@ -121,7 +122,7 @@ fun MonthView(
         }
         repeat(6) { w ->
             val weekStart = gridStart + DatePeriod(days = w * 7)
-            val monthEnd = LocalDate(first.year, first.monthNumber, 1)
+            val monthEnd = LocalDate(first.year, first.month.number, 1)
                 .plus(DatePeriod(months = 1)).minus(DatePeriod(days = 1))
             if (weekStart > monthEnd) return@repeat
             Row {
@@ -156,7 +157,7 @@ fun MonthView(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                "${date.dayOfMonth}",
+                                "${date.day}",
                                 fontSize = 16.sp,
                                 fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
                                 fontWeight = if (date == today || date == focusDate) {
@@ -306,7 +307,7 @@ fun DayTimelineView(
     val timed = dayItems - allDayItems.toSet()
     // 1分ごとに今の時刻を取り直す。開いたまま日付が変わったら前日の画面から線を消すため、今日かどうかもここから出す
     val nowMillis by rememberMinuteNow()
-    val isToday = date == kotlinx.datetime.Instant.fromEpochMilliseconds(nowMillis).toLocalDateTime(viewTz).date
+    val isToday = date == kotlin.time.Instant.fromEpochMilliseconds(nowMillis).toLocalDateTime(viewTz).date
     val nowMinute = minuteOfDay(nowMillis)
     val scroll = rememberScrollState()
     // 今日を開いた時は今の時刻が上から少し下に来るところまで送る (#51 PR3)
@@ -448,7 +449,7 @@ internal fun coveredHour(nowMinute: Int): Int? =
     kotlin.math.round(nowMinute / 60f).toInt().takeIf { kotlin.math.abs(nowMinute - it * 60) <= 15 }
 
 private fun minuteOfDay(millis: Long): Int {
-    val t = kotlinx.datetime.Instant.fromEpochMilliseconds(millis).toLocalDateTime(viewTz)
+    val t = kotlin.time.Instant.fromEpochMilliseconds(millis).toLocalDateTime(viewTz)
     return t.hour * 60 + t.minute
 }
 

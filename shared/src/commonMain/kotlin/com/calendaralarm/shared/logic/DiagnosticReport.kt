@@ -1,7 +1,8 @@
 package com.calendaralarm.shared.logic
 
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 
@@ -196,6 +197,6 @@ object DiagnosticReport {
     private fun format(millis: Long, zone: TimeZone): String {
         val t = Instant.fromEpochMilliseconds(millis).toLocalDateTime(zone)
         fun p(n: Int, w: Int = 2) = n.toString().padStart(w, '0')
-        return "${p(t.year, 4)}-${p(t.monthNumber)}-${p(t.dayOfMonth)} ${p(t.hour)}:${p(t.minute)}:${p(t.second)}"
+        return "${p(t.year, 4)}-${p(t.month.number)}-${p(t.day)} ${p(t.hour)}:${p(t.minute)}:${p(t.second)}"
     }
 }

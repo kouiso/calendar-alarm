@@ -43,6 +43,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.number
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -253,7 +254,7 @@ class AlarmsShapeTest {
         }
         showEdit(alarmId = 5)
         waitForText("11/26")
-        val chips = dates.map { compose.scrollIntoView(hasText("${it.monthNumber}/${it.dayOfMonth}")).bounds() }
+        val chips = dates.map { compose.scrollIntoView(hasText("${it.month.number}/${it.day}")).bounds() }
         chips.forEach { assertTrue("札の右端 ${it.right} が面の外", it.right.value <= 328.5f) }
         assertTrue("2行以上に折り返す", chips.last().top > chips.first().top || chips.map { it.left }.distinct().size < chips.size)
 

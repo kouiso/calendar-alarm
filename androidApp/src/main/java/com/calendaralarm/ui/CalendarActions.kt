@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.calendaralarm.R
 import com.calendaralarm.data.ManualSyncStatus
 import com.calendaralarm.data.ManualSyncStatus.Phase
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 

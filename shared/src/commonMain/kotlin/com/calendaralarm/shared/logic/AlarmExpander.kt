@@ -12,11 +12,12 @@ import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.RepeatMode
 import com.calendaralarm.shared.model.StandaloneAlarm
 import com.calendaralarm.shared.model.resolveEventType
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -178,10 +179,10 @@ object AlarmExpander {
             if (allDaySuppressed(event, rule)) return null
             val day = Instant.fromEpochMilliseconds(event.startMillis)
                 .toLocalDateTime(TimeZone.UTC).date
-            allDayDayStart = LocalDateTime(day.year, day.month, day.dayOfMonth, 0, 0)
+            allDayDayStart = LocalDateTime(day.year, day.month, day.day, 0, 0)
                 .toInstant(zone)
             LocalDateTime(
-                day.year, day.month, day.dayOfMonth,
+                day.year, day.month, day.day,
                 rule.allDayMinutes / 60, rule.allDayMinutes % 60,
             ).toInstant(zone).toEpochMilliseconds()
         } else {
@@ -371,7 +372,7 @@ object AlarmExpander {
 
     private fun triggerAt(alarm: StandaloneAlarm, date: LocalDate, zone: TimeZone): Instant? =
         runCatching {
-            LocalDateTime(date.year, date.month, date.dayOfMonth, alarm.hour, alarm.minute)
+            LocalDateTime(date.year, date.month, date.day, alarm.hour, alarm.minute)
                 .toInstant(zone)
         }.getOrNull()
 
@@ -416,23 +417,23 @@ object AlarmExpander {
         runCatching {
             when (mode) {
                 RepeatMode.MONTHLY ->
-                    plusMonthsClamped(from.plus(1, DateTimeUnit.MONTH), anchor.dayOfMonth)
+                    plusMonthsClamped(from.plus(1, DateTimeUnit.MONTH), anchor.day)
                 RepeatMode.INTERVAL_DAYS -> from.plus(interval.coerceAtLeast(1), DateTimeUnit.DAY)
                 RepeatMode.INTERVAL_WEEKS -> from.plus(interval.coerceAtLeast(1) * 7, DateTimeUnit.DAY)
                 RepeatMode.INTERVAL_MONTHS ->
-                    plusMonthsClamped(from.plus(interval.coerceAtLeast(1), DateTimeUnit.MONTH), anchor.dayOfMonth)
+                    plusMonthsClamped(from.plus(interval.coerceAtLeast(1), DateTimeUnit.MONTH), anchor.day)
                 else -> null
             }
         }.getOrNull()
 
     /** [month] の中で dayOfMonth に丸めた日 (月末越えは月末日)。 */
     private fun plusMonthsClamped(month: LocalDate, dayOfMonth: Int): LocalDate {
-        val lastDay = when (month.monthNumber) {
+        val lastDay = when (month.month.number) {
             1, 3, 5, 7, 8, 10, 12 -> 31
             4, 6, 9, 11 -> 30
             else -> if (month.year % 4 == 0 && (month.year % 100 != 0 || month.year % 400 == 0)) 29 else 28
         }
-        return LocalDate(month.year, month.monthNumber, minOf(dayOfMonth, lastDay))
+        return LocalDate(month.year, month.month.number, minOf(dayOfMonth, lastDay))
     }
 
     /**

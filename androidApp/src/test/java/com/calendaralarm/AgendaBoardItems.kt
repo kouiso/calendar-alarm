@@ -6,6 +6,7 @@ import com.calendaralarm.shared.model.EventAction
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
 import kotlinx.datetime.toInstant
 
 /** 板 d68/home.dc.html の見本の予定。形の試験と板の画像の試験で同じ物を使う (#338) */
@@ -17,7 +18,7 @@ internal object AgendaBoardItems {
     private const val TEAL = 0xFF86D2C7.toInt()
 
     fun at(hour: Int, minute: Int = 0, day: LocalDate = DAY): Long =
-        LocalDateTime(day.year, day.monthNumber, day.dayOfMonth, hour, minute)
+        LocalDateTime(day.year, day.month.number, day.day, hour, minute)
             .toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
 
     fun timed(
