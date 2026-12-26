@@ -21,6 +21,7 @@
 		29622F303C81E6C8561DA830 /* outfit_extralight.ttf in Resources */ = {isa = PBXBuildFile; fileRef = CF4FE1923E95F87EA8A05028 /* outfit_extralight.ttf */; };
 		29D3D7F4A3ABEDB81064D524 /* next-ring-day.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5690468EEC49A50F2FEF1AA /* next-ring-day.swift */; };
 		2C48431DBDA0DF45F9D75583 /* diagnosis-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DC0168732CA8F32750FBF0A /* diagnosis-test.swift */; };
+		D76DE9ED2F746BEB0579EC69 /* date-text-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2F0C5B32BE888109EBE84D9 /* date-text-test.swift */; };
 		2DF8005728D2E0319C73F77B /* plex_sans_jp_medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F45C2D331E41E02B34FBDBF3 /* plex_sans_jp_medium.ttf */; };
 		2E6FBB230347EBF9423F1C52 /* RingingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8688F25F9579677C2080FB0E /* RingingView.swift */; };
 		31AF8DF202994B492EC9300D /* engine-override-carry-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83912759CB85B62143B2AAB1 /* engine-override-carry-test.swift */; };
@@ -48,6 +49,7 @@
 		6FD84B70A4880BED419DDD24 /* AgendaViewsIOS.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A431831DE81C49A75897127 /* AgendaViewsIOS.swift */; };
 		70C15B080DE1D75F672A4741 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = C59894E1200D6FB530B33BED /* Theme.swift */; };
 		7121EA4333EF57BBD17EF851 /* DiagnosticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3906726812F9FD3E5895AD2A /* DiagnosticsView.swift */; };
+		0F2B4A29CADC3728F5222A24 /* DateText.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04FAF087EC5ABC85DF196DF /* DateText.swift */; };
 		78280C4EB9D6C8A9516DAF66 /* BackgroundResync.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2ECA28A9688260ED04DE4F8 /* BackgroundResync.swift */; };
 		78335F051083F14CA2C916EE /* WeatherService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7384BC516B1FE4FB2F672E67 /* WeatherService.swift */; };
 		788880047F8040D8752FA52B /* preset_soft.caf in Resources */ = {isa = PBXBuildFile; fileRef = E7C5D66F21408C5AD19326EF /* preset_soft.caf */; };
@@ -147,6 +149,7 @@
 		2EEE1565D963DCF58E797F77 /* OffAppStopPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OffAppStopPlan.swift; sourceTree = "<group>"; };
 		2F0A11DC2B493DF079DC6BD6 /* CalendarAlarmWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CalendarAlarmWidget.entitlements; sourceTree = "<group>"; };
 		3906726812F9FD3E5895AD2A /* DiagnosticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsView.swift; sourceTree = "<group>"; };
+		D04FAF087EC5ABC85DF196DF /* DateText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DateText.swift; sourceTree = "<group>"; };
 		3C4B1C1CFBE436D31467257B /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		3D96813287BF7E5853BA4E0C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		3FC45C6866584A2EEFC15281 /* engine-calendar-change-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "engine-calendar-change-test.swift"; sourceTree = "<group>"; };
@@ -183,6 +186,7 @@
 		9B5EFAB358775E656E932A66 /* outfit_regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = outfit_regular.ttf; sourceTree = "<group>"; };
 		9BC0FA0EA0069BF21E257989 /* iosApp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = iosApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9DC0168732CA8F32750FBF0A /* diagnosis-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "diagnosis-test.swift"; sourceTree = "<group>"; };
+		F2F0C5B32BE888109EBE84D9 /* date-text-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "date-text-test.swift"; sourceTree = "<group>"; };
 		A22FA71EC8E0871C65511A60 /* alarm-sound-import-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "alarm-sound-import-test.swift"; sourceTree = "<group>"; };
 		A4AD6C981A8FBC36CE3E6842 /* event-action-label-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "event-action-label-test.swift"; sourceTree = "<group>"; };
 		A7F9E4A9E5713FBCAE6C31A3 /* TimerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimerView.swift; sourceTree = "<group>"; };
@@ -259,6 +263,7 @@
 				D3F45D75F6AE1E5BF6EAB69B /* background-resync-test.swift */,
 				B25524C4E94C0B016A662710 /* bundled-sound-preset-test.swift */,
 				9DC0168732CA8F32750FBF0A /* diagnosis-test.swift */,
+				F2F0C5B32BE888109EBE84D9 /* date-text-test.swift */,
 				3FC45C6866584A2EEFC15281 /* engine-calendar-change-test.swift */,
 				8F807783AB9DBAED390B2C82 /* engine-capacity-test.swift */,
 				C3DB907D283B90CDEE0E5F06 /* engine-off-app-stop-test.swift */,
@@ -335,6 +340,7 @@
 				D2ECA28A9688260ED04DE4F8 /* BackgroundResync.swift */,
 				1664780F463A19E9DA0C56BA /* CalendarAlarmApp.swift */,
 				3906726812F9FD3E5895AD2A /* DiagnosticsView.swift */,
+				D04FAF087EC5ABC85DF196DF /* DateText.swift */,
 				24F9472624F7ECEBFD26FF3E /* Engine.swift */,
 				C93BB72148CA1464D80ABDAB /* EventDetailSheet.swift */,
 				E327F22CF200C73E0FB08AA7 /* EventKitReader.swift */,
@@ -620,6 +626,7 @@
 				E77363658FD360E536AED5DB /* background-resync-test.swift in Sources */,
 				A311D5B040AD840D15A4F059 /* bundled-sound-preset-test.swift in Sources */,
 				2C48431DBDA0DF45F9D75583 /* diagnosis-test.swift in Sources */,
+				D76DE9ED2F746BEB0579EC69 /* date-text-test.swift in Sources */,
 				8DCABA2F2920308B62ED83F2 /* engine-calendar-change-test.swift in Sources */,
 				A66BA027D43938C920DBCD7C /* engine-capacity-test.swift in Sources */,
 				E710C0FCC3752DD55B30D5BC /* engine-off-app-stop-test.swift in Sources */,
@@ -672,6 +679,7 @@
 				78280C4EB9D6C8A9516DAF66 /* BackgroundResync.swift in Sources */,
 				D00DDF3835BD77953502752A /* CalendarAlarmApp.swift in Sources */,
 				7121EA4333EF57BBD17EF851 /* DiagnosticsView.swift in Sources */,
+				0F2B4A29CADC3728F5222A24 /* DateText.swift in Sources */,
 				4E39CD6EA7BC70A764AACD7A /* Engine.swift in Sources */,
 				61495687E00D3BDC4E29BB9B /* EventDetailSheet.swift in Sources */,
 				1AC90D4E8D2703925A409766 /* EventKitReader.swift in Sources */,

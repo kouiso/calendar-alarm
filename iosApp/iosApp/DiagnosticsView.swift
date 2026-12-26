@@ -62,12 +62,7 @@ struct DiagnosisInput {
 }
 
 enum DiagnosisPlan {
-    /// 画面の外 (MainActor 以外) からも呼べるよう、Engine.hm と同じ書式を自前で持つ
-    static func hm(_ millis: Int64) -> String {
-        let f = DateFormatter()
-        f.dateFormat = "M/d HH:mm"
-        return f.string(from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000))
-    }
+    static func hm(_ millis: Int64) -> String { DateText.dateTime(.shortDate, millis: millis) }
 
     /// 通知で鳴らす iOS で、予約から消えたが届いた証拠の無い通知の記録の種類
     static let unconfirmedType = "FIRED_UNCONFIRMED"
@@ -122,17 +117,12 @@ enum DiagnosisPlan {
         scheduled.filter { $0.state == .pending && $0.alarmKitId == nil && $0.instance.triggerAtMillis > nowMillis }.count
     }
 
-    static func capacityDetail(reservedThroughMillis: Int64?, zone: TimeZone = .current,
-                               language: String = Bundle.main.preferredLocalizations.first ?? "ja") -> String {
+    static func capacityDetail(reservedThroughMillis: Int64?, zone: TimeZone = .current, locale: Locale = .current) -> String {
         // NOTE: 枠が空いても、次の再同期までは予約されない。必ず走るのはアプリを開いた時なので、それだけを伝える
         guard let through = reservedThroughMillis else {
             return String(localized: "近いものから先に予約しています。アプリを開くと予約を更新します。")
         }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: language)
-        f.timeZone = zone
-        f.setLocalizedDateFormatFromTemplate("MMMdHmm")
-        let at = f.string(from: Date(timeIntervalSince1970: TimeInterval(through) / 1000))
+        let at = DateText.dateTime(.monthDay, millis: through, time: .time, locale: locale, timeZone: zone)
         return String(localized: "\(at) の分まで予約済みです。アプリを開くと予約を更新します。")
     }
 
@@ -312,7 +302,7 @@ struct DiagnosticsView: View {
             Section {
                 Button {
                     Task {
-                        testScheduled = await engine.scheduleTimer(durationMillis: 10_000, label: "テスト鳴動")
+                        testScheduled = await engine.scheduleTimer(durationMillis: 10_000, label: String(localized: "テスト鳴動"))
                         // テストの予約結果 (失敗の記録や次のアラーム) を項目に反映する
                         await reload()
                     }

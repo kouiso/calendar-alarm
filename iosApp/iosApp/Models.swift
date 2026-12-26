@@ -33,12 +33,12 @@ enum EventType: String, Codable, CaseIterable {
     case birthday = "BIRTHDAY", absence = "ABSENCE", workplace = "WORKPLACE", focusTime = "FOCUS_TIME", task = "TASK", event = "EVENT"
     var label: String {
         switch self {
-        case .birthday: return "誕生日"
-        case .absence: return "不在"
-        case .workplace: return "勤務場所"
-        case .focusTime: return "サイレントモード"
-        case .task: return "タスク"
-        case .event: return "予定"
+        case .birthday: return String(localized: "誕生日")
+        case .absence: return String(localized: "不在")
+        case .workplace: return String(localized: "勤務場所")
+        case .focusTime: return String(localized: "サイレントモード")
+        case .task: return String(localized: "タスク")
+        case .event: return String(localized: "予定（種類）")
         }
     }
 }
@@ -464,11 +464,8 @@ struct RingTimesResult: Codable {
 /// Android の `RingTimesLine` と同じ並び・同じ言葉。時刻が無ければ nil (行を出さない)
 func ringTimesText(_ times: [RingTimeDTO], timeZone: TimeZone = .current) -> String? {
     guard !times.isEmpty else { return nil }
-    let f = DateFormatter()
-    f.dateFormat = "H:mm"
-    f.timeZone = timeZone
     let items = times.map { t -> String in
-        let clock = f.string(from: Date(timeIntervalSince1970: TimeInterval(t.triggerAtMillis) / 1000))
+        let clock = DateText.string(.time, millis: t.triggerAtMillis, timeZone: timeZone)
         let source: String
         switch t.source {
         case "APP_OFFSET": source = String(localized: "アプリの設定")

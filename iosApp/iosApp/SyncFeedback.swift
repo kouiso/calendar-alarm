@@ -191,6 +191,7 @@ struct TestRingButton: View {
             HStack {
                 Image(systemName: "bell.and.waves.left.and.right").frame(width: 22).foregroundStyle(.secondary)
                 Text(waiting ? "10秒後に鳴ります" : "テストで鳴らす（10秒後）").font(NightTheme.font(13))
+                    .multilineTextAlignment(.leading)
                 Spacer()
             }
         }

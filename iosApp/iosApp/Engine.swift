@@ -1276,8 +1276,9 @@ final class Engine: ObservableObject {
         let left = StopConfirmRuleBridge.minutesUntilStart(eventStartMillis, nowMillis: nowMillis)
         let content = UNMutableNotificationContent()
         content.title = title
-        content.body = (left > 0 ? "開始まであと\(left)分。" : "もう始まっています。")
-            + "「確認した」を押すまで、\(StopConfirmRuleBridge.reringMinutes)分後にもう一度鳴ります"
+        let start = left > 0 ? String(localized: "開始まであと\(left)分。") : String(localized: "もう始まっています。")
+        let rering = String(localized: "「確認した」を押すまで、\(StopConfirmRuleBridge.reringMinutes)分後にもう一度鳴ります")
+        content.body = String(localized: "\(start)\(rering)")
         content.categoryIdentifier = Self.stopConfirmCategory
         content.interruptionLevel = .timeSensitive
         content.userInfo = ["stopConfirmRoot": root]
@@ -1688,8 +1689,8 @@ final class Engine: ObservableObject {
         let content = UNMutableNotificationContent()
         content.title = inst.title
         content.body = inst.minutesBefore <= 0
-            ? "開始時刻です"
-            : "\(inst.minutesBefore)分前です"
+            ? String(localized: "開始時刻です")
+            : String(localized: "\(inst.minutesBefore)分前です")
         content.sound = .default
         var trigger: UNNotificationTrigger? = nil
         if let at = atMillis {
@@ -1772,8 +1773,8 @@ final class Engine: ObservableObject {
     /// MISSED になったアラームの通知 (通知権限がある時のみ実際に出る)。
     private func notifyMissed(_ inst: AlarmInstanceDTO) {
         let content = UNMutableNotificationContent()
-        content.title = "鳴らせなかったアラーム"
-        content.body = "\(inst.title) (\(Self.hm(inst.triggerAtMillis)))"
+        content.title = String(localized: "鳴らせなかったアラーム")
+        content.body = "\(inst.title) (\(DateText.dateTime(.shortDate, millis: inst.triggerAtMillis)))"
         content.sound = .default
         let req = UNNotificationRequest(identifier: "missed-\(inst.id)", content: content, trigger: nil)
         notifications.add(req)

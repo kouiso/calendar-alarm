@@ -109,15 +109,16 @@ final class SharedDecisionTableTests: XCTestCase {
     }
 
     func testClockMath() throws {
+        let japan = Locale(identifier: "ja_JP")
         for row in try rows("snoozeClock") {
             let minute: Int = try value(row, "alarmMinuteOfDay")
             let snooze: Int = try value(row, "snoozeMinutes")
-            XCTAssertEqual(PreviewClock.clock(minute + snooze), try value(row, "expected"), "snoozeClock: \(row["name"] ?? "?")")
+            XCTAssertEqual(PreviewClock.clock(minute + snooze, locale: japan), try value(row, "expected"), "snoozeClock: \(row["name"] ?? "?")")
         }
         for row in try rows("ringClock") {
             let minute: Int = try value(row, "eventMinuteOfDay")
             let before: Int = try value(row, "minutesBefore")
-            XCTAssertEqual(PreviewClock.clock(minute - before), try value(row, "expected"), "ringClock: \(row["name"] ?? "?")")
+            XCTAssertEqual(PreviewClock.clock(minute - before, locale: japan), try value(row, "expected"), "ringClock: \(row["name"] ?? "?")")
         }
     }
 }

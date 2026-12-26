@@ -283,11 +283,12 @@ final class DiagnosisPlanTests: XCTestCase {
     func testCapacityDetailShowsTheLastReservedTime() throws {
         let tokyo = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
         // NOTE: 値は 2026-11-30T00:00:00Z
-        XCTAssertEqual(DiagnosisPlan.capacityDetail(reservedThroughMillis: 1_795_996_800_000, zone: tokyo, language: "ja"),
+        XCTAssertEqual(DiagnosisPlan.capacityDetail(reservedThroughMillis: 1_795_996_800_000, zone: tokyo, locale: Locale(identifier: "ja_JP")),
                        String(localized: "\("11月30日 9:00") の分まで予約済みです。アプリを開くと予約を更新します。"))
-        let english = DiagnosisPlan.capacityDetail(reservedThroughMillis: 1_795_996_800_000, zone: tokyo, language: "en")
-        XCTAssertTrue(english.contains("Nov 30"), english)
-        XCTAssertFalse(english.contains("月"), english)
+        for (region, expected) in [("en_US", "Nov 30 9:00\u{00a0}AM"), ("en_GB", "30 Nov 09:00")] {
+            XCTAssertEqual(DiagnosisPlan.capacityDetail(reservedThroughMillis: 1_795_996_800_000, zone: tokyo, locale: Locale(identifier: region)),
+                           String(localized: "\(expected) の分まで予約済みです。アプリを開くと予約を更新します。"))
+        }
         XCTAssertEqual(DiagnosisPlan.capacityDetail(reservedThroughMillis: nil, zone: tokyo),
                        String(localized: "近いものから先に予約しています。アプリを開くと予約を更新します。"))
     }
@@ -300,8 +301,8 @@ final class DiagnosisPlanTests: XCTestCase {
         let count = english("予約待ちのアラームが%lld件あります")
         XCTAssertEqual(String(format: count, locale: locale, 1), "1 alarm is waiting to be scheduled")
         XCTAssertEqual(String(format: count, locale: locale, 3), "3 alarms are waiting to be scheduled")
-        XCTAssertEqual(String(format: english("%@ の分まで予約済みです。アプリを開くと予約を更新します。"), "Nov 30, 9:00"),
-                       "Scheduled through Nov 30, 9:00. Open the app to update the schedule.")
+        XCTAssertEqual(String(format: english("%@ の分まで予約済みです。アプリを開くと予約を更新します。"), "Nov 30 9:00 AM"),
+                       "Scheduled through Nov 30 9:00 AM. Open the app to update the schedule.")
         XCTAssertEqual(english("近いものから先に予約しています。アプリを開くと予約を更新します。"),
                        "The nearest alarms are scheduled first. Open the app to update the schedule.")
     }

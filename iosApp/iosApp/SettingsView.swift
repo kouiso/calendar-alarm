@@ -11,6 +11,7 @@ struct SettingsView: View {
     @EnvironmentObject var center: PermissionCenter
     @EnvironmentObject var manualSync: ManualSync
     @EnvironmentObject var toast: ToastCenter
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var expandedCal: String?
     @State private var showPerms = false
     @State private var showLog = false
@@ -69,7 +70,7 @@ struct SettingsView: View {
                                 } label: { m in m == 0 ? "開始時" : "\(m)分前" }
                             }
                             if follow {
-                                PreviewLine(sample: "9:00 の予定",
+                                PreviewLine(sample: "\(PreviewClock.clock(9 * 60)) の予定",
                                             result: "\(PreviewClock.clock(9 * 60 - PreviewClock.sampleGoogleReminderMinutes)) に鳴る（5分前の通知の場合）",
                                             note: nil)
                                 Text("各予定のカレンダーの通知の時刻にだけ鳴ります。通知の無い予定は開始時刻に鳴ります。カレンダーや予定ごとに「何分前」を選んだ物は、その時刻で鳴ります")
@@ -77,7 +78,7 @@ struct SettingsView: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .fixedSize(horizontal: false, vertical: true)
                             } else {
-                                PreviewLine(sample: "9:00 の予定",
+                                PreviewLine(sample: "\(PreviewClock.clock(9 * 60)) の予定",
                                             result: "\(PreviewClock.clock(9 * 60 - store.state.defaultMinutesBefore)) に鳴る",
                                             // 「カレンダーの通知設定を使う」を切ると通知の時刻では鳴らないので、注記も出さない
                                             note: store.state.importEventReminders ? "＋ カレンダーの通知（重なれば1回）" : nil)
@@ -90,7 +91,7 @@ struct SettingsView: View {
                                     store.setDefaultSnooze(m)
                                 } label: { "\($0)分" }
                             }
-                            PreviewLine(sample: "6:30 に鳴ってスヌーズ",
+                            PreviewLine(sample: "\(PreviewClock.clock(6 * 60 + 30)) に鳴ってスヌーズ",
                                         result: "\(PreviewClock.clock(6 * 60 + 30 + store.state.defaultSnoozeMinutes)) にもう一度",
                                         note: nil)
                             IconRow("list.bullet") {
@@ -488,7 +489,7 @@ struct SettingsView: View {
                                 Divider().padding(.vertical, 8)
                                 ForEach(store.state.audit.suffix(50).reversed()) { e in
                                     HStack {
-                                        Text(Engine.hm(e.atMillis)).font(NightTheme.font(11)).foregroundStyle(.tertiary)
+                                        Text(DateText.dateTime(.shortDate, millis: e.atMillis)).font(NightTheme.font(11)).foregroundStyle(.tertiary)
                                         Text(e.type).font(NightTheme.font(11, weight: .medium)).foregroundStyle(NightTheme.indigo)
                                         Text(e.detail).font(NightTheme.font(11)).foregroundStyle(.secondary).lineLimit(1)
                                     }
@@ -513,6 +514,27 @@ struct SettingsView: View {
     }
 
     // MARK: - 鳴動の状態カード (#51 PR3)
+
+    /// 許可の1行。NOTE: 大きい文字で横に並べると、名前の幅が足りず「Notification / s」と単語の途中で割れる。
+    /// その大きさでは状態を名前の下へ置く
+    private func permissionRow(_ p: AppPermission, ok: Bool, needed: Bool) -> some View {
+        let state = Text(ok ? "OK" : (needed ? "足りない" : "未許可"))
+            .font(NightTheme.font(12, weight: .semibold))
+            .foregroundStyle(ok ? NightTheme.statusOk : (needed ? NightTheme.statusWarn : .secondary))
+        let stacked = typeSize.isAccessibilitySize
+        return HStack {
+            Image(systemName: p.icon).frame(width: 22).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(LocalizedStringKey(p.label)).font(NightTheme.font(13))
+                if !ok && !needed {
+                    Text(p.detail).font(NightTheme.font(11)).foregroundStyle(.secondary)
+                }
+                if stacked { state }
+            }
+            Spacer()
+            if !stacked { state }
+        }
+    }
 
     /// 設定の先頭「鳴動の状態」。前の権限カードをここへ移して名前を変えた。
     /// 予定画面と同じ1行の状態、許可の一覧、テストで鳴らす、最近の鳴動3件を1枚に置く。
@@ -558,19 +580,7 @@ struct SettingsView: View {
                             // 要らない許可 (通知だけで届く予約が無い時の通知) は、何に使うかを添えて灰色で出す
                             let needed = PermissionPlan.neededForRinging(p, notifyDeliveryAhead: notifyAhead,
                                                                          alarmMirrorsNotify: !engine.usesRealAlarms)
-                            HStack {
-                                Image(systemName: p.icon).frame(width: 22).foregroundStyle(.secondary)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(p.label).font(NightTheme.font(13))
-                                    if !ok && !needed {
-                                        Text(p.reason).font(NightTheme.font(11)).foregroundStyle(.secondary)
-                                    }
-                                }
-                                Spacer()
-                                Text(ok ? "OK" : (needed ? "足りない" : "未許可"))
-                                    .font(NightTheme.font(12, weight: .semibold))
-                                    .foregroundStyle(ok ? NightTheme.statusOk : (needed ? NightTheme.statusWarn : .secondary))
-                            }
+                            permissionRow(p, ok: ok, needed: needed)
                         }
                     }
                 }
@@ -582,6 +592,7 @@ struct SettingsView: View {
                     HStack {
                         Image(systemName: "checkmark.shield").frame(width: 22).foregroundStyle(.secondary)
                         Text("権限画面を開く").font(NightTheme.font(13))
+                            .multilineTextAlignment(.leading)
                         Spacer()
                         Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.tertiary)
                     }
@@ -594,6 +605,7 @@ struct SettingsView: View {
                     HStack {
                         Image(systemName: "stethoscope").frame(width: 22).foregroundStyle(.secondary)
                         Text("鳴らない時の診断").font(NightTheme.font(13))
+                            .multilineTextAlignment(.leading)
                         Spacer()
                         Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.tertiary)
                     }
@@ -601,7 +613,7 @@ struct SettingsView: View {
                 Divider().padding(.vertical, 8)
                 // 鳴らない時の最終確認: 10秒後に実際に鳴らして経路全体を確かめる。全部 OK の時も出す
                 TestRingButton {
-                    await engine.bookTimer(durationMillis: TestRingButton.delayMillis, label: "テスト鳴動")
+                    await engine.bookTimer(durationMillis: TestRingButton.delayMillis, label: String(localized: "テスト鳴動"))
                 } onRefused: {
                     toast.show($0)
                 }
@@ -710,9 +722,10 @@ struct SettingsView: View {
                         let minutesLabel = rule.minutesBefore == 0
                             ? String(localized: "開始時") : String(localized: "\(rule.minutesBefore)分前")
                         let allDayLabel = rule.allDayMinutes < 0
-                            ? String(localized: "鳴らさない") : String(localized: "\(rule.allDayMinutes / 60):00")
+                            ? String(localized: "鳴らさない") : DateText.clock(minuteOfDay: rule.allDayMinutes)
                         Text("\(cal.accountName) · \(minutesLabel) · 終日は\(allDayLabel)")
                             .font(NightTheme.font(11)).foregroundStyle(.tertiary)
+                            .multilineTextAlignment(.leading)
                     }
                     Spacer()
                     Toggle("", isOn: Binding(get: { rule.enabled }, set: { on in
@@ -746,7 +759,7 @@ struct SettingsView: View {
                                 var r = rule; r.allDayMinutes = m
                                 store.setCalendarRule(cal.id, r)
                             } label: { m in
-                                m < 0 ? EventAction.mute.label : "\(m / 60):00"
+                                m < 0 ? EventAction.mute.label : LocalizedStringKey(DateText.clock(minuteOfDay: m))
                             }
                         }
                     }
@@ -943,20 +956,23 @@ final class SoundPreviewPlayer: ObservableObject {
 
 /// 最近の鳴動1行: 鳴るはずだった時刻 + 色付きラベル (停止/スヌーズ/鳴らず) + 予定名 (#51 PR3)
 struct RingLogRow: View {
+    // WHY: 渡される値は変わらないので、読んでおかないと 12/24時間を切り替えて戻った時に描き直されない
+    @Environment(\.locale) private var locale
     let entry: AuditEntry
 
     var body: some View {
-        let (label, fg, bg): (String, Color, Color) = {
+        let _ = locale
+        let (label, fg, bg): (LocalizedStringKey, Color, Color) = {
             switch entry.type {
-            case "DISMISS", "DISMISS_OFFAPP": return ("停止", NightTheme.statusOk, NightTheme.statusOk.opacity(0.14))
+            case "DISMISS", "DISMISS_OFFAPP": return ("停止（記録）", NightTheme.statusOk, NightTheme.statusOk.opacity(0.14))
             case "MISSED": return ("鳴らず", NightTheme.statusWarn, NightTheme.statusWarnBackground)
-            default: return ("スヌーズ", .secondary, NightTheme.surfaceVariant)
+            default: return ("スヌーズ（記録）", .secondary, NightTheme.surfaceVariant)
             }
         }()
         HStack(spacing: 8) {
-            Text(Engine.hm(entry.triggerAtMillis ?? entry.atMillis))
+            Text(DateText.dateTime(.shortDate, millis: entry.triggerAtMillis ?? entry.atMillis))
                 .font(NightTheme.font(12)).foregroundStyle(.secondary)
-                .frame(width: 92, alignment: .leading)
+                .frame(width: DateText.is24Hour() ? 92 : 112, alignment: .leading)
             Text(label)
                 .font(NightTheme.font(11, weight: .semibold))
                 .foregroundStyle(fg)
@@ -1105,7 +1121,7 @@ extension EventAction {
     // NOTE: LocalizedStringKey で返すと、Text が Localizable.xcstrings の英訳を引く
     var label: LocalizedStringKey {
         switch self {
-        case .alarm: "アラーム"
+        case .alarm: "アラーム（鳴らし方）"
         case .notify: "通知のみ"
         case .mute: "鳴らさない"
         }
@@ -1226,21 +1242,24 @@ enum PreviewClock {
     /// 例に使う Google カレンダーの通知 (5分前)。shared の SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES と同じ
     static let sampleGoogleReminderMinutes = 5
 
-    /// 分を 0:00〜23:59 に収めて "8:50" の形にする。日をまたげば前日/翌日の時刻。
-    static func clock(_ minuteOfDay: Int) -> String {
-        let m = ((minuteOfDay % 1440) + 1440) % 1440
-        return "\(m / 60):" + String(format: "%02d", m % 60)
+    /// 日をまたげば前日/翌日の時刻になる
+    static func clock(_ minuteOfDay: Int, locale: Locale = .current) -> String {
+        DateText.clock(minuteOfDay: minuteOfDay, locale: locale)
     }
 
     /// 例の予定で鳴る時刻の並び。shared の SettingsPreview.ringTimes と同じ規則
     /// (アプリと Google の両方、同じ時刻は1つにまとめ、早い順)。googleMinutesBefore が nil なら Google では鳴らさない
-    static func ringTimesLabel(eventMinute: Int, appMinutesBefore: Int, googleMinutesBefore: Int?) -> String {
+    static func ringTimesLabel(eventMinute: Int, appMinutesBefore: Int, googleMinutesBefore: Int?,
+                               bundle: Bundle = .main, locale: Locale = .current) -> String {
         var sources: [Int: [String]] = [:]
-        sources[eventMinute - appMinutesBefore, default: []].append("アプリ")
+        sources[eventMinute - appMinutesBefore, default: []].append(String(localized: "アプリ", bundle: bundle))
         if let g = googleMinutesBefore { sources[eventMinute - g, default: []].append("Google") }
         return sources.keys.sorted()
-            .map { "\(clock($0))（\(sources[$0]!.joined(separator: "・"))）" }
-            .joined(separator: "・")
+            .map { minute in
+                let names = (sources[minute] ?? []).joined(separator: String(localized: "・（出どころの区切り）", bundle: bundle))
+                return String(localized: "\(clock(minute, locale: locale))（\(names)）", bundle: bundle)
+            }
+            .joined(separator: String(localized: "・（時刻の区切り）", bundle: bundle))
     }
 }
 
@@ -1285,19 +1304,21 @@ struct RingTimesCard: View {
 }
 
 /// オフセットの表示名 (20分前 / 2時間前 / 1日前 など)。競合の D:H:M 表記と同じ粒度 (#143)
-func reminderOffsetLabel(_ minutes: Int) -> String {
+func reminderOffsetLabel(_ minutes: Int, bundle: Bundle = .main) -> String {
     let d = minutes / 1440
     let h = (minutes % 1440) / 60
     let m = minutes % 60
     var parts: [String] = []
-    if d > 0 { parts.append("\(d)日") }
-    if h > 0 { parts.append("\(h)時間") }
-    if m > 0 || parts.isEmpty { parts.append("\(m)分") }
-    return parts.joined() + "前"
+    if d > 0 { parts.append(String(localized: "\(d)日", bundle: bundle)) }
+    if h > 0 { parts.append(String(localized: "\(h)時間", bundle: bundle)) }
+    if m > 0 || parts.isEmpty { parts.append(String(localized: "\(m)分", bundle: bundle)) }
+    // WHY: 日本語は詰めて並べ、英語は空白でつなぐ
+    let amount = parts.dropFirst().reduce(parts[0]) { String(localized: "\($0)\($1)", bundle: bundle) }
+    return String(localized: "\(amount)前", bundle: bundle)
 }
 
 /// 共通リマインダーの追加シート: 競合の DAYS:HRS:MIN ホイール相当 (#143)
-private struct ExtraReminderSheet: View {
+struct ExtraReminderSheet: View {
     let existing: [Int]
     let onAdd: (Int) -> Void
     @Environment(\.dismiss) private var dismiss

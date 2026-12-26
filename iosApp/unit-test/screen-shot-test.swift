@@ -2,6 +2,12 @@ import XCTest
 import SwiftUI
 @testable import iosApp
 
+private final class ScreenShotNoCalendar: CalendarReading {
+    let authorizationGranted = false
+    func calendars() -> [CalendarSource] { [] }
+    func events(from start: Date, to end: Date) -> [CalendarEventDTO] { [] }
+}
+
 /// 画面を実物の View のまま窓に入れて描き、見た目の証跡の画像を書き出す。
 /// 書き出し先は環境変数 IOS_SHOT_DIR。無い時は何もしない
 @MainActor
@@ -24,7 +30,9 @@ final class ScreenShotTests: XCTestCase {
             scheduler: scheduler,
             store: Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("store-\(UUID().uuidString).json")),
             // NOTE: 渡さないと、流した端末に入っている本物の通知の予約を resync が消す
-            notifications: FakeNotificationCenter()
+            notifications: FakeNotificationCenter(),
+            // NOTE: 渡さないと、カレンダーを許可した端末では resync が試しの予定を本物の予定で置き換える
+            calendar: ScreenShotNoCalendar()
         )
     }
 
@@ -188,6 +196,56 @@ final class ScreenShotTests: XCTestCase {
         }
     }
 
+    /// 日付と時刻の出し方 (#294) と設定の言葉 (#295)。言葉と時刻は、試験を流す端末の言語で出る
+    func testDateAndTimeText() async throws {
+        engine.store.setCalendars([CalendarSource(id: "work", name: "仕事", accountName: "work@example.com", color: 0)])
+        let noon = try XCTUnwrap(Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date().addingTimeInterval(86_400)))
+        let events = [(-2, "朝の打ち合わせ"), (1, "歯科検診"), (3, "買い物")].map { hour, title in
+            let start = Int64(noon.addingTimeInterval(TimeInterval(hour * 3600)).timeIntervalSince1970 * 1000)
+            return CalendarEventDTO(id: title, calendarId: "work", title: title, startMillis: start, endMillis: start + 3_600_000, allDay: false)
+        }
+        // 0:00〜翌 0:00 の予定は、12時間表示でも「終日」と出る
+        let midnight = Calendar.current.startOfDay(for: noon.addingTimeInterval(86_400))
+        let nextMidnight = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: midnight))
+        let wholeDay = CalendarEventDTO(
+            id: "引っ越し", calendarId: "work", title: "引っ越し", startMillis: Int64(midnight.timeIntervalSince1970 * 1000),
+            endMillis: Int64(nextMidnight.timeIntervalSince1970 * 1000), allDay: false)
+        engine.store.setLastEvents(events + [wholeDay])
+        _ = engine.store.upsertAlarm(StandaloneAlarmDTO(hour: 6, minute: 30, label: "起きる", repeatMode: "ONCE"))
+        engine.store.addExtraReminderOffset(1530)
+        let shown = events.map { DisplayEvent(event: $0, calendarName: "仕事", calendarColor: 0, muted: false, effectiveMinutes: 0) }
+        for (suffix, type) in [("normal", DynamicTypeSize.large), ("large-text", .accessibility2)] {
+            try await shoot("date-agenda-\(suffix)", AgendaView().dynamicTypeSize(type), width: 360)
+            try await shoot("date-alarms-\(suffix)", AlarmsView().dynamicTypeSize(type), width: 360)
+            try await shoot(
+                "date-detail-\(suffix)", EventDetailSheet(display: shown[1], weather: nil, weatherAt: nil).dynamicTypeSize(type), width: 360)
+            try await shoot("date-timeline-\(suffix)", ScrollViewReader { proxy in
+                ScrollView {
+                    DayTimelineViewIOS(date: noon, events: shown, calendarColor: { _ in .blue }, onSelect: { _ in }, pageScroll: proxy)
+                }
+            }.dynamicTypeSize(type), width: 360)
+            try await shoot(
+                "date-three-day-\(suffix)",
+                ThreeDayColumnsView(startDate: Date(), events: shown, calendarColor: { _ in .blue }, onSelect: { _ in }).dynamicTypeSize(type),
+                width: 360, height: 400)
+            try await shoot("settings-top-\(suffix)", SettingsView().dynamicTypeSize(type), width: 360, height: 2600)
+            try await shoot("settings-end-\(suffix)", SettingsView().dynamicTypeSize(type), width: 360, height: 2600, scrolledToEnd: true)
+            for mode in ["WEEKLY", "INTERVAL_DAYS"] {
+                let alarm = StandaloneAlarmDTO(hour: 6, minute: 30, daysOfWeek: ["MONDAY"], label: "起きる", repeatMode: mode)
+                // 320pt は、画面表示を拡大した iPhone の幅 (#204)
+                try await shoot("alarm-edit-\(mode)-\(suffix)", AlarmEditView(alarm: alarm, isNew: false).dynamicTypeSize(type), width: 320)
+            }
+            let log = [("MISSED", "朝の打ち合わせ"), ("DISMISS", "買い物")].enumerated().map { i, row in
+                AuditEntry(id: Int64(i), atMillis: shown[0].event.startMillis, type: row.0, detail: "", title: row.1)
+            }
+            try await shoot("date-ring-log-\(suffix)", VStack { ForEach(log) { RingLogRow(entry: $0) } }.padding().dynamicTypeSize(type),
+                            width: 360, height: 300)
+            try await shoot("date-missed-\(suffix)", NavigationStack { MissedAlarmsView(records: [log[0]]) }.dynamicTypeSize(type),
+                            width: 360, height: 500)
+            try await shoot("settings-reminder-\(suffix)", ExtraReminderSheet(existing: [], onAdd: { _ in }).dynamicTypeSize(type), width: 360)
+        }
+    }
+
     /// 予定の画面の ↻ と下の知らせ (#222)
     func testManualSyncFeedback() async throws {
         let messages: [(String, LocalizedStringResource)] = [
@@ -271,6 +329,7 @@ final class ScreenShotTests: XCTestCase {
         try await shoot("diagnostics-no-wait", NavigationStack { DiagnosticsView() }, height: 1300)
         let through = Int64(Date().addingTimeInterval(6 * 86_400).timeIntervalSince1970 * 1000)
         engine.store.setCapacityWait(CapacityWait(count: 3, reservedThroughMillis: through))
+        engine.store.audit("FIRED", "朝の打ち合わせ", atMillis: through - 7 * 86_400_000)
         try await shoot("diagnostics-wait-light", NavigationStack { DiagnosticsView() }, height: 1300)
         try await shoot("diagnostics-wait-dark", NavigationStack { DiagnosticsView() }, height: 1300, style: .dark)
         engine.store.setCapacityWait(CapacityWait(count: 3, reservedThroughMillis: nil))

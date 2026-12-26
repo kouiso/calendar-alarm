@@ -49,7 +49,7 @@ struct CalendarAlarmApp: App {
         UNUserNotificationCenter.current().setNotificationCategories([
             UNNotificationCategory(
                 identifier: Engine.stopConfirmCategory,
-                actions: [UNNotificationAction(identifier: Engine.stopConfirmAction, title: "確認した", options: [])],
+                actions: [UNNotificationAction(identifier: Engine.stopConfirmAction, title: String(localized: "確認した"), options: [])],
                 intentIdentifiers: [],
                 options: []
             )
