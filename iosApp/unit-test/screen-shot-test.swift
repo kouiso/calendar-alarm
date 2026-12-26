@@ -68,10 +68,28 @@ final class ScreenShotTests: XCTestCase {
             scroll.setContentOffset(CGPoint(x: 0, y: max(bottom, -scroll.adjustedContentInset.top)), animated: false)
             try await Task.sleep(nanoseconds: 500_000_000)
         }
+        try drawWindow(name)
+    }
+
+    /// 今出ている窓を、組み直さずに撮る
+    private func drawWindow(_ name: String) throws {
+        let shown = try XCTUnwrap(window)
         let image = UIGraphicsImageRenderer(bounds: shown.bounds).image { _ in
             XCTAssertTrue(shown.drawHierarchy(in: shown.bounds, afterScreenUpdates: true), name)
         }
         try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: "\(outDir)/\(name).png"))
+    }
+
+    /// 読み上げの部品を名前で探す。SwiftUI のボタンは UIView にならないので、ここから押す
+    private func accessibilityNode(labeled label: String, in node: NSObject) -> NSObject? {
+        if node.accessibilityLabel == label { return node }
+        let count = node.accessibilityElementCount()
+        var children = (node.accessibilityElements ?? []).compactMap { $0 as? NSObject }
+        if children.isEmpty, count > 0, count != NSNotFound {
+            children = (0..<count).compactMap { node.accessibilityElement(at: $0) as? NSObject }
+        }
+        if let view = node as? UIView { children += view.subviews }
+        return children.lazy.compactMap { self.accessibilityNode(labeled: label, in: $0) }.first
     }
 
     private func scrollView(in view: UIView) -> UIScrollView? {
@@ -506,6 +524,19 @@ final class ScreenShotTests: XCTestCase {
             try await shoot("alarms-muted-\(suffix)", AlarmsView(), style: style)
             try await shoot("agenda-muted-\(suffix)", AgendaView(), style: style)
             try await shoot("settings-muted-\(suffix)", SettingsView(), style: style)
+        }
+        // 帯の「解除」を押すと、設定が戻って帯が消える (#273)
+        for (name, screen) in [("alarms", AnyView(AlarmsView())), ("agenda", AnyView(AgendaView()))] {
+            engine.store.setMuteAll(true)
+            try await shoot("\(name)-before-unmute", screen)
+            let root = try XCTUnwrap(window)
+            let unmute = String(localized: "解除")
+            let button = try XCTUnwrap(accessibilityNode(labeled: unmute, in: root), name)
+            XCTAssertTrue(button.accessibilityActivate(), name)
+            try await Task.sleep(nanoseconds: 1_000_000_000)
+            XCTAssertFalse(engine.store.state.muteAll, name)
+            XCTAssertNil(accessibilityNode(labeled: unmute, in: root), name)
+            try drawWindow("\(name)-after-unmute")
         }
     }
 }
