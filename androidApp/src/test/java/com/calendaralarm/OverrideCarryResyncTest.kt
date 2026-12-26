@@ -62,6 +62,7 @@ class OverrideCarryResyncTest {
             var originalId: Long? = null
             var originalInstanceTime: Long? = null
             var rrule: String? = null
+            var allDay = false
             /** 予定を読んでいる最中に起きる事。再同期が指定を読んだ後になる */
             var whileReading: (() -> Unit)? = null
         }
@@ -81,7 +82,7 @@ class OverrideCarryResyncTest {
                     CalendarContract.Instances.EVENT_LOCATION to "",
                     CalendarContract.Instances.BEGIN to begin,
                     CalendarContract.Instances.END to begin + 3_600_000L,
-                    CalendarContract.Instances.ALL_DAY to 0,
+                    CalendarContract.Instances.ALL_DAY to if (allDay) 1 else 0,
                     CalendarContract.Instances.SELF_ATTENDEE_STATUS to CalendarContract.Attendees.ATTENDEE_STATUS_NONE,
                     CalendarContract.Instances.ORGANIZER to null,
                     CalendarContract.Instances.AVAILABILITY to CalendarContract.Events.AVAILABILITY_BUSY,
@@ -122,6 +123,7 @@ class OverrideCarryResyncTest {
         OneEventProvider.originalId = null
         OneEventProvider.originalInstanceTime = null
         OneEventProvider.rrule = null
+        OneEventProvider.allDay = false
         OneEventProvider.whileReading = null
         Robolectric.buildContentProvider(OneEventProvider::class.java).create(CalendarContract.AUTHORITY)
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -336,6 +338,27 @@ class OverrideCarryResyncTest {
             db.eventOverrides().all(),
         )
         assertEquals("moved=1 dropped=0 origin=0", lastCarryAudit())
+    }
+
+    /** 端末は、終日の予定の開始も動く前の開始も、その日の UTC の0時で返す */
+    @Test
+    fun `終日の繰り返しの1回だけが別の日へ動いても、鳴らさないのまま`() = runBlocking {
+        val day = 24 * 3_600_000L
+        val original = (start / day + 2) * day
+        OneEventProvider.allDay = true
+        OneEventProvider.rrule = "FREQ=WEEKLY"
+        OneEventProvider.eventStart = original
+        repository.setEventOverride("1:1:$original", EventAction.MUTE, null)
+
+        moveOneInstance(original + day)
+        OneEventProvider.originalInstanceTime = original
+        repository.resync("event moved")
+
+        assertEquals(
+            listOf(EventOverrideEntity("1:5:${original + day}", EventAction.MUTE.name, null, originKey = "1:1:$original")),
+            db.eventOverrides().all(),
+        )
+        assertEquals(emptySet<String>(), pendingIds())
     }
 
     @Test
