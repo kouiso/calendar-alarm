@@ -838,7 +838,8 @@ struct SettingsView: View {
             HStack(spacing: 10) {
                 Circle().fill(Color(argb: cal.color)).frame(width: 10, height: 10)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(cal.name).font(NightTheme.font(14, weight: .medium)).lineLimit(1)
+                    // WHY: 行ごと押せるので、色を決めないとテーマの色が付き、名前がリンクに見える
+                    Text(cal.name).font(NightTheme.font(14, weight: .medium)).foregroundStyle(NightTheme.onNight).lineLimit(1)
                     // 差し込む言葉は String(localized:) で先に訳す (そのまま差し込むと翻訳が効かない)
                     let minutesLabel = rule.minutesBefore == 0
                         ? String(localized: "開始時") : String(localized: "\(rule.minutesBefore)分前")
