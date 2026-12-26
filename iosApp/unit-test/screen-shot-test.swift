@@ -196,7 +196,13 @@ final class ScreenShotTests: XCTestCase {
             let start = Int64(noon.addingTimeInterval(TimeInterval(hour * 3600)).timeIntervalSince1970 * 1000)
             return CalendarEventDTO(id: title, calendarId: "work", title: title, startMillis: start, endMillis: start + 3_600_000, allDay: false)
         }
-        engine.store.setLastEvents(events)
+        // 0:00〜翌 0:00 の予定は、12時間表示でも「終日」と出る
+        let midnight = Calendar.current.startOfDay(for: noon.addingTimeInterval(86_400))
+        let nextMidnight = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: midnight))
+        let wholeDay = CalendarEventDTO(
+            id: "引っ越し", calendarId: "work", title: "引っ越し", startMillis: Int64(midnight.timeIntervalSince1970 * 1000),
+            endMillis: Int64(nextMidnight.timeIntervalSince1970 * 1000), allDay: false)
+        engine.store.setLastEvents(events + [wholeDay])
         _ = engine.store.upsertAlarm(StandaloneAlarmDTO(hour: 6, minute: 30, label: "起きる", repeatMode: "ONCE"))
         engine.store.addExtraReminderOffset(1530)
         let shown = events.map { DisplayEvent(event: $0, calendarName: "仕事", calendarColor: 0, muted: false, effectiveMinutes: 0) }
@@ -210,6 +216,10 @@ final class ScreenShotTests: XCTestCase {
                     DayTimelineViewIOS(date: noon, events: shown, calendarColor: { _ in .blue }, onSelect: { _ in }, pageScroll: proxy)
                 }
             }.dynamicTypeSize(type), width: 360)
+            try await shoot(
+                "date-three-day-\(suffix)",
+                ThreeDayColumnsView(startDate: Date(), events: shown, calendarColor: { _ in .blue }, onSelect: { _ in }).dynamicTypeSize(type),
+                width: 360, height: 400)
             try await shoot("settings-top-\(suffix)", SettingsView().dynamicTypeSize(type), width: 360, height: 2600)
             try await shoot("settings-end-\(suffix)", SettingsView().dynamicTypeSize(type), width: 360, height: 2600, scrolledToEnd: true)
             for mode in ["WEEKLY", "INTERVAL_DAYS"] {
