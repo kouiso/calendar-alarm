@@ -1,0 +1,8 @@
+weather417-emu-ring-locked-Santiago	PASS	 top=activity overlay_windows=0 ringing_activity_resumed=yes
+weather417-emu-ring-locked-Lisbon	PASS	 top=activity overlay_windows=0 ringing_activity_resumed=yes
+ring337-test-locked-activity	PASS	 top=activity overlay_windows=0 ringing_activity_resumed=yes
+ring337-test-locked-overlay	EXPECTED-FAIL	OS does not show app overlays above the lock screen; not capturable, a real device should not either (handled in #337)
+ring337-test-app-activity	PASS	other app: com.google.android.deskclock top=activity overlay_windows=0 ringing_activity_resumed=yes
+ring337-test-app-overlay	PASS	other app: com.google.android.deskclock top=overlay overlay_windows=1 ringing_activity_resumed=no
+ring337-event-locked-activity	PASS	 top=activity overlay_windows=0 ringing_activity_resumed=yes
+ring337-event-locked-overlay	EXPECTED-FAIL	OS does not show app overlays above the lock screen; not capturable, a real device should not either (handled in #337)
