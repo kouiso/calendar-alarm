@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -66,6 +67,7 @@ import com.calendaralarm.engine.alarmTitle
 import com.calendaralarm.shared.logic.AlarmExpander
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.EventSwitch
+import com.calendaralarm.shared.logic.RingStatus
 import com.calendaralarm.shared.logic.WeekCalendar
 import com.calendaralarm.shared.model.CalendarEvent
 import com.calendaralarm.shared.model.EventAction
@@ -91,6 +93,7 @@ import com.calendaralarm.ui.theme.NightPageTitle
 import com.calendaralarm.ui.theme.NightShapes
 import com.calendaralarm.ui.theme.NightSwitch
 import com.calendaralarm.ui.theme.NightTokens
+import com.calendaralarm.ui.theme.StatusColors
 import com.calendaralarm.ui.theme.nightHeroRings
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -183,7 +186,7 @@ fun AgendaScreen(
     val alarmMuted = remember(resumeTick) { !alarmVolumeOk(context) }
     val recentMissedFlow = remember(resumeTick) { repository.recentMissedFlow() }
     val recentMissed by recentMissedFlow.collectAsState(initial = 0)
-    val ringStatus = com.calendaralarm.shared.logic.RingStatus.summarize(
+    val ringStatus = RingStatus.summarize(
         missingPermissions = missingPermissions,
         recentMissed = recentMissed,
         hasNextAlarm = nextAlarm != null,
@@ -203,6 +206,7 @@ fun AgendaScreen(
             NextAlarmBanner(
                 nextAlarm?.let { alarmTitle(it) }, nextAlarm?.triggerAtMillis, ringStatusLine(ringStatus),
                 showEvent = settings?.showNextEvent != false,
+                statusKind = ringStatus.kind,
             )
             if (ringStatus.showPermissionBanner) {
                 NightBanner(
@@ -211,8 +215,8 @@ fun AgendaScreen(
                         ringStatus.missingPermissions,
                         ringStatus.missingPermissions,
                     ),
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    containerColor = StatusColors.warnBackground,
+                    contentColor = StatusColors.warn,
                     modifier = Modifier.fillMaxWidth(),
                     action = stringResource(R.string.agenda_banner_fix),
                     onAction = onOpenPermissions,
@@ -233,8 +237,8 @@ fun AgendaScreen(
             if (ringStatus.showMissedBanner) {
                 NightBanner(
                     pluralStringResource(R.plurals.ring_status_missed_recently, ringStatus.recentMissed, ringStatus.recentMissed),
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    containerColor = StatusColors.warnBackground,
+                    contentColor = StatusColors.warn,
                     modifier = Modifier.fillMaxWidth(),
                     action = stringResource(R.string.agenda_banner_see_cause),
                     onAction = onOpenTroubleshooting,
@@ -382,7 +386,13 @@ internal fun openedEventIsGone(instanceKey: String, loaded: List<AlarmRepository
     loaded.isNotEmpty() && loaded.none { it.event.instanceKey == instanceKey }
 
 @Composable
-internal fun NextAlarmBanner(title: String?, triggerAtMillis: Long?, statusLine: String, showEvent: Boolean = true) {
+internal fun NextAlarmBanner(
+    title: String?,
+    triggerAtMillis: Long?,
+    statusLine: String,
+    showEvent: Boolean = true,
+    statusKind: RingStatus.Kind = RingStatus.Kind.READY,
+) {
     val accent = MaterialTheme.colorScheme.primary
     val context = LocalContext.current
     Column(
@@ -431,14 +441,36 @@ internal fun NextAlarmBanner(title: String?, triggerAtMillis: Long?, statusLine:
                 }
             }
         }
-        // 鳴動の状態 (1行)
-        val statusDescription = stringResource(R.string.agenda_status_description, statusLine)
+        RingStatusLine(statusLine, statusKind)
+    }
+}
+
+internal const val RING_STATUS_DOT_TAG = "ring-status-dot"
+
+/** 板 .live: 鳴動の状態の点と1行 */
+@Composable
+internal fun RingStatusLine(statusLine: String, kind: RingStatus.Kind) {
+    val warns = ringStatusWarns(kind)
+    val dot = if (warns) StatusColors.warn else StatusColors.ok
+    val halo = if (warns) StatusColors.warnBackground else StatusColors.okBackground
+    val description = stringResource(R.string.agenda_status_description, statusLine)
+    Row(
+        Modifier.padding(start = if (kind == RingStatus.Kind.NO_ALARM) 0.dp else 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(8.dp).testTag(RING_STATUS_DOT_TAG).drawBehind {
+                drawCircle(halo, radius = 8.dp.toPx())
+                drawCircle(dot, radius = 4.dp.toPx())
+            },
+        )
         Text(
             statusLine,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
-            modifier = Modifier.semantics { contentDescription = statusDescription },
+            modifier = Modifier.semantics { contentDescription = description },
         )
     }
 }

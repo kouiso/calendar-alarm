@@ -225,23 +225,22 @@ struct NightBanner<Action: View>: View {
 /// 板 .live: 鳴動の状態の点と1行
 struct RingStatusLine: View {
     @Environment(\.dynamicTypeSize) private var typeSize
-    let text: String
-    let warns: Bool
+    let status: RingStatusSummary
 
     var body: some View {
         HStack(spacing: 10) {
             Circle()
-                .fill(warns ? NightTheme.statusWarn : NightTheme.statusOk)
+                .fill(status.isWarning ? NightTheme.statusWarn : NightTheme.statusOk)
                 .frame(width: 8, height: 8)
-                .background(Circle().fill(warns ? NightTheme.statusWarnBackground : NightTheme.statusOkBackground).padding(-4))
-                .padding(.leading, 4)
+                .background(Circle().fill(status.isWarning ? NightTheme.statusWarnBackground : NightTheme.statusOkBackground).padding(-4))
+                .padding(.leading, status.isNoAlarm ? 0 : 4)
                 .accessibilityHidden(true)
-            Text(text)
+            Text(status.line)
                 .font(NightTheme.font(12))
                 .foregroundStyle(NightTheme.muted)
                 // 大きい文字で2行に収めると「鳴らないことがあ…」と警告の終わりが切れる
                 .lineLimit(typeSize >= .xxLarge ? nil : 2)
-                .accessibilityLabel("鳴動の状態: \(text)")
+                .accessibilityLabel("鳴動の状態: \(status.line)")
         }
     }
 }

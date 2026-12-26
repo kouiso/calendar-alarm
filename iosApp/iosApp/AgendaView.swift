@@ -310,7 +310,7 @@ struct AgendaNextAlarmCard: View {
                     }
                 }
             }
-            RingStatusLine(text: status.line, warns: status.isWarning)
+            RingStatusLine(status: status)
         }
         .nightHero(accent: accent)
     }
@@ -392,6 +392,11 @@ struct RingStatusSummary {
     var shownRecentMissed: Int { max(0, recentMissed) }
     var showPermissionBanner: Bool { shownMissingPermissions > 0 }
     var showMissedBanner: Bool { shownRecentMissed > 0 }
+
+    var isNoAlarm: Bool {
+        if case .noAlarm = kind { return true }
+        return false
+    }
 
     /// このままでは鳴らないか、鳴らなかった状態 (#403)。点の色を分ける
     var isWarning: Bool {

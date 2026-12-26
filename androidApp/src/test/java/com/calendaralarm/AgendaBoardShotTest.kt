@@ -25,6 +25,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.unit.dp
 import com.calendaralarm.data.AlarmRepository
+import com.calendaralarm.shared.logic.RingStatus
 import com.calendaralarm.shared.model.DailyForecast
 import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.ui.AgendaEmptyState
@@ -40,6 +41,7 @@ import com.calendaralarm.ui.theme.NightBanner
 import com.calendaralarm.ui.theme.NightIconButton
 import com.calendaralarm.ui.theme.NightPageTitle
 import com.calendaralarm.ui.theme.NightSheetHandle
+import com.calendaralarm.ui.theme.StatusColors
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.datetime.LocalDate
 import org.junit.Rule
@@ -86,6 +88,7 @@ class AgendaBoardShotTest {
         next: String? = "定例ミーティング",
         status: String = "鳴る準備ができています",
         showEvent: Boolean = true,
+        kind: RingStatus.Kind = RingStatus.Kind.READY,
         banners: List<Pair<String, String>> = emptyList(),
         content: @Composable ColumnScope.() -> Unit,
     ) {
@@ -95,12 +98,12 @@ class AgendaBoardShotTest {
                 Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, top = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                NextAlarmBanner(next, next?.let { AgendaBoardItems.at(8, 50) }, status, showEvent)
+                NextAlarmBanner(next, next?.let { AgendaBoardItems.at(8, 50) }, status, showEvent, kind)
                 banners.forEach { (message, action) ->
                     NightBanner(
                         message,
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        containerColor = StatusColors.warnBackground,
+                        contentColor = StatusColors.warn,
                         modifier = Modifier.fillMaxWidth(),
                         action = action,
                         onAction = {},
@@ -154,10 +157,10 @@ class AgendaBoardShotTest {
 
         shoot(dark, "agenda-home-1", "歯医者") { Frame { Items() } }
         shoot(dark, "agenda-home-2", permission.first) {
-            Frame(status = "許可が1つ足りません。このままだと鳴らないことがあります", banners = listOf(permission, missed)) { Items() }
+            Frame(status = "許可が1つ足りません。このままだと鳴らないことがあります", kind = RingStatus.Kind.MISSING_PERMISSION, banners = listOf(permission, missed)) { Items() }
         }
         shoot(dark, "agenda-home-3", "この先2週間の予定はありません") {
-            Frame(next = null, status = "予約中のアラームはありません") { AgendaEmptyState(searching = false) }
+            Frame(next = null, status = "予約中のアラームはありません", kind = RingStatus.Kind.NO_ALARM) { AgendaEmptyState(searching = false) }
         }
         shoot(dark, "agenda-home-4", "会議室A・") {
             Sheet(AgendaBoardItems.meeting.let { it.copy(event = it.event.copy(location = "会議室A")) })
