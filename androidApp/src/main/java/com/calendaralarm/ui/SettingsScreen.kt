@@ -424,6 +424,8 @@ fun SettingsScreen(
                                 pref = calPrefs[cal.id],
                                 defaultMinutes = accountSetting.minutesBefore ?: prefs?.defaultMinutesBefore ?: 0,
                                 defaultFollowsCalendar = prefs?.followCalendarReminders == true && accountSetting.minutesBefore == null,
+                                defaultStartAction = prefs?.defaultStartAction ?: EventAction.ALARM,
+                                defaultReminderAction = prefs?.defaultReminderAction ?: EventAction.ALARM,
                                 onChange = { enabled, minutes, allDay, startA, reminderA ->
                                     scope.launch {
                                         repository.setCalendarPref(
@@ -932,6 +934,9 @@ internal fun CalendarRow(
                startAction: EventAction?, reminderAction: EventAction?) -> Unit,
     /** 何分前を選んでいない時に「カレンダーの通知どおり」で鳴るか */
     defaultFollowsCalendar: Boolean = false,
+    /** このカレンダーで選んでいない時に効く、アプリ全体の鳴らし方 */
+    defaultStartAction: EventAction = EventAction.ALARM,
+    defaultReminderAction: EventAction = EventAction.ALARM,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val enabled = pref?.enabled ?: true
@@ -947,8 +952,8 @@ internal fun CalendarRow(
     val chosenMinutes = pref?.minutesBefore
     val minutes = chosenMinutes ?: defaultMinutes
     val allDay = pref?.allDayMinutes ?: 540
-    val startAction = pref?.startAction.toActionOr(EventAction.ALARM)
-    val reminderAction = pref?.reminderAction.toActionOr(EventAction.ALARM)
+    val startAction = pref?.startAction.toActionOr(defaultStartAction)
+    val reminderAction = pref?.reminderAction.toActionOr(defaultReminderAction)
 
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(

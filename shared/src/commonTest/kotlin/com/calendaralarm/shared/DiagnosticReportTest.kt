@@ -234,6 +234,11 @@ class DiagnosticReportTest {
         assertEquals("[title] (alerting)", detailOf("ios", "FIRED", "朝会 (alerting)"))
         assertEquals("[title] (id=3)", detailOf("android", "ALARM_OFF", "単発アラーム消費で停止: 朝活 (id=3)"))
         assertEquals("[title] (通知)", detailOf("ios", "FIRED", "会議 (通知)"))
+        assertEquals("予約待ち 3件", detailOf("ios", "CAPACITY_SKIP", "予約待ち 3件"))
+        val kept = "通知のみ 2件: 通知が予約の一覧に無いので、アラームを残した"
+        assertEquals(kept, detailOf("ios", "CAPACITY_SKIP", kept))
+        // 前の版は予定の題を書いていた
+        assertEquals("[title]", detailOf("ios", "CAPACITY_SKIP", "予約待ち 3件の相談"))
         // 後ろの書式に合わない時は [title] だけ
         assertEquals("[title]", detailOf("ios", "NOTIFY", "題だけ"))
     }

@@ -36,6 +36,9 @@ object DiagnosticReport {
     /** 題の後ろに付く決まった書式 (` @M/d HH:mm` と任意の ` via=…`、または ` (alerting)`・` (通知)`・` (id=数字)`)。 */
     val TITLE_DETAIL_TAIL: Regex = Regex("""( @\d{1,2}/\d{1,2} \d{2}:\d{2}( via=\S+)?| \((alerting|通知|id=\d+)\))$""")
 
+    /** 予約待ちの件数の記録。題を含まない決まった文 */
+    private val CAPACITY_COUNT = Regex("""予約待ち \d+件|通知のみ \d+件: 通知が予約の一覧に無いので、アラームを残した""")
+
     private val LINE_BREAK = Regex("""\r\n|\r|\n""")
 
     @Serializable
@@ -159,6 +162,8 @@ object DiagnosticReport {
      */
     internal fun maskTitleDetail(action: String, detail: String, title: String?): String {
         if (action in TITLE_ONLY) return MASK
+        // WHY: 前の版は同じ種類に予定の題を書いていた。全体が決まった文と同じ時だけ残す
+        if (action == "CAPACITY_SKIP") return detail.takeIf(CAPACITY_COUNT::matches) ?: MASK
         val rest = if (!title.isNullOrBlank() && detail.startsWith(title)) detail.substring(title.length) else detail
         return MASK + (TITLE_DETAIL_TAIL.find(rest)?.value ?: "")
     }

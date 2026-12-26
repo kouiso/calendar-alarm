@@ -40,6 +40,17 @@ final class DiagnosticShareTests: XCTestCase {
         XCTAssertEqual(DiagnosticShare.mergedLog(s).map(\.id), [3, 2, 1])
     }
 
+    func testTitleEndingLikeATimeIsHiddenInAnOldLogRow() throws {
+        let title = "相談 @11/16 08:00"
+        var s = Store.Persisted()
+        // 前の版の監査ログは題の欄が無く、更新の時に作り直した7日の記録にだけ題がある
+        s.audit = [AuditEntry(id: 2, atMillis: 2000, type: "DISMISS_OFFAPP", detail: title)]
+        s.ringHistory = [AuditEntry(id: 2, atMillis: 2000, type: "DISMISS_OFFAPP", detail: title, title: title)]
+        let text = try report(s)
+        XCTAssertTrue(text.contains("title=[title] | [title]"), text)
+        XCTAssertFalse(text.contains("11/16 08:00"), text)
+    }
+
     func testBlankTitlesAreNotUsedForHiding() {
         var s = Store.Persisted()
         s.standaloneAlarms = [StandaloneAlarmDTO(id: 1, hour: 7, minute: 0, label: " ")]

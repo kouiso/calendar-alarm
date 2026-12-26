@@ -835,11 +835,12 @@ enum AllDayMigration {
     static func legacyContractStart(_ old: Int64, zone: TimeZone) -> Int64 {
         let viaZone = AllDay.contractStart(fromEventKit: old, zone: zone)
         if viaZone == old || AllDay.localMidnight(ofContract: viaZone, zone: zone) == old { return viaZone }
-        // NOTE: 現地0時は、UTC より東なら前の日の終わり側、西なら同じ日の始め側に来る。+13 (夏のニュージーランド) は前の日の11時。
+        // NOTE: 現地0時は、UTC より東なら前の日の終わり側、西なら同じ日の始め側に来る。+13 (夏のニュージーランド) は前の日の11時、
+        //       +13:45 (夏のチャタム諸島) は前の日の10時15分。
         //       +14 と -10 (ハワイ) は同じ10時、+13 と -11 (米領サモア) は同じ11時になり、時刻では見分けられない。
         //       どちらも住む人の多い方 (ハワイ・ニュージーランド) に合わせる。ずれるのは、もう片方で読んでから時間帯を変えて更新した時だけ
         let intoDay = old % dayMillis
-        return old - intoDay + (intoDay >= 11 * 3_600_000 ? dayMillis : 0)
+        return old - intoDay + (intoDay > 10 * 3_600_000 ? dayMillis : 0)
     }
 
     /// NOTE: 予約待ち・鳴動中・スヌーズ中の行の id は替えない。OS の予約の識別子を行の id から作るので、つながらなくなる。

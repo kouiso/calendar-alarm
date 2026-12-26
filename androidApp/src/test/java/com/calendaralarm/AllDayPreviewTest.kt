@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.calendaralarm.data.db.CalendarPrefEntity
 import com.calendaralarm.shared.model.CalendarSource
+import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.ui.ALL_DAY_PREVIEW_TAG
 import com.calendaralarm.ui.CalendarRow
 import com.calendaralarm.ui.highlightTime
@@ -41,15 +42,15 @@ class AllDayPreviewTest {
     val compose = createEmptyComposeRule(effectContext = StandardTestDispatcher())
 
     private val calendar = CalendarSource(id = "1", name = "仕事", accountName = "a@example.com", color = 0)
-    private var pref by mutableStateOf(CalendarPrefEntity(calendarId = "1", enabled = true, minutesBefore = null))
+    private var pref by mutableStateOf<CalendarPrefEntity?>(CalendarPrefEntity(calendarId = "1", enabled = true, minutesBefore = null))
 
-    private fun open(dark: Boolean = false, defaultMinutes: Int = 0, follows: Boolean = false): ComponentActivity {
+    private fun open(dark: Boolean = false, defaultMinutes: Int = 0, follows: Boolean = false, start: EventAction = EventAction.ALARM): ComponentActivity {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent {
             CalendarAlarmTheme(darkTheme = dark) {
                 Surface(Modifier.fillMaxSize()) {
-                    CalendarRow(calendar, pref, defaultMinutes = defaultMinutes, defaultFollowsCalendar = follows, onChange = { _, _, allDay, _, _ ->
-                        if (allDay != null) pref = pref.copy(allDayMinutes = allDay)
+                    CalendarRow(calendar, pref, defaultMinutes = defaultMinutes, defaultFollowsCalendar = follows, defaultStartAction = start, onChange = { _, _, allDay, _, _ ->
+                        if (allDay != null) pref = pref?.copy(allDayMinutes = allDay)
                     })
                 }
             }
@@ -78,7 +79,7 @@ class AllDayPreviewTest {
         open(defaultMinutes = 10)
         compose.onNodeWithText("10月28日 8:50 に鳴る").assertExists()
 
-        pref = pref.copy(minutesBefore = 30)
+        pref = pref?.copy(minutesBefore = 30)
         compose.waitForIdle()
         compose.onNodeWithText("10月28日 8:30 に鳴る").assertExists()
     }
@@ -88,7 +89,7 @@ class AllDayPreviewTest {
         open(defaultMinutes = 10, follows = true)
         compose.onNodeWithText("10月28日 9:00 に鳴る").assertExists()
 
-        pref = pref.copy(minutesBefore = 30)
+        pref = pref?.copy(minutesBefore = 30)
         compose.waitForIdle()
         compose.onNodeWithText("10月28日 8:30 に鳴る").assertExists()
     }
@@ -96,16 +97,28 @@ class AllDayPreviewTest {
     @Test
     fun `予定の開始を鳴らさない時は見本を出さない`() {
         open()
-        pref = pref.copy(startAction = "MUTE")
+        pref = pref?.copy(startAction = "MUTE")
         compose.waitForIdle()
         assertEquals(0, previewCount())
+    }
+
+    @Test
+    fun `全体の既定が鳴らさないなら、選んでいないカレンダーの見本も出さない`() {
+        val chosen = pref
+        pref = null
+        open(start = EventAction.MUTE)
+        assertEquals(0, previewCount())
+
+        pref = chosen
+        compose.waitForIdle()
+        assertEquals(1, previewCount())
     }
 
     @Test
     fun `鳴らさない時は見本を出さない`() {
         open()
         assertEquals(1, previewCount())
-        pref = pref.copy(allDayMinutes = -1)
+        pref = pref?.copy(allDayMinutes = -1)
         compose.waitForIdle()
         assertEquals(0, previewCount())
     }

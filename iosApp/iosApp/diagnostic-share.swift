@@ -73,7 +73,15 @@ enum DiagnosticShare {
     /// 件数で消える監査ログと、7日残る鳴動の記録を、同じ行を重ねずに新しい順に並べる
     static func mergedLog(_ state: Store.Persisted) -> [AuditEntry] {
         let ids = Set(state.audit.map(\.id))
-        return (state.audit + state.ringHistory.filter { !ids.contains($0.id) })
+        let titled = state.ringHistory.compactMap { row in row.title.map { (row.id, $0) } }
+        let titles = Dictionary(titled, uniquingKeysWith: { first, _ in first })
+        // WHY: 前の版の監査ログには題の欄が無い。題が分からないと、時刻のような形で終わる題の後ろが伏せられずに残る
+        let audit = state.audit.map { row -> AuditEntry in
+            var row = row
+            row.title = row.title ?? titles[row.id]
+            return row
+        }
+        return (audit + state.ringHistory.filter { !ids.contains($0.id) })
             .sorted { ($0.atMillis, $0.id) > ($1.atMillis, $1.id) }
     }
 
