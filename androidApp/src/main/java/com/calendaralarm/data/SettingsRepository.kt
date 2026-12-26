@@ -141,6 +141,8 @@ class SettingsRepository(private val context: Context) {
         /** Googleカレンダー連携のアカウントメール (複数可, #74)。連携済みのアカウントごとに
          *  Calendar API の eventType を取りに行く。空ならタイトル判定にフォールバック。 */
         val googleAccountEmails: Set<String> = emptySet(),
+        /** 連携したアカウントのうち、鍵が切れたか端末から消えた物。連携し直すか、読めたら外れる */
+        val googleLinkBrokenEmails: Set<String> = emptySet(),
         /** アカウント単位の設定 (使う / 鳴らす / 何分前)。キーはカレンダーのアカウント名 (#74) */
         val accountSettings: Map<String, com.calendaralarm.shared.model.AccountSetting> = emptyMap(),
         /** 予定側リマインダーを鳴動対象にするか。既定は ON —
@@ -227,6 +229,7 @@ class SettingsRepository(private val context: Context) {
             ),
             eventTypeFilter = eventTypeFilterOf(p),
             googleAccountEmails = googleAccountsOf(p),
+            googleLinkBrokenEmails = googleLinkBrokenOf(p),
             accountSettings = accountSettingsOf(p),
             importEventReminders = p[KEY_IMPORT_REMINDERS] ?: true,
             extraReminderOffsets = p[KEY_COMMON_REMINDERS].toCsvIntList(),
@@ -383,6 +386,7 @@ class SettingsRepository(private val context: Context) {
         val next = if (current.any { e -> e.equals(email, ignoreCase = true) }) current else current + email
         it[KEY_GOOGLE_ACCOUNTS] = next.sorted().joinToString(",")
         it.remove(KEY_GOOGLE_ACCOUNT)
+        setGoogleLinkBroken(it, googleLinkBrokenOf(it).without(setOf(email)))
     }
 
     /** Googleカレンダー連携を1アカウントだけ外す (端末のアカウントは消さない) */
@@ -390,7 +394,25 @@ class SettingsRepository(private val context: Context) {
         val next = googleAccountsOf(it).filterNot { e -> e.equals(email, ignoreCase = true) }
         if (next.isEmpty()) it.remove(KEY_GOOGLE_ACCOUNTS) else it[KEY_GOOGLE_ACCOUNTS] = next.sorted().joinToString(",")
         it.remove(KEY_GOOGLE_ACCOUNT)
+        setGoogleLinkBroken(it, googleLinkBrokenOf(it).without(setOf(email)))
     }
+
+    /** [broken] を切れた一覧に足し、[ok] を外す。どちらにも無いアドレスは前のまま */
+    suspend fun updateGoogleLinkBroken(broken: Set<String>, ok: Set<String>) = edit {
+        // WHY: 読み取りの間に連携を解除されると、もう無い連携が切れた一覧に残る
+        val linked = googleAccountsOf(it)
+        val added = broken.filter { e -> linked.any { l -> l.equals(e, ignoreCase = true) } }
+        setGoogleLinkBroken(it, googleLinkBrokenOf(it).without(ok + added) + added)
+    }
+
+    private fun googleLinkBrokenOf(p: Preferences): Set<String> = p[KEY_GOOGLE_LINK_BROKEN].toCsvList().toSet()
+
+    private fun setGoogleLinkBroken(p: androidx.datastore.preferences.core.MutablePreferences, emails: Set<String>) {
+        if (emails.isEmpty()) p.remove(KEY_GOOGLE_LINK_BROKEN) else p[KEY_GOOGLE_LINK_BROKEN] = emails.sorted().joinToString(",")
+    }
+
+    private fun Set<String>.without(emails: Set<String>): Set<String> =
+        filterNot { e -> emails.any { it.equals(e, ignoreCase = true) } }.toSet()
 
     /** アカウント単位の設定を1件書き換える (#74) */
     suspend fun setAccountSetting(accountName: String, setting: com.calendaralarm.shared.model.AccountSetting) = edit {
@@ -542,6 +564,7 @@ class SettingsRepository(private val context: Context) {
         /** 旧版 (1アカウントだけ) の連携キー。読むだけで、書く時は [KEY_GOOGLE_ACCOUNTS] へ移す */
         val KEY_GOOGLE_ACCOUNT = stringPreferencesKey("google_account_email")
         val KEY_GOOGLE_ACCOUNTS = stringPreferencesKey("google_account_emails")
+        val KEY_GOOGLE_LINK_BROKEN = stringPreferencesKey("google_link_broken_emails")
         val KEY_ACCOUNT_SETTINGS = stringPreferencesKey("account_settings")
         private val accountSettingsSerializer = kotlinx.serialization.builtins.MapSerializer(
             kotlinx.serialization.serializer<String>(),

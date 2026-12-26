@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.calendar.CalendarContractReader
+import com.calendaralarm.data.calendar.GoogleLinkCheck
 import com.calendaralarm.data.db.AppDatabase
 import com.calendaralarm.data.db.ScheduledInstanceEntity
 import com.calendaralarm.data.settingsDataStore
@@ -203,7 +204,7 @@ class ScheduleDefaultsResyncTest {
         var fetched = 0L to 0L
         repository.fetchEventTypes = { _, begin, end ->
             fetched = begin to end
-            mapOf("uid-1" to type)
+            GoogleLinkCheck.Fetched(mapOf("uid-1" to type))
         }
         repository.resync("start")
         assertEquals(1, pending().size)
