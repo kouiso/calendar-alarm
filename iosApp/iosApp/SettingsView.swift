@@ -1259,7 +1259,7 @@ struct AllDayPreview: View {
         if allDayMinutes >= 0 {
             VStack(alignment: .leading, spacing: 4) {
                 Text("10月28日 (水) 終日「出張」なら").font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
-                Text(Self.result(time: PreviewClock.clock(allDayMinutes - minutesBefore), color: palette.accent))
+                Text(Self.result(time: PreviewClock.clock(SettingsPreviewBridge.ringMinute(allDayMinutes, minutesBefore: minutesBefore)), color: palette.accent))
                     .font(NightTheme.font(14, weight: .medium)).foregroundStyle(NightTheme.onNight)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

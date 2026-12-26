@@ -63,6 +63,11 @@ final class TimerChoicesTests: XCTestCase {
         XCTAssertEqual(colored, ["9:00"])
     }
 
+    func testPreviewMinuteWrapsToThePreviousDay() {
+        XCTAssertEqual(SettingsPreviewBridge.ringMinute(540, minutesBefore: 30), 510)
+        XCTAssertEqual(SettingsPreviewBridge.ringMinute(0, minutesBefore: 30), 1410)
+    }
+
     /// 終日の時刻からも「何分前」を引いて鳴る。「カレンダーの通知どおり」で何分前を選んでいない時だけ引かない
     func testAllDayPreviewSubtractsTheLead() {
         let rule = AlarmRuleDTO(minutesBefore: 10)

@@ -98,6 +98,14 @@ enum StopConfirmRuleBridge {
     }
 }
 
+/// 設定の見本の時刻。SharedKit の型はこのファイルの外に出さない
+enum SettingsPreviewBridge {
+    /// 日をまたぐ時は前の日の時刻
+    static func ringMinute(_ eventMinuteOfDay: Int, minutesBefore: Int) -> Int {
+        Int(SettingsPreview.shared.ringMinute(eventMinuteOfDay: Int32(clamping: eventMinuteOfDay), minutesBefore: Int32(clamping: minutesBefore)))
+    }
+}
+
 /// 鳴動画面で選べるスヌーズの決まり (#217)。SharedKit の型はこのファイルの外に出さない
 enum SnoozePresetRuleBridge {
     static var all: [Int] { swift(SnoozePresetChoices.shared.all) }

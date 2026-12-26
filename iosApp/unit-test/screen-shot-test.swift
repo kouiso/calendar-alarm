@@ -84,8 +84,10 @@ final class ScreenShotTests: XCTestCase {
     /// 有効にする公開の口が無いので、試験の中だけ OS の部品を直接呼ぶ
     private func enableAccessibilityTree() throws {
         let root = ProcessInfo.processInfo.environment["IPHONE_SIMULATOR_ROOT"] ?? ""
-        let library = try XCTUnwrap(dlopen(root + "/usr/lib/libAccessibility.dylib", RTLD_LAZY))
-        let symbol = try XCTUnwrap(dlsym(library, "_AXSSetAutomationEnabled"))
+        let library = try XCTUnwrap(dlopen(root + "/usr/lib/libAccessibility.dylib", RTLD_LAZY),
+                                    "この OS の版に libAccessibility.dylib が無い。部品を探す別の手が要る")
+        let symbol = try XCTUnwrap(dlsym(library, "_AXSSetAutomationEnabled"),
+                                   "この OS の版に _AXSSetAutomationEnabled が無い。部品を探す別の手が要る")
         unsafeBitCast(symbol, to: (@convention(c) (Int32) -> Void).self)(1)
     }
 

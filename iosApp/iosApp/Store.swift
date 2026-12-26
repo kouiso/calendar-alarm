@@ -836,7 +836,8 @@ enum AllDayMigration {
         let viaZone = AllDay.contractStart(fromEventKit: old, zone: zone)
         if viaZone == old || AllDay.localMidnight(ofContract: viaZone, zone: zone) == old { return viaZone }
         // NOTE: 現地0時は、UTC より東なら前の日の終わり側、西なら同じ日の始め側に来る。+13 (夏のニュージーランド) は前の日の11時。
-        //       +14 と -10 (ハワイ) は同じ10時になり時刻では見分けられないので、住む人の多いハワイに合わせる
+        //       +14 と -10 (ハワイ) は同じ10時、+13 と -11 (米領サモア) は同じ11時になり、時刻では見分けられない。
+        //       どちらも住む人の多い方 (ハワイ・ニュージーランド) に合わせる。ずれるのは、もう片方で読んでから時間帯を変えて更新した時だけ
         let intoDay = old % dayMillis
         return old - intoDay + (intoDay >= 11 * 3_600_000 ? dayMillis : 0)
     }
