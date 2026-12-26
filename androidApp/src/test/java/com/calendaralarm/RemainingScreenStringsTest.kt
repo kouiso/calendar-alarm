@@ -90,11 +90,26 @@ class RemainingScreenStringsTest {
 
     @Test
     @Config(qualifiers = "ja")
-    fun japaneseWeatherWordsMatchDescribe() {
-        // shared の describe (iOS 用) と Android の文字リソースが同じ日本語を出す
-        for (code in listOf(0, 1, 2, 3, 45, 51, 56, 61, 66, 71, 77, 80, 85, 95, 96, 4)) {
-            assertEquals("code $code", WeatherApi.describe(code), s(WeatherApi.kindOf(code).labelRes()))
-        }
+    fun japaneseWeatherWordsMatchTheOldDescribe() {
+        val words = mapOf(
+            0 to "快晴",
+            1 to "晴れ",
+            2 to "一部曇り",
+            3 to "曇り",
+            45 to "霧",
+            51 to "霧雨",
+            56 to "着氷霧雨",
+            61 to "雨",
+            66 to "着氷雨",
+            71 to "雪",
+            77 to "雪粒",
+            80 to "にわか雨",
+            85 to "にわか雪",
+            95 to "雷雨",
+            96 to "雹伴う雷雨",
+            1234 to "不明",
+        )
+        words.forEach { (code, word) -> assertEquals("code $code", word, s(WeatherApi.kindOf(code).labelRes())) }
     }
 
     @Test

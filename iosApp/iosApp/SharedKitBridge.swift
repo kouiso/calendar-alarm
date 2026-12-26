@@ -44,11 +44,9 @@ enum SharedDomain {
         return Bridge.decode(CarryResult.self, out)
     }
 
-    /// 天気コードの表示名 (shared WeatherApi.Companion.describe と同一ロジック)。
     static func weatherDescription(_ code: Int) -> String {
-        // WeatherApi.describe は companion メソッドだがインスタンス不要で呼ぶため Kotlin 側の
-        // companion 経由になる。Swift からは WeatherApiCompanion 経由。
-        WeatherApi.companion.describe(code: Int32(code))
+        let kind = WeatherApi.companion.kindOf(code: Int32(code))
+        return NSLocalizedString("weather-\(kind.name)", comment: "天気の種類の名前")
     }
 
     static func geocodeCandidates(_ query: String) -> [String] {
