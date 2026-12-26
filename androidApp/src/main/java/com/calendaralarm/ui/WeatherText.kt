@@ -3,7 +3,7 @@ package com.calendaralarm.ui
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import com.calendaralarm.R
 import com.calendaralarm.shared.model.DailyForecast
 import com.calendaralarm.shared.weather.WeatherApi
@@ -37,7 +37,7 @@ internal fun weatherWord(res: Resources, weatherCode: Int): String =
     res.getString(WeatherApi.kindOf(weatherCode).labelRes())
 
 @Composable
-internal fun weatherWord(weatherCode: Int): String = weatherWord(LocalContext.current.resources, weatherCode)
+internal fun weatherWord(weatherCode: Int): String = weatherWord(LocalResources.current, weatherCode)
 
 /** 日ごとの予報の1行。「雨 20°/12° 降水40%」。降水確率が無い日は気温まで */
 internal fun weatherDailySummary(res: Resources, f: DailyForecast): String = listOfNotNull(
@@ -46,4 +46,4 @@ internal fun weatherDailySummary(res: Resources, f: DailyForecast): String = lis
 ).joinToString(" ")
 
 @Composable
-internal fun weatherDailySummary(f: DailyForecast): String = weatherDailySummary(LocalContext.current.resources, f)
+internal fun weatherDailySummary(f: DailyForecast): String = weatherDailySummary(LocalResources.current, f)

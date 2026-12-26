@@ -101,6 +101,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
@@ -155,6 +156,7 @@ fun SettingsScreen(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbar = LocalAppSnackbar.current
     val prefs by settings.flow.collectAsState(initial = null)
 
@@ -301,7 +303,7 @@ fun SettingsScreen(
                                 scope.launch {
                                     settings.setWeatherLocation(saved)
                                     snackbar?.showSnackbar(
-                                        context.getString(
+                                        resources.getString(
                                             if (saved.isBlank()) R.string.settings_weather_cleared else R.string.settings_weather_saved,
                                         ),
                                     )
@@ -1622,6 +1624,8 @@ internal fun TestRingButton(onRing: (onRefused: () -> Boolean) -> Unit, modifier
             }
         },
         enabled = !waiting,
+        // WHY: 待っている間の「10秒後に鳴ります」は読ませたい知らせなので、押せない時の薄い色にしない
+        colors = ButtonDefaults.textButtonColors(disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant),
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Icon(Icons.Default.Alarm, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -2440,14 +2444,14 @@ internal fun reminderOffsetLabel(res: Resources, minutes: Int): String {
 }
 
 @Composable
-internal fun reminderOffsetLabel(minutes: Int): String = reminderOffsetLabel(LocalContext.current.resources, minutes)
+internal fun reminderOffsetLabel(minutes: Int): String = reminderOffsetLabel(LocalResources.current, minutes)
 
 /** 「何分前に鳴らすか」の札。0 は「開始時」 */
 internal fun leadLabel(res: Resources, minutes: Int): String =
     if (minutes == 0) res.getString(R.string.minutes_before_at_start) else reminderOffsetLabel(res, minutes)
 
 @Composable
-internal fun leadLabel(minutes: Int): String = leadLabel(LocalContext.current.resources, minutes)
+internal fun leadLabel(minutes: Int): String = leadLabel(LocalResources.current, minutes)
 
 /** 共通リマインダーの追加ダイアログ: 競合の DAYS:HRS:MIN ホイール相当を数値入力で (#143)。 */
 @Composable

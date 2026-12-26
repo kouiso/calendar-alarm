@@ -2,7 +2,7 @@ package com.calendaralarm.ui
 
 import android.content.res.Resources
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import com.calendaralarm.R
 import com.calendaralarm.shared.logic.RingStatus
 
@@ -25,7 +25,7 @@ internal fun ringStatusLine(res: Resources, summary: RingStatus.Summary): String
 
 @Composable
 internal fun ringStatusLine(summary: RingStatus.Summary): String =
-    ringStatusLine(LocalContext.current.resources, summary)
+    ringStatusLine(LocalResources.current, summary)
 
 /** 状態の点を赤にするか (#403)。このままでは鳴らないか、鳴らなかった状態だけ */
 internal fun ringStatusWarns(kind: RingStatus.Kind): Boolean = when (kind) {
