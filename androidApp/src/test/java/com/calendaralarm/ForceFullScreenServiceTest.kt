@@ -1,9 +1,11 @@
 package com.calendaralarm
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.media.MediaPlayer
 import android.os.Looper
+import android.os.PowerManager
 import android.os.UserManager
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.DeviceStorage
@@ -11,6 +13,7 @@ import com.calendaralarm.data.RingSettingsSnapshot
 import com.calendaralarm.data.SettingsRepository.Settings
 import com.calendaralarm.data.db.ScheduledInstanceEntity
 import com.calendaralarm.engine.AlarmService
+import com.calendaralarm.engine.RingingActivity
 import com.calendaralarm.engine.RingingOverlay
 import com.calendaralarm.engine.StopUiPermissions
 import com.calendaralarm.shared.model.AlarmInstance
@@ -157,6 +160,46 @@ class ForceFullScreenServiceTest {
         assertTrue(waitUntil(5_000) { c.get().isPlaying() })
         assertNotNull(shadowOf(c.get()).lastForegroundNotification!!.fullScreenIntent)
         assertTrue(waitUntil(3_000) { RingingOverlay.isShowing() })
+    }
+
+    private fun startedScreen(id: String): Intent? {
+        val c = start(id)
+        assertTrue(waitUntil(5_000) { c.get().isPlaying() })
+        assertTrue(waitUntil(3_000) { RingingOverlay.isShowing() })
+        shadowOf(Looper.getMainLooper()).idle()
+        return shadowOf(app).nextStartedActivity
+    }
+
+    @Test
+    fun `消灯中に鳴ると鳴動画面を直接開く`() {
+        val power = shadowOf(app.getSystemService(PowerManager::class.java))
+        seed("screen-off")
+        try {
+            power.turnScreenOn(false)
+            val screen = startedScreen("screen-off")
+            assertEquals(RingingActivity::class.java.name, screen?.component?.className)
+            assertEquals("screen-off", screen?.getStringExtra(RingingActivity.EXTRA_INSTANCE_ID))
+        } finally {
+            power.turnScreenOn(true)
+        }
+    }
+
+    @Test
+    fun `画面が点いていてもロック中なら鳴動画面を直接開く`() {
+        val keyguard = shadowOf(app.getSystemService(KeyguardManager::class.java))
+        seed("keyguard")
+        try {
+            keyguard.setKeyguardLocked(true)
+            assertEquals(RingingActivity::class.java.name, startedScreen("keyguard")?.component?.className)
+        } finally {
+            keyguard.setKeyguardLocked(false)
+        }
+    }
+
+    @Test
+    fun `使っている時に鳴ってもアプリの画面へ切り替えない`() {
+        seed("in-use")
+        assertNull(startedScreen("in-use"))
     }
 
     @Test

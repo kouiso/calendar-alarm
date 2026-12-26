@@ -62,9 +62,12 @@ data class StopUiPermissions(
  * 「フルスクリーンを強制」OFF (#153) の時は、全画面のオーバーレイも出さない。
  * 通知 (ヘッズアップ) の「停止」と、通知を開いて出る鳴動画面だけで止める。
  * ただし通知が OFF だと画面上の停止手段が無くなるので、その時だけはオーバーレイを出す。
+ *
+ * オーバーレイはロック画面の上に出ず、消えた画面も点けない (#337)。ロック中と消灯中は鳴動画面を直接開く (#432)。
  */
 data class StopUiPlan(
     val showOverlay: Boolean,
+    val openScreen: Boolean,
     val warnings: List<String>,
 ) {
     companion object {
@@ -76,9 +79,15 @@ data class StopUiPlan(
         fun autoShowStopScreen(forceFullScreen: Boolean, notificationsOk: Boolean): Boolean =
             forceFullScreen || !notificationsOk
 
-        fun of(p: StopUiPermissions, forceFullScreen: Boolean = true): StopUiPlan = StopUiPlan(
+        fun of(
+            p: StopUiPermissions,
+            forceFullScreen: Boolean = true,
+            lockedOrScreenOff: Boolean = false,
+        ): StopUiPlan = StopUiPlan(
             // 強制 OFF でも、通知が出せない時はオーバーレイが唯一の停止手段なので残す
             showOverlay = p.overlayOk && autoShowStopScreen(forceFullScreen, p.notificationsOk),
+            // WHY: 裏から画面を開けるのは、重ねて表示の許可がある時だけ
+            openScreen = lockedOrScreenOff && p.overlayOk && autoShowStopScreen(forceFullScreen, p.notificationsOk),
             warnings = buildList {
                 if (!forceFullScreen) {
                     add(

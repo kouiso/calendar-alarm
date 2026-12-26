@@ -138,7 +138,7 @@ CI の `CI contract test` workflow（`.github/workflows/ci-contract.yml`、go-ta
 - 画像は `evidence/design-shot-<sha の先頭7文字>-<run_id>` ブランチの `evidence/design-shot/` に置かれる（同じ repo の PR と手動実行だけ）
 - `evidence/design-shot-*` ブランチは自動では消えずたまるので、使い終わった物は手で消す
 - 画面ごとの結果は `manifest.tsv` と job のログの末尾にある。失敗した画面は `FAIL-<名前>.png`
-- `EXPECTED-FAIL` は OS の決まりで撮れない画面（ロック中の重ねた停止画面。#337 で扱う）。鳴動の通知がロック画面に出ている事を確かめた時だけ付き、job は落とさない
+- ロック中の画面は、消灯した端末で鳴らし、画面が自分で点いて鳴動画面が出た時だけ PASS にする。全画面の通知を許した時と外した時の両方を撮る（#337・#432）
 - 期待の文字を uiautomator の中身で確かめてから撮る。確かめられない画面は PASS にしない
 - 撮り直しは手動実行の `phases` で絞る。手元の KVM のある機械では次で撮れる（`adb root` が効く google_apis の emulator を起こしておく）。端末のアプリのデータ・画面の大きさ・時計・言語を書き換えるので、使い捨ての emulator で流す。`inject.sh` が差し込んだ `androidApp/src/debug` はコミットせず、終わったら消す
 

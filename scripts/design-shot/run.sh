@@ -8,8 +8,8 @@
 #   環境変数 PHASES_ONLY (空白区切り) があれば、その中の phase だけを撮る。
 #
 # どの画面も、uiautomator の中身が期待どおりと確かめてから撮る。
-# 結果: <out_dir>/manifest.tsv (name<TAB>PASS|FAIL|EXPECTED-FAIL<TAB>理由)。失敗した画面は <結果>-<name>.png。
-# EXPECTED-FAIL は OS の決まりで撮れない画面 (ロック中の重ねた窓)。1 つでも FAIL なら exit 1。
+# 結果: <out_dir>/manifest.tsv (name<TAB>PASS|FAIL<TAB>理由)。失敗した画面は FAIL-<name>.png。
+# 1 つでも FAIL なら exit 1。
 # pipefail は使わない: grep -q が先に終わると書く側が SIGPIPE で失敗し、在る物を無いと読む
 set -u
 
@@ -80,8 +80,6 @@ crash_report() {
 
 # 撮る前に追加で確かめる関数の名前。shot の reason に理由を入れて非ゼロを返すと失敗にする
 PRECHECK=""
-# 撮れなかった時に、OS の決まりどおりの結果かを確かめる関数の名前
-EXPECTED_CHECK=""
 # 鳴動の画面で見えていた窓。manifest に添える
 WINDOW_STATE=""
 # 失敗の理由に添える注記
@@ -113,12 +111,6 @@ shot() {
     return 0
   fi
   [ "$ok" = 1 ] && reason="screencap failed"
-  if [ "$ok" = 0 ] && [ -n "$EXPECTED_CHECK" ] && "$EXPECTED_CHECK" "$xml"; then
-    adb exec-out screencap -p > "$OUT/EXPECTED-FAIL-$name.png" 2>/dev/null
-    mv "$xml" "$OUT/EXPECTED-FAIL-$name.xml"
-    record "$name" EXPECTED-FAIL "OS does not show app overlays above the lock screen; not capturable, a real device should not either (handled in #337)"
-    return 0
-  fi
   adb exec-out screencap -p > "$OUT/FAIL-$name.png" 2>/dev/null
   [ -f "$xml" ] && mv "$xml" "$OUT/FAIL-$name.xml"
   record "$name" FAIL "${reason}${NOTE:+ ($NOTE)}${WINDOW_STATE:+ $WINDOW_STATE}"
@@ -1121,6 +1113,8 @@ phase_416() {
 
 # ---------- #337 鳴動画面と重ねて出す停止画面 ----------
 
+wakefulness() { sh_ dumpsys power | sed -n 's/^ *mWakefulness=//p' | head -1; }
+
 service_alive() { sh_ dumpsys activity services "$PKG" | grep -q "engine.AlarmService"; }
 
 wait_fire() {
@@ -1184,23 +1178,10 @@ check_window() {
 want_activity() { check_window activity; }
 want_overlay() { check_window overlay; }
 
-# ロック中の重ねた窓が撮れない時、鳴動が起きていて通知がロック画面に出ている事まで確かめる。
-# ring_shot の title を読む
-locked_overlay_hidden() {
-  local why
-  service_alive || return 1
-  sh_ dumpsys window | grep -q "isKeyguardShowing=true" || return 1
-  sh_ dumpsys activity activities | grep -qE "ResumedActivity.*engine\.RingingActivity" && return 1
-  sh_ dumpsys window windows > "$OUT/.ring.window.txt"
-  ui_dump "$1" || return 1
-  why=$("${SHOT[@]}" locked-overlay "$1" "$OUT/.ring.window.txt" "$title") && return 0
-  log "not the expected lock screen result: $why"
-  return 1
-}
-
 # ring_shot <name> <activity|overlay> <locked|app> <test|event>
+# overlay は全画面の通知の許可を外して鳴らす。ロック中はその時も、アプリが鳴動画面を直接開く (#432)
 ring_shot() {
-  local name=$1 ui=$2 where=$3 kind=$4 id title=テスト鳴動 starts=まもなく開始 startsIn=0 lock=""
+  local name=$1 ui=$2 where=$3 kind=$4 want=$2 awake id title=テスト鳴動 starts=まもなく開始 startsIn=0 lock=""
   if [ "$kind" = event ]; then title=定例 starts='re:\d+分後に開始' startsIn=10; fi
   unlock_screen
   # 開いた事のある画面が残ると、そこから鳴動画面が開いて重ねた窓が畳まれる
@@ -1220,20 +1201,29 @@ ring_shot() {
     fi
     NOTE="other app: $FG_PKG"
   else
+    want=activity
+    NOTE="full_screen_intent=$([ "$ui" = activity ] && echo allow || echo deny)"
     sh_ locksettings set-pin "$PIN" | grep -q "Pin set to" || lock="set-pin failed"
   fi
   if ! id=$(harness SCHEDULE --ei seconds 25 --ei startsIn "$startsIn" --es label "$title"); then
     record "$name" FAIL "could not schedule the ring"
   else
-    [ "$where" = locked ] && sh_ input keyevent KEYCODE_SLEEP >/dev/null
+    if [ "$where" = locked ]; then
+      sh_ svc power stayon false >/dev/null
+      sh_ input keyevent KEYCODE_SLEEP >/dev/null
+      sleep 3
+      awake=$(wakefulness)
+      case "$awake" in Asleep | Dozing) ;; *) lock="the screen was not off before the ring ($awake)" ;; esac
+    fi
     if ! wait_fire 100; then
       record "$name" FAIL "alarm service did not start"
     else
       sleep 5
       if [ "$where" = locked ]; then
-        # 重ねた窓は消えた画面を点けないので、ロックを解かずに画面だけ点ける
-        sh_ input keyevent KEYCODE_WAKEUP >/dev/null
-        sleep 2
+        # 点けるのはアプリの仕事なので、ここでは点けずに確かめる (#432)
+        awake=$awake-to-$(wakefulness)
+        NOTE="$NOTE screen=$awake"
+        [ "${awake##*-}" = Awake ] || lock="the ring did not turn the screen on ($awake)"
         sh_ dumpsys window | grep -q "isKeyguardShowing=true" || lock="keyguard not showing"
       elif [ "$ui" = activity ]; then
         # ロック解除中は全画面の通知が画面を開かないので、通知を押した時と同じ画面を開く (adb root)
@@ -1243,11 +1233,10 @@ ring_shot() {
       if [ -n "$lock" ]; then
         record "$name" FAIL "$lock"
       else
-        PRECHECK="want_$ui"
-        [ "$where-$ui" = locked-overlay ] && EXPECTED_CHECK=locked_overlay_hidden
+        PRECHECK="want_$want"
         shot "$name" 25 --expect "$SLIDE_DESC" --expect "$title" --expect "$starts" \
           --expect "re:スヌーズ \d+分" --expect "re:\d+月\d+日 \(.\)"
-        PRECHECK="" EXPECTED_CHECK=""
+        PRECHECK=""
         sh_ dumpsys window windows | grep -E "Window #[0-9]+ .*$PKG|ty=APPLICATION_OVERLAY" > "$OUT/$name.window.txt"
       fi
     fi
@@ -1258,6 +1247,7 @@ ring_shot() {
   if [ "$where" = locked ]; then
     sh_ input keyevent KEYCODE_WAKEUP >/dev/null
     sh_ locksettings clear --old "$PIN" >/dev/null
+    sh_ svc power stayon true >/dev/null
   fi
   unlock_screen
   sh_ input keyevent KEYCODE_HOME >/dev/null
@@ -1462,7 +1452,7 @@ for phase in "$@"; do
   fi
   log "=== phase $phase"
   "phase_${phase//-/_}"
-  PRECHECK="" EXPECTED_CHECK="" NOTE=""
+  PRECHECK="" NOTE=""
 done
 
 rm -f "$OUT"/.*.xml "$OUT"/.*.txt
