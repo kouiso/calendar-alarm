@@ -109,6 +109,30 @@ final class WeatherService {
         )
     }
 
+    /// 取れるまで間をあけて取り直す。全部だめなら nil。間と打ち切りの長さは Android の loadRingingWeather と同じ
+    // WHY: アラームで起きた直後は通信がまだ通らない事がある。1回であきらめると、止めるまで天気が出ない
+    static func retrying<T: Sendable>(
+        delays: [Duration] = [.seconds(2), .seconds(4), .seconds(8), .seconds(15), .seconds(30)],
+        timeout: Duration = .seconds(10),
+        _ load: @escaping @Sendable () async -> T?
+    ) async -> T? {
+        for wait in [.zero] + delays {
+            do { try await Task.sleep(for: wait) } catch { return nil }
+            let got = await withTaskGroup(of: T?.self) { group -> T? in
+                group.addTask { await load() }
+                group.addTask {
+                    try? await Task.sleep(for: timeout)
+                    return nil
+                }
+                let first = await group.next() ?? nil
+                group.cancelAll()
+                return first
+            }
+            if let got { return got }
+        }
+        return nil
+    }
+
     // NOTE: 通信の失敗と HTTP のエラー応答は0件と扱わず、そこで止める (shared の WeatherApi.geocode と同じ動き)
     private func geocode(_ query: String) async -> (lat: Double, lon: Double)? {
         for name in SharedDomain.geocodeCandidates(query) {

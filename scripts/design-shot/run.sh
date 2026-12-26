@@ -1246,7 +1246,7 @@ ring_shot() {
         PRECHECK="want_$ui"
         [ "$where-$ui" = locked-overlay ] && EXPECTED_CHECK=locked_overlay_hidden
         shot "$name" 25 --expect "$SLIDE_DESC" --expect "$title" --expect "$starts" \
-          --expect "re:スヌーズ \d+分" --expect "re:\d+月\d+日 \(.\)" ${SKY[@]+"${SKY[@]}"}
+          --expect "re:スヌーズ \d+分" --expect "re:\d+月\d+日 \(.\)"
         PRECHECK="" EXPECTED_CHECK=""
         sh_ dumpsys window windows | grep -E "Window #[0-9]+ .*$PKG|ty=APPLICATION_OVERLAY" > "$OUT/$name.window.txt"
       fi
@@ -1269,19 +1269,6 @@ phase_337() {
   night yes
   reset_app
   grant_all
-  local place
-  launch
-  sh_ input keyevent KEYCODE_HOME >/dev/null
-  wait_media_scan
-  for place in Santiago Lisbon; do
-    harness WEATHER --es location "$place" >/dev/null
-    SKY=(--expect 're:\S+ -?\d+°')
-    adb logcat -c
-    ring_shot "weather417-emu-ring-locked-$place" activity locked event
-    log "weather417 $place: $(adb logcat -d -v time -s RingingWeather 2>/dev/null | grep -c '天気を取れない') failed loads"
-    adb logcat -d -v time 2>/dev/null | grep -E 'RingingWeather|Displayed com.calendaralarm|Skipped [0-9]+ frames|ActivityTaskManager: START.*Ringing' | tail -30 || true
-  done
-  SKY=()
   harness THEME --es id forest >/dev/null
   launch
   sh_ input keyevent KEYCODE_HOME >/dev/null

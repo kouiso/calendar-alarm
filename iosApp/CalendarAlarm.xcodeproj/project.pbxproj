@@ -10,6 +10,7 @@
 		5F3961B48371EF4FD643928C /* silence-reason-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4253D47A8EC5E3CBC60AEA7F /* silence-reason-test.swift */; };
 		4B425DF3D7A9611CBA4E99AA /* night-contrast-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 434EDA1C170932FF79732232 /* night-contrast-test.swift */; };
 		5C52D3A1F704B09D10BDFF1D /* night-type-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3DE7E8B93F5CDDBE110C6CC /* night-type-test.swift */; };
+		B41C70D25E8A4F6390C1D7E2 /* ringing-weather-retry-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D2E91B7C6034AF88E1B70C4 /* ringing-weather-retry-test.swift */; };
 		F91B0AF6D56888B602130696 /* weather-backdrop-stops-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3F08D7454C1EBDF16343624 /* weather-backdrop-stops-test.swift */; };
 		E9A67E7CF4C70FDEAD35B9BE /* alarms-shape-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 793C01DD9F7269DCE6639D79 /* alarms-shape-test.swift */; };
 		2D3DB5F3262A797E5D656035 /* night-parts-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AD571447EF3870BB70D9453 /* night-parts-test.swift */; };
@@ -154,6 +155,7 @@
 		4253D47A8EC5E3CBC60AEA7F /* silence-reason-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "silence-reason-test.swift"; sourceTree = "<group>"; };
 		434EDA1C170932FF79732232 /* night-contrast-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "night-contrast-test.swift"; sourceTree = "<group>"; };
 		C3DE7E8B93F5CDDBE110C6CC /* night-type-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "night-type-test.swift"; sourceTree = "<group>"; };
+		5D2E91B7C6034AF88E1B70C4 /* ringing-weather-retry-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ringing-weather-retry-test.swift"; sourceTree = "<group>"; };
 		A3F08D7454C1EBDF16343624 /* weather-backdrop-stops-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "weather-backdrop-stops-test.swift"; sourceTree = "<group>"; };
 		793C01DD9F7269DCE6639D79 /* alarms-shape-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "alarms-shape-test.swift"; sourceTree = "<group>"; };
 		1AD571447EF3870BB70D9453 /* night-parts-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "night-parts-test.swift"; sourceTree = "<group>"; };
@@ -321,6 +323,7 @@
 				4253D47A8EC5E3CBC60AEA7F /* silence-reason-test.swift */,
 				434EDA1C170932FF79732232 /* night-contrast-test.swift */,
 				C3DE7E8B93F5CDDBE110C6CC /* night-type-test.swift */,
+				5D2E91B7C6034AF88E1B70C4 /* ringing-weather-retry-test.swift */,
 				A3F08D7454C1EBDF16343624 /* weather-backdrop-stops-test.swift */,
 				793C01DD9F7269DCE6639D79 /* alarms-shape-test.swift */,
 				1AD571447EF3870BB70D9453 /* night-parts-test.swift */,
@@ -699,6 +702,7 @@
 				5F3961B48371EF4FD643928C /* silence-reason-test.swift in Sources */,
 				4B425DF3D7A9611CBA4E99AA /* night-contrast-test.swift in Sources */,
 				5C52D3A1F704B09D10BDFF1D /* night-type-test.swift in Sources */,
+				B41C70D25E8A4F6390C1D7E2 /* ringing-weather-retry-test.swift in Sources */,
 				F91B0AF6D56888B602130696 /* weather-backdrop-stops-test.swift in Sources */,
 				E9A67E7CF4C70FDEAD35B9BE /* alarms-shape-test.swift in Sources */,
 				2D3DB5F3262A797E5D656035 /* night-parts-test.swift in Sources */,

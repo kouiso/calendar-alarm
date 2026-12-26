@@ -196,7 +196,7 @@ struct RingingView: View {
         .task {
             let loc = store.state.weatherLocation
             guard store.state.weatherOnAlarmScreen, !loc.isEmpty else { return }
-            weather = await WeatherService().now(for: loc, hours: 1)
+            weather = await WeatherService.retrying { await WeatherService().now(for: loc, hours: 1) }
         }
         // 鳴動画面は端末設定に依らず常時ダーク固定 (半睡状態で眩しくしないため)。
         // NightTheme.adaptive は userInterfaceStyle を見るので階層ごと dark に倒す。
