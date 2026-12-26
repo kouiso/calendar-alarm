@@ -44,9 +44,10 @@ struct AgendaView: View {
                             }
                         }
                         if ringStatus.showMissedBanner {
-                            // 行き先は件数と同じ鳴動の記録 (24時間分が必ず残る)。件数で消える監査ログには送らない
-                            NavigationLink { MissedAlarmsView(records: recentMissedRecords) } label: {
-                                StatusBanner(message: "直近24時間に鳴らせなかったアラームが\(ringStatus.recentMissed)件あります", action: "見る")
+                            // 行き先は原因の見える診断。鳴らせなかった物の一覧は診断の行から開く (#404)
+                            NavigationLink { DiagnosticsView() } label: {
+                                StatusBanner(message: String(localized: "直近24時間に鳴らせなかったアラームが\(ringStatus.recentMissed)件あります"),
+                                             action: String(localized: "原因を見る"))
                             }
                             .buttonStyle(.plain)
                         }
@@ -76,7 +77,7 @@ struct AgendaView: View {
                         switch viewMode {
                         case .list:
                             ForEach(groupedDays, id: \.0) { day, events in
-                                DayCard(dayLabel: dayLabel(day), weekNumber: weekNumber(day), events: events, calendarColor: calColor, onTap: { ev in selected = ev },
+                                DayCard(header: .make(dayKey: day), accent: accent, weekNumber: weekNumber(day), events: events, calendarColor: calColor, onTap: { ev in selected = ev },
                                         onToggle: { ev, on in toggleRing(ev, on) })
                             }
                             if groupedDays.isEmpty { emptyState }
@@ -150,14 +151,6 @@ struct AgendaView: View {
     }
 
     private func calColor(_ ev: DisplayEvent) -> Color { Color(argb: ev.calendarColor) }
-
-    private func dayLabel(_ key: String) -> String {
-        let df = DateText.fixed("yyyy-MM-dd")
-        guard let d = df.date(from: key) else { return key }
-        if Calendar.current.isDateInToday(d) { return "今日" }
-        if Calendar.current.isDateInTomorrow(d) { return "明日" }
-        return DateText.string(.shortDateWeekday, d)
-    }
 
     /// 鳴動の状態 (#51 PR2)。Android と同じ優先順 (shared `RingStatus`)
     private var ringStatus: RingStatusSummary {
@@ -458,8 +451,35 @@ struct NextAlarmBanner: View {
     }
 }
 
+/// 予定の一覧の日付の見出し (#404)。日付は全部の日に出し、今日と明日は右に言葉を続ける
+struct AgendaDayHeader: Equatable {
+    enum Relative { case today, tomorrow }
+    let date: String
+    let relative: Relative?
+
+    var relativeText: String? {
+        switch relative {
+        case .today: return String(localized: "今日")
+        case .tomorrow: return String(localized: "明日")
+        case nil: return nil
+        }
+    }
+
+    /// dayKey は groupedDays のキー ("yyyy-MM-dd")
+    static func make(dayKey: String, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> AgendaDayHeader {
+        guard let day = DateText.fixed("yyyy-MM-dd", timeZone: calendar.timeZone).date(from: dayKey) else {
+            return AgendaDayHeader(date: dayKey, relative: nil)
+        }
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
+        let relative: Relative? = calendar.isDate(day, inSameDayAs: now) ? .today
+            : tomorrow.map { calendar.isDate(day, inSameDayAs: $0) } == true ? .tomorrow : nil
+        return AgendaDayHeader(date: DateText.string(.ringDate, day, locale: locale, timeZone: calendar.timeZone), relative: relative)
+    }
+}
+
 struct DayCard: View {
-    let dayLabel: String
+    let header: AgendaDayHeader
+    let accent: Color
     var weekNumber: Int? = nil
     let events: [DisplayEvent]
     let calendarColor: (DisplayEvent) -> Color
@@ -469,17 +489,24 @@ struct DayCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(dayLabel)
-                    .font(NightTheme.font(13, weight: .medium))
-                    .foregroundStyle(NightTheme.indigo)
+            HStack(spacing: 8) {
+                Text(header.date)
+                    .font(NightTheme.numFont(16, weight: .medium))
+                    .foregroundStyle(NightTheme.onNight)
+                if let relative = header.relativeText {
+                    Text(relative)
+                        .font(NightTheme.font(13, weight: .semibold))
+                        .foregroundStyle(header.relative == .today ? accent : NightTheme.muted)
+                }
                 Spacer()
                 if let weekNumber {
                     Text("第\(weekNumber)週")
-                        .font(NightTheme.font(12))
-                        .foregroundStyle(.secondary)
+                        .font(NightTheme.font(12, weight: .medium))
+                        .foregroundStyle(NightTheme.muted)
                 }
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
             .padding(.bottom, 6)
             VStack(spacing: 0) {
                 ForEach(events) { ev in

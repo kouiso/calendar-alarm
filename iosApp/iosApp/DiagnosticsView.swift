@@ -299,6 +299,15 @@ struct DiagnosticsView: View {
                     row(item)
                 }
             }
+            // NOTE: 元は予定の画面の帯の件数と同じ鳴動の記録。件数で消える監査ログからは取らない (#404)
+            let missed = RingHistory.recentMissed(store.state.ringHistory, nowMillis: Engine.nowMillis)
+            if !missed.isEmpty {
+                Section {
+                    NavigationLink { MissedAlarmsView(records: missed) } label: {
+                        Text("鳴らせなかったアラームを見る").font(NightTheme.font(14, weight: .medium))
+                    }
+                }
+            }
             Section {
                 Button {
                     Task {

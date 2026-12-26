@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		58E069BFBEED456C8B3CF05A /* agenda-day-header-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ED503260385AC74050C41F5 /* agenda-day-header-test.swift */; };
 		094BD4E072C1873F44155D56 /* tab-bar-visibility-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D873BA08702B17522FC6AF5 /* tab-bar-visibility-test.swift */; };
 		B8D6A08CE90005628441DF30 /* tab-bar-visibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF5EE188C45E0FFFCFEB81F2 /* tab-bar-visibility.swift */; };
 		00FE057011931AD95770F145 /* engine-sound-change-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AD851BAB943D3DB6E272879 /* engine-sound-change-test.swift */; };
@@ -139,6 +140,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		1ED503260385AC74050C41F5 /* agenda-day-header-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "agenda-day-header-test.swift"; sourceTree = "<group>"; };
 		2D873BA08702B17522FC6AF5 /* tab-bar-visibility-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "tab-bar-visibility-test.swift"; sourceTree = "<group>"; };
 		CF5EE188C45E0FFFCFEB81F2 /* tab-bar-visibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "tab-bar-visibility.swift"; sourceTree = "<group>"; };
 		01AB4C06EB145E37B770350C /* OpenRouterService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenRouterService.swift; sourceTree = "<group>"; };
@@ -266,6 +268,7 @@
 			isa = PBXGroup;
 			children = (
 				A22FA71EC8E0871C65511A60 /* alarm-sound-import-test.swift */,
+				1ED503260385AC74050C41F5 /* agenda-day-header-test.swift */,
 				D3F45D75F6AE1E5BF6EAB69B /* background-resync-test.swift */,
 				B25524C4E94C0B016A662710 /* bundled-sound-preset-test.swift */,
 				9DC0168732CA8F32750FBF0A /* diagnosis-test.swift */,
@@ -632,6 +635,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				86B15B16E50DEF7BDFC0FC23 /* alarm-sound-import-test.swift in Sources */,
+				58E069BFBEED456C8B3CF05A /* agenda-day-header-test.swift in Sources */,
 				E77363658FD360E536AED5DB /* background-resync-test.swift in Sources */,
 				A311D5B040AD840D15A4F059 /* bundled-sound-preset-test.swift in Sources */,
 				2C48431DBDA0DF45F9D75583 /* diagnosis-test.swift in Sources */,

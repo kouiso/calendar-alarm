@@ -342,6 +342,23 @@ final class ScreenShotTests: XCTestCase {
         }
     }
 
+    /// 日付の見出しと、鳴らせなかった知らせから原因の画面へ進む形 (#404)
+    func testDayHeadersAndMissedBanner() async throws {
+        engine.store.setCalendars([CalendarSource(id: "work", name: "仕事", accountName: "work@example.com", color: 0)])
+        engine.store.setShowWeekNumbers(true)
+        let noon = try XCTUnwrap(Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date()))
+        engine.store.setLastEvents([(0, "定例"), (1, "歯科検診"), (3, "買い物")].map { days, title in
+            let start = Int64(noon.addingTimeInterval(TimeInterval(days * 86_400)).timeIntervalSince1970 * 1000)
+            return CalendarEventDTO(id: title, calendarId: "work", title: title, startMillis: start, endMillis: start + 3_600_000, allDay: false)
+        })
+        engine.store.audit("MISSED", "", atMillis: Engine.nowMillis - 3_600_000)
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("agenda-days-\(suffix)", AgendaView(), width: 360, height: 1000, style: style)
+            try await shoot("diagnostics-missed-\(suffix)", NavigationStack { DiagnosticsView() }, height: 1300, style: style)
+        }
+        try await shoot("agenda-days-large-text", AgendaView().dynamicTypeSize(.accessibility2), width: 320, height: 1300)
+    }
+
     func testSettingsThemeMark() async throws {
         for theme in ["default", "indigo"] {
             engine.store.setThemeId(theme)

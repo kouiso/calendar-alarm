@@ -1104,6 +1104,16 @@
         }
       }
     },
+    "今日": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today"
+          }
+        }
+      }
+    },
     "今日 %@ に鳴ります": {
       "localizations": {
         "en": {
@@ -1424,6 +1434,16 @@
         }
       }
     },
+    "原因を見る": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See why"
+          }
+        }
+      }
+    },
     "取り込みについて": {
       "localizations": {
         "en": {
@@ -1600,6 +1620,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Date (YYYY-MM-DD)"
+          }
+        }
+      }
+    },
+    "明日": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomorrow"
           }
         }
       }
@@ -2186,6 +2216,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Codes that never ring"
+          }
+        }
+      }
+    },
+    "鳴らせなかったアラームを見る": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See missed alarms"
           }
         }
       }
