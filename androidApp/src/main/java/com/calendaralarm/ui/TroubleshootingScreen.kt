@@ -72,6 +72,7 @@ import com.calendaralarm.ui.theme.NightSwitch
 import com.calendaralarm.ui.theme.NightTokens
 import com.calendaralarm.ui.theme.NightTopBar
 import com.calendaralarm.ui.theme.StatusColors
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -261,6 +262,8 @@ fun TroubleshootingScreen(repository: AlarmRepository, settings: SettingsReposit
     val round = tick
     LaunchedEffect(round) {
         val st = runCatching { settings.flow.first() }.getOrNull()
+        // WHY: 取り消しも runCatching に入って null になる。そのまま進むと、既定の値で点検した結果が一瞬出る
+        ensureActive()
         items = TroubleshootChecks.collect(
             context,
             vibrate = st?.vibrateWhileRinging ?: true,

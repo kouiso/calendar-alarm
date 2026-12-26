@@ -50,6 +50,7 @@ import com.calendaralarm.ui.TimerScreen
 import com.calendaralarm.ui.showsTabBar
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -173,6 +174,8 @@ class MainActivity : ComponentActivity() {
                         // 「フルスクリーンを強制」OFF なら、アプリを開いていても鳴動画面を勝手に出さない (#153)。
                         // 通知が出せない時だけは止める手段として出す (オーバーレイと同じ判定)
                         val prefs = runCatching { app.container.settings.flow.first() }.getOrNull()
+                        // WHY: 取り消しも null になる。そのまま進むと、「強制」OFF でも閉じた後に鳴動画面を出す
+                        ensureActive()
                         val force = prefs?.forceFullScreen ?: true
                         val notificationsOk = runCatching {
                             com.calendaralarm.engine.StopUiPermissions.notificationsUsable(
