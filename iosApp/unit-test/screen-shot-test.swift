@@ -358,7 +358,7 @@ final class ScreenShotTests: XCTestCase {
             ForEach([("定例ミーティング", "仕事", 10), ("歯科検診", "", 0), ("買い物", "", 15)], id: \.0) { title, calendar, minutes in
                 let event = CalendarEventDTO(id: title, calendarId: "work", title: title, startMillis: start, endMillis: start + 3_600_000, allDay: false)
                 EventRow(ev: DisplayEvent(event: event, calendarName: calendar, calendarColor: 0, muted: false, effectiveMinutes: minutes),
-                         accent: AppPalette.amber.accent) { _ in }
+                         calendarColor: AppPalette.amber.accent) { _ in }
             }
         }
         .background(NightTheme.nightSurface)
@@ -468,7 +468,7 @@ final class ScreenShotTests: XCTestCase {
             ForEach(SilenceReason.allCases, id: \.self) { reason in
                 let event = CalendarEventDTO(id: reason.rawValue, calendarId: "work", title: "定例ミーティング", startMillis: start, endMillis: start + 3_600_000, allDay: false)
                 EventRow(ev: DisplayEvent(event: event, calendarName: "仕事", calendarColor: 0, muted: true, effectiveMinutes: 0, silenceReason: reason),
-                         accent: AppPalette.amber.accent) { _ in }
+                         calendarColor: AppPalette.amber.accent) { _ in }
             }
         }
         .background(NightTheme.nightSurface)
@@ -538,8 +538,13 @@ final class ScreenShotTests: XCTestCase {
         ]
         engine.store.setLastEvents(events, importedAtMillis: Engine.nowMillis)
         engine.store.replaceOverride(instanceKey: events[2].instanceKey, with: EventOverrideDTO(action: EventAction.mute.rawValue))
+        // 板の行と同じ「10分前 +1」「30分前」
+        engine.store.replaceOverride(instanceKey: events[0].instanceKey, with: EventOverrideDTO(minutesBefore: 10, extraOffsets: [5]))
+        engine.store.replaceOverride(instanceKey: events[1].instanceKey, with: EventOverrideDTO(minutesBefore: 30))
         await engine.resync(reason: "screen shot")
         let shown = engine.store.displayEvents(nowMillis: Engine.nowMillis)
+        XCTAssertEqual(shown.prefix(2).map(\.effectiveMinutes), [10, 30])
+        XCTAssertEqual(shown.prefix(2).map(\.extraCount), [1, 0])
         let tomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: today))
         let color = { (ev: DisplayEvent) in Color(argb: ev.calendarColor) }
         let detail = try XCTUnwrap(shown.first)
@@ -567,11 +572,13 @@ final class ScreenShotTests: XCTestCase {
             }, width: 360, height: 500, style: style)
             let nears: [(minute: Int, size: String, type: DynamicTypeSize)] = [
                 (54, "normal", .large), (66, "normal", .large), (78, "normal", .large),
-                (78, "large-text", .accessibility2), (95, "large-text", .accessibility2),
+                (66, "large-text", .accessibility2), (78, "large-text", .accessibility2),
             ]
+            let shorter = try [event("四十五分", "work", day: 1, from: 6, hours: 0.75), event("三十分", "home", day: 1, from: 7, hours: 0.5)]
+                .map { DisplayEvent(event: $0, calendarName: "仕事", calendarColor: 0xFF8FB4F0, muted: false, effectiveMinutes: 0) }
             for (minute, size, type) in nears {
                 try await shoot("timeline-now-near-\(minute)-\(size)-\(suffix)", ScrollViewReader { proxy in
-                    DayTimelineViewIOS(date: tomorrow, events: shown, calendarColor: color, onSelect: { _ in }, pageScroll: proxy,
+                    DayTimelineViewIOS(date: tomorrow, events: shown + shorter, calendarColor: color, onSelect: { _ in }, pageScroll: proxy,
                                        clock: { _ in calendar.startOfDay(for: tomorrow).addingTimeInterval(Double(minute) * 60) })
                         .padding(.horizontal, 16)
                         .background(NightTheme.nightBg)

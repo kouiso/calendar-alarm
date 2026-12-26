@@ -48,7 +48,7 @@ final class NightPartsTests: XCTestCase {
         let start: Int64 = 1_792_000_000_000
         let event = CalendarEventDTO(id: "e", calendarId: "c", title: "会議", startMillis: start, endMillis: start + 3_600_000, allDay: false)
         let display = DisplayEvent(event: event, calendarName: "", calendarColor: 0, muted: false, effectiveMinutes: 0)
-        let row = EventRow(ev: display, accent: .blue)
+        let row = EventRow(ev: display, calendarColor: .blue)
             .environmentObject(Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("store-\(UUID().uuidString).json")))
         XCTAssertEqual(size(row, width: 296).height, 62, accuracy: 1)
     }

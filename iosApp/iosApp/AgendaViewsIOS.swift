@@ -109,7 +109,7 @@ struct MonthGridView: View {
             let dayEvents = byDay[Self.df.string(from: focusDate)] ?? []
             if !dayEvents.isEmpty {
                 EventListCard(events: dayEvents) { ev in
-                    EventRow(ev: ev, accent: calendarColor(ev))
+                    EventRow(ev: ev, calendarColor: calendarColor(ev))
                         .onTapGesture { onSelect(ev) }
                 }
                 .padding(.top, 10)
@@ -193,9 +193,10 @@ struct DayTimelineViewIOS: View {
     /// 試験で今の時刻を決める
     var clock: (Date) -> Date = { $0 }
 
-    private let hourH: CGFloat = 48
     /// numFont が文字の大きさの設定で広がるのと同じ倍率
     @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
+    /// WHY: 高さが 48 のままだと、大きい文字で予定の時刻が面からはみ出す
+    private var hourH: CGFloat { 48 * max(textScale, 1) }
     /// WHY: 2倍を超えて広げると、360 の幅で予定の題の場所が残らない。超えた分は字を縮めて幅に収める
     private var axisScale: CGFloat { min(textScale, 2) }
     /// 「12:00 PM」は24時間表記の幅に入らない
@@ -205,10 +206,10 @@ struct DayTimelineViewIOS: View {
     static func hourID(_ h: Int) -> String { "timeline-hour-\(h)" }
 
     /// 「今」の文字の下地に一部だけ隠れる時刻の目盛り。
-    /// WHY: 下地は上下8、目盛りの数字は上下4ほどなので、線の間が12 (15分) より近いと数字が切れて見える。大きい文字では倍率の分だけ広がる
-    static func coveredHour(nowMinute: Double, scale: Double = 1) -> Int? {
+    /// WHY: 下地は上下8、目盛りの数字は上下4ほどなので、線の間が12 (15分) より近いと数字が切れて見える。どれも文字と同じ倍率で広がる
+    static func coveredHour(nowMinute: Double) -> Int? {
         let hour = (nowMinute / 60).rounded()
-        return hour < 24 && abs(nowMinute - hour * 60) <= 15 * scale ? Int(hour) : nil
+        return hour < 24 && abs(nowMinute - hour * 60) <= 15 ? Int(hour) : nil
     }
 
     var body: some View {
@@ -263,9 +264,12 @@ struct DayTimelineViewIOS: View {
                             Text("\(DateText.string(.time, s))〜\(DateText.string(.time, e))")
                                 .font(NightTheme.numFont(11, weight: .regular))
                                 .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.5)
                         }
                     }
-                    .padding(.horizontal, 10).padding(.vertical, dur >= 45 ? 5 : 3)
+                    // WHY: 1時間より短い予定で上下 5 のままだと、時刻が面からはみ出す
+                    .padding(.horizontal, 10).padding(.vertical, dur >= 60 ? 5 : dur >= 45 ? 1 : 3)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .frame(height: hourH * CGFloat(dur / 60), alignment: .top)
                     .background(calendarColor(ev).opacity(0.25),
@@ -298,7 +302,7 @@ struct DayTimelineViewIOS: View {
                         }
                         .frame(height: 16 * axisScale)
                         .background(alignment: .topLeading) {
-                            if let hour = Self.coveredHour(nowMinute: minutesOfDay(now), scale: axisScale) {
+                            if let hour = Self.coveredHour(nowMinute: minutesOfDay(now)) {
                                 NightTheme.nightBg.frame(width: axisWidth, height: 16 * axisScale)
                                     .offset(y: hourH * CGFloat(Double(hour) - minutesOfDay(now) / 60))
                             }

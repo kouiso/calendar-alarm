@@ -474,7 +474,7 @@ struct DayCard: View {
             .accessibilityAddTraits(.isHeader)
             .padding(.horizontal, 6).padding(.top, 4)
             EventListCard(events: events) { ev in
-                EventRow(ev: ev, accent: calendarColor(ev), onToggle: onToggle.map { t in { on in t(ev, on) } })
+                EventRow(ev: ev, calendarColor: calendarColor(ev), onToggle: onToggle.map { t in { on in t(ev, on) } })
                     .onTapGesture { onTap(ev) }
             }
         }
@@ -501,14 +501,17 @@ struct EventRow: View {
     @EnvironmentObject var store: Store
     @Environment(\.dynamicTypeSize) private var typeSize
     let ev: DisplayEvent
-    let accent: Color
+    let calendarColor: Color
     var onToggle: ((Bool) -> Void)? = nil
+    private var palette: AppPalette { AppPalette.byId(store.state.themeId) }
 
     var body: some View {
+        // WHY: 文字と印にカレンダーの色を使うと、明るい画面で薄くて読めない
+        let accent = palette.accent
         HStack(spacing: 10) {
             if !timeOnTop { timeColumn }
             Circle()
-                .fill(accent)
+                .fill(calendarColor)
                 .frame(width: 8, height: 8)
             VStack(alignment: .leading, spacing: 2) {
                 if timeOnTop { timeColumn }
@@ -526,7 +529,7 @@ struct EventRow: View {
                 } else if showsLead || !place.isEmpty {
                     HStack(spacing: 6) {
                         if showsLead {
-                            Text("\(ev.effectiveMinutes)分前")
+                            Text(verbatim: leadText)
                                 .font(NightTheme.font(11))
                                 .foregroundStyle(accent)
                                 .padding(.horizontal, 7).padding(.vertical, 3)
@@ -566,7 +569,7 @@ struct EventRow: View {
                 // カレンダーごと・アカウントごと・終日の予定を鳴らさない設定・すべてミュート中の鳴らない行は、スイッチを入れても鳴らないので押せなくする
                 // (すべてミュート中でも通知で鳴る行は切れる)
                 Toggle("", isOn: Binding(get: { !ev.muted }, set: { onToggle($0) }))
-                    .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
+                    .toggleStyle(NightToggleStyle(palette: palette))
                     .labelsHidden()
                     .disabled(ev.switchLocked)
                     .accessibilityLabel(ev.calendarOff ? "カレンダーが鳴らさない設定です。設定のカレンダー欄で変えられます"
@@ -583,6 +586,10 @@ struct EventRow: View {
     }
 
     private var showsLead: Bool { !ev.muted && ev.effectiveMinutes > 0 }
+    private var leadText: String {
+        let lead = String(localized: "\(ev.effectiveMinutes)分前")
+        return ev.extraCount > 0 ? "\(lead) +\(ev.extraCount)" : lead
+    }
     private var place: String { [ev.calendarName, ev.event.location].filter { !$0.isEmpty }.joined(separator: " · ") }
 
     /// 書体の幅で一番長くなる時刻 (分)。24時間は 20:00、12時間は 10:00 AM と 10:00 PM
@@ -692,6 +699,7 @@ extension Store {
                     // 通知どおりでアプリの何分前を使わない予定には「○分前」の札を出さない (Android の予定一覧と同じ, #482)
                     effectiveMinutes: followsThis
                         ? 0 : (ov?.minutesBefore ?? rule.minutesBefore),
+                    extraCount: (ov?.extraOffsets ?? rule.extraOffsets).count,
                     calendarOff: !rule.enabled,
                     accountOff: accountOff,
                     allDayOff: allDayOff,

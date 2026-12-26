@@ -48,7 +48,5 @@ final class TimelineCoveredHourTests: XCTestCase {
         // 板の 8:42 は 09:00 の目盛りも見せている
         XCTAssertNil(DayTimelineViewIOS.coveredHour(nowMinute: 522))
         XCTAssertNil(DayTimelineViewIOS.coveredHour(nowMinute: 1430))
-        // 文字が2倍なら、下地も数字も2倍の高さになる
-        XCTAssertEqual(DayTimelineViewIOS.coveredHour(nowMinute: 565, scale: 2), 9)
     }
 }

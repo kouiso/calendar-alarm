@@ -512,6 +512,8 @@ struct DisplayEvent: Identifiable, Hashable {
     var calendarColor: Int
     var muted: Bool
     var effectiveMinutes: Int
+    /// 追加の「何分前」の数
+    var extraCount: Int = 0
     /// カレンダーを鳴らさない設定にしている (予定ごとの指定より強い)
     var calendarOff: Bool = false
     /// アカウントを鳴らさない設定にしている (#74。展開が予定ごとの指定より先に外す)
