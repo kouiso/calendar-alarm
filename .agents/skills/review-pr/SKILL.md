@@ -1596,6 +1596,7 @@ After all comments / Approve body are posted:
    ones that no longer land on an existing line and re-post them, and report in one line
    `head が <old>→<new> に動いたので <N> 件を貼り直した`. Stop and report only when the new diff no
    longer contains the file at all.
+   貼り直しの review は、Approve の後でも必ず `event: COMMENT` にし、`commit_id` は動いた後の head にする。新しい差分を全部読み直していない head へ `APPROVE` を付けない。
 2. **投稿済み整合**: Phase 3c の処理（残置 / 返信 / 旧 pending の取り込みと削除）が済んでいるか、投稿後に取り直して確かめる
 
 Fix any issues immediately（投稿済みコメントは書き換えず、返信で直す。着地しなかった物だけ消して貼り直す）。
@@ -1712,4 +1713,4 @@ PRの差分に含まれるコメントを全てチェックし、以下に該当
 3. **不要なコードの追加** - 使われていないimport、変数、console.log
 
 ## Inline posting is mandatory (kouiso personal, every repo)
-Every reviewer round has a poster step: findings are posted to the PR's Files changed as inline comments (`POST /pulls/{n}/reviews`, `comments[]` with path/line, `event` は 4a-post の Step 2 で決めた値, one call per round; findings on lines outside the diff go in the review body, not comments[] (one out-of-range entry makes the whole call fail with 422)), as a human reviewer would. A reviewer that only returns findings (JSON) to an orchestrator is not a review unless the caller posts them inline. Fixes are answered in the inline threads, never silently. This applies to every PR review, hand-written Workflows included, not only when this skill or a repo code-review skill runs. A script or prompt must contain `POST /pulls/{n}/reviews` with `comments`, or the literal line `inline-post: caller`. Check it yourself before launch (the hook was removed 2026-11-17). Origin: 2026-10-28 kouiso, a Workflow posted only a final LGTM.
+Every reviewer round has a poster step: findings are posted to the PR's Files changed as inline comments (`POST /pulls/{n}/reviews`, `comments[]` with path/line, `event` は Approve の枝では 4b の手順3（`APPROVE`。使えない時は `COMMENT`）、それ以外は 4a-post の Step 2 で決めた値, one call per round; findings on lines outside the diff go in the review body, not comments[] (one out-of-range entry makes the whole call fail with 422)), as a human reviewer would. A reviewer that only returns findings (JSON) to an orchestrator is not a review unless the caller posts them inline. Fixes are answered in the inline threads, never silently. This applies to every PR review, hand-written Workflows included, not only when this skill or a repo code-review skill runs. A script or prompt must contain `POST /pulls/{n}/reviews` with `comments`, or the literal line `inline-post: caller`. Check it yourself before launch (the hook was removed 2026-11-17). Origin: 2026-10-28 kouiso, a Workflow posted only a final LGTM.
