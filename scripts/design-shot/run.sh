@@ -1238,7 +1238,7 @@ ring_shot() {
           --expect "re:スヌーズ \d+分" --expect "re:\d+月\d+日 \(.\)"
         if [ "$where" = app ]; then
           tap "スヌーズ時間を選ぶ"
-          shot "$name-choose" 15 --expect "$SLIDE_DESC" --expect "$title" --expect "スヌーズ時間を選ぶ" --expect 30分
+          shot "$name-choose" 15 --expect "$SLIDE_DESC" --expect "$title" --expect "スヌーズ時間を選ぶ" --expect "+15分"
         fi
         PRECHECK=""
         sh_ dumpsys window windows | grep -E "Window #[0-9]+ .*$PKG|ty=APPLICATION_OVERLAY" > "$OUT/$name.window.txt"
