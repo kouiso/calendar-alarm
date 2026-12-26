@@ -17,3 +17,9 @@
 ![](iphone-light.webp)
 
 ![](iphone-dark.webp)
+
+編集の画面を下まで。板は Android の形で、iPhone に音とロックの行は無い。
+
+![](iphone-edit-light.webp)
+
+![](iphone-edit-dark.webp)

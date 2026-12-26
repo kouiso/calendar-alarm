@@ -31,7 +31,7 @@ struct WidgetView: View {
             }
             if entry.importedAtMillis > 0 {
                 Text("取り込み \(Date(timeIntervalSince1970: TimeInterval(entry.importedAtMillis) / 1000), format: .dateTime.month(.defaultDigits).day().hour().minute())", bundle: bundle)
-                    .font(.system(size: 10)).foregroundStyle(.tertiary).lineLimit(1).minimumScaleFactor(0.8)
+                    .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

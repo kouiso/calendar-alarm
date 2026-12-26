@@ -615,7 +615,7 @@ final class ScreenShotTests: XCTestCase {
         for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
             try await shoot("board-alarms-\(suffix)", AlarmsView(), width: 360, height: 740, style: style)
             try await shoot("board-alarm-edit-\(suffix)", AlarmEditView(alarm: trash, isNew: false), width: 360, height: 740, style: style)
-            // WHY: 送っても音とロックの行が写らなかったので、下まで入る高さで撮る
+            // WHY: 中身が 740 より長いので、送らずに下まで入る高さで撮る
             try await shoot("board-alarm-edit-whole-\(suffix)", AlarmEditView(alarm: trash, isNew: false), width: 360, height: 1100, style: style)
         }
     }
