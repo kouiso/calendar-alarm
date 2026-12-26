@@ -328,6 +328,20 @@ final class ScreenShotTests: XCTestCase {
         }
     }
 
+    /// 権限の画面では下タブを隠し、戻ると出す (#409)
+    func testTabBarOnPushedPermissions() async throws {
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            for (name, path) in [("pushed", [1]), ("root", [])] {
+                let frame = NightTabFrame(tab: .constant(3), toast: ToastCenter()) {
+                    NavigationStack(path: .constant(path)) {
+                        SettingsView().navigationDestination(for: Int.self) { _ in PermissionsView() }
+                    }
+                }
+                try await shoot("tab-bar-\(name)-\(suffix)", frame, width: 360, height: 780, style: style)
+            }
+        }
+    }
+
     func testSettingsThemeMark() async throws {
         for theme in ["default", "indigo"] {
             engine.store.setThemeId(theme)

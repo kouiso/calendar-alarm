@@ -288,8 +288,7 @@ struct RootView: View {
                     .ignoresSafeArea()
                 Color(uiColor: .systemBackground).opacity(0.72).ignoresSafeArea()
             }
-            // Night UI: フローティングタブバー (h66, r26, 半透明)
-            Group {
+            NightTabFrame(tab: $tab, toast: toast) {
                 switch tab {
                 case 0: AgendaView()
                 case 1: AlarmsView()
@@ -297,34 +296,6 @@ struct RootView: View {
                 default: SettingsView()
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .scrollContentBackground(.hidden)
-            // フローティングタブバー(高さ66+下マージン10)分の下端余白。
-            // safeAreaInset は内側の ScrollView へ伝播しないため明示的に引く
-            .padding(.bottom, 84)
-            VStack {
-                Spacer()
-                HStack(spacing: 0) {
-                    NightTab(icon: "calendar", label: "予定", sel: tab == 0) { tab = 0 }
-                    NightTab(icon: "alarm", label: "アラーム", sel: tab == 1) { tab = 1 }
-                    NightTab(icon: "timer", label: "タイマー", sel: tab == 2) { tab = 2 }
-                    NightTab(icon: "gearshape", label: "設定", sel: tab == 3) { tab = 3 }
-                }
-                .frame(height: 66)
-                .background(NightTheme.nightSurface.opacity(0.92))
-                .clipShape(RoundedRectangle(cornerRadius: 26))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 26)
-                        .stroke(NightTheme.divider, lineWidth: 1)
-                )
-                .padding(.horizontal, 16)
-                .padding(.bottom, 10)
-            }
-            VStack {
-                Spacer()
-                ToastView(center: toast)
-            }
-            .padding(.bottom, 84)
         }
         .tint(AppPalette.byId(store.state.themeId).accent)
     }
@@ -392,6 +363,55 @@ struct StoreUnreadView: View {
             .padding(24)
         }
         .background(Color(uiColor: .systemGroupedBackground))
+    }
+}
+
+/// 画面と下タブの重ね方 (Night UI: 高さ66・角26・半透明の浮いた帯)。帯を隠す画面では、帯の分の余白も詰める (#409)
+struct NightTabFrame<Content: View>: View {
+    @Binding var tab: Int
+    let toast: ToastCenter
+    @ViewBuilder let content: Content
+    @State private var tabBar = TabBarVisibility()
+
+    var body: some View {
+        ZStack {
+            Group { content }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .scrollContentBackground(.hidden)
+                // フローティングタブバー(高さ66+下マージン10)分の下端余白。
+                // safeAreaInset は内側の ScrollView へ伝播しないため明示的に引く
+                .padding(.bottom, tabBar.isHidden ? 0 : 84)
+            if !tabBar.isHidden {
+                VStack {
+                    Spacer()
+                    bar
+                }
+            }
+            VStack {
+                Spacer()
+                ToastView(center: toast)
+            }
+            .padding(.bottom, tabBar.isHidden ? 10 : 84)
+        }
+        .environment(tabBar)
+    }
+
+    private var bar: some View {
+        HStack(spacing: 0) {
+            NightTab(icon: "calendar", label: "予定", sel: tab == 0) { tab = 0 }
+            NightTab(icon: "alarm", label: "アラーム", sel: tab == 1) { tab = 1 }
+            NightTab(icon: "timer", label: "タイマー", sel: tab == 2) { tab = 2 }
+            NightTab(icon: "gearshape", label: "設定", sel: tab == 3) { tab = 3 }
+        }
+        .frame(height: 66)
+        .background(NightTheme.nightSurface.opacity(0.92))
+        .clipShape(RoundedRectangle(cornerRadius: 26))
+        .overlay(
+            RoundedRectangle(cornerRadius: 26)
+                .stroke(NightTheme.divider, lineWidth: 1)
+        )
+        .padding(.horizontal, 16)
+        .padding(.bottom, 10)
     }
 }
 

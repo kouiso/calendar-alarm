@@ -695,11 +695,11 @@ phase_340() {
     shot "$name-list-$theme" 20 --expect 're:次のアラーム .* 起床' --expect "毎週 月火水木金" --expect 're:次 (明日|\d+/\d+\(.\)) 7:00' \
       --expect "休止 1" --expect 're:次 (明日|\d+/\d+\(.\)) 8:30' --expect 22:30 --expect 1回のみ --expect アラーム追加
     tap 8:30
-    shot "$name-edit-$theme" 20 --expect アラーム編集 --expect ゴミ出し --expect 曜日 --expect 毎月
+    shot "$name-edit-$theme" 20 --expect アラーム編集 --expect ゴミ出し --expect 曜日 --expect 毎月 --forbid タイマー
     # NOTE: 時計の形は板と違い縦に長い (#317) ので、下の面と保存は送ってから撮る
     scroll_to_end
     shot "$name-edit-bottom-$theme" 15 --expect 火 --expect 休止日 --expect 're:\d+/\d+' --expect 10分 \
-      --expect ロック解除まで鳴らさない --expect 保存
+      --expect ロック解除まで鳴らさない --expect 保存 --forbid タイマー
   done
   reset_app
 }
@@ -977,14 +977,20 @@ phase_354() {
     scroll_to_end
     tap トラブルシューティング
     shot "$name-1-top-$theme" 20 --expect 再チェック --expect カレンダー権限あり --expect 通知が有効です \
-      --expect OK --expect 参考 --expect 設定を開く --forbid 要対応
+      --expect OK --expect 参考 --expect 設定を開く --forbid 要対応 --forbid タイマー
     appop USE_FULL_SCREEN_INTENT deny
     tap 再チェック
     scroll_to 全画面アラーム通知が許可されていません
     shot "$name-2-action-$theme" 15 --expect 全画面アラーム通知が許可されていません --expect 要対応 --expect 設定を開く \
       --expect おやすみモード中にアラーム可能
     scroll_to_end
-    shot "$name-2-bottom-$theme" 15 --expect 再チェック --expect フルスクリーン通知を強制する --expect 記録を共有 --above-tab-bar
+    shot "$name-2-bottom-$theme" 15 --expect 再チェック --expect フルスクリーン通知を強制する --expect 記録を共有 --forbid タイマー
+    appop USE_FULL_SCREEN_INTENT allow
+    launch
+    tap 設定
+    scroll_to "権限の一覧を開く（全部許可・項目ごとに切替）"
+    tap "権限の一覧を開く（全部許可・項目ごとに切替）"
+    shot "design409-emu-permissions-$theme" 15 --expect 権限 --expect 正確なアラーム --forbid タイマー
   done
   appop USE_FULL_SCREEN_INTENT allow
 }
