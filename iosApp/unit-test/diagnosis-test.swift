@@ -44,6 +44,8 @@ final class FakeNotificationCenter: NotificationCenterPort {
     }
     /// 本物の OS と同じく、add も一覧に載せ、64件を超えた分は遠い物から捨てる
     var keepsNearest64 = false
+    /// 受け付けた依頼が、まだ一覧に載っていない間
+    var listsLate = false
     private var dueAt: [String: Date] = [:]
     private func list(_ request: UNNotificationRequest) {
         guard keepsNearest64, let due = (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() else { return }
@@ -68,6 +70,7 @@ final class FakeNotificationCenter: NotificationCenterPort {
         defer { afterSubmit?(request) }
         // WHY: 時刻のある依頼は OS の予約の一覧に載り、同じ識別子の前の予約と置き換わる。時刻の無い依頼はその場で届く
         guard request.trigger != nil else { return }
+        guard !listsLate else { return }
         guard !keepsNearest64 else { return list(request) }
         pending.removeAll { $0 == request.identifier }
         pending.append(request.identifier)

@@ -1786,7 +1786,11 @@ final class Engine: ObservableObject {
     /// WHY: 予約が上限まで埋まると OS は遠い物を黙って捨てる。予定の通知を全部入れた後の空きにだけ入れる
     private func bookImportReminder(importedAtMillis: Int64) async {
         notifications.removeDelivered([Self.importReminderId])
-        let others = await notifications.pendingRequestIds().filter { $0 != Self.importReminderId }
+        // WHY: 今入れた通知が一覧に載るのは遅れうる。記録にある鳴る前の通知も足して、空きを多く見積もらない
+        let booked = store.state.scheduled.values.filter {
+            $0.state == .fired && $0.instance.delivery == EventAction.notify.rawValue && $0.instance.triggerAtMillis > importedAtMillis
+        }.map { "notify-\($0.instance.id)" }
+        let others = Set(await notifications.pendingRequestIds()).union(booked).subtracting([Self.importReminderId])
         guard others.count < Self.systemRequestLimit else {
             notifications.removePending([Self.importReminderId])
             return

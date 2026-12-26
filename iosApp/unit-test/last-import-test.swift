@@ -130,6 +130,23 @@ final class LastImportTests: XCTestCase {
         }
     }
 
+    /// 入れたばかりの予定の通知が一覧に載る前でも、その分の枠を知らせに使わない
+    func testReminderCountsNotificationsNotYetListed() async {
+        let center = FakeNotificationCenter()
+        center.pending = (0..<63).map { "other-\($0)" }
+        center.listsLate = true
+        let calendar = LastImportFakeCalendar()
+        let store = Store(fileURL: storeURL)
+        let engine = Engine(scheduler: FakeScheduler(), store: store, notifications: center, calendar: calendar)
+        let start = Engine.nowMillis + 30 * 3_600_000
+        let event = CalendarEventDTO(id: "e", calendarId: "c1", title: "会議", startMillis: start, endMillis: start + 600_000, allDay: false)
+        calendar.eventsToReturn = [event]
+        store.updateOverride(instanceKey: event.instanceKey) { $0.action = EventAction.notify.rawValue }
+        await engine.resync(reason: "test")
+        XCTAssertEqual(center.submitted.map { $0.identifier }, ["notify-ev:\(event.instanceKey):b0"])
+        XCTAssertFalse(center.added.contains(Engine.importReminderId))
+    }
+
     /// 捨てられた予定の通知は、知らせが最後の1枠を使っていても入れ直す
     func testLostNotificationIsBookedAgainWhileTheReminderHoldsTheLastSlot() async {
         let center = FakeNotificationCenter()
