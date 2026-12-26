@@ -332,12 +332,29 @@ final class ScreenShotTests: XCTestCase {
     func testTabBarOnPushedPermissions() async throws {
         for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
             for (name, path) in [("pushed", [1]), ("root", [])] {
-                let frame = NightTabFrame(tab: .constant(3), toast: ToastCenter()) {
+                let frame = NightTabFrame(tab: .constant(3), accent: AppPalette.indigo.accent, toast: ToastCenter()) {
                     NavigationStack(path: .constant(path)) {
                         SettingsView().navigationDestination(for: Int.self) { _ in PermissionsView() }
                     }
                 }
                 try await shoot("tab-bar-\(name)-\(suffix)", frame, width: 360, height: 780, style: style)
+            }
+        }
+    }
+
+    /// 下タブの4つを選んだ形と、いちばん下まで送った中身 (#353)
+    func testTabBarOnEveryTab() async throws {
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            for (index, name) in ["agenda", "alarms", "timer", "settings"].enumerated() {
+                let frame = NightTabFrame(tab: .constant(index), accent: AppPalette.amber.accent, toast: ToastCenter()) {
+                    switch index {
+                    case 0: AgendaView()
+                    case 1: AlarmsView()
+                    case 2: TimerView()
+                    default: SettingsView()
+                    }
+                }
+                try await shoot("tab-\(name)-\(suffix)", frame, style: style, scrolledToEnd: index == 3)
             }
         }
     }

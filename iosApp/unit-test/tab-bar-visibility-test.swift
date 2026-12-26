@@ -51,4 +51,33 @@ final class TabBarVisibilityTests: XCTestCase {
         let shown = try await settles(hidden: false)
         XCTAssertTrue(shown)
     }
+
+    /// 帯は画面の下に付き、ホームの線の後ろまで同じ色で続く (#353)
+    func testBarIsAttachedToTheBottom() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let frame = NightTabFrame(tab: .constant(1), accent: AppPalette.amber.accent, toast: ToastCenter()) {
+            Color.red.ignoresSafeArea()
+        }
+        window.overrideUserInterfaceStyle = .light
+        window.rootViewController = UIHostingController(rootView: frame)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        let height = Int(window.bounds.height), width = Int(window.bounds.width)
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let context = try XCTUnwrap(CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(try XCTUnwrap(image.cgImage), in: CGRect(x: 0, y: 0, width: width, height: height))
+        for x in [1, width - 2] {
+            let bar = (0..<height).reversed().prefix { y in pixels[(y * width + x) * 4 + 1] > 200 }.count
+            XCTAssertEqual(Double(bar), Double(window.safeAreaInsets.bottom + NightTabBarMetrics.height), accuracy: 2, "x=\(x)")
+        }
+    }
 }

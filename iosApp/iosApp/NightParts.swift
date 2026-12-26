@@ -5,6 +5,10 @@ import SwiftUI
 extension NightTheme {
     /// --out: 選ぶ部品の OFF の枠とつまみ
     static let out = adaptive(dark: 0x7B8494, light: 0x737B8A)
+    /// --hair: 面の境の細い線
+    static let hair = Color(UIColor { trait in
+        trait.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.06) : UIColor(Color(hex: 0x14171F)).withAlphaComponent(0.07)
+    })
 }
 
 extension AppPalette {

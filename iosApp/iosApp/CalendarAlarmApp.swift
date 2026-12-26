@@ -288,7 +288,7 @@ struct RootView: View {
                     .ignoresSafeArea()
                 Color(uiColor: .systemBackground).opacity(0.72).ignoresSafeArea()
             }
-            NightTabFrame(tab: $tab, toast: toast) {
+            NightTabFrame(tab: $tab, accent: AppPalette.byId(store.state.themeId).accent, toast: toast) {
                 switch tab {
                 case 0: AgendaView()
                 case 1: AlarmsView()
@@ -366,9 +366,10 @@ struct StoreUnreadView: View {
     }
 }
 
-/// 画面と下タブの重ね方 (Night UI: 高さ66・角26・半透明の浮いた帯)。帯を隠す画面では、帯の分の余白も詰める (#409)
+/// 画面と下タブの重ね方。帯を隠す画面では、帯の分の余白も詰める (#409)
 struct NightTabFrame<Content: View>: View {
     @Binding var tab: Int
+    let accent: Color
     let toast: ToastCenter
     @ViewBuilder let content: Content
     @State private var tabBar = TabBarVisibility()
@@ -378,59 +379,80 @@ struct NightTabFrame<Content: View>: View {
             Group { content }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .scrollContentBackground(.hidden)
-                // フローティングタブバー(高さ66+下マージン10)分の下端余白。
-                // safeAreaInset は内側の ScrollView へ伝播しないため明示的に引く
-                .padding(.bottom, tabBar.isHidden ? 0 : 84)
+                // NOTE: safeAreaInset は内側の ScrollView へ伝わらないので、帯の分を余白で引く
+                .padding(.bottom, tabBar.isHidden ? 0 : NightTabBarMetrics.height)
             if !tabBar.isHidden {
-                VStack {
+                VStack(spacing: 0) {
                     Spacer()
-                    bar
+                    NightTabBar(selected: $tab, accent: accent)
                 }
             }
             VStack {
                 Spacer()
                 ToastView(center: toast)
             }
-            .padding(.bottom, tabBar.isHidden ? 10 : 84)
+            .padding(.bottom, (tabBar.isHidden ? 0 : NightTabBarMetrics.height) + 10)
         }
         .environment(tabBar)
     }
+}
 
-    private var bar: some View {
+/// 板 .tab の値。Android の NightTabBarSpec と同じ
+enum NightTabBarMetrics {
+    static let height: CGFloat = 72
+    static let sidePad: CGFloat = 6
+    static let indicator = CGSize(width: 56, height: 30)
+    static let icon: CGFloat = 22
+    static let iconLabelGap: CGFloat = 4
+    static let label: CGFloat = 11
+}
+
+/// 画面の下に付く帯。面はホームの線の後ろまで続け、タブはその上に置く (#353)
+struct NightTabBar: View {
+    @Binding var selected: Int
+    let accent: Color
+
+    var body: some View {
         HStack(spacing: 0) {
-            NightTab(icon: "calendar", label: "予定", sel: tab == 0) { tab = 0 }
-            NightTab(icon: "alarm", label: "アラーム", sel: tab == 1) { tab = 1 }
-            NightTab(icon: "timer", label: "タイマー", sel: tab == 2) { tab = 2 }
-            NightTab(icon: "gearshape", label: "設定", sel: tab == 3) { tab = 3 }
+            NightTab(id: "agenda", icon: "calendar", label: "予定", isSelected: selected == 0, accent: accent) { selected = 0 }
+            NightTab(id: "alarms", icon: "alarm", label: "アラーム", isSelected: selected == 1, accent: accent) { selected = 1 }
+            NightTab(id: "timer", icon: "timer", label: "タイマー", isSelected: selected == 2, accent: accent) { selected = 2 }
+            NightTab(id: "settings", icon: "gearshape", label: "設定", isSelected: selected == 3, accent: accent) { selected = 3 }
         }
-        .frame(height: 66)
-        .background(NightTheme.nightSurface.opacity(0.92))
-        .clipShape(RoundedRectangle(cornerRadius: 26))
-        .overlay(
-            RoundedRectangle(cornerRadius: 26)
-                .stroke(NightTheme.divider, lineWidth: 1)
-        )
-        .padding(.horizontal, 16)
-        .padding(.bottom, 10)
+        .padding(.horizontal, NightTabBarMetrics.sidePad)
+        .frame(height: NightTabBarMetrics.height)
+        .background(NightTheme.nightSurface.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { NightTheme.hair.frame(height: 1).offset(y: -1) }
     }
 }
 
 private struct NightTab: View {
+    let id: String
     let icon: String
     let label: String
-    let sel: Bool
+    let isSelected: Bool
+    let accent: Color
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 3) {
+            VStack(spacing: NightTabBarMetrics.iconLabelGap) {
                 Image(systemName: icon)
-                    .font(.system(size: 20))
+                    .resizable().scaledToFit()
+                    .frame(width: NightTabBarMetrics.icon, height: NightTabBarMetrics.icon)
+                    .foregroundStyle(isSelected ? accent : NightTheme.muted)
+                    .frame(width: NightTabBarMetrics.indicator.width, height: NightTabBarMetrics.indicator.height)
+                    .background(isSelected ? accent.opacity(0.15) : .clear, in: Capsule())
                 Text(label)
-                    .font(.system(size: 11, weight: sel ? .semibold : .regular))
+                    .font(NightTheme.font(NightTabBarMetrics.label, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? NightTheme.onNight : NightTheme.muted)
+                    .lineLimit(1)
             }
-            .foregroundColor(sel ? .accentColor : NightTheme.muted)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("tab.\(id)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
