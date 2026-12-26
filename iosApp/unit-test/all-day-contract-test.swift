@@ -119,6 +119,8 @@ final class AllDayContractTests: XCTestCase {
         let s = try XCTUnwrap(Store.decodePersisted(try oldData(oldState(event(try at("2026-11-11T15:00:00Z")))), zone: try zone("America/Los_Angeles")))
         XCTAssertEqual(s.lastEvents.map(\.startMillis), [nov12])
         XCTAssertEqual(AllDayMigration.legacyContractStart(try at("2026-11-12T08:00:00Z"), zone: try zone("Asia/Tokyo")), nov12)
+        XCTAssertEqual(AllDayMigration.legacyContractStart(try at("2026-11-11T11:00:00Z"), zone: try zone("Asia/Tokyo")), nov12, "夏のニュージーランド")
+        XCTAssertEqual(AllDayMigration.legacyContractStart(try at("2026-11-12T10:00:00Z"), zone: try zone("Asia/Tokyo")), nov12, "ハワイ")
     }
 
     func testStoppedRowMovesOnlyWhereItRangOnTheRightDay() throws {
