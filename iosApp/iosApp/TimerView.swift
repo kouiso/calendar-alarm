@@ -295,9 +295,9 @@ struct MinuteWheel: View {
                 }
             }
             .scrollTargetLayout()
+            .padding(.vertical, Self.rowHeight)
         }
-        .contentMargins(.vertical, Self.rowHeight, for: .scrollContent)
-        .scrollTargetBehavior(.viewAligned)
+        .scrollTargetBehavior(WheelRowSnap(rowHeight: Self.rowHeight))
         .scrollPosition(id: $scrolled, anchor: .center)
         .scrollIndicators(.hidden)
         .frame(width: 150, height: Self.rowHeight * 3)
@@ -326,6 +326,19 @@ struct MinuteWheel: View {
             Text(verbatim: "\(value)").font(NightTheme.numFont(24, weight: .regular)).foregroundStyle(NightTheme.muted)
         }
     }
+}
+
+/// ホイールの行を真ん中で止める。
+/// WHY: 上下の余りを contentMargins で作ると、初めの位置が余りの分だけ下へずれる。余りを中身の側に持たせ、行の高さの倍数で止める
+struct WheelRowSnap: ScrollTargetBehavior {
+    let rowHeight: CGFloat
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        guard target.anchor != .center else { return }
+        target.rect.origin.y = Self.snapped(target.rect.origin.y, rowHeight: rowHeight)
+    }
+
+    static func snapped(_ y: CGFloat, rowHeight: CGFloat) -> CGFloat { (y / rowHeight).rounded() * rowHeight }
 }
 
 /// 幅を決まった比で分ける横並び。高さは一番高い子にそろえる

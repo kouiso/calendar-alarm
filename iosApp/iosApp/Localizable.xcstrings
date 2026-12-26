@@ -1956,6 +1956,46 @@
         }
       }
     },
+    "権限": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permissions"
+          }
+        }
+      }
+    },
+    "全部許可する": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow all"
+          }
+        }
+      }
+    },
+    "すべて許可済み": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All allowed"
+          }
+        }
+      }
+    },
+    "オフにする時は iPhone の設定が開きます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning one off opens iPhone Settings."
+          }
+        }
+      }
+    },
     "解除": {
       "localizations": {
         "en": {

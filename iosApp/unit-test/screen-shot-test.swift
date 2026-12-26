@@ -80,6 +80,15 @@ final class ScreenShotTests: XCTestCase {
         try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: "\(outDir)/\(name).png"))
     }
 
+    /// WHY: SwiftUI は、読み上げか自動操作が有効な時にしか、画面の部品を読み上げの木に出さない。
+    /// 有効にする公開の口が無いので、試験の中だけ OS の部品を直接呼ぶ
+    private func enableAccessibilityTree() throws {
+        let root = ProcessInfo.processInfo.environment["IPHONE_SIMULATOR_ROOT"] ?? ""
+        let library = try XCTUnwrap(dlopen(root + "/usr/lib/libAccessibility.dylib", RTLD_LAZY))
+        let symbol = try XCTUnwrap(dlsym(library, "_AXSSetAutomationEnabled"))
+        unsafeBitCast(symbol, to: (@convention(c) (Int32) -> Void).self)(1)
+    }
+
     /// 読み上げの部品を名前で探す。SwiftUI のボタンは UIView にならないので、ここから押す
     private func accessibilityNode(labeled label: String, in node: NSObject) -> NSObject? {
         if node.accessibilityLabel == label { return node }
@@ -90,6 +99,11 @@ final class ScreenShotTests: XCTestCase {
         }
         if let view = node as? UIView { children += view.subviews }
         return children.lazy.compactMap { self.accessibilityNode(labeled: label, in: $0) }.first
+    }
+
+    private func wheelOffsets(height: CGFloat, in view: UIView) -> [CGFloat] {
+        let own = (view as? UIScrollView).flatMap { abs($0.bounds.height - height) < 0.5 ? $0.contentOffset.y : nil }
+        return [own].compactMap { $0 } + view.subviews.flatMap { wheelOffsets(height: height, in: $0) }
     }
 
     private func scrollView(in view: UIView) -> UIScrollView? {
@@ -340,6 +354,9 @@ final class ScreenShotTests: XCTestCase {
         ])
         for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
             try await shoot("timer-\(suffix)", TimerView(), style: style)
+            // 選んだ「5分」(5番目の行) が、ホイールの真ん中に来ている
+            let row = MinuteWheel.rowHeight
+            XCTAssertEqual(wheelOffsets(height: row * 3, in: try XCTUnwrap(window)), [row * 4], suffix)
             // 20分が登録済みなので、知らせが出て「追加」を押せない形になる
             try await shoot("extra-reminder-duplicate-\(suffix)", ExtraReminderSheet(existing: [20], palette: .amber, onAdd: { _ in }), width: 390, height: 400, style: style)
             try await shoot("extra-reminder-\(suffix)", ExtraReminderSheet(existing: [], palette: .amber, onAdd: { _ in }), width: 390, height: 380, style: style)
@@ -539,6 +556,7 @@ final class ScreenShotTests: XCTestCase {
             try await shoot("settings-muted-\(suffix)", SettingsView(), style: style)
         }
         // 帯の「解除」を押すと、設定が戻って帯が消える (#273)
+        try enableAccessibilityTree()
         for (name, screen) in [("alarms", AnyView(AlarmsView())), ("agenda", AnyView(AgendaView()))] {
             engine.store.setMuteAll(true)
             try await shoot("\(name)-before-unmute", screen)

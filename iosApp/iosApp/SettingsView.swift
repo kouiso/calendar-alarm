@@ -1454,9 +1454,9 @@ private struct OffsetWheel: View {
                 }
             }
             .scrollTargetLayout()
+            .padding(.vertical, 46)
         }
-        .contentMargins(.vertical, 46, for: .scrollContent)
-        .scrollTargetBehavior(.viewAligned)
+        .scrollTargetBehavior(WheelRowSnap(rowHeight: Self.rowHeight))
         .scrollPosition(id: $scrolled, anchor: .center)
         .scrollIndicators(.hidden)
         .frame(height: 46 * 2 + Self.rowHeight)

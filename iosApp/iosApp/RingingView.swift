@@ -79,14 +79,16 @@ struct RingingView: View {
                                 .frame(width: RingingMetrics.dial, height: RingingMetrics.dial)
                             Circle().stroke(accent.opacity(0.18), lineWidth: 1)
                                 .frame(width: RingingMetrics.dialInner, height: RingingMetrics.dialInner)
-                            Text(now, format: .dateTime.hour().minute())
+                            Text(DateText.string(.time, now))
                                 .font(NightTheme.numFont(RingingMetrics.dialTime, weight: .ultraLight))
                                 .tracking(-0.035 * RingingMetrics.dialTime)
                                 .foregroundStyle(NightTheme.onNight)
-                                // "1:09 AM" 12h 表記でも1行に収める
+                                // "10:09 AM" のような12時間表記でも、内側の輪の中に1行で収める
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.45)
-                                .frame(maxWidth: RingingMetrics.dial)
+                                .minimumScaleFactor(0.3)
+                                .frame(maxWidth: RingingMetrics.dialInner - 12)
+                                // WHY: 輪の大きさは変わらないので、文字だけ大きくすると時刻が「5:1…」と切れる
+                                .dynamicTypeSize(.large)
                                 .onReceive(ticker) { now = $0 }
                         }
                         .scaleEffect(min(1, max(0.55, (geo.size.height - 320) / 420)))
@@ -127,6 +129,8 @@ struct RingingView: View {
                         Text("スヌーズ \(inst.snoozeMinutes)分")
                             .font(NightTheme.font(22, weight: .semibold))
                             .foregroundStyle(NightTheme.onNight)
+                            .lineLimit(1).minimumScaleFactor(0.4)
+                            .padding(.horizontal, 16)
                             .frame(maxWidth: .infinity).frame(height: RingingMetrics.snoozeHeight)
                             .background(Color.white.opacity(0.08), in: Capsule())
                     }
@@ -161,6 +165,8 @@ struct RingingView: View {
                                     Text("+\(m)分")
                                         .font(NightTheme.font(13))
                                         .foregroundStyle(NightTheme.onNight)
+                                        .lineLimit(1).minimumScaleFactor(0.4)
+                                        .padding(.horizontal, 4)
                                         .frame(maxWidth: .infinity).frame(height: RingingMetrics.presetHeight)
                                         .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
                                 }
@@ -272,6 +278,8 @@ private struct SlideToStop: View {
                 Text("スライドして停止")
                     .font(NightTheme.font(17, weight: .semibold))
                     .foregroundStyle(NightTheme.onNight)
+                    .lineLimit(1).minimumScaleFactor(0.4)
+                    .padding(.horizontal, 12)
                     .frame(maxWidth: .infinity)
                     // 溝の全体の中央に置くと、長い文字が丸の下に潜る
                     .padding(.leading, pad + thumbSize)
