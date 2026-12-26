@@ -1,8 +1,10 @@
 package com.calendaralarm
 
 import android.app.KeyguardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.media.MediaPlayer
 import android.os.Looper
 import android.os.PowerManager
@@ -227,5 +229,16 @@ class ForceFullScreenServiceTest {
         assertEquals(AlarmService.CHANNEL_ID_VIB_DND, shadowOf(c.get()).lastForegroundNotification!!.channelId)
         assertTrue(waitUntil(3_000) { StopUiPermissions.lastProbedIgnoreDnd != null })
         assertEquals("通知を出したのと同じチャンネルで判定すること", false, StopUiPermissions.lastProbedIgnoreDnd)
+    }
+
+    @Test
+    fun `全画面の通知と直接開くのが重なっても画面は1枚で、消えた画面を点けてロックの上に出る`() {
+        val info = app.packageManager.getActivityInfo(ComponentName(app, RingingActivity::class.java), 0)
+        assertEquals(ActivityInfo.LAUNCH_SINGLE_TASK, info.launchMode)
+        val activity = Robolectric.buildActivity(RingingActivity::class.java, RingingActivity.intent(app, "ev:1")).create()
+        val shown = shadowOf(activity.get())
+        assertTrue(shown.turnScreenOn)
+        assertTrue(shown.showWhenLocked)
+        activity.destroy()
     }
 }

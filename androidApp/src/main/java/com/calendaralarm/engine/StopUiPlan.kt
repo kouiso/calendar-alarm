@@ -102,7 +102,13 @@ data class StopUiPlan(
                     add("通知OFF: 通知の「停止」と鳴動画面の自動表示が使えない")
                 }
                 if (!p.fsiOk) {
-                    add("FSI拒否: ロック中・画面OFF時に鳴動画面が自動表示されない")
+                    add(
+                        if (p.overlayOk && autoShowStopScreen(forceFullScreen, p.notificationsOk)) {
+                            "FSI拒否: ロック中・画面OFF時は、重ねて表示の許可で鳴動画面を直接開く"
+                        } else {
+                            "FSI拒否: ロック中・画面OFF時に鳴動画面が自動表示されない"
+                        },
+                    )
                 }
                 if (!p.overlayOk) {
                     add("オーバーレイ未許可 (FSI=${if (p.fsiOk) "可" else "拒否"}): ロック解除中は通知シェードからのみ停止可能")

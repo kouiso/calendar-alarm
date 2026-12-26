@@ -879,8 +879,10 @@ class AlarmService : Service() {
         // WHY: オーバーレイの表示と同じメインスレッドに後から積み、画面が開いた時にオーバーレイを畳ませる。
         //      止めた後や、ロックを解いて使い始めた後に開かないよう、開く直前にもう一度確かめる
         Handler(Looper.getMainLooper()).post {
+            // NOTE: 端末への問い合わせは、止める処理が待つ ringLock の外で済ませる
+            if (!lockedOrScreenOff()) return@post
             val result = synchronized(ringLock) {
-                if (destroyed || ringGen != gen || !lockedOrScreenOff()) return@post
+                if (destroyed || ringGen != gen) return@post
                 runCatching { startActivity(RingingActivity.intent(this, instanceId)) }
             }
             scope.launch {

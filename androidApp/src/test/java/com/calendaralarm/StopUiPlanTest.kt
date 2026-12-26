@@ -76,6 +76,16 @@ class StopUiPlanTest {
     }
 
     @Test
+    fun `全画面の通知を断られた記録は、鳴動画面を直接開けるかで変わる`() {
+        fun fsi(overlay: Boolean, force: Boolean) = StopUiPlan.of(
+            StopUiPermissions(true, fsiOk = false, overlayOk = overlay), forceFullScreen = force,
+        ).warnings.single { it.startsWith("FSI拒否") }
+        assertTrue("直接開く" in fsi(overlay = true, force = true))
+        assertTrue("自動表示されない" in fsi(overlay = false, force = true))
+        assertTrue("自動表示されない" in fsi(overlay = true, force = false))
+    }
+
+    @Test
     fun `アプリ前面時の鳴動画面の自動表示も強制の設定に従う`() {
         assertTrue(StopUiPlan.autoShowStopScreen(forceFullScreen = true, notificationsOk = true))
         assertFalse(StopUiPlan.autoShowStopScreen(forceFullScreen = false, notificationsOk = true))
