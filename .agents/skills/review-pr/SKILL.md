@@ -1001,7 +1001,7 @@ posting immediately just repeats the drip that made round 2 necessary.
 
 State the split in the Phase 3d hand-off: `round: N / new-code M件 / round-1-miss K件`. When K ≥ 1,
 say in the first line that the previous round missed them. Do not present a drip as thoroughness.
-前の回に自分が投稿した指摘と、ほかの人や bot がもう書いた指摘は見落としではない。この2つのラベルを付けず、Phase 3b.5・3c・3e の扱いに従う（まだ直っていない MUST・SHOULD は 3e の件数に残す）。前の回に本文だけで出した指摘のうち、差分の行に付けられるのに行のスレッドが無い物が残っていれば、重さを問わずインラインで付け直し、今回新しく出す指摘に数える。
+前の回に自分が投稿した指摘と、ほかの人や bot がもう書いた指摘は見落としではない。この2つのラベルを付けず、Phase 3b.5・3c・3e の扱いに従う（まだ直っていない MUST・SHOULD は 3e の件数に残す）。前の回に自分が本文だけで出した指摘のうち、今の head でまだ直っておらず、差分の行に付けられるのに行のスレッドが無い物は、重さを問わずインラインで付け直し、今回新しく出す指摘に数える。
 round-1-miss で投稿するのは MUST だけにし、review の `body` に「見落とし N件」（投稿する MUST の数）と書く。MUST でない物は返事にだけ書き、Phase 3e の件数にも本文の件数にも数えない。
 この2つのラベルは差分の行への指摘だけに付ける。行が無い指摘（PR の本文・タイトル・紐づけ・証跡など）は今の状態への指摘なので、いつ気付いても投稿し、Phase 3e の件数にも本文の件数にも入れる。
 
@@ -1111,7 +1111,7 @@ Compare each finding against all existing review comments fetched in Phase 1.
 | --- | --- |
 | CodeRabbit / other bot, thread NOT resolved | Reserve as `reply` to existing thread. Reply body mentions PR author + adds the reviewer's perspective + reminds author to reply to the original bot comment |
 | CodeRabbit / other bot, thread resolved | Treat as new finding (resolved = the conversation is closed; raise fresh thread if still relevant) |
-| Human reviewer (not kouiso) | Drop the finding. Record `重複により drop: <reviewer> #thread <topic>` in summary |
+| Human reviewer (not kouiso) | Drop the comment only. まだ直っていない `[MUST]`・`[SHOULD]` は Phase 3e の件数に残す. Record `重複により drop: <reviewer> #thread <topic>` in summary |
 | PR author's self-comment (reasoning explanation) | If parent needs to challenge → re-tag as `[Q]`. Otherwise drop |
 | 自分が過去に投稿したコメント | Phase 3c へ回す。ここでは drop しない |
 | Weak symbol match | Keep finding, annotate `重複候補あり: <reviewer> #thread` in summary; the AI decides in Phase 4 |
@@ -1177,6 +1177,8 @@ Cross-review @<headRefOid-short> (<codex|claude-subagent>): R<n> / agree X / ref
 #### Phase 3e — Gate ② (posting / Approve decision)
 
 Mechanical branch on counts (no AI judgment):
+
+`[MUST]`・`[SHOULD]` の件数は、投稿する指摘に、3b.5 で重複により drop した分・bot への返信に回した分・3c で新しいスレッドを立てなかった分（どれも今の head でまだ当てはまるもの）を足した数。投稿しない指摘でも判定からは外さない。例: 他の人が書いた未解決の must と同じ指摘を 3b.5 で drop し、ほかの指摘が 0 件なら、`[MUST] = 1` で Phase 4a に進み、Approve しない。
 
 | Condition | Branch |
 | --- | --- |
@@ -1489,6 +1491,7 @@ If SHA matches → proceed.
 
 **Step 2 — Post.**
 - New threads: one `POST /repos/<O>/<R>/pulls/<N>/reviews`。`body` は build-v のとおり、結論1行・件数（インライン N件・本文 N件）・付ける行が無い指摘（UI が未確認なら、その旨と確かめる道筋も1文足す。未解決の異議があれば、それも本文に書く）。`commit_id` は Phase 1 で取った `headRefOid`。`comments[]` は path / line / side / body（複数行は start_line / start_side も）。`event` は MUST か SHOULD があれば `REQUEST_CHANGES`、無ければ `COMMENT`。自分の PR など `REQUEST_CHANGES` が使えない時は `COMMENT`。pending にしない。
+- 判定に数える must・should が、重複で drop した分・新しいスレッドを立てなかった分・bot のスレッドへの返信に回した分だけで、新しいスレッドが 0 件の時も、review は出す（`comments[]` は空、`event` は上と同じ規則）。本文に `must N 件・should N 件（既存スレッドと重複: <thread URL>）` と書く。新しいスレッドがある時も、この分の must・should が1件以上あれば、本文に同じ1行を書く。返信の endpoint は review を作らないので、返信だけでは判定が残らない。
 - Reply to an existing bot thread (from Phase 3b.5): REST `POST /repos/<O>/<R>/pulls/<N>/comments/<COMMENT_ID>/replies` with `@<author>` mention.
 
 **Step 3 — Report.** `投稿済み: <1 行 title> — <thread URL>` を1件ずつ。最後に件数。指摘の本文は Step 1 で書いたので、ここでは並べ直さん。
