@@ -6,7 +6,11 @@ struct TimerView: View {
     @EnvironmentObject var store: Store
 
     enum Mode: String, CaseIterable { case timer = "タイマー", stopwatch = "ストップウォッチ" }
-    @State var mode: Mode = .timer
+    @State private var mode: Mode
+
+    init(mode: Mode = .timer) {
+        _mode = State(initialValue: mode)
+    }
 
     var body: some View {
         NavigationStack {
