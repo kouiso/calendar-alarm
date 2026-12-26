@@ -194,17 +194,21 @@ struct DayTimelineViewIOS: View {
     var clock: (Date) -> Date = { $0 }
 
     private let hourH: CGFloat = 48
+    /// numFont が文字の大きさの設定で広がるのと同じ倍率
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
+    /// WHY: 2倍を超えて広げると、360 の幅で予定の題の場所が残らない。超えた分は字を縮めて幅に収める
+    private var axisScale: CGFloat { min(textScale, 2) }
     /// 「12:00 PM」は24時間表記の幅に入らない
-    private var axisWidth: CGFloat { DateText.is24Hour() ? 36 : 52 }
+    private var axisWidth: CGFloat { (DateText.is24Hour() ? 36 : 52) * axisScale }
     private var cal: Calendar { Calendar.current }
 
     static func hourID(_ h: Int) -> String { "timeline-hour-\(h)" }
 
     /// 「今」の文字の下地に一部だけ隠れる時刻の目盛り。
-    /// WHY: 下地は上下8、目盛りの数字は上下4ほどなので、線の間が12 (15分) より近いと数字が切れて見える
-    static func coveredHour(nowMinute: Double) -> Int? {
+    /// WHY: 下地は上下8、目盛りの数字は上下4ほどなので、線の間が12 (15分) より近いと数字が切れて見える。大きい文字では倍率の分だけ広がる
+    static func coveredHour(nowMinute: Double, scale: Double = 1) -> Int? {
         let hour = (nowMinute / 60).rounded()
-        return hour < 24 && abs(nowMinute - hour * 60) <= 15 ? Int(hour) : nil
+        return hour < 24 && abs(nowMinute - hour * 60) <= 15 * scale ? Int(hour) : nil
     }
 
     var body: some View {
@@ -238,7 +242,7 @@ struct DayTimelineViewIOS: View {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.5)
                                 .frame(width: axisWidth, alignment: .trailing)
-                                .offset(y: -7)
+                                .offset(y: -7 * axisScale)
                             Rectangle().fill(NightTheme.divider).frame(height: 1)
                         }
                         .frame(height: hourH, alignment: .top)
@@ -286,20 +290,20 @@ struct DayTimelineViewIOS: View {
                                 .font(NightTheme.numFont(10, weight: .semibold))
                                 .foregroundStyle(NightTheme.nowLine)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.7)
+                                .minimumScaleFactor(0.5)
                                 .frame(width: axisWidth + 4, alignment: .leading)
                                 .background(NightTheme.nightBg)
                             Circle().fill(NightTheme.nowLine).frame(width: 8, height: 8)
                             Rectangle().fill(NightTheme.nowLine).frame(height: 2)
                         }
-                        .frame(height: 16)
+                        .frame(height: 16 * axisScale)
                         .background(alignment: .topLeading) {
-                            if let hour = Self.coveredHour(nowMinute: minutesOfDay(now)) {
-                                NightTheme.nightBg.frame(width: axisWidth, height: 16)
+                            if let hour = Self.coveredHour(nowMinute: minutesOfDay(now), scale: axisScale) {
+                                NightTheme.nightBg.frame(width: axisWidth, height: 16 * axisScale)
                                     .offset(y: hourH * CGFloat(Double(hour) - minutesOfDay(now) / 60))
                             }
                         }
-                        .offset(y: hourH * CGFloat(minutesOfDay(now)) / 60 - 8)
+                        .offset(y: hourH * CGFloat(minutesOfDay(now)) / 60 - 8 * axisScale)
                         // 線は表示だけ。重なった予定へのタップを奪わない
                         .allowsHitTesting(false)
                         .accessibilityElement(children: .ignore)

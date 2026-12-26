@@ -565,13 +565,17 @@ final class ScreenShotTests: XCTestCase {
                 }
                 .background(NightTheme.nightBg)
             }, width: 360, height: 500, style: style)
-            for minute in [54, 66, 78] {
-                try await shoot("timeline-now-near-\(minute)-\(suffix)", ScrollViewReader { proxy in
-                    DayTimelineViewIOS(date: tomorrow, events: [], calendarColor: color, onSelect: { _ in }, pageScroll: proxy,
-                                       clock: { _ in Calendar.current.startOfDay(for: tomorrow).addingTimeInterval(Double(minute) * 60) })
+            let nears: [(minute: Int, size: String, type: DynamicTypeSize)] = [
+                (54, "normal", .large), (66, "normal", .large), (78, "normal", .large),
+                (78, "large-text", .accessibility2), (95, "large-text", .accessibility2),
+            ]
+            for (minute, size, type) in nears {
+                try await shoot("timeline-now-near-\(minute)-\(size)-\(suffix)", ScrollViewReader { proxy in
+                    DayTimelineViewIOS(date: tomorrow, events: shown, calendarColor: color, onSelect: { _ in }, pageScroll: proxy,
+                                       clock: { _ in calendar.startOfDay(for: tomorrow).addingTimeInterval(Double(minute) * 60) })
                         .padding(.horizontal, 16)
                         .background(NightTheme.nightBg)
-                }, width: 360, height: 1200, style: style)
+                }.dynamicTypeSize(type), width: 360, height: 1200, style: style)
             }
             try await shoot("board-detail-\(suffix)", EventDetailSheet(display: detail, weather: nil, weatherAt: nil)
                 .background(NightTheme.nightSurface), width: 360, height: 600, style: style)
