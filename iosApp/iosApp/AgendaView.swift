@@ -312,7 +312,8 @@ struct AgendaNextAlarmCard: View {
             Text(statusLine)
                 .font(NightTheme.font(12))
                 .foregroundStyle(.secondary)
-                .lineLimit(2)
+                // 大きい文字で2行に収めると「鳴らないことがあ…」と警告の終わりが切れる
+                .lineLimit(typeSize >= .xxLarge ? nil : 2)
                 .accessibilityLabel("鳴動の状態: \(statusLine)")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
