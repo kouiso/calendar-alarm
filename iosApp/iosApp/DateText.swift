@@ -70,6 +70,16 @@ enum DateText {
         "\(string(dateKind, millis: millis, locale: locale, timeZone: timeZone)) \(string(time, millis: millis, locale: locale, timeZone: timeZone))"
     }
 
+    /// いつの事かを短く書く。今日の事なら時刻だけにする
+    static func stamp(millis: Int64, nowMillis: Int64, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let (date, now) = (Date(timeIntervalSince1970: TimeInterval(millis) / 1000), Date(timeIntervalSince1970: TimeInterval(nowMillis) / 1000))
+        return calendar.isDate(date, inSameDayAs: now)
+            ? string(.time, date, locale: locale, timeZone: timeZone)
+            : dateTime(.shortDate, millis: millis, time: .time, locale: locale, timeZone: timeZone)
+    }
+
     /// 0時からの分を時刻にする。日をまたいだ分は 0:00〜23:59 に収める
     static func clock(minuteOfDay: Int, _ kind: DateKind = .time, locale: Locale = .current) -> String {
         let minute = ((minuteOfDay % 1440) + 1440) % 1440

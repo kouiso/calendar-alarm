@@ -408,7 +408,7 @@ final class Engine: ObservableObject {
                 store.audit("OVERRIDE_CARRY_FAIL", "shared carry returned nil")
             }
             // WHY: 指定より先に書くと、間でアプリが終わった時に、前は繰り返しだった事が分からなくなる
-            store.setLastEvents(events)
+            store.setLastEvents(events, importedAtMillis: now)
             calendarsOk = true
         } else {
             store.audit("CAL_SKIP", "permission not granted (reason=\(reason))")

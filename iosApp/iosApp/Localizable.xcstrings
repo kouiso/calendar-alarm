@@ -3599,6 +3599,26 @@
           }
         }
       }
+    },
+    "最終取り込み %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last import %@"
+          }
+        }
+      }
+    },
+    "まだ予定を取り込んでいません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No events imported yet"
+          }
+        }
+      }
     }
   }
 }

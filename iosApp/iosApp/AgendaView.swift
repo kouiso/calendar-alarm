@@ -74,6 +74,10 @@ struct AgendaView: View {
                                 manualSync.request { await engine.resyncOutcome(reason: "manual") }
                             }
                         }
+                        importedLine
+                            .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .padding(.top, -8)
                         switch viewMode {
                         case .list:
                             ForEach(groupedDays, id: \.0) { day, events in
@@ -180,6 +184,13 @@ struct AgendaView: View {
         Task {
             if await !engine.resyncAfterEventChange(key, reason: "event toggle") { toast.show(eventChangeNotBookedMessage) }
         }
+    }
+
+    /// 今見えている予定が、いつの取り込みの物か (#262)
+    private var importedLine: Text {
+        _ = clockTick
+        guard let millis = store.state.lastImportedAtMillis else { return Text("まだ予定を取り込んでいません") }
+        return Text("最終取り込み \(DateText.stamp(millis: millis, nowMillis: Engine.nowMillis))")
     }
 
     /// 週番号を出す設定の時だけ、その日の ISO 週番号を返す (#106)

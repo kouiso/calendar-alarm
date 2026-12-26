@@ -228,7 +228,7 @@ final class ScreenShotTests: XCTestCase {
         let wholeDay = CalendarEventDTO(
             id: "引っ越し", calendarId: "work", title: "引っ越し", startMillis: Int64(midnight.timeIntervalSince1970 * 1000),
             endMillis: Int64(nextMidnight.timeIntervalSince1970 * 1000), allDay: false)
-        engine.store.setLastEvents(events + [wholeDay])
+        engine.store.setLastEvents(events + [wholeDay], importedAtMillis: Engine.nowMillis)
         _ = engine.store.upsertAlarm(StandaloneAlarmDTO(hour: 6, minute: 30, label: "起きる", repeatMode: "ONCE"))
         engine.store.addExtraReminderOffset(1530)
         let shown = events.map { DisplayEvent(event: $0, calendarName: "仕事", calendarColor: 0, muted: false, effectiveMinutes: 0) }
@@ -434,7 +434,7 @@ final class ScreenShotTests: XCTestCase {
         engine.store.setLastEvents([(0, "定例"), (1, "歯科検診"), (3, "買い物")].map { days, title in
             let start = Int64(noon.addingTimeInterval(TimeInterval(days * 86_400)).timeIntervalSince1970 * 1000)
             return CalendarEventDTO(id: title, calendarId: "work", title: title, startMillis: start, endMillis: start + 3_600_000, allDay: false)
-        })
+        }, importedAtMillis: Engine.nowMillis)
         engine.store.audit("MISSED", "", atMillis: Engine.nowMillis - 3_600_000)
         for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
             try await shoot("agenda-days-\(suffix)", AgendaView(), width: 360, height: 1000, style: style)

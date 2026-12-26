@@ -84,6 +84,8 @@ final class Store: ObservableObject {
         // 直近に読み取ったカレンダー/イベントのキャッシュ (予定画面表示用)
         var calendars: [CalendarSource] = []
         var lastEvents: [CalendarEventDTO] = []
+        /// 再同期が最後にカレンダーを読めた時刻 (#262)。nil = まだ読めた事が無い
+        var lastImportedAtMillis: Int64? = nil
     }
 
     @Published private(set) var state = Persisted()
@@ -627,17 +629,31 @@ final class Store: ObservableObject {
     // MARK: - cache
 
     func setCalendars(_ c: [CalendarSource]) { mutate { $0.calendars = c } }
-    func setLastEvents(_ e: [CalendarEventDTO]) { mutate { $0.lastEvents = e } }
+    /// カレンダーから読めた予定を、読んだ時刻と一緒に残す
+    func setLastEvents(_ e: [CalendarEventDTO], importedAtMillis: Int64) {
+        mutate {
+            $0.lastEvents = e
+            $0.lastImportedAtMillis = importedAtMillis
+        }
+    }
 
     // MARK: - widget snapshot (App Group)
+
+    nonisolated static func widgetPayload(next: AlarmInstanceDTO?, importedAtMillis: Int64?) -> [String: Any] {
+        var payload: [String: Any] = [:]
+        if let next {
+            payload["title"] = next.title
+            payload["triggerAtMillis"] = next.triggerAtMillis
+        }
+        payload["importedAtMillis"] = importedAtMillis
+        return payload
+    }
 
     /// ウィジェットが読む「次のアラーム」スナップショットを共有コンテナに書く。
     func writeWidgetSnapshot() {
         guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.calendaralarm.ios") else { return }
         let next = state.nextBooked(after: Int64(Date().timeIntervalSince1970 * 1000))
-        let payload: [String: Any] = next.map {
-            ["title": $0.title, "triggerAtMillis": $0.triggerAtMillis]
-        } ?? [:]
+        let payload = Self.widgetPayload(next: next, importedAtMillis: state.lastImportedAtMillis)
         let url = container.appendingPathComponent("next_alarm.json")
         try? JSONSerialization.data(withJSONObject: payload).write(to: url, options: .atomic)
     }
@@ -728,6 +744,7 @@ extension Store.Persisted {
         nextAuditId = try c.decodeIfPresent(Int64.self, forKey: .nextAuditId) ?? 1
         calendars = try c.decodeIfPresent([CalendarSource].self, forKey: .calendars) ?? []
         lastEvents = try c.decodeIfPresent([CalendarEventDTO].self, forKey: .lastEvents) ?? []
+        lastImportedAtMillis = try c.decodeIfPresent(Int64.self, forKey: .lastImportedAtMillis)
     }
 }
 
