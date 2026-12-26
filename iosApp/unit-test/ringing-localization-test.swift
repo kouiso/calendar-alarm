@@ -54,7 +54,7 @@ final class RingingLocalizationTests: XCTestCase {
             let key = "weather-\(word.kind)"
             XCTAssertEqual(try japanese(key), word.ja, key)
             XCTAssertEqual(try english(key), word.en, key)
-            XCTAssertTrue([word.ja, word.en].contains(SharedDomain.weatherDescription(word.code)), key)
+            XCTAssertEqual(SharedDomain.weatherDescription(word.code), word.en, key)
         }
     }
 
