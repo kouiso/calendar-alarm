@@ -156,13 +156,13 @@ class RingingActivity : ComponentActivity() {
                             finish()
                         }
                     }
-                    val presets by app.container.settings.ringFlow
-                        .map { it.snoozePresets }
-                        // WHY: 読み終わるまでの間に「スヌーズ時間を選ぶ」を出すと、全部外した人の画面にも一瞬出て押せてしまう
-                        .collectAsState(initial = emptyList())
-                    val largeButtons by app.container.settings.ringFlow
-                        .map { it.largeButtons }
-                        .collectAsState(initial = false)
+                    val presets by androidx.compose.runtime.remember {
+                        app.container.settings.ringFlow.map { it.snoozePresets }
+                    // WHY: 読み終わるまでの間に「スヌーズ時間を選ぶ」を出すと、全部外した人の画面にも一瞬出て押せてしまう
+                    }.collectAsState(initial = emptyList())
+                    val largeButtons by androidx.compose.runtime.remember {
+                        app.container.settings.ringFlow.map { it.largeButtons }
+                    }.collectAsState(initial = false)
                     // 鳴動画面の天気演出: 地点設定がある時だけ引く。
                     // 鳴動画面でネットが遅くても鳴動自体を待たせないよう非同期読み。
                     var weather by androidx.compose.runtime.remember {

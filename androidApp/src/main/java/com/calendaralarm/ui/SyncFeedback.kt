@@ -23,7 +23,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.LifecycleOwner
@@ -141,7 +141,7 @@ internal fun ManualSyncSnackbarEffect(
     onFixPermission: () -> Unit,
 ) {
     val status by repository.manualSync.collectAsState()
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val screen = LocalLifecycleOwner.current
     val fixPermission by rememberUpdatedState(onFixPermission)
     // WHY: 出ている途中で画面が回転すると知らせごと消える。回転でだけ引き継がれるここに、出し始めた時刻を残して出し直す
@@ -151,7 +151,7 @@ internal fun ManualSyncSnackbarEffect(
             showingSince = 0L
             delay(SLOW_AFTER)
             if (!repository.claimSlowManualSyncNotice()) return@LaunchedEffect
-            host.showSnackbar(context.getString(R.string.sync_slow))
+            host.showSnackbar(resources.getString(R.string.sync_slow))
             return@LaunchedEffect
         }
         val message = manualSyncMessageRes(status) ?: return@LaunchedEffect
@@ -167,7 +167,7 @@ internal fun ManualSyncSnackbarEffect(
             status.phase == Phase.DONE -> null
             else -> R.string.sync_failed_action
         }
-        val answer = host.show(Notice(context.getString(message), action?.let(context::getString)), screen) {
+        val answer = host.show(Notice(resources.getString(message), action?.let(resources::getString)), screen) {
             showingSince = SystemClock.elapsedRealtime()
             repository.claimManualSyncNotice(finishedAt) || reshow
         }
@@ -202,7 +202,7 @@ internal suspend fun scheduleTestRing(
 internal fun EventSwitchSnackbarEffect(repository: AlarmRepository, host: SnackbarHostState, onFixPermission: () -> Unit) {
     val notices by repository.eventSwitchNotices.collectAsState()
     val next = notices.firstOrNull()
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val accessibility = LocalAccessibilityManager.current
     val screen = LocalLifecycleOwner.current
     val fixPermission by rememberUpdatedState(onFixPermission)
@@ -229,7 +229,7 @@ internal fun EventSwitchSnackbarEffect(repository: AlarmRepository, host: Snackb
             EventSwitchTrouble.NOT_BOOKED -> R.string.agenda_switch_not_booked to R.string.sync_failed_action
             EventSwitchTrouble.NO_CALENDAR_PERMISSION -> R.string.agenda_switch_not_booked to R.string.sync_no_permission_action
         }
-        val answer = host.show(Notice(context.getString(message), action?.let(context::getString)), screen) {
+        val answer = host.show(Notice(resources.getString(message), action?.let(resources::getString)), screen) {
             showingSince = SystemClock.elapsedRealtime()
             mine = repository.claimEventSwitchNotice(notice) || reshow
             mine

@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.calendaralarm.R
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -252,6 +253,7 @@ object TroubleshootChecks {
 @Composable
 fun TroubleshootingScreen(repository: AlarmRepository, settings: SettingsRepository, onBack: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     var items by remember { mutableStateOf<List<TroubleshootItem>>(emptyList()) }
     var tick by remember { mutableStateOf(0) }
     // ↻ で頼んだ点検の番号。知らせ終えたら 0。画面へ戻った時の点検では知らせない
@@ -270,7 +272,7 @@ fun TroubleshootingScreen(repository: AlarmRepository, settings: SettingsReposit
         val request = asked
         if (request !in 1..round) return@LaunchedEffect
         // WHY: 状態が同じだと見た目が何も変わらず、押せたか分からない
-        snackbar?.showSnackbar(context.getString(R.string.trouble_rechecked))
+        snackbar?.showSnackbar(resources.getString(R.string.trouble_rechecked))
         // WHY: 出す前に消すと、途中で画面へ戻って取り消された時に、次の回が出し直せない
         if (asked == request) asked = 0
     }

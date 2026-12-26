@@ -12,7 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.calendaralarm.R
@@ -38,11 +38,11 @@ fun SharedTextImportDialog(
     onResult: (event: ExtractedEvent, note: String?) -> Unit,
     onCancel: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     LaunchedEffect(text) {
         val api = AiConfig.api()
         if (api == null) {
-            onResult(ShareImport.draftFrom(text), context.getString(R.string.share_import_ai_unavailable))
+            onResult(ShareImport.draftFrom(text), resources.getString(R.string.share_import_ai_unavailable))
             return@LaunchedEffect
         }
         val nowIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(Date())
@@ -54,12 +54,12 @@ fun SharedTextImportDialog(
             ev != null -> onResult(ev, null)
             result.isFailure -> onResult(
                 ShareImport.draftFrom(text),
-                context.getString(
+                resources.getString(
                     R.string.share_import_read_failed,
-                    result.exceptionOrNull()?.message ?: context.getString(R.string.share_import_unknown),
+                    result.exceptionOrNull()?.message ?: resources.getString(R.string.share_import_unknown),
                 ),
             )
-            else -> onResult(ShareImport.draftFrom(text), context.getString(R.string.share_import_no_event))
+            else -> onResult(ShareImport.draftFrom(text), resources.getString(R.string.share_import_no_event))
         }
     }
     AlertDialog(

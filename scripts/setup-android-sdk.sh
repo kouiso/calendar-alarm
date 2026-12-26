@@ -7,8 +7,8 @@ set -euo pipefail
 
 CMDLINE_TOOLS_BUILD=11076708
 CMDLINE_TOOLS_SHA256=2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258
-# なぜ: AGP 8.10.1 (gradle/libs.versions.toml) の既定の build-tools が 35.0.0。AGP を上げたらここも見直す
-BUILD_TOOLS_VERSION=35.0.0
+# なぜ: AGP 9.5.3 (gradle/libs.versions.toml) の既定の build-tools が 36.0.0。AGP を上げたらここも見直す
+BUILD_TOOLS_VERSION=36.0.0
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"
@@ -16,6 +16,9 @@ sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"
 # なぜ: platform の版を二重管理しない。libs.versions.toml の compileSdk を正本にする
 compile_sdk="$(sed -n 's/^compileSdk *= *"\([0-9][0-9]*\)".*/\1/p' "$root/gradle/libs.versions.toml")"
 [ -n "$compile_sdk" ] || { echo 'compileSdk not found in gradle/libs.versions.toml' >&2; exit 1; }
+compile_sdk_minor="$(sed -n 's/^compileSdkMinor *= *"\([0-9][0-9]*\)".*/\1/p' "$root/gradle/libs.versions.toml")"
+[ -n "$compile_sdk_minor" ] || { echo 'compileSdkMinor not found in gradle/libs.versions.toml' >&2; exit 1; }
+compile_sdk="$compile_sdk.$compile_sdk_minor"
 
 for tool in java curl unzip sha256sum; do
   command -v "$tool" >/dev/null || { echo "Required tool missing: $tool" >&2; exit 1; }

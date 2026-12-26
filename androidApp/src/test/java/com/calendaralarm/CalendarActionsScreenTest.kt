@@ -212,7 +212,9 @@ class CalendarActionsScreenTest {
     @Test
     fun `取り込みについてを押すと説明が開く`() {
         showSettings()
-        waitFor("取り込みについて")
+        // WHY: 一覧が後から出ると行が下へずれる。出そろう前に押すと、ずれる前の場所を押してしまう
+        waitFor("仕事")
+        waitFor("どの返事の招待を鳴らすか")
         compose.onNodeWithText("取り込みについて").performClick()
         waitFor("「カレンダーと同期」をオン")
         assertTrue(count("閉じる") > 0)

@@ -2,7 +2,7 @@ package com.calendaralarm.ui
 
 import android.content.res.Resources
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import com.calendaralarm.R
 import com.calendaralarm.shared.logic.SilenceReason
 
@@ -22,4 +22,4 @@ internal fun silenceReasonLine(res: Resources, reason: SilenceReason): String? =
 
 @Composable
 internal fun silenceReasonLine(reason: SilenceReason): String? =
-    silenceReasonLine(LocalContext.current.resources, reason)
+    silenceReasonLine(LocalResources.current, reason)
