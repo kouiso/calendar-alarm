@@ -532,8 +532,12 @@ struct EventRow: View {
                             Text(verbatim: leadText)
                                 .font(NightTheme.font(11))
                                 .foregroundStyle(accent)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
                                 .padding(.horizontal, 7).padding(.vertical, 3)
                                 .background(accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+                                // WHY: カレンダー名と幅を分け合うと、英語の札が2行に折れる
+                                .layoutPriority(1)
                         }
                         if !place.isEmpty {
                             Text(place)

@@ -268,7 +268,7 @@ struct DayTimelineViewIOS: View {
                                 .minimumScaleFactor(0.5)
                         }
                     }
-                    // WHY: 1時間より短い予定で上下 5 のままだと、時刻が面からはみ出す
+                    // WHY: 45〜59分は題と時刻の2行を出すので、上下 1 まで詰めないと時刻が面からはみ出す。45分より短い予定は題だけ
                     .padding(.horizontal, 10).padding(.vertical, dur >= 60 ? 5 : dur >= 45 ? 1 : 3)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .frame(height: hourH * CGFloat(dur / 60), alignment: .top)
