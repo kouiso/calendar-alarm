@@ -136,6 +136,9 @@ struct CalendarEventDTO: Codable, Identifiable, Hashable {
     var availability: String? = nil
     /// NOTE: 繰り返しの予定の回か。Optional でないと、この欄の無い前の版の store.json が読めず設定が全部消える。nil は shared が false と読む
     var recurring: Bool? = nil
+    /// NOTE: 繰り返しから外れた1回 (1回だけ動いた回) の時だけ入る、元の予定の id と外れる前の開始 (#243)。Optional の理由は recurring と同じ
+    var seriesId: String? = nil
+    var originalStartMillis: Int64? = nil
 
     /// Models.kt の instanceKey と同じ規則 ("calendarId:id:startMillis")
     var instanceKey: String { "\(calendarId):\(id):\(startMillis)" }
@@ -210,6 +213,8 @@ struct EventOverrideDTO: Codable, Hashable {
     var action: String? = nil
     var minutesBefore: Int? = nil
     var extraOffsets: [Int]? = nil
+    /// NOTE: 指定を付けた回の印 (shared の CalendarEvent.occurrenceKey)。shared の引き継ぎが書く。キーと同じ時は nil (#243)
+    var originKey: String? = nil
 
     var muted: Bool { action == EventAction.mute.rawValue }
 
@@ -225,15 +230,17 @@ struct EventOverrideDTO: Codable, Hashable {
         }
         minutesBefore = try c.decodeIfPresent(Int.self, forKey: .minutesBefore)
         extraOffsets = try c.decodeIfPresent([Int].self, forKey: .extraOffsets)
+        originKey = try c.decodeIfPresent(String.self, forKey: .originKey)
     }
-    init(action: String? = nil, minutesBefore: Int? = nil, extraOffsets: [Int]? = nil) {
+    init(action: String? = nil, minutesBefore: Int? = nil, extraOffsets: [Int]? = nil, originKey: String? = nil) {
         self.action = action
         self.minutesBefore = minutesBefore
         self.extraOffsets = extraOffsets
+        self.originKey = originKey
     }
 
     private enum CodingKeys: String, CodingKey {
-        case action, minutesBefore, extraOffsets
+        case action, minutesBefore, extraOffsets, originKey
         // 旧キー。書き出し時には含めない
         case muted
     }
@@ -243,6 +250,7 @@ struct EventOverrideDTO: Codable, Hashable {
         try c.encodeIfPresent(action, forKey: .action)
         try c.encodeIfPresent(minutesBefore, forKey: .minutesBefore)
         try c.encodeIfPresent(extraOffsets, forKey: .extraOffsets)
+        try c.encodeIfPresent(originKey, forKey: .originKey)
     }
 }
 

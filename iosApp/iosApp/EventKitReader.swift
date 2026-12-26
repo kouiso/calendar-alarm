@@ -52,13 +52,32 @@ final class EventKitReader {
     func events(from start: Date, to end: Date) -> [CalendarEventDTO] {
         guard authorizationGranted else { return [] }
         let pred = store.predicateForEvents(withStart: start, end: end, calendars: nil)
-        return store.events(matching: pred).compactMap { ev in
+        let found = store.events(matching: pred)
+        return found.compactMap { ev in
             guard let cal = ev.calendar else { return nil }
-            return Self.dto(from: ev, calendar: cal)
+            return Self.dto(from: ev, calendar: cal, series: ev.isDetached ? series(of: ev, in: cal, among: found) : nil)
         }
     }
 
-    static func dto(from ev: EKEvent, calendar cal: EKCalendar, zone: TimeZone = .current) -> CalendarEventDTO {
+    /// 繰り返しから外れた1回の、元の予定。
+    /// WHY: 外れた回の eventIdentifier が元の予定と同じとは限らない。元の予定の回が読み取りの範囲に無い時は、外部の id で引く
+    private func series(of detached: EKEvent, in calendar: EKCalendar, among found: [EKEvent]) -> EKEvent? {
+        guard let externalId = detached.calendarItemExternalIdentifier else { return nil }
+        func isSeries(_ ev: EKEvent) -> Bool {
+            !ev.isDetached && ev.calendarItemExternalIdentifier == externalId
+                && ev.calendar?.calendarIdentifier == calendar.calendarIdentifier
+        }
+        return found.first(where: isSeries)
+            ?? store.calendarItems(withExternalIdentifier: externalId).compactMap { $0 as? EKEvent }.first(where: isSeries)
+    }
+
+    /// 外れる前の開始。元の予定の回の startMillis と同じ形にそろえる (終日は UTC 0時)
+    static func originalStartMillis(_ occurrence: Date, allDay: Bool, zone: TimeZone = .current) -> Int64 {
+        let millis = Int64(occurrence.timeIntervalSince1970 * 1000)
+        return allDay ? AllDay.contractStart(fromEventKit: millis, zone: zone) : millis
+    }
+
+    static func dto(from ev: EKEvent, calendar cal: EKCalendar, series: EKEvent? = nil, zone: TimeZone = .current) -> CalendarEventDTO {
         var startMillis = Int64(ev.startDate.timeIntervalSince1970 * 1000)
         var endMillis = Int64((ev.endDate ?? ev.startDate).timeIntervalSince1970 * 1000)
         if ev.isAllDay {
@@ -66,6 +85,8 @@ final class EventKitReader {
             startMillis = AllDay.contractStart(fromEventKit: startMillis, zone: zone)
             endMillis = AllDay.contractEnd(fromEventKit: endMillis, contractStart: startMillis, zone: zone)
         }
+        let occurrence: Date? = ev.isDetached ? ev.occurrenceDate : nil
+        let originalStart = occurrence.map { Self.originalStartMillis($0, allDay: series?.isAllDay ?? ev.isAllDay, zone: zone) }
         let tzId = ev.isAllDay ? "UTC" : (ev.timeZone?.identifier ?? TimeZone.current.identifier)
         return CalendarEventDTO(
             id: ev.eventIdentifier ?? "\(cal.calendarIdentifier)-\(Int64(ev.startDate.timeIntervalSince1970))",
@@ -84,7 +105,9 @@ final class EventKitReader {
             // 連絡先の誕生日カレンダーは EventKit が種類を確実に教えてくれる (#79)
             googleEventType: cal.type == .birthday ? "birthday" : nil,
             availability: Self.availability(of: ev),
-            recurring: Self.isRecurring(hasRules: ev.hasRecurrenceRules, isDetached: ev.isDetached)
+            recurring: Self.isRecurring(hasRules: ev.hasRecurrenceRules, isDetached: ev.isDetached),
+            seriesId: originalStart == nil ? nil : series?.eventIdentifier ?? ev.eventIdentifier,
+            originalStartMillis: originalStart
         )
     }
 

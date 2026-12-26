@@ -28,4 +28,18 @@ final class EventKitReaderTests: XCTestCase {
         XCTAssertEqual(single.recurring, false)
         XCTAssertEqual(single.startMillis, 1_800_000_000_000)
     }
+
+    func testInstanceThatIsNotDetachedHasNoOrigin() {
+        let weekly = dto(EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: nil))
+        XCTAssertNil(weekly.seriesId)
+        XCTAssertNil(weekly.originalStartMillis)
+    }
+
+    func testOriginalStartHasTheSameFormAsTheEventStart() throws {
+        let tokyo = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        // 日本時間 2027-01-16 0:00
+        let midnight = Date(timeIntervalSince1970: 1_800_025_200)
+        XCTAssertEqual(EventKitReader.originalStartMillis(midnight, allDay: false, zone: tokyo), 1_800_025_200_000)
+        XCTAssertEqual(EventKitReader.originalStartMillis(midnight, allDay: true, zone: tokyo), 1_800_057_600_000)
+    }
 }

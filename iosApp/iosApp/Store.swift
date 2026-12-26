@@ -474,15 +474,25 @@ final class Store: ObservableObject {
     func updateOverride(instanceKey: String, _ change: (inout EventOverrideDTO) -> Void) {
         mutate { s in
             var ov = s.overrides[instanceKey] ?? EventOverrideDTO()
+            // WHY: 印だけが残った指定を空と見分けるため、外してから比べる
+            let originKey = ov.originKey
+            ov.originKey = nil
             change(&ov)
-            s.overrides[instanceKey] = ov == EventOverrideDTO() ? nil : ov
+            let isEmpty = ov == EventOverrideDTO()
+            ov.originKey = originKey
+            s.overrides[instanceKey] = isEmpty ? nil : ov
         }
     }
     func removeOverride(instanceKey: String) { mutate { $0.overrides.removeValue(forKey: instanceKey) } }
-    /// 予定ごとの個別指定を丸ごと置き換える。nil なら指定ごと消す
+    /// 予定ごとの個別指定を丸ごと置き換える。元の回の印だけは今の物を残す。nil なら指定ごと消す
     func replaceOverride(instanceKey: String, with ov: EventOverrideDTO?) {
         mutate { s in
-            if let ov { s.overrides[instanceKey] = ov } else { s.overrides.removeValue(forKey: instanceKey) }
+            if var ov {
+                ov.originKey = ov.originKey ?? s.overrides[instanceKey]?.originKey
+                s.overrides[instanceKey] = ov
+            } else {
+                s.overrides.removeValue(forKey: instanceKey)
+            }
         }
     }
     func applyOverrideCarry(_ result: CarryResult) {
