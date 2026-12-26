@@ -662,16 +662,31 @@ final class ScreenShotTests: XCTestCase {
     }
 
     func testNextAlarmWidget() async throws {
-        let (alarm, imported) = (Engine.nowMillis + 3_600_000, Engine.nowMillis - 86_400_000)
+        // NOTE: 撮るたびに絵が変わらないよう、時刻は決めておく
+        let alarm: Int64 = 1_798_419_600_000
+        let imported = alarm - 86_400_000
         let entries = [
             ("alarm", NextAlarmEntry(date: .now, title: "定例ミーティング", triggerAtMillis: alarm, importedAtMillis: imported)),
             ("none", NextAlarmEntry(date: .now, title: "", triggerAtMillis: 0, importedAtMillis: imported)),
             ("not-imported", NextAlarmEntry(date: .now, title: "", triggerAtMillis: 0)),
         ]
+        let plugIn = try XCTUnwrap(Bundle.main.builtInPlugInsURL?.appendingPathComponent("CalendarAlarmWidget.appex"))
+        let english = try XCTUnwrap(Bundle(url: plugIn)?.url(forResource: "en", withExtension: "lproj").flatMap(Bundle.init(url:)))
+        // NOTE: 元の言葉が日本語なので、訳を持たない試験の入れ物を渡すと日本語のまま出る
+        let languages = [("en", "en_US", english), ("ja", "ja_JP", Bundle(for: ScreenShotTests.self))]
         for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
-            for (name, entry) in entries {
-                // NOTE: 158 は 393 幅の iPhone の小さいウィジェットの大きさ。余白は OS が付ける 16 と同じにする
-                try await shoot("widget-\(name)-\(suffix)", WidgetView(entry: entry).padding(16), width: 158, height: 158, style: style)
+            for (language, locale, bundle) in languages {
+                for (name, entry) in entries {
+                    // NOTE: 158 は 393 幅の iPhone の小さいウィジェットの大きさ。ホーム画面の外では OS が余白と下地を付けないので、同じ物をここで敷く
+                    let shown = WidgetView(entry: entry, bundle: bundle)
+                        .padding(16)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(.fill.tertiary)
+                        .background(Color(uiColor: .systemBackground))
+                        .ignoresSafeArea()
+                        .environment(\.locale, Locale(identifier: locale))
+                    try await shoot("widget-\(name)-\(language)-\(suffix)", shown, width: 158, height: 158, style: style)
+                }
             }
         }
     }
