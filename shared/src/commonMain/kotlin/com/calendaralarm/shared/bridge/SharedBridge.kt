@@ -5,6 +5,7 @@ import com.calendaralarm.shared.logic.AlarmPlanner
 import com.calendaralarm.shared.logic.DiagnosticReport
 import com.calendaralarm.shared.logic.OverrideCarry
 import com.calendaralarm.shared.logic.ScheduleReconciler
+import com.calendaralarm.shared.logic.SilenceReason
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmKind
 import com.calendaralarm.shared.model.AlarmRule
@@ -178,6 +179,43 @@ object SharedBridge {
             }
         }
         json.encodeToString(RingTimesResult.serializer(), RingTimesResult(out))
+    }.getOrDefault("")
+
+    // ---- eventFilters ----
+
+    @Serializable
+    data class FilterRequest(
+        val events: List<CalendarEvent> = emptyList(),
+        val overrides: Map<String, EventOverride> = emptyMap(),
+        val inviteFilter: InviteFilter = InviteFilter(),
+        val eventTypeFilter: EventTypeFilter = EventTypeFilter(),
+    )
+
+    @Serializable
+    data class FilterResult(
+        /** 絞り込みで外れる予定の instanceKey → 理由。通る予定は入れない */
+        val blocked: Map<String, SilenceReason>,
+        /** 予定ごとの指定が無ければ外れる予定の instanceKey */
+        val blockedWithoutOverride: Set<String>,
+    )
+
+    /**
+     * 予定の一覧の絞り込み (#303)。判定は [expand] と同じ [AlarmExpander.filterReason]。
+     * 失敗した時は [overdue] と同じく空文字を返す
+     */
+    fun eventFilters(requestJson: String): String = runCatching {
+        val req = json.decodeFromString(FilterRequest.serializer(), requestJson)
+        fun reason(event: CalendarEvent, override: EventOverride?) =
+            AlarmExpander.filterReason(event, override, req.inviteFilter, req.eventTypeFilter)
+        val result = FilterResult(
+            blocked = buildMap {
+                for (event in req.events) {
+                    reason(event, req.overrides[event.instanceKey])?.let { put(event.instanceKey, it) }
+                }
+            },
+            blockedWithoutOverride = req.events.filter { reason(it, null) != null }.map { it.instanceKey }.toSet(),
+        )
+        json.encodeToString(FilterResult.serializer(), result)
     }.getOrDefault("")
 
     // ---- plan ----

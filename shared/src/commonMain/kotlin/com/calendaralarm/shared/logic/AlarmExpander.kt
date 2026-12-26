@@ -267,10 +267,22 @@ object AlarmExpander {
         override: EventOverride?,
         inviteFilter: InviteFilter,
         eventTypeFilter: EventTypeFilter,
-    ): Boolean {
-        if (override?.action == EventAction.MUTE) return false
-        if (override?.action == EventAction.ALARM) return true
-        return inviteFilter.allows(event.inviteStatus) && eventTypeFilter.allows(event)
+    ): Boolean =
+        filterReason(event, override, inviteFilter, eventTypeFilter) == null
+
+    /** [passesEventFilters] を通らない理由。通るなら null */
+    fun filterReason(
+        event: CalendarEvent,
+        override: EventOverride?,
+        inviteFilter: InviteFilter,
+        eventTypeFilter: EventTypeFilter,
+    ): SilenceReason? = when {
+        override?.action == EventAction.MUTE -> SilenceReason.EVENT_OFF
+        override?.action == EventAction.ALARM -> null
+        !inviteFilter.allows(event.inviteStatus) -> SilenceReason.INVITE
+        !eventTypeFilter.allows(resolveEventType(event)) -> SilenceReason.EVENT_TYPE
+        event.availability == Availability.FREE && !eventTypeFilter.free -> SilenceReason.FREE_TIME
+        else -> null
     }
 
     /**
@@ -501,13 +513,7 @@ object AlarmExpander {
         if (calendarOff) return SilenceReason.CALENDAR_OFF
         if (accountOff) return SilenceReason.ACCOUNT_OFF
         if (allDaySuppressed(event, rule)) return SilenceReason.ALL_DAY_OFF
-        if (override?.action == EventAction.MUTE) return SilenceReason.EVENT_OFF
-        // 予定ごとに「アラーム」を指定した予定は絞り込みを通す (passesEventFilters と同じ)
-        if (override?.action != EventAction.ALARM) {
-            if (!inviteFilter.allows(event.inviteStatus)) return SilenceReason.INVITE
-            if (!eventTypeFilter.allows(resolveEventType(event))) return SilenceReason.EVENT_TYPE
-            if (event.availability == Availability.FREE && !eventTypeFilter.free) return SilenceReason.FREE_TIME
-        }
+        filterReason(event, override, inviteFilter, eventTypeFilter)?.let { return it }
         // 何も鳴らないか。開始とリマインダーの動作は、それぞれの時刻がある時だけ鳴る
         fun silent(codes: TitleCodeSettings, mute: Boolean): Boolean {
             val (start, reminder) = resolveActions(event, rule, override, codes)

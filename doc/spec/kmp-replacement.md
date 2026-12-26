@@ -221,7 +221,7 @@ iOS は AlarmKit の予約上限 (約 64 件) と繰り返しが週次のみと�
 
 - 判定の順番: 予定一つへの個別指定 → 招待 → 種類 → 予定あり／なし。個別に「アラーム」を選んだ予定は必ず鳴る
 - 仮 (tentative) と、空き状況が取れない予定は「予定あり」として扱う
-- 予約の展開と予定一覧の表示は同じ判定を使う。Android は両方とも `AlarmExpander.passesEventFilters`。iOS の予約は `SharedBridge.expand` が同じ関数を通る。iOS の予定一覧は Swift の写し (`Models.swift` の `passesEventFilters`) で、題の規則は Android と同じ (#307)
+- 予約の展開と予定一覧の表示は同じ判定を使う。Android は両方とも `AlarmExpander.passesEventFilters`。iOS の予約は `SharedBridge.expand` が同じ関数を通る。iOS の予定一覧は `SharedBridge.eventFilters` で同じ判定を呼ぶ (#303)
 - 種類を OS が教えてくれるのは、Android の Google 連携時 (Calendar API の eventType) と、iOS の誕生日カレンダーだけ。
   それ以外はタイトルからの推定で、設定画面にもそう書く
 - タイトルからの推定 (#306・#307。Android と iOS): 終日の予定は題に語を含めば分類する (誕生日・勤務場所は終日の予定のため)。

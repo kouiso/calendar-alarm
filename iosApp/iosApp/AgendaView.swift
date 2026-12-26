@@ -406,10 +406,8 @@ struct RingStatusSummary {
     }
 
     var kind: Kind {
-        if missingPermissions > 0 { return .missingPermission }
-        if allMuted { return .allMuted }
-        if recentMissed > 0 { return .missedRecently }
-        return hasNextAlarm ? .ready : .noAlarm
+        Kind(rawValue: SharedDomain.ringStatusKind(missingPermissions: missingPermissions, recentMissed: recentMissed,
+                                                   hasNextAlarm: hasNextAlarm, allMuted: allMuted)) ?? .ready
     }
 
     var shownMissingPermissions: Int { max(0, missingPermissions) }
@@ -683,6 +681,10 @@ extension Store {
             followCalendarReminders: follow,
             appOffsetCalendarIds: appOffsetIds
         ))?.byInstanceKey ?? [:]
+        // WHY: 読めなかった時は、全部の予定を絞り込みを通る物として出す。鳴る予定を鳴らないと出す方が害が大きい
+        let filters = SharedDomain.eventFilters(FilterRequest(
+            events: visible, overrides: state.overrides,
+            inviteFilter: state.inviteFilter, eventTypeFilter: state.eventTypeFilter))
         return visible
             .map { ev in
                 let ov = state.overrides[ev.instanceKey]
@@ -694,8 +696,9 @@ extension Store {
                 // 鳴らさないアカウント (#74) の予定も、展開 (effectiveCalendarRules で enabled=false) が個別指定より先に外す
                 let accountOff = !accountAllowsRing(ev.calendarId)
                 // 展開が予定ごとの指定より先に外す予定 (カレンダー・アカウント・終日・種類と招待のフィルタ)
-                let dropped = !rule.enabled || accountOff || allDayOff
-                    || !passesEventFilters(ev, ov, state.inviteFilter, state.eventTypeFilter)
+                let filtered = filters?.blocked[ev.instanceKey]
+                let filteredWithoutOverride = filters?.blockedWithoutOverride.contains(ev.instanceKey) ?? false
+                let dropped = !rule.enabled || accountOff || allDayOff || filtered != nil
                 // 通知どおりで鳴らすかは予定ごとに決まる。カレンダー・アカウント・予定で何分前を選んだ物は外れる
                 // (shared `SharedBridge.expand` の appOffsetCalendarIds と `followsCalendarReminders`)
                 let followsThis = follow && ov?.minutesBefore == nil && !appOffsetIds.contains(ev.calendarId)
@@ -723,17 +726,17 @@ extension Store {
                     // 始まる前の予定で通知の動作を使うものは、通知の許可が無いと届かない
                     notifies: !dropped && notificationDeliveryAhead(ev, rule, ov, actions: actions, importReminders: useReminders, muteAll: state.muteAll, nowMillis: now, follow: followsThis),
                     defaultSilenced: silencedWithoutOverride(ev, rule, ov, state.titleCodes,
-                                                             invite: state.inviteFilter, types: state.eventTypeFilter,
+                                                             filteredOut: filteredWithoutOverride,
                                                              importReminders: useReminders, follow: followsThis),
                     // ON で戻る先がすべてミュートで外れるなら押せなくする (今の muted ではなく戻る先で決める)
                     restoreSilenced: silencedWithoutOverride(ev, rule, ov, state.titleCodes,
-                                                             invite: state.inviteFilter, types: state.eventTypeFilter,
+                                                             filteredOut: filteredWithoutOverride,
                                                              importReminders: useReminders,
                                                              muteAll: state.muteAll, follow: followsThis),
                     // 鳴らないアカウントの予定は shared が知らない (effectiveCalendarRules で enabled=false) ので、ここで外す
                     ringTimes: dropped ? [] : (ringTimes[ev.instanceKey] ?? []),
                     silenceReason: silenceReason(ev, rule, ov, state.titleCodes,
-                                                 invite: state.inviteFilter, types: state.eventTypeFilter,
+                                                 filtered: filtered,
                                                  importReminders: useReminders, muteAll: state.muteAll,
                                                  accountOff: accountOff, follow: followsThis)
                 )

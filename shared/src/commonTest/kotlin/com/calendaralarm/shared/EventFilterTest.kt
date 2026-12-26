@@ -1,6 +1,8 @@
 package com.calendaralarm.shared
 
+import com.calendaralarm.shared.bridge.SharedBridge
 import com.calendaralarm.shared.logic.AlarmExpander
+import com.calendaralarm.shared.logic.SilenceReason
 import com.calendaralarm.shared.model.AlarmRule
 import com.calendaralarm.shared.model.Availability
 import com.calendaralarm.shared.model.CalendarEvent
@@ -11,6 +13,7 @@ import com.calendaralarm.shared.model.EventTypeFilter
 import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.classifyEventType
 import kotlinx.datetime.Instant
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -153,5 +156,47 @@ class EventFilterTest {
         ).map { it.eventId!!.split(":")[1] }.toSet()
         assertEquals(setOf("normal", "free"), expand(EventTypeFilter()))
         assertEquals(setOf("normal"), expand(EventTypeFilter(free = false)))
+    }
+
+    private fun filters(request: SharedBridge.FilterRequest): SharedBridge.FilterResult =
+        Json.decodeFromString(
+            SharedBridge.FilterResult.serializer(),
+            SharedBridge.eventFilters(Json.encodeToString(SharedBridge.FilterRequest.serializer(), request)),
+        )
+
+    @Test
+    fun SharedBridge_の_eventFilters_は外れる理由と指定なしの結果を返す() {
+        val absence = ev("absence", googleType = "outOfOffice")
+        val free = ev("free", availability = Availability.FREE)
+        val muted = ev("muted")
+        val normal = ev("normal")
+        val result = filters(
+            SharedBridge.FilterRequest(
+                events = listOf(absence, free, muted, normal),
+                overrides = mapOf(
+                    absence.instanceKey to EventOverride(action = EventAction.ALARM),
+                    muted.instanceKey to EventOverride(action = EventAction.MUTE),
+                ),
+                eventTypeFilter = EventTypeFilter(free = false),
+            ),
+        )
+        assertEquals(
+            mapOf(free.instanceKey to SilenceReason.FREE_TIME, muted.instanceKey to SilenceReason.EVENT_OFF),
+            result.blocked,
+        )
+        assertEquals(setOf(absence.instanceKey, free.instanceKey), result.blockedWithoutOverride)
+    }
+
+    @Test
+    fun SharedBridge_の_eventFilters_は題からの種類の判定も使う() {
+        val meeting = ev("meeting").copy(title = "出社して面談")
+        val office = ev("office").copy(title = "オフィス")
+        val result = filters(SharedBridge.FilterRequest(events = listOf(meeting, office)))
+        assertEquals(mapOf(office.instanceKey to SilenceReason.EVENT_TYPE), result.blocked)
+    }
+
+    @Test
+    fun SharedBridge_の_eventFilters_は読めない_JSON_で空文字を返す() {
+        assertEquals("", SharedBridge.eventFilters("{"))
     }
 }

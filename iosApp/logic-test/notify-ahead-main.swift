@@ -70,14 +70,13 @@ check("global mute drops the alarm start, so the same-offset notify reminder sti
 func checkS(_ name: String, _ got: String?, _ want: String?) { if got != want { fails += 1; print("FAIL", name, got ?? "nil", want ?? "nil") } else { print("PASS", name) } }
 var notifyRule = AlarmRuleDTO(); notifyRule.startAction = n; notifyRule.reminderAction = n
 var muteRule = AlarmRuleDTO(); muteRule.startAction = EventAction.mute.rawValue; muteRule.reminderAction = EventAction.mute.rawValue
-let codes = TitleCodeSettings(), invite = InviteFilter(), types = EventTypeFilter()
-func silenced(_ r: AlarmRuleDTO, _ ov: EventOverrideDTO? = nil, _ e: CalendarEventDTO = timed) -> Bool {
-    silencedWithoutOverride(e, r, ov, codes, invite: invite, types: types, importReminders: false)
+let codes = TitleCodeSettings()
+func silenced(_ r: AlarmRuleDTO, _ ov: EventOverrideDTO? = nil, filteredOut: Bool = false) -> Bool {
+    silencedWithoutOverride(timed, r, ov, codes, filteredOut: filteredOut, importReminders: false)
 }
 check("notify calendar is not silenced without an override", silenced(notifyRule), false)
 check("mute calendar is silenced without an override", silenced(muteRule), true)
-var birthday = timed; birthday.googleEventType = "birthday"
-check("type-filtered event is silenced without an override", silenced(notifyRule, nil, birthday), true)
+check("type-filtered event is silenced without an override", silenced(notifyRule, filteredOut: true), true)
 // 変更前の挙動の再現: ON で ALARM を書くと、通知カレンダーの予定が開始もリマインダーも ALARM になる
 let upgraded = EventOverrideDTO(action: a)
 var notifyWithReminder = notifyRule; notifyWithReminder.extraOffsets = [30]
@@ -105,7 +104,7 @@ check("ON keeps the minutes-before override", keptMinutes?.minutesBefore == 10, 
 func rowLocked(_ r: AlarmRuleDTO, _ ov: EventOverrideDTO?, muteAll: Bool) -> Bool {
     var d = DisplayEvent(event: timed, calendarName: "", calendarColor: 0, muted: resolvedActionsMuted(timed, r, ov, codes, importReminders: false, muteAll: muteAll), effectiveMinutes: 0)
     d.muteAll = muteAll
-    d.restoreSilenced = silencedWithoutOverride(timed, r, ov, codes, invite: invite, types: types, importReminders: false, muteAll: muteAll)
+    d.restoreSilenced = silencedWithoutOverride(timed, r, ov, codes, filteredOut: false, importReminders: false, muteAll: muteAll)
     return d.switchLocked
 }
 var alarmRule = AlarmRuleDTO(); alarmRule.startAction = a; alarmRule.reminderAction = a
@@ -126,28 +125,5 @@ check("no muteAll: alarm-default row is switchable", rowLocked(alarmRule, nil, m
 check("all-day with current calendar \(Calendar.current.identifier)", notificationDeliveryAhead(allDay, rule, nil, actions: (n, nil), importReminders: false, nowMillis: iso(tz == "America/Los_Angeles" ? "2026-10-22T15:00:00Z" : "2026-10-21T23:00:00Z")), true)
 print("calendar:", Calendar.current.identifier)
 
-// 題から種類への判定 (#307)。testdata/shared-decisions.json の titleClassification と同じ22行
-checkS("titleClassification timed_shussha_mendan", classifyEventType("出社して面談", allDay: false).rawValue, "EVENT")
-checkS("titleClassification timed_yukyu_shimekiri", classifyEventType("有休申請の締切", allDay: false).rawValue, "EVENT")
-checkS("titleClassification timed_ms_office_kenshu", classifyEventType("Microsoft Office 研修", allDay: false).rawValue, "EVENT")
-checkS("titleClassification timed_takeaway_shimekiri", classifyEventType("Takeaway 発注締切", allDay: false).rawValue, "EVENT")
-checkS("titleClassification timed_tanaka_tanjoubi", classifyEventType("田中さんの誕生日", allDay: false).rawValue, "EVENT")
-checkS("titleClassification allday_tanaka_tanjoubi", classifyEventType("田中さんの誕生日", allDay: true).rawValue, "BIRTHDAY")
-checkS("titleClassification timed_fuzai", classifyEventType("不在", allDay: false).rawValue, "ABSENCE")
-checkS("titleClassification timed_office", classifyEventType("オフィス", allDay: false).rawValue, "WORKPLACE")
-checkS("titleClassification allday_zaitaku", classifyEventType("在宅", allDay: true).rawValue, "WORKPLACE")
-checkS("titleClassification allday_office_lunch", classifyEventType("オフィス周辺ランチ", allDay: true).rawValue, "EVENT")
-checkS("titleClassification allday_ms_office_kenshu", classifyEventType("Microsoft Office 研修", allDay: true).rawValue, "WORKPLACE")
-checkS("titleClassification timed_fullwidth_absent", classifyEventType("ＡＢＳＥＮＴ", allDay: false).rawValue, "ABSENCE")
-checkS("titleClassification timed_nbsp_out_of_office", classifyEventType("Out\u{00A0}of office", allDay: false).rawValue, "ABSENCE")
-checkS("titleClassification timed_padded_out_of_office", classifyEventType("  OUT OF OFFICE  ", allDay: false).rawValue, "ABSENCE")
-checkS("titleClassification timed_fullspace_out_of_office", classifyEventType("Out\u{3000}of  Office", allDay: false).rawValue, "ABSENCE")
-checkS("titleClassification timed_out_of_office_review", classifyEventType("Out\u{00A0}of\u{00A0}office review", allDay: false).rawValue, "EVENT")
-checkS("titleClassification timed_ooo", classifyEventType("OOO", allDay: false).rawValue, "EVENT")
-checkS("titleClassification timed_empty", classifyEventType("", allDay: false).rawValue, "EVENT")
-checkS("titleClassification allday_decomposed_birthday", classifyEventType("ハ\u{3099}ースデー", allDay: true).rawValue, "EVENT")
-checkS("titleClassification timed_silent_teirei", classifyEventType("サイレントモード明けの定例", allDay: false).rawValue, "EVENT")
-checkS("titleClassification allday_silent_teirei", classifyEventType("サイレントモード明けの定例", allDay: true).rawValue, "FOCUS_TIME")
-checkS("titleClassification timed_task", classifyEventType("タスク", allDay: false).rawValue, "TASK")
 print(fails == 0 ? "ALL PASS" : "FAILURES \(fails)")
 exit(fails == 0 ? 0 : 1)
