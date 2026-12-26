@@ -6,11 +6,13 @@ struct WeatherBackdropView: View {
     var code: Int
     var isDay: Bool
 
-    private enum Kind {
+    enum Kind {
         case clear, cloudy, fog, rain, shower, snow, thunder
     }
 
-    private var kind: Kind {
+    private var kind: Kind { Self.kind(for: code) }
+
+    static func kind(for code: Int) -> Kind {
         switch code {
         case 0, 1: return .clear
         case 2, 3: return .cloudy
@@ -24,23 +26,23 @@ struct WeatherBackdropView: View {
         }
     }
 
-    private var baseColors: [Color] {
-        switch kind {
-        case .clear:
-            return isDay
-                ? [Color(hex: 0xFF2C3E6B), Color(hex: 0xFF1A2340)]
-                : [Color(hex: 0xFF0A0F22), Color(hex: 0xFF05070F)]
-        case .cloudy:
-            return [Color(hex: 0xFF252B3E), Color(hex: 0xFF141827)]
-        case .fog:
-            return [Color(hex: 0xFF30343F), Color(hex: 0xFF1B1E26)]
-        case .rain, .shower:
-            return [Color(hex: 0xFF1E2A3C), Color(hex: 0xFF0E1420)]
-        case .snow:
-            return [Color(hex: 0xFF2B3242), Color(hex: 0xFF151A26)]
-        case .thunder:
-            return [Color(hex: 0xFF241F33), Color(hex: 0xFF120F1C)]
+    /// 天気ごとの下地の止まる位置と色。晴れの日中は板 p152 列1 の3色。
+    /// ほかの天気は板が無いので同じ作りにし、どの天気でも停止の操作の周りを画面の背景の色にする (#417)
+    static func baseStops(code: Int, isDay: Bool) -> [Gradient.Stop] {
+        let (top, middle): (UInt32, UInt32)
+        switch kind(for: code) {
+        case .clear: (top, middle) = isDay ? (0x1B2C47, 0x101826) : (0x0A0F22, 0x05070F)
+        case .cloudy: (top, middle) = (0x252B3E, 0x141827)
+        case .fog: (top, middle) = (0x30343F, 0x1B1E26)
+        case .rain, .shower: (top, middle) = (0x1E2A3C, 0x0E1420)
+        case .snow: (top, middle) = (0x2B3242, 0x151A26)
+        case .thunder: (top, middle) = (0x241F33, 0x120F1C)
         }
+        return [
+            .init(color: Color(hex: top), location: 0),
+            .init(color: Color(hex: middle), location: 0.38),
+            .init(color: Color(hex: 0x0A0C11), location: 0.7),
+        ]
     }
 
     var body: some View {
@@ -73,7 +75,7 @@ struct WeatherBackdropView: View {
         ctx.fill(
             Path(CGRect(origin: .zero, size: size)),
             with: .linearGradient(
-                Gradient(colors: baseColors),
+                Gradient(stops: Self.baseStops(code: code, isDay: isDay)),
                 startPoint: .zero,
                 endPoint: CGPoint(x: 0, y: size.height)
             )

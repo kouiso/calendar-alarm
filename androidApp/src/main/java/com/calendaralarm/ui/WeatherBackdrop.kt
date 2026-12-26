@@ -79,22 +79,26 @@ private fun kindOf(code: Int): Kind = when (code) {
     else -> Kind.NONE
 }
 
-/** 天気ごとの下地グラデ (常時ダーク前提)。 */
-private fun baseGradient(code: Int, isDay: Boolean): Brush = Brush.verticalGradient(weatherGradientColors(code, isDay))
+private fun baseGradient(code: Int, isDay: Boolean): Brush =
+    Brush.verticalGradient(*baseGradientStops(code, isDay).toTypedArray())
 
-internal fun weatherGradientColors(code: Int, isDay: Boolean): List<Color> =
-    when (kindOf(code)) {
-        Kind.CLEAR -> if (isDay)
-            listOf(Color(0xFF2B4A8C), Color(0xFF0E1633))
-        else
-            listOf(Color(0xFF1B1B3A), Color(0xFF06060F))
-        Kind.CLOUDY -> listOf(Color(0xFF3A4160), Color(0xFF14161F))
-        Kind.FOG -> listOf(Color(0xFF3F4150), Color(0xFF191A20))
-        Kind.RAIN, Kind.SHOWER -> listOf(Color(0xFF24314F), Color(0xFF0A0D18))
-        Kind.SNOW -> listOf(Color(0xFF39415C), Color(0xFF111320))
-        Kind.THUNDER -> listOf(Color(0xFF232338), Color(0xFF08080F))
-        Kind.NONE -> listOf(Color(0xFF1B1B3A), Color(0xFF0B0B12))
+/**
+ * 天気ごとの下地の止まる位置と色 (常時ダーク前提)。晴れの日中は板 p152 列1 の3色。
+ * ほかの天気は板が無いので同じ作りにし、どの天気でも停止の操作の周りを画面の背景の色にする (#417)
+ */
+internal fun baseGradientStops(code: Int, isDay: Boolean): List<Pair<Float, Color>> {
+    val (top, middle) = when (kindOf(code)) {
+        Kind.CLEAR ->
+            if (isDay) Color(0xFF1B2C47) to Color(0xFF101826) else Color(0xFF1B1B3A) to Color(0xFF06060F)
+        Kind.CLOUDY -> Color(0xFF3A4160) to Color(0xFF14161F)
+        Kind.FOG -> Color(0xFF3F4150) to Color(0xFF191A20)
+        Kind.RAIN, Kind.SHOWER -> Color(0xFF24314F) to Color(0xFF0A0D18)
+        Kind.SNOW -> Color(0xFF39415C) to Color(0xFF111320)
+        Kind.THUNDER -> Color(0xFF232338) to Color(0xFF08080F)
+        Kind.NONE -> Color(0xFF1B1B3A) to Color(0xFF0B0B12)
     }
+    return listOf(0f to top, 0.38f to middle, 0.7f to Color(0xFF0A0C11))
+}
 
 private class RainDrop(val x: Float, val speed: Float, val size: Float)
 
