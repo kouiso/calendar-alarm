@@ -171,8 +171,7 @@ class RingingActivity : ComponentActivity() {
                     androidx.compose.runtime.LaunchedEffect(settings?.weatherLocation) {
                         val loc = settings?.weatherLocation.orEmpty()
                         if (settings?.weatherOnAlarmScreen == true && loc.isNotBlank()) {
-                            // WHY: 圏外だと通信の例外が飛ぶ。受け止めないと、鳴っている最中に画面ごと落ちる
-                            weather = runCatching { app.container.weather.nowForLocation(loc)?.current }.getOrNull()
+                            weather = loadRingingWeather { app.container.weather.nowForLocation(loc)?.current }
                         }
                     }
                     // 通知アラーム由来なら「元の通知を開く」を出す

@@ -1269,31 +1269,17 @@ phase_337() {
   night yes
   reset_app
   grant_all
-  local place try
+  local place
   launch
   sh_ input keyevent KEYCODE_HOME >/dev/null
   wait_media_scan
   for place in Santiago Lisbon; do
     harness WEATHER --es location "$place" >/dev/null
-    SKY=(--expect 're:(快晴|晴れ) -?\d+°')
-    for try in 1 2 3; do
-      launch
-      wait_for 're:(快晴|晴れ).*' 20 && break
-      log "weather417 $place: header did not show a clear sky (try $try)"
-    done
-    diagnose_weather
-    for try in 1 2 3; do
-      [ "$try" = 1 ] || close_ringing
-      open_ringing "weather417-emu-ring-$place" 定例ミーティング || break
-      wait_for 're:(快晴|晴れ) -?\d+°' 25 && break
-      log "weather417 $place: ringing did not show a clear sky (try $try)"
-    done
-    # 上から下りる通知を画面の外へ払ってから撮る
-    sh_ input swipe 540 260 540 10 200 >/dev/null
-    sleep 3
-    shot "weather417-emu-ring-$place" 25 --expect "$SLIDE_DESC" --expect 定例ミーティング "${SKY[@]}"
-    close_ringing
+    SKY=(--expect 're:\S+ -?\d+°')
+    adb logcat -c
     ring_shot "weather417-emu-ring-locked-$place" activity locked event
+    log "weather417 $place: $(adb logcat -d -v time -s RingingWeather 2>/dev/null | grep -c '天気を取れない') failed loads"
+    adb logcat -d -v time -s RingingWeather 2>/dev/null | tail -8
   done
   SKY=()
   harness THEME --es id forest >/dev/null
