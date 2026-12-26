@@ -10,7 +10,7 @@ import com.calendaralarm.shared.model.EventOverride
 import com.calendaralarm.shared.model.EventTypeFilter
 import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.InviteStatus
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals

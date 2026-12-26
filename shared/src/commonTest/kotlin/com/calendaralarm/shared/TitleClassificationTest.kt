@@ -5,7 +5,7 @@ import com.calendaralarm.shared.logic.AlarmExpander
 import com.calendaralarm.shared.model.CalendarEvent
 import com.calendaralarm.shared.model.EventType
 import com.calendaralarm.shared.model.classifyEventType
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant

@@ -8,7 +8,7 @@ import com.calendaralarm.shared.model.EventOverride
 import com.calendaralarm.shared.model.EventType
 import com.calendaralarm.shared.model.EventTypeFilter
 import com.calendaralarm.shared.model.resolveEventType
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant

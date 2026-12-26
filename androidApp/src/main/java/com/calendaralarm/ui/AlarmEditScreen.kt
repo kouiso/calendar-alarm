@@ -72,12 +72,12 @@ import com.calendaralarm.ui.theme.NightIconButton
 import com.calendaralarm.ui.theme.NightListCard
 import com.calendaralarm.ui.theme.NightSwitch
 import com.calendaralarm.ui.theme.NightTopBar
+import kotlin.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.calendaralarm.shared.model.RepeatMode
 import kotlin.time.Clock
 import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
@@ -240,7 +240,7 @@ fun AlarmEditScreen(
                     // 起点日: 毎月=この日付の「日」、周期=この日から数える
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            if (repeatMode == RepeatMode.MONTHLY) stringResource(R.string.repeat_monthly_day, anchorDate.dayOfMonth)
+                            if (repeatMode == RepeatMode.MONTHLY) stringResource(R.string.repeat_monthly_day, anchorDate.day)
                             else stringResource(R.string.alarm_edit_anchor, DateTimeText.format(context, DatePattern.SHORT_DATE, anchorDate)),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,

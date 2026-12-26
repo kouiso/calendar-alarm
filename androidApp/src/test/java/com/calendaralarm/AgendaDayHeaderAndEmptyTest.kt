@@ -31,6 +31,7 @@ import kotlin.time.Clock
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import org.junit.Assert.assertEquals
@@ -148,7 +149,7 @@ class AgendaDayHeaderAndEmptyTest {
         val d = today + DatePeriod(days = 2)
         showList(false, "会議" to d)
         val weekday = ApplicationProvider.getApplicationContext<Context>().getString(weekdayShortRes(d.dayOfWeek))
-        val s = styleOf("${d.monthNumber}/${d.dayOfMonth}($weekday)")
+        val s = styleOf("${d.month.number}/${d.day}($weekday)")
         assertEquals(16f, s.fontSize.value, 0f)
         assertEquals(FontWeight.Medium, s.fontWeight)
         assertEquals(OutfitFontFamily, s.fontFamily)

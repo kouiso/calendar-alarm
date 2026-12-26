@@ -10,7 +10,10 @@ import com.calendaralarm.shared.logic.AlarmExpander
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * エミュレータ E2E 専用の操作口 (scripts/emulator/inject_harness.sh が CI 上でだけ
@@ -37,8 +40,9 @@ class EmuHarnessReceiver : BroadcastReceiver() {
                         val inst = AlarmExpander.timerInstance(
                             durationMillis = seconds * 1_000L,
                             // 陰性対照（kotlinx-datetime 0.6 の古い版）にも同じ harness を入れるので、
-                            // 両方の版で同じ型になる Instant.fromEpochMilliseconds で今の時刻を作る
-                            now = Instant.fromEpochMilliseconds(System.currentTimeMillis()),
+                            // 版で置き場所の違う Instant の名前を書かず、1970-01-01 からの足し算で今の時刻を作る
+                            now = LocalDateTime(1970, 1, 1, 0, 0).toInstant(TimeZone.UTC) +
+                                System.currentTimeMillis().milliseconds,
                             label = label,
                         )
                         repo.scheduleAdhoc(inst)
