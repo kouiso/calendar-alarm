@@ -2,6 +2,12 @@ import XCTest
 import SwiftUI
 @testable import iosApp
 
+private final class ScreenShotNoCalendar: CalendarReading {
+    let authorizationGranted = false
+    func calendars() -> [CalendarSource] { [] }
+    func events(from start: Date, to end: Date) -> [CalendarEventDTO] { [] }
+}
+
 /// 画面を実物の View のまま窓に入れて描き、見た目の証跡の画像を書き出す。
 /// 書き出し先は環境変数 IOS_SHOT_DIR。無い時は何もしない
 @MainActor
@@ -24,7 +30,9 @@ final class ScreenShotTests: XCTestCase {
             scheduler: scheduler,
             store: Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("store-\(UUID().uuidString).json")),
             // NOTE: 渡さないと、流した端末に入っている本物の通知の予約を resync が消す
-            notifications: FakeNotificationCenter()
+            notifications: FakeNotificationCenter(),
+            // NOTE: 渡さないと、カレンダーを許可した端末では resync が試しの予定を本物の予定で置き換える
+            calendar: ScreenShotNoCalendar()
         )
     }
 
