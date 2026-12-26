@@ -125,8 +125,8 @@ struct MonthGridView: View {
 }
 
 private extension DisplayEvent {
-    var startDate: Date { Date(timeIntervalSince1970: TimeInterval(event.startMillis) / 1000) }
-    var endDate: Date { Date(timeIntervalSince1970: TimeInterval(event.endMillis) / 1000) }
+    var startDate: Date { Date(timeIntervalSince1970: TimeInterval(event.displayStartMillis) / 1000) }
+    var endDate: Date { Date(timeIntervalSince1970: TimeInterval(event.displayEndMillis) / 1000) }
 }
 
 // MARK: - 3日表示

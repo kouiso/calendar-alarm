@@ -58,7 +58,14 @@ final class EventKitReader {
         }
     }
 
-    static func dto(from ev: EKEvent, calendar cal: EKCalendar) -> CalendarEventDTO {
+    static func dto(from ev: EKEvent, calendar cal: EKCalendar, zone: TimeZone = .current) -> CalendarEventDTO {
+        var startMillis = Int64(ev.startDate.timeIntervalSince1970 * 1000)
+        var endMillis = Int64((ev.endDate ?? ev.startDate).timeIntervalSince1970 * 1000)
+        if ev.isAllDay {
+            // WHY: 現地0時のまま渡すと、UTC より東の端末で前の日に鳴る (#276)
+            startMillis = AllDay.contractStart(fromEventKit: startMillis, zone: zone)
+            endMillis = AllDay.contractEnd(fromEventKit: endMillis, contractStart: startMillis, zone: zone)
+        }
         let tzId = ev.isAllDay ? "UTC" : (ev.timeZone?.identifier ?? TimeZone.current.identifier)
         return CalendarEventDTO(
             id: ev.eventIdentifier ?? "\(cal.calendarIdentifier)-\(Int64(ev.startDate.timeIntervalSince1970))",
@@ -66,8 +73,8 @@ final class EventKitReader {
             title: SharedDomain.displayTitle(ev.title ?? "", kind: "EVENT"),
             description: ev.notes ?? "",
             location: ev.location ?? "",
-            startMillis: Int64(ev.startDate.timeIntervalSince1970 * 1000),
-            endMillis: Int64((ev.endDate ?? ev.startDate).timeIntervalSince1970 * 1000),
+            startMillis: startMillis,
+            endMillis: endMillis,
             allDay: ev.isAllDay,
             timezone: tzId,
             inviteStatus: Self.inviteStatus(of: ev),
@@ -85,7 +92,6 @@ final class EventKitReader {
     static func isRecurring(hasRules: Bool, isDetached: Bool) -> Bool { hasRules || isDetached }
 
     /// メール→予定: 抽出された予定をデフォルトの書き込み可カレンダーへ挿入。
-    /// allDay は日付のみのローカル時刻で入れる (EventKit が allDay として保存)。
     /// 成功なら挿入したイベントの identifier、失敗なら nil。
     @discardableResult
     func insert(title: String, startIso: String, endIso: String?,
@@ -99,12 +105,9 @@ final class EventKitReader {
         ev.notes = notes
         ev.isAllDay = allDay
         if allDay {
-            // 展開側の契約 (allDay は UTC の日解釈) に合わせる。
-            // ローカル時刻で保存すると西寄りTZで前日に鳴る
-            let fmt = DateText.fixed("yyyy-MM-dd", timeZone: .gmt)
-            guard let s = fmt.date(from: startIso) else { return nil }
-            ev.startDate = s
-            ev.endDate = endIso.flatMap { fmt.date(from: $0) } ?? s.addingTimeInterval(86400)
+            guard let range = Self.allDayRange(startIso: startIso, endIso: endIso) else { return nil }
+            ev.startDate = range.start
+            ev.endDate = range.end
         } else {
             let fmt = DateText.fixed("yyyy-MM-dd'T'HH:mm")
             guard let s = fmt.date(from: startIso) else { return nil }
@@ -117,6 +120,16 @@ final class EventKitReader {
         } catch {
             return nil
         }
+    }
+
+    /// 終日の予定を保存する時の開始と終わり。EventKit は端末の現地の日付で終日を持つので、現地の時刻で作る
+    static func allDayRange(startIso: String, endIso: String?, zone: TimeZone = .current) -> (start: Date, end: Date)? {
+        let format = DateText.fixed("yyyy-MM-dd", timeZone: zone)
+        guard let start = format.date(from: startIso) else { return nil }
+        let last = max(start, endIso.flatMap { format.date(from: $0) } ?? start)
+        // WHY: 次の日の0時を終わりにすると、2日の予定として保存される恐れがある。最後の日の中で終わらせる
+        guard let end = format.calendar.date(bySettingHour: 23, minute: 59, second: 59, of: last) else { return nil }
+        return (start, end)
     }
 
     /// 自分の参加可否 → InviteStatus。自分主催の予定は nil (フィルタ対象外)。

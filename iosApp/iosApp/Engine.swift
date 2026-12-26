@@ -590,7 +590,7 @@ final class Engine: ObservableObject {
         let liveEventKeys: Set<String> = calendarsOk ? Set(events.filter {
             s.overrides[$0.instanceKey]?.action != EventAction.mute.rawValue &&
             (effectiveRules[$0.calendarId]?.enabled ?? true)
-        }.map { $0.instanceKey }) : []
+        }.flatMap { [$0.instanceKey, $0.legacyInstanceKey()].compactMap { $0 } }) : [] // NOTE: 前の版でスヌーズした終日の子は、古いキーのまま残る (#276)
 
         // 展開で再生成されない PENDING 系を理想状態へ持ち越す:
         // - タイマー (常に)

@@ -140,7 +140,7 @@ struct AgendaView: View {
         let df = DateText.fixed("yyyy-MM-dd")
         var groups: [(String, [DisplayEvent])] = []
         for ev in filteredEvents {
-            let key = df.string(from: Date(timeIntervalSince1970: TimeInterval(ev.event.startMillis) / 1000))
+            let key = df.string(from: Date(timeIntervalSince1970: TimeInterval(ev.event.displayStartMillis) / 1000))
             if let i = groups.firstIndex(where: { $0.0 == key }) {
                 groups[i].1.append(ev)
             } else {
@@ -658,10 +658,10 @@ extension Store {
         let follow = state.followCalendarReminders
         let appOffsetIds = Store.appOffsetCalendarIds(state)
         let visible = state.lastEvents
-            .filter { $0.endMillis >= now && $0.startMillis < horizon }
+            .filter { $0.displayEndMillis >= now && $0.displayStartMillis < horizon }
             // このアプリで使わないアカウントの予定は出さない (#74)
             .filter { !isHiddenCalendar($0.calendarId) }
-            .sorted { $0.startMillis < $1.startMillis }
+            .sorted { $0.displayStartMillis < $1.displayStartMillis }
         // 各予定が鳴る時刻と出どころ (#482)。予約の展開と同じ入力・同じ規則で shared に並べさせる
         let ringTimes = SharedDomain.ringTimes(ExpandRequest(
             events: visible,

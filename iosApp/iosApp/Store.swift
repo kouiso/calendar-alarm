@@ -81,6 +81,8 @@ final class Store: ObservableObject {
         var ringHistory: [AuditEntry] = []
         var nextAlarmId: Int64 = 1
         var nextAuditId: Int64 = 1
+        /// 終日の予定の時刻の形の版。1 = その日付の UTC 0時 (#276)。nil = 現地0時のままの、前の版の保存データ
+        var allDayContract: Int? = 1
         // 直近に読み取ったカレンダー/イベントのキャッシュ (予定画面表示用)
         var calendars: [CalendarSource] = []
         var lastEvents: [CalendarEventDTO] = []
@@ -190,7 +192,7 @@ final class Store: ObservableObject {
         }
         let wasUnread = isUnread
         if wasUnread { isUnread = false }
-        guard let loaded = try? JSONDecoder().decode(Persisted.self, from: data) else { return nil }
+        guard let loaded = Self.decodePersisted(data) else { return nil }
         state = loaded
         AlarmSoundLibrary.currentDefault = loaded.alarmSoundFile
         if wasUnread { onFirstRead?() }
@@ -204,7 +206,13 @@ final class Store: ObservableObject {
     func savedState() -> Persisted? {
         saveQueue.sync {}
         guard let data = try? read(fileURL) else { return nil }
-        return try? JSONDecoder().decode(Persisted.self, from: data)
+        return Self.decodePersisted(data)
+    }
+
+    /// 前の版の形なら、読んだ所で今の形に直して返す。次の保存で新しい形がディスクに載る
+    nonisolated static func decodePersisted(_ data: Data, zone: TimeZone = .current) -> Persisted? {
+        guard let loaded = try? JSONDecoder().decode(Persisted.self, from: data) else { return nil }
+        return AllDayMigration.apply(loaded, zone: zone)
     }
 
     /// 保存の列を書き切るまで待つ。最後の保存がディスクに載らなかったら false
@@ -742,6 +750,7 @@ extension Store.Persisted {
         }
         nextAlarmId = try c.decodeIfPresent(Int64.self, forKey: .nextAlarmId) ?? 1
         nextAuditId = try c.decodeIfPresent(Int64.self, forKey: .nextAuditId) ?? 1
+        allDayContract = try c.decodeIfPresent(Int.self, forKey: .allDayContract)
         calendars = try c.decodeIfPresent([CalendarSource].self, forKey: .calendars) ?? []
         lastEvents = try c.decodeIfPresent([CalendarEventDTO].self, forKey: .lastEvents) ?? []
         lastImportedAtMillis = try c.decodeIfPresent(Int64.self, forKey: .lastImportedAtMillis)
@@ -792,4 +801,53 @@ struct CapacityWait: Codable, Hashable {
 /// 最後の保存の成否。Store.saveQueue の中だけで触る
 private final class LastSave: @unchecked Sendable {
     var succeeded = true
+}
+
+/// 終日の開始が現地0時だった頃の保存データを、その日付の UTC 0時に付け替える (#276)。
+/// 付け替えないと、終日の予定に付けた「鳴らさない」などの指定が、予定と結び付かなくなる
+enum AllDayMigration {
+    private static let dayMillis: Int64 = 86_400_000
+
+    static func apply(_ old: Store.Persisted, zone: TimeZone) -> Store.Persisted {
+        guard (old.allDayContract ?? 0) < 1 else { return old }
+        var s = old
+        s.allDayContract = 1
+        for i in s.lastEvents.indices where s.lastEvents[i].allDay {
+            let event = s.lastEvents[i]
+            let start = legacyContractStart(event.startMillis, zone: zone)
+            // NOTE: 夏時間の1時間と「23:59:59」の1秒は、日数に丸めて吸う
+            let days = max(1, (event.endMillis - event.startMillis + dayMillis / 2) / dayMillis)
+            s.lastEvents[i].startMillis = start
+            s.lastEvents[i].endMillis = start + days * dayMillis
+            guard start != event.startMillis else { continue }
+
+            let (oldKey, newKey) = (event.instanceKey, s.lastEvents[i].instanceKey)
+            if let ov = s.overrides.removeValue(forKey: oldKey), s.overrides[newKey] == nil { s.overrides[newKey] = ov }
+            // WHY: UTC より西では前から正しい日に鳴っている。止めた行の id も替えないと、更新の直後にもう1回鳴る。
+            // 東では前の日に鳴った行なので、替えると正しい日の分まで止めた扱いになる
+            if event.startMillis / dayMillis == start / dayMillis { rekeyFinished(&s.scheduled, from: oldKey, to: newKey) }
+        }
+        return s
+    }
+
+    /// 前の版の終日の開始を、その日付の UTC 0時にする。旅行などで、読んだ時と今の時間帯が違っても日付を守る
+    static func legacyContractStart(_ old: Int64, zone: TimeZone) -> Int64 {
+        let viaZone = AllDay.contractStart(fromEventKit: old, zone: zone)
+        if viaZone == old || AllDay.localMidnight(ofContract: viaZone, zone: zone) == old { return viaZone }
+        // NOTE: 現地0時は、UTC より東なら前の日の12時以降、西なら同じ日の12時より前に来る
+        let intoDay = old % dayMillis
+        return old - intoDay + (intoDay >= dayMillis / 2 ? dayMillis : 0)
+    }
+
+    /// NOTE: 予約待ちの行は替えない。OS の予約の識別子を行の id から作るので、つながらなくなる。再同期が予約し直す
+    private static func rekeyFinished(_ rows: inout [String: ScheduledRecord], from oldKey: String, to newKey: String) {
+        let prefix = "ev:\(oldKey):"
+        for (id, row) in rows where id.hasPrefix(prefix) && row.state != .pending {
+            rows[id] = nil
+            var moved = row
+            moved.instance.id = "ev:\(newKey):" + id.dropFirst(prefix.count)
+            moved.instance.eventId = newKey
+            if rows[moved.instance.id] == nil { rows[moved.instance.id] = moved }
+        }
+    }
 }

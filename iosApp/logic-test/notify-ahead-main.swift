@@ -20,6 +20,13 @@ if tz == "America/Los_Angeles" {
     check("JST all-day 08:00 local, ahead", notificationDeliveryAhead(allDay, rule, nil, actions: (n, nil), importReminders: false, nowMillis: iso("2026-10-21T23:00:00Z")), true)
     check("JST all-day 10:00 local, passed", notificationDeliveryAhead(allDay, rule, nil, actions: (n, nil), importReminders: false, nowMillis: iso("2026-10-22T01:00:00Z")), false)
 }
+// EventKit は終日を端末の現地0時で返す。直してから渡せば、当日の9時の前後で同じ判定になる (#276)
+for (zone, start, last) in [("Asia/Tokyo", "2026-10-21T15:00:00Z", "2026-10-22T14:59:59Z"), ("America/Los_Angeles", "2026-10-22T07:00:00Z", "2026-10-23T06:59:59Z")] {
+    let tz = TimeZone(identifier: zone)!
+    let day = AllDay.contractStart(fromEventKit: iso(start), zone: tz)
+    check("\(zone) EventKit local midnight becomes UTC midnight", day == iso("2026-10-22T00:00:00Z"), true)
+    check("\(zone) EventKit end becomes the next UTC midnight", AllDay.contractEnd(fromEventKit: iso(last), contractStart: day, zone: tz) == iso("2026-10-23T00:00:00Z"), true)
+}
 // 時刻つき: 開始15分前の通知は、開始前でも15分前を過ぎていれば先ではない
 var r15 = rule; r15.minutesBefore = 15
 let timed = ev("2026-10-22T10:00:00Z", allDay: false)

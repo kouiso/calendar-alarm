@@ -260,6 +260,60 @@ struct CalendarEventDTO: Codable, Identifiable, Hashable {
     var instanceKey: String { "\(calendarId):\(id):\(startMillis)" }
 }
 
+/// 終日の予定の時刻の読み替え (#276)。shared の約束は「その日付の UTC 0時」、EventKit と画面は端末の現地の時刻
+enum AllDay {
+    private static let dayMillis: Int64 = 86_400_000
+
+    private static func gregorian(_ zone: TimeZone) -> Calendar {
+        // WHY: 端末の暦が和暦だと、年が元号の年になる
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar
+    }
+
+    /// millis を from で読んだ年月日の、to での 0:00
+    private static func midnight(_ millis: Int64, from: TimeZone, to: TimeZone) -> Int64 {
+        let day = gregorian(from).dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000))
+        guard let date = gregorian(to).date(from: day) else { return millis }
+        return Int64(date.timeIntervalSince1970 * 1000)
+    }
+
+    /// EventKit の開始を約束の形にする。もう UTC の0時ちょうどなら変えない
+    static func contractStart(fromEventKit millis: Int64, zone: TimeZone) -> Int64 {
+        millis % dayMillis == 0 ? millis : midnight(millis, from: zone, to: .gmt)
+    }
+
+    /// EventKit の終わりを、最後の日の次の日の UTC 0時にする。「最後の日の 23:59:59」と「次の日の0時」のどちらでも同じ結果になる
+    static func contractEnd(fromEventKit millis: Int64, contractStart: Int64, zone: TimeZone) -> Int64 {
+        var end = millis
+        if millis % dayMillis != 0 {
+            end = midnight(millis, from: zone, to: .gmt)
+            if localMidnight(ofContract: end, zone: zone) != millis { end += dayMillis }
+        }
+        return max(end, contractStart + dayMillis)
+    }
+
+    /// 約束の形の時刻を、同じ年月日の端末の現地0時にする
+    static func localMidnight(ofContract millis: Int64, zone: TimeZone) -> Int64 {
+        midnight(millis, from: .gmt, to: zone)
+    }
+}
+
+extension CalendarEventDTO {
+    /// 画面で日付に分ける時の開始。終日は現地0時
+    var displayStartMillis: Int64 { allDay ? AllDay.localMidnight(ofContract: startMillis, zone: .current) : startMillis }
+    /// 画面で使う終わり。終日は最後の日の次の日の現地0時
+    var displayEndMillis: Int64 { allDay ? AllDay.localMidnight(ofContract: endMillis, zone: .current) : endMillis }
+
+    /// 開始が現地0時だった頃 (#276 より前) の instanceKey。今のキーと同じになる時は nil
+    func legacyInstanceKey(zone: TimeZone = .current) -> String? {
+        guard allDay else { return nil }
+        var old = self
+        old.startMillis = AllDay.localMidnight(ofContract: startMillis, zone: zone)
+        return old.instanceKey == instanceKey ? nil : old.instanceKey
+    }
+}
+
 struct AlarmRuleDTO: Codable, Hashable {
     var enabled: Bool = true
     var minutesBefore: Int = 0
