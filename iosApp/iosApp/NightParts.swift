@@ -28,3 +28,50 @@ extension AppPalette {
         }
     }
 }
+
+/// 板 .btn: 画面で一番大事な操作の、全幅のボタン
+struct NightButtonStyle: ButtonStyle {
+    let palette: AppPalette
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(NightTheme.font(16, weight: .semibold))
+            .multilineTextAlignment(.center)
+            .foregroundStyle(palette.onAccent)
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(palette.accent, in: RoundedRectangle(cornerRadius: 18))
+            .opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+
+/// 板 .sheet::before: シートのつまみ
+struct NightSheetHandle: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 2)
+            .fill(NightTheme.border)
+            .frame(width: 36, height: 4)
+            .padding(.top, 12).padding(.bottom, 18)
+            .frame(maxWidth: .infinity)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 板 .ico: 二重の輪の中の印
+struct NightIconRings: View {
+    let systemImage: String
+    let ring: Color
+    let icon: Color
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .resizable().scaledToFit()
+            .frame(width: 28, height: 28)
+            .foregroundStyle(icon)
+            .frame(width: 60, height: 60)
+            .overlay(Circle().strokeBorder(ring, lineWidth: 1))
+            .padding(10)
+            .overlay(Circle().strokeBorder(ring.opacity(0.5), lineWidth: 1))
+            .accessibilityHidden(true)
+    }
+}

@@ -287,12 +287,12 @@ final class ScreenShotTests: XCTestCase {
                 // NOTE: 高さは、半分の高さで出るシートに合わせる
                 try await shoot(
                     "toast-over-permission-\(size)-\(suffix)",
-                    PermissionAskSheet(permission: .notify, retry: false, needsSettings: false) { _ in }
+                    PermissionAskSheet(permission: .notify, retry: false, needsSettings: false, palette: .indigo) { _ in }
                         .showsToast(overSheet, at: .top).dynamicTypeSize(type),
                     width: 320, height: 426, style: style)
                 try await shoot(
                     "toast-over-ready-\(size)-\(suffix)",
-                    ReadySheet(onTest: {}, onClose: {}).showsToast(overSheet, at: .top).dynamicTypeSize(type),
+                    ReadySheet(palette: .indigo, onTest: {}, onClose: {}).showsToast(overSheet, at: .top).dynamicTypeSize(type),
                     width: 320, height: 426, style: style)
             }
             for phase in [ManualSyncStatus.Phase.idle, .running] {
@@ -340,6 +340,20 @@ final class ScreenShotTests: XCTestCase {
                 try await shoot("tab-bar-\(name)-\(suffix)", frame, width: 360, height: 780, style: style)
             }
         }
+    }
+
+    /// 許可を頼むシートと準備完了のシート (#351)。高さは、半分の高さで出るシートに合わせる
+    func testAskSheets() async throws {
+        func ask(_ permission: AppPermission, retry: Bool = false) -> PermissionAskSheet {
+            PermissionAskSheet(permission: permission, retry: retry, needsSettings: false, palette: .amber) { _ in }
+        }
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            for (name, sheet) in [("calendar", ask(.calendar)), ("alarm", ask(.alarm)), ("notify", ask(.notify)), ("retry", ask(.alarm, retry: true))] {
+                try await shoot("ask-\(name)-\(suffix)", sheet, width: 390, height: 426, style: style)
+            }
+            try await shoot("ask-ready-\(suffix)", ReadySheet(palette: .amber, onTest: {}, onClose: {}), width: 390, height: 426, style: style)
+        }
+        try await shoot("ask-large-text-end", ask(.calendar).dynamicTypeSize(.accessibility5), width: 390, height: 426, scrolledToEnd: true)
     }
 
     /// 鳴らない行の下の段に出る理由 (#334)

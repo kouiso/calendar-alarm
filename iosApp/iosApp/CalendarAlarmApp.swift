@@ -239,23 +239,22 @@ struct RootView: View {
             get: { engine.alertingIds.isEmpty ? asker.current : nil },
             set: { asker.current = $0 }
         )) { p in
-            PermissionAskSheet(permission: p, retry: asker.isRetry(p), needsSettings: permissions.states[p] == .denied) { action in
+            PermissionAskSheet(permission: p, retry: asker.isRetry(p), needsSettings: permissions.states[p] == .denied,
+                               palette: AppPalette.byId(store.state.themeId)) { action in
                 Task { await asker.handle(action, for: p, center: permissions, engine: engine) }
             }
             .showsToast(toast, at: .top)
-            .presentationDetents([.medium])
         }
         .sheet(isPresented: Binding(
             get: { engine.alertingIds.isEmpty && asker.showReady },
             set: { asker.showReady = $0 }
         )) {
-            ReadySheet {
+            ReadySheet(palette: AppPalette.byId(store.state.themeId)) {
                 Task { await asker.ringTest(engine: engine, toast: toast) }
             } onClose: {
                 asker.showReady = false
             }
             .showsToast(toast, at: .top)
-            .presentationDetents([.medium])
         }
         .task { await asker.advance(center: permissions, engine: engine) }
         .onChange(of: engine.alertingIds.isEmpty, initial: true) { _, idle in toast.covered = !idle }
