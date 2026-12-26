@@ -30,6 +30,7 @@ schemes:
       config: Debug
       # WHY: 日本語の simulator だと、題の既定が日本語の直書きに戻っても試験が通ってしまう
       language: ja
+      region: JP
       targets:
         - iosAppTests
 
