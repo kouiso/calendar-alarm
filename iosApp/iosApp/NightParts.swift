@@ -32,16 +32,67 @@ extension AppPalette {
 /// 板 .btn: 画面で一番大事な操作の、全幅のボタン
 struct NightButtonStyle: ButtonStyle {
     let palette: AppPalette
+    var height: CGFloat = 52
+    var fontSize: CGFloat = 16
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(NightTheme.font(16, weight: .semibold))
+            .font(NightTheme.font(fontSize, weight: .semibold))
             .multilineTextAlignment(.center)
             .foregroundStyle(palette.onAccent)
             .padding(.horizontal, 16).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(palette.accent, in: RoundedRectangle(cornerRadius: 26))
+            .frame(maxWidth: .infinity, minHeight: height)
+            .background(palette.accent, in: RoundedRectangle(cornerRadius: height / 2))
             .opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+
+/// 板 .ob: 枠だけのボタン
+struct NightOutlineButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(NightTheme.font(15, weight: .medium))
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .foregroundStyle(NightTheme.onNight)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(NightTheme.out, lineWidth: 1))
+            .contentShape(RoundedRectangle(cornerRadius: 26))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.45)
+    }
+}
+
+/// 板 .c: 選ぶ札
+struct NightChipLabel: View {
+    let text: Text
+    var selected = false
+    let palette: AppPalette
+
+    var body: some View {
+        text
+            .font(NightTheme.font(13, weight: selected ? .semibold : .medium))
+            .foregroundStyle(selected ? palette.onAccent : NightTheme.onNight)
+            .padding(.horizontal, 15).frame(minHeight: 44)
+            .background(selected ? palette.accent : NightTheme.raised, in: RoundedRectangle(cornerRadius: 20))
+            .overlay {
+                if !selected { RoundedRectangle(cornerRadius: 20).strokeBorder(NightTheme.hair, lineWidth: 1) }
+            }
+    }
+}
+
+/// 板 .top.pl の .h1.lg: タブの画面の題
+struct NightPageTitle: View {
+    let title: Text
+
+    var body: some View {
+        title
+            .font(NightTheme.font(27, weight: .semibold))
+            .foregroundStyle(NightTheme.onNight)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.top, 26).padding(.bottom, 8).padding(.horizontal, 20)
     }
 }
 

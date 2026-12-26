@@ -24,4 +24,35 @@ final class TimerChoicesTests: XCTestCase {
     func testLapTitleFollowsTheLanguage() {
         XCTAssertEqual(StopwatchFace.lapTitle(3), "Lap 3:")
     }
+
+    /// 板の CSS: 細い目盛り 60本 (108.5〜116) と、太い目盛り 12本 (102.5〜116) (#343)
+    func testTicksMatchBoard() {
+        let minor = NightClockGeometry.ticks.filter { !$0.major }
+        let major = NightClockGeometry.ticks.filter(\.major)
+        XCTAssertEqual(minor.map(\.angleDeg), (0..<60).map { CGFloat($0) * 6 })
+        XCTAssertEqual(major.map(\.angleDeg), (0..<12).map { CGFloat($0) * 30 })
+        XCTAssertTrue(minor.allSatisfy { $0.inner == 108.5 && $0.outer == 116 })
+        XCTAssertTrue(major.allSatisfy { $0.inner == 102.5 && $0.outer == 116 })
+    }
+
+    /// ストップウォッチの3つのボタンは 1.3:1:1 (#343)
+    func testStopwatchButtonWidths() {
+        let widths = NightWeightedRow.widths(total: 350, weights: [1.3, 1, 1], spacing: 10)
+        XCTAssertEqual(widths.reduce(0, +) + 20, 350, accuracy: 0.001)
+        XCTAssertEqual(widths[0] / widths[1], 1.3, accuracy: 0.001)
+        XCTAssertEqual(widths[1], widths[2])
+    }
+
+    /// 追加リマインダーの範囲と、足せる条件 (#418)。Android の ExtraReminderInputTest と同じ
+    func testExtraReminderInput() {
+        XCTAssertEqual(ExtraReminderInput.days, 0...30)
+        XCTAssertEqual(ExtraReminderInput.hours, 0...23)
+        XCTAssertEqual(ExtraReminderInput.minutes, 0...59)
+        XCTAssertEqual(ExtraReminderInput.total(days: 30, hours: 23, minutes: 59), 44_639)
+        XCTAssertFalse(ExtraReminderInput.canAdd(0, existing: []))
+        XCTAssertFalse(ExtraReminderInput.canAdd(20, existing: [20, 60]))
+        XCTAssertTrue(ExtraReminderInput.canAdd(30, existing: [20]))
+        XCTAssertTrue(ExtraReminderInput.isDuplicate(20, existing: [20, 60]))
+        XCTAssertFalse(ExtraReminderInput.isDuplicate(0, existing: [0]))
+    }
 }

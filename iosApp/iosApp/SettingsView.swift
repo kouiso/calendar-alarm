@@ -423,7 +423,8 @@ struct SettingsView: View {
                                 }
                             }
                             .sheet(isPresented: $showExtraReminderSheet) {
-                                ExtraReminderSheet(existing: store.state.extraReminderOffsets) { m in
+                                ExtraReminderSheet(existing: store.state.extraReminderOffsets,
+                                                   palette: AppPalette.byId(store.state.themeId)) { m in
                                     store.addExtraReminderOffset(m)
                                 }
                                 .showsToast(toast)
@@ -1317,53 +1318,140 @@ func reminderOffsetLabel(_ minutes: Int, bundle: Bundle = .main) -> String {
     return String(localized: "\(amount)前", bundle: bundle)
 }
 
-/// 共通リマインダーの追加シート: 競合の DAYS:HRS:MIN ホイール相当 (#143)
+/// 共通リマインダーの入力 (#143、#418)。Android の extraReminderMinutes と同じ範囲
+enum ExtraReminderInput {
+    static let days = 0...30
+    static let hours = 0...23
+    static let minutes = 0...59
+    static let initialMinutes = 20
+
+    static func total(days: Int, hours: Int, minutes: Int) -> Int { days * 1440 + hours * 60 + minutes }
+
+    static func isDuplicate(_ total: Int, existing: [Int]) -> Bool { total > 0 && existing.contains(total) }
+
+    /// 0分と登録済みは追加できない (0分は開始時刻の鳴動と同じ)
+    static func canAdd(_ total: Int, existing: [Int]) -> Bool { total > 0 && !existing.contains(total) }
+}
+
+/// 共通リマインダーの追加シート: 競合の DAYS:HRS:MIN ホイール相当 (#143)。形は板 p143.dc.html 列3 (#418)
 struct ExtraReminderSheet: View {
     let existing: [Int]
+    let palette: AppPalette
     let onAdd: (Int) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var days = 0
     @State private var hours = 0
-    @State private var mins = 20
+    @State private var mins = ExtraReminderInput.initialMinutes
+    /// 中身を測る前に使う高さ
+    @State private var sheetHeight: CGFloat = 380
 
-    private var total: Int { days * 1440 + hours * 60 + mins }
+    private var total: Int { ExtraReminderInput.total(days: days, hours: hours, minutes: mins) }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    HStack(spacing: 0) {
-                        Picker("日", selection: $days) {
-                            ForEach(0..<31, id: \.self) { Text("\($0)日").tag($0) }
-                        }
-                        .pickerStyle(.wheel)
-                        Picker("時間", selection: $hours) {
-                            ForEach(0..<24, id: \.self) { Text("\($0)時間").tag($0) }
-                        }
-                        .pickerStyle(.wheel)
-                        Picker("分", selection: $mins) {
-                            ForEach(0..<60, id: \.self) { Text("\($0)分").tag($0) }
-                        }
-                        .pickerStyle(.wheel)
-                    }
-                    .frame(height: 140)
+        // NOTE: 大きい文字では中身が画面より高くなる事がある。その時も「やめる」まで送れるようにする
+        ScrollView {
+            content
+                .background(GeometryReader { geo in
+                    Color.clear
+                        .onAppear { sheetHeight = geo.size.height }
+                        .onChange(of: geo.size.height) { _, height in sheetHeight = height }
+                })
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .background(NightTheme.nightSurface.ignoresSafeArea())
+        .presentationDetents([.height(sheetHeight)])
+        .presentationDragIndicator(.hidden)
+        .presentationCornerRadius(28)
+        .presentationBackground(NightTheme.nightSurface)
+    }
+
+    private var content: some View {
+        VStack(spacing: 0) {
+            // 板に題は無いので、読み上げにだけ何のシートかを伝える
+            NightSheetHandle()
+                .accessibilityElement()
+                .accessibilityLabel(Text("追加リマインダー"))
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    OffsetWheel(values: ExtraReminderInput.days, unit: Text("日"), selection: $days)
+                    OffsetWheel(values: ExtraReminderInput.hours, unit: Text("時間"), selection: $hours)
+                    OffsetWheel(values: ExtraReminderInput.minutes, unit: Text("分"), selection: $mins)
                 }
-                if total > 0 && existing.contains(total) {
-                    Text("同じ時刻はすでに登録済みです").foregroundStyle(.secondary)
+                if ExtraReminderInput.isDuplicate(total, existing: existing) {
+                    Text("同じ時刻はすでに登録済みです").font(NightTheme.font(12)).foregroundStyle(NightTheme.statusWarn)
+                }
+                let canAdd = ExtraReminderInput.canAdd(total, existing: existing)
+                Button("追加") { onAdd(total); dismiss() }
+                    .buttonStyle(NightButtonStyle(palette: palette))
+                    .disabled(!canAdd)
+                    .opacity(canAdd ? 1 : 0.45)
+                Button { dismiss() } label: {
+                    Text("やめる")
+                        .font(NightTheme.font(14, weight: .medium)).foregroundStyle(NightTheme.muted)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 22).padding(.bottom, 26)
+        }
+    }
+}
+
+/// 板 .wheel の1列。選んでいる値を面で包み、単位を右に小さく付ける
+private struct OffsetWheel: View {
+    let values: ClosedRange<Int>
+    let unit: Text
+    @Binding var selection: Int
+    @State private var scrolled: Int?
+
+    static let rowHeight: CGFloat = 38
+
+    init(values: ClosedRange<Int>, unit: Text, selection: Binding<Int>) {
+        self.values = values
+        self.unit = unit
+        _selection = selection
+        _scrolled = State(initialValue: selection.wrappedValue)
+    }
+
+    var body: some View {
+        ScrollView(.vertical) {
+            LazyVStack(spacing: 0) {
+                ForEach(values, id: \.self) { value in
+                    row(value).frame(maxWidth: .infinity).frame(height: Self.rowHeight)
                 }
             }
-            .navigationTitle("追加リマインダー")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("やめる") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    // 0分と登録済みは追加できない (0分は開始時刻の鳴動と同じ)
-                    Button("追加") { onAdd(total); dismiss() }
-                        .disabled(total <= 0 || existing.contains(total))
-                }
+            .scrollTargetLayout()
+        }
+        .contentMargins(.vertical, 46, for: .scrollContent)
+        .scrollTargetBehavior(.viewAligned)
+        .scrollPosition(id: $scrolled, anchor: .center)
+        .scrollIndicators(.hidden)
+        .frame(height: 46 * 2 + Self.rowHeight)
+        .background(RoundedRectangle(cornerRadius: 14).fill(NightTheme.raised).frame(height: 54))
+        .onChange(of: scrolled) { _, value in
+            if let value, value != selection { selection = value }
+        }
+        // WHY: 送る面のままだと、読み上げで1つずつ行をなぞる事になる。システムのホイールと同じく上下で変えられるようにする
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(unit)
+        .accessibilityValue(Text(verbatim: "\(selection)"))
+        .accessibilityAdjustableAction { direction in
+            let next = direction == .increment ? selection + 1 : selection - 1
+            if values.contains(next) { scrolled = next }
+        }
+    }
+
+    @ViewBuilder private func row(_ value: Int) -> some View {
+        if value == scrolled {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(verbatim: "\(value)").font(NightTheme.numFont(30, weight: .regular)).foregroundStyle(NightTheme.onNight)
+                unit.font(NightTheme.font(13, weight: .medium)).foregroundStyle(NightTheme.muted)
             }
+            .lineLimit(1).minimumScaleFactor(0.6)
+        } else {
+            Text(verbatim: "\(value)").font(NightTheme.numFont(18, weight: .regular)).foregroundStyle(NightTheme.muted)
         }
     }
 }
