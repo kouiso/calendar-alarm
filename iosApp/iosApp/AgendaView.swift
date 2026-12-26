@@ -601,7 +601,7 @@ struct EventRow: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(label.start)
                 if let end = label.end {
-                    Text(end).font(NightTheme.numFont(11)).foregroundStyle(NightTheme.muted)
+                    Text(end).font(NightTheme.numFont(11, weight: .regular)).foregroundStyle(NightTheme.muted)
                 }
             }
         }

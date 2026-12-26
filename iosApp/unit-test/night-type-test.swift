@@ -2,6 +2,23 @@ import SwiftUI
 import XCTest
 @testable import iosApp
 
+/// 時刻の書体は、名前の太さで描かれる (#406)
+final class NumberFontWeightTests: XCTestCase {
+    func testEachNameIsDrawnAtItsOwnWeight() throws {
+        let names = ["Outfit-ExtraLight", "Outfit-Light", "Outfit-Regular", "Outfit-Medium", "Outfit-SemiBold"]
+        let stems = try names.map { name -> CGFloat in
+            let font = try XCTUnwrap(UIFont(name: name, size: 100), name)
+            XCTAssertEqual(font.fontName, name)
+            var glyph = CTFontGetGlyphWithName(font as CTFont, "bar" as CFString)
+            // WHY: 縦棒の字は幅がそのまま線の太さになる
+            return CTFontGetBoundingRectsForGlyphs(font as CTFont, .horizontal, &glyph, nil, 1).width
+        }
+        for (thin, thick) in zip(stems, stems.dropFirst()) {
+            XCTAssertGreaterThan(thick, thin + 1, "\(zip(names, stems).map { "\($0)=\($1)" })")
+        }
+    }
+}
+
 /// 文字の型が板の値と同じ (#406)
 final class NightTypeTests: XCTestCase {
     func testSpecsMatchBoard() {

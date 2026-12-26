@@ -58,6 +58,7 @@ enum NightTheme {
     }
 
     /// 時刻・数字専用書体: Outfit (Thin系幾何学サンセリフ、OFL)。PostScript名で参照。
+    /// WHY: 太さを変えられる1つのファイルを名前で呼ぶと、どの名前でも初めの太さ 100 で描かれる。太さごとに固定したファイルを置く
     static func numFont(_ size: CGFloat, weight: Font.Weight = .light) -> Font {
         let name: String
         switch weight {

@@ -79,8 +79,8 @@ struct MonthGridView: View {
                                         .stroke(NightTheme.outline, lineWidth: selected ? 1.5 : 0)
                                         .frame(width: 30, height: 30)
                                     Text("\(cal.component(.day, from: date))")
-                                        .font(NightTheme.numFont(17,
-                                            weight: isToday || isFocus ? .semibold : .regular))
+                                        .font(NightTheme.numFont(16,
+                                            weight: isToday || isFocus ? .medium : .regular))
                                         .foregroundStyle(
                                             isToday ? NightTheme.nightSurface
                                             : !inMonth ? Color.secondary.opacity(0.35)
@@ -148,8 +148,7 @@ struct ThreeDayColumnsView: View {
                 VStack(spacing: 6) {
                     // 今日の見出しは中立色。テーマ色は「鳴る/オン」専用なので使わない (#51 PR3)
                     Text(DateText.string(.dayWeekday, date))
-                        .font(NightTheme.numFont(22,
-                            weight: cal.isDateInToday(date) ? .semibold : .medium))
+                        .font(NightTheme.numFont(20, weight: .medium))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                         .foregroundStyle(.primary)
@@ -160,10 +159,10 @@ struct ThreeDayColumnsView: View {
                     ForEach(dayEvents) { ev in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(ev.event.allDay ? String(localized: "終日") : DateText.string(.time, ev.startDate))
-                                .font(NightTheme.numFont(10))
+                                .font(NightTheme.numFont(11, weight: .regular))
                                 .foregroundStyle(.secondary)
                             Text(ev.event.title)
-                                .font(NightTheme.font(12))
+                                .font(NightTheme.font(13, weight: .medium))
                                 .lineLimit(2)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -225,7 +224,7 @@ struct DayTimelineViewIOS: View {
                     ForEach(0..<24, id: \.self) { h in
                         HStack(alignment: .top, spacing: 8) {
                             Text(DateText.clock(minuteOfDay: h * 60, .timePadded))
-                                .font(NightTheme.font(10))
+                                .font(NightTheme.numFont(11, weight: .regular))
                                 .foregroundStyle(NightTheme.muted)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.5)
@@ -245,11 +244,11 @@ struct DayTimelineViewIOS: View {
                     let dur = min((e.timeIntervalSince(s) / 60), 1440 - startMin)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(ev.event.title)
-                            .font(NightTheme.font(12))
+                            .font(NightTheme.font(13, weight: .medium))
                             .lineLimit(dur < 45 ? 1 : 3)
                         if dur >= 45 {
                             Text("\(DateText.string(.time, s))〜\(DateText.string(.time, e))")
-                                .font(NightTheme.font(10))
+                                .font(NightTheme.numFont(11, weight: .regular))
                                 .foregroundStyle(.secondary)
                         }
                     }
