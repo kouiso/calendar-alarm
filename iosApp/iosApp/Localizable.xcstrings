@@ -2515,7 +2515,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diagnose missed alarms"
+            "value": "Alarm diagnosis"
           }
         }
       }
