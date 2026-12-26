@@ -22,16 +22,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.calendaralarm.R
+import com.calendaralarm.shared.logic.SettingsPreview
 import com.calendaralarm.ui.theme.NightTokens
 import com.calendaralarm.ui.theme.OutfitFontFamily
 
 internal const val ALL_DAY_PREVIEW_TAG = "all-day-preview"
 
-/** 終日の予定がいつ鳴るかの見本 (板 p144.dc.html 列1 の .prev、#410)。鳴らさない時は何も出さない */
+/**
+ * 終日の予定がいつ鳴るかの見本 (板 p144.dc.html 列1 の .prev、#410)。鳴らさない時は何も出さない。
+ * WHY: 終日の時刻からも「何分前」を引いて鳴る。引かずに出すと、実際と違う時刻を「鳴る」と見せる
+ */
 @Composable
-internal fun AllDayPreview(allDayMinutes: Int, modifier: Modifier = Modifier) {
+internal fun AllDayPreview(allDayMinutes: Int, minutesBefore: Int, modifier: Modifier = Modifier) {
     if (allDayMinutes < 0) return
-    val time = DateTimeText.clock(LocalContext.current, allDayMinutes)
+    val time = DateTimeText.clock(LocalContext.current, SettingsPreview.ringMinute(allDayMinutes, minutesBefore))
     Column(
         modifier.fillMaxWidth().testTag(ALL_DAY_PREVIEW_TAG)
             .clip(RoundedCornerShape(16.dp)).background(NightTokens.raised)

@@ -43,12 +43,12 @@ class AllDayPreviewTest {
     private val calendar = CalendarSource(id = "1", name = "仕事", accountName = "a@example.com", color = 0)
     private var pref by mutableStateOf(CalendarPrefEntity(calendarId = "1", enabled = true, minutesBefore = null))
 
-    private fun open(dark: Boolean = false): ComponentActivity {
+    private fun open(dark: Boolean = false, defaultMinutes: Int = 0, follows: Boolean = false): ComponentActivity {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent {
             CalendarAlarmTheme(darkTheme = dark) {
                 Surface(Modifier.fillMaxSize()) {
-                    CalendarRow(calendar, pref, defaultMinutes = 0, onChange = { _, _, allDay, _, _ ->
+                    CalendarRow(calendar, pref, defaultMinutes = defaultMinutes, defaultFollowsCalendar = follows, onChange = { _, _, allDay, _, _ ->
                         if (allDay != null) pref = pref.copy(allDayMinutes = allDay)
                     })
                 }
@@ -71,6 +71,34 @@ class AllDayPreviewTest {
         compose.onNodeWithText("12:00").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("10月28日 12:00 に鳴る").assertExists()
+    }
+
+    @Test
+    fun `何分前を選んでいる時は、見本もその分だけ早い`() {
+        open(defaultMinutes = 10)
+        compose.onNodeWithText("10月28日 8:50 に鳴る").assertExists()
+
+        pref = pref.copy(minutesBefore = 30)
+        compose.waitForIdle()
+        compose.onNodeWithText("10月28日 8:30 に鳴る").assertExists()
+    }
+
+    @Test
+    fun `カレンダーの通知どおりの時は、終日の時刻を出す`() {
+        open(defaultMinutes = 10, follows = true)
+        compose.onNodeWithText("10月28日 9:00 に鳴る").assertExists()
+
+        pref = pref.copy(minutesBefore = 30)
+        compose.waitForIdle()
+        compose.onNodeWithText("10月28日 8:30 に鳴る").assertExists()
+    }
+
+    @Test
+    fun `予定の開始を鳴らさない時は見本を出さない`() {
+        open()
+        pref = pref.copy(startAction = "MUTE")
+        compose.waitForIdle()
+        assertEquals(0, previewCount())
     }
 
     @Test

@@ -29,6 +29,9 @@ object DiagnosticReport {
         ),
     )
 
+    /** [TITLE_IN_DETAIL] のうち、題の後ろに何も書かない種類 */
+    private val TITLE_ONLY = setOf("DISMISS", "NOTIFY")
+
     // 通知 は iOS の記録の書式で画面の文言ではない (scripts/hardcoded-ja/check.mjs の ALLOWLIST に理由つきで登録済み)
     /** 題の後ろに付く決まった書式 (` @M/d HH:mm` と任意の ` via=…`、または ` (alerting)`・` (通知)`・` (id=数字)`)。 */
     val TITLE_DETAIL_TAIL: Regex = Regex("""( @\d{1,2}/\d{1,2} \d{2}:\d{2}( via=\S+)?| \((alerting|通知|id=\d+)\))$""")
@@ -139,7 +142,7 @@ object DiagnosticReport {
             if (e.title != null) sb.append(" title=").append(MASK)
             val detail = oneLine(e.detail)
             val shown = if (e.action in inDetail) {
-                maskTitleDetail(detail)
+                maskTitleDetail(e.action, detail, e.title?.let(::oneLine))
             } else {
                 maskTitles(detail, titles)
             }
@@ -149,9 +152,16 @@ object DiagnosticReport {
         return lines.joinToString("\n")
     }
 
-    /** 題を書く種類の detail を [MASK] と後ろの決まった書式だけにする。書式に合わなければ [MASK] だけ。 */
-    internal fun maskTitleDetail(detail: String): String =
-        MASK + (TITLE_DETAIL_TAIL.find(detail)?.value ?: "")
+    /**
+     * 題を書く種類の detail を [MASK] と後ろの決まった書式だけにする。書式に合わなければ [MASK] だけ。
+     * WHY: 題そのものが「 @11/16 08:00 via=…」のように終わる事がある。[title] が分かる記録では題より後ろだけを見て、
+     * 題しか書かない種類では後ろを残さない
+     */
+    internal fun maskTitleDetail(action: String, detail: String, title: String?): String {
+        if (action in TITLE_ONLY) return MASK
+        val rest = if (!title.isNullOrBlank() && detail.startsWith(title)) detail.substring(title.length) else detail
+        return MASK + (TITLE_DETAIL_TAIL.find(rest)?.value ?: "")
+    }
 
     /**
      * detail の中の題を元の文字列の上で一度に [MASK] へ置き換える。位置ごとに一番長い題を選び、重ならない。

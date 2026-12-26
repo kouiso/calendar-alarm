@@ -233,9 +233,25 @@ class DiagnosticReportTest {
         assertEquals("[title] @11/16 08:00 via=lock", detailOf("ios", "DISMISS_OFFAPP", "歯医者 @11/16 08:00 via=lock"))
         assertEquals("[title] (alerting)", detailOf("ios", "FIRED", "朝会 (alerting)"))
         assertEquals("[title] (id=3)", detailOf("android", "ALARM_OFF", "単発アラーム消費で停止: 朝活 (id=3)"))
-        assertEquals("[title] (通知)", detailOf("ios", "NOTIFY", "会議 (通知)"))
+        assertEquals("[title] (通知)", detailOf("ios", "FIRED", "会議 (通知)"))
         // 後ろの書式に合わない時は [title] だけ
         assertEquals("[title]", detailOf("ios", "NOTIFY", "題だけ"))
+    }
+
+    @Test
+    fun `題が後ろの書式と同じ形で終わっていても、題の一部を残さない`() {
+        fun detailOf(action: String, detail: String, title: String? = null): String {
+            val text = DiagnosticReport.build(
+                input(platform = "ios", log = listOf(DiagnosticReport.LogEntry(at0705, action, detail, title = title))),
+            )
+            return text.lines().last().substringAfter("| ")
+        }
+        val title = "相談 @11/16 08:00 via=private@example.com"
+        assertEquals("[title]", detailOf("DISMISS", title))
+        assertEquals("[title]", detailOf("NOTIFY", title))
+        assertEquals("[title]", detailOf("DISMISS_OFFAPP", title, title))
+        assertEquals("[title] @11/16 09:00 via=lock", detailOf("DISMISS_OFFAPP", "$title @11/16 09:00 via=lock", title))
+        assertEquals("[title] @11/16 09:00", detailOf("NOTIFY_SCHED", "$title @11/16 09:00"))
     }
 
     @Test

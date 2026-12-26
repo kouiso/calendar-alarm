@@ -1098,9 +1098,27 @@ final class Engine: ObservableObject {
     nonisolated static func legacyRowId(sameOccurrenceAs inst: AlarmInstanceDTO,
                                         in scheduled: [String: ScheduledRecord]) -> String? {
         guard inst.id.range(of: "^sa:[0-9]+:[0-9]{4}-[0-9]{2}-[0-9]{2}:[0-9]{4}$", options: .regularExpression) != nil
-        else { return nil }
+        else { return legacyAllDayRowId(sameOccurrenceAs: inst, in: scheduled) }
         let legacyId = String(inst.id.dropLast(5))
         return scheduled[legacyId]?.instance.triggerAtMillis == inst.triggerAtMillis ? legacyId : nil
+    }
+
+    /// 終日の開始が現地0時だった頃 (#276 より前) の id のまま残した、鳴動中・スヌーズ中の行の id。鳴動時刻と日付が同じ時だけ当てる。
+    /// 時間帯は更新の前後で変わりうるので、今の時間帯から昔の開始を作らずに、行の側の開始を読む
+    nonisolated private static func legacyAllDayRowId(sameOccurrenceAs inst: AlarmInstanceDTO,
+                                                      in scheduled: [String: ScheduledRecord]) -> String? {
+        let day: Int64 = 86_400_000
+        guard let key = inst.eventId, let colon = key.lastIndex(of: ":"),
+              let start = Int64(key[key.index(after: colon)...]), start % day == 0,
+              inst.id.hasPrefix("ev:\(key):") else { return nil }
+        let head = "ev:\(key[...colon])"
+        let tail = String(inst.id.dropFirst("ev:\(key)".count))
+        return scheduled.first { id, row in
+            guard row.state != .pending, row.instance.triggerAtMillis == inst.triggerAtMillis,
+                  id.hasPrefix(head), id.hasSuffix(tail), id.count > head.count + tail.count,
+                  let old = Int64(id.dropFirst(head.count).dropLast(tail.count)) else { return false }
+            return old != start && old / day == start / day
+        }?.key
     }
 
     /// AlarmKit は予約の前に同じ id の予約を取り消すので、断られると前の予約も消えている。

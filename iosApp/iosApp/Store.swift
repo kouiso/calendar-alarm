@@ -841,14 +841,19 @@ enum AllDayMigration {
         return old - intoDay + (intoDay >= 11 * 3_600_000 ? dayMillis : 0)
     }
 
-    /// NOTE: 予約待ちの行は替えない。OS の予約の識別子を行の id から作るので、つながらなくなる。再同期が予約し直す
+    /// NOTE: 予約待ち・鳴動中・スヌーズ中の行の id は替えない。OS の予約の識別子を行の id から作るので、つながらなくなる。
+    /// 予約待ちは再同期が予約し直し、鳴動中とスヌーズ中は Engine.legacyRowId が同じ回と見分ける
     private static func rekeyFinished(_ rows: inout [String: ScheduledRecord], from oldKey: String, to newKey: String) {
         let prefix = "ev:\(oldKey):"
         for (id, row) in rows where id.hasPrefix(prefix) && row.state != .pending {
-            rows[id] = nil
             var moved = row
-            moved.instance.id = "ev:\(newKey):" + id.dropFirst(prefix.count)
             moved.instance.eventId = newKey
+            guard row.state == .dismissed || row.state == .missed else {
+                rows[id] = moved
+                continue
+            }
+            rows[id] = nil
+            moved.instance.id = "ev:\(newKey):" + id.dropFirst(prefix.count)
             if rows[moved.instance.id] == nil { rows[moved.instance.id] = moved }
         }
     }

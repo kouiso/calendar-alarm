@@ -762,8 +762,11 @@ struct SettingsView: View {
                             } label: { m in
                                 m < 0 ? EventAction.mute.label : LocalizedStringKey(DateText.clock(minuteOfDay: m))
                             }
-                            AllDayPreview(allDayMinutes: rule.allDayMinutes, palette: AppPalette.byId(store.state.themeId))
-                                .padding(.top, 2)
+                            if rule.startAction != EventAction.mute.rawValue {
+                                AllDayPreview(allDayMinutes: rule.allDayMinutes, minutesBefore: AllDayPreview.lead(cal.id, rule, store.state),
+                                              palette: AppPalette.byId(store.state.themeId))
+                                    .padding(.top, 2)
+                            }
                         }
                     }
                     // 予定の開始 / 「○分前」の通知それぞれのアクション (Android と同じ3択)。
@@ -1244,13 +1247,19 @@ struct PreviewLine: View {
 /// 終日の予定がいつ鳴るかの見本 (板 p144.dc.html 列1 の .prev、#410)。鳴らさない時は何も出さない
 struct AllDayPreview: View {
     let allDayMinutes: Int
+    let minutesBefore: Int
     let palette: AppPalette
+
+    /// 終日の時刻からも引く「何分前」。「カレンダーの通知どおり」の時、通知の無い予定は終日の時刻そのものに鳴る
+    static func lead(_ calendarId: String, _ rule: AlarmRuleDTO, _ s: Store.Persisted) -> Int {
+        s.followCalendarReminders && !Store.appOffsetCalendarIds(s).contains(calendarId) ? 0 : rule.minutesBefore
+    }
 
     var body: some View {
         if allDayMinutes >= 0 {
             VStack(alignment: .leading, spacing: 4) {
                 Text("10月28日 (水) 終日「出張」なら").font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
-                Text(Self.result(time: PreviewClock.clock(allDayMinutes), color: palette.accent))
+                Text(Self.result(time: PreviewClock.clock(allDayMinutes - minutesBefore), color: palette.accent))
                     .font(NightTheme.font(14, weight: .medium)).foregroundStyle(NightTheme.onNight)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -613,8 +613,8 @@ struct EventRow: View {
     private var showsLead: Bool { !ev.muted && ev.effectiveMinutes > 0 }
     private var place: String { [ev.calendarName, ev.event.location].filter { !$0.isEmpty }.joined(separator: " · ") }
 
-    /// 書体の幅で一番長くなる時刻 (分)。24時間は 10:00 と 22:00、12時間は 10:00 AM と 10:00 PM
-    private static let widestMinutes: [Int] = [600, 1320]
+    /// 書体の幅で一番長くなる時刻 (分)。24時間は 20:00、12時間は 10:00 AM と 10:00 PM
+    private static let widestMinutes: [Int] = [600, 1200, 1320]
     /// 大きい文字では時刻だけで行の半分を使うので、題の上に置く
     private var timeOnTop: Bool { typeSize.isAccessibilitySize }
 

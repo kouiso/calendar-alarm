@@ -62,4 +62,15 @@ final class TimerChoicesTests: XCTestCase {
         let colored = text.runs.filter { $0.foregroundColor != nil }.map { String(text[$0.range].characters) }
         XCTAssertEqual(colored, ["9:00"])
     }
+
+    /// 終日の時刻からも「何分前」を引いて鳴る。「カレンダーの通知どおり」で何分前を選んでいない時だけ引かない
+    func testAllDayPreviewSubtractsTheLead() {
+        let rule = AlarmRuleDTO(minutesBefore: 10)
+        var s = Store.Persisted()
+        XCTAssertEqual(AllDayPreview.lead("1", rule, s), 10)
+        s.followCalendarReminders = true
+        XCTAssertEqual(AllDayPreview.lead("1", rule, s), 0)
+        s.calendarMinutesChosen = ["1"]
+        XCTAssertEqual(AllDayPreview.lead("1", rule, s), 10)
+    }
 }

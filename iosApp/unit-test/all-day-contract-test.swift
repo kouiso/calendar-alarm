@@ -134,6 +134,30 @@ final class AllDayContractTests: XCTestCase {
         XCTAssertNotEqual(try ids("2026-11-12T08:00:00Z", "America/Los_Angeles", .pending), [newId])
     }
 
+    func testRingingOrSnoozedRowKeepsItsReservationAndIsNotRungAgain() throws {
+        let old = event(try at("2026-11-12T08:00:00Z"))
+        let oldId = "ev:\(old.instanceKey):b0"
+        let newKey = "c1:e1:\(try at("2026-11-12T00:00:00Z"))"
+        let again = AlarmInstanceDTO(id: "ev:\(newKey):b0", triggerAtMillis: old.startMillis, title: old.title, kind: "EVENT", eventId: newKey)
+        for state in [InstanceState.fired, .snoozed] {
+            let s = try XCTUnwrap(Store.decodePersisted(try oldData(oldState(old, row: state)), zone: try zone("America/Los_Angeles")))
+            XCTAssertEqual(s.scheduled.map(\.key), [oldId], "OS の予約の識別子は id から作る")
+            XCTAssertEqual(s.scheduled[oldId]?.instance.eventId, newKey)
+            XCTAssertEqual(Engine.legacyRowId(sameOccurrenceAs: again, in: s.scheduled), oldId)
+            var retimed = again
+            retimed.triggerAtMillis += 3_600_000
+            XCTAssertNil(Engine.legacyRowId(sameOccurrenceAs: retimed, in: s.scheduled), "時刻を変えた回は鳴らす")
+        }
+    }
+
+    func testRowThatRangADayEarlyDoesNotSilenceTheRightDay() throws {
+        let old = event(try at("2026-11-11T15:00:00Z"))
+        let s = try XCTUnwrap(Store.decodePersisted(try oldData(oldState(old, row: .fired)), zone: try zone("Asia/Tokyo")))
+        let newKey = "c1:e1:\(try at("2026-11-12T00:00:00Z"))"
+        let right = AlarmInstanceDTO(id: "ev:\(newKey):b0", triggerAtMillis: old.startMillis, title: old.title, kind: "EVENT", eventId: newKey)
+        XCTAssertNil(Engine.legacyRowId(sameOccurrenceAs: right, in: s.scheduled))
+    }
+
     func testTimedEventIsUntouched() throws {
         let timed = event(try at("2026-11-11T15:00:00Z"), end: try at("2026-11-11T16:00:00Z"), allDay: false)
         let s = try XCTUnwrap(Store.decodePersisted(try oldData(oldState(timed)), zone: try zone("Asia/Tokyo")))

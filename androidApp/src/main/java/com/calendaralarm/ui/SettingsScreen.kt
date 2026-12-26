@@ -423,6 +423,7 @@ fun SettingsScreen(
                                 cal = cal,
                                 pref = calPrefs[cal.id],
                                 defaultMinutes = accountSetting.minutesBefore ?: prefs?.defaultMinutesBefore ?: 0,
+                                defaultFollowsCalendar = prefs?.followCalendarReminders == true && accountSetting.minutesBefore == null,
                                 onChange = { enabled, minutes, allDay, startA, reminderA ->
                                     scope.launch {
                                         repository.setCalendarPref(
@@ -929,6 +930,8 @@ internal fun CalendarRow(
     defaultMinutes: Int,
     onChange: (enabled: Boolean, minutesBefore: Int?, allDayMinutes: Int?,
                startAction: EventAction?, reminderAction: EventAction?) -> Unit,
+    /** 何分前を選んでいない時に「カレンダーの通知どおり」で鳴るか */
+    defaultFollowsCalendar: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val enabled = pref?.enabled ?: true
@@ -1028,7 +1031,9 @@ internal fun CalendarRow(
                         )
                     }
                 }
-                AllDayPreview(allDay, Modifier.padding(top = 8.dp))
+                // NOTE: 「カレンダーの通知どおり」の時、通知の無い予定は終日の時刻そのものに鳴る
+                val previewLead = if (chosenMinutes == null && defaultFollowsCalendar) 0 else minutes
+                if (startAction != EventAction.MUTE) AllDayPreview(allDay, previewLead, Modifier.padding(top = 8.dp))
                 // 開始時 / リマインダーそれぞれの既定アクション。見出しは役割が分かる名前にする (#224)
                 FlowRow(Modifier.padding(top = 4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Text(
