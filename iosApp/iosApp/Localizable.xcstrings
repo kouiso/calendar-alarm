@@ -488,6 +488,16 @@
         }
       }
     },
+    "この予定は鳴らさない": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turned off for this event"
+          }
+        }
+      }
+    },
     "この音声は使えませんでした: %@": {
       "localizations": {
         "en": {
@@ -744,6 +754,16 @@
         }
       }
     },
+    "カレンダーの鳴らし方が「鳴らさない」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar is set to \"Don't ring\""
+          }
+        }
+      }
+    },
     "カレンダーへの書き込みに失敗しました": {
       "localizations": {
         "en": {
@@ -850,6 +870,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Title codes"
+          }
+        }
+      }
+    },
+    "タイトルコードで鳴らさない": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silenced by a title code"
           }
         }
       }
@@ -1050,6 +1080,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shows today’s weather at the top of the events screen"
+          }
+        }
+      }
+    },
+    "予定の種類で対象外": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluded by event type"
           }
         }
       }
@@ -1344,6 +1384,16 @@
         }
       }
     },
+    "カレンダーが鳴らさない設定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar is set not to ring"
+          }
+        }
+      }
+    },
     "カレンダーの許可が無いので、予定を取り込めません。": {
       "localizations": {
         "en": {
@@ -1580,6 +1630,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reading failed: %@"
+          }
+        }
+      }
+    },
+    "招待の返事で対象外": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluded by your invite response"
           }
         }
       }
@@ -1832,6 +1892,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "All day"
+          }
+        }
+      }
+    },
+    "終日の予定は鳴らさない設定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All-day events are set not to ring"
           }
         }
       }
@@ -2680,6 +2750,16 @@
         }
       }
     },
+    "アカウントが鳴らさない設定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account is set not to ring"
+          }
+        }
+      }
+    },
     "アプリ": {
       "localizations": {
         "en": {
@@ -3022,6 +3102,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "「予定なし」の予定は対象外": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluded because it's marked free"
           }
         }
       }

@@ -541,7 +541,12 @@ struct EventRow: View {
                     .foregroundStyle(ev.muted ? .secondary : .primary)
                 // 「○分前」の札は予定名の下の段 (カレンダー名の前) に置く (#227)。
                 // 右端に並べると予定名が途中で切れるため (Android の EventRow と同じ並び)
-                if showsLead || !place.isEmpty {
+                if let reason = ev.silenceReason?.line {
+                    Text(reason)
+                        .font(NightTheme.font(12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(timeOnTop ? 2 : 1)
+                } else if showsLead || !place.isEmpty {
                     HStack(spacing: 6) {
                         if showsLead {
                             Text("\(ev.effectiveMinutes)分前")
@@ -715,7 +720,11 @@ extension Store {
                                                              importReminders: useReminders,
                                                              muteAll: state.muteAll, follow: followsThis),
                     // 鳴らないアカウントの予定は shared が知らない (effectiveCalendarRules で enabled=false) ので、ここで外す
-                    ringTimes: dropped ? [] : (ringTimes[ev.instanceKey] ?? [])
+                    ringTimes: dropped ? [] : (ringTimes[ev.instanceKey] ?? []),
+                    silenceReason: silenceReason(ev, rule, ov, state.titleCodes,
+                                                 invite: state.inviteFilter, types: state.eventTypeFilter,
+                                                 importReminders: useReminders, muteAll: state.muteAll,
+                                                 accountOff: accountOff, follow: followsThis)
                 )
             }
     }

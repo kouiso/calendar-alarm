@@ -576,6 +576,8 @@ struct DisplayEvent: Identifiable, Hashable {
     var restoreSilenced: Bool = false
     /// この予定が鳴る時刻と出どころ (#482)。予約の展開と同じ規則で shared が並べる。鳴らない予定は空
     var ringTimes: [RingTimeDTO] = []
+    /// 鳴らない理由 (#315)。鳴る行は nil で、muted と必ず一致する
+    var silenceReason: SilenceReason? = nil
 
     /// 行のスイッチを押せなくする (Android の `AgendaItem.switchLocked` と同じ規則)。
     /// ON で戻る先が鳴らない時だけ押せなくする。ON で通知に戻る行は、今 OFF でも入れられるように残す
@@ -781,6 +783,62 @@ func resolvedActionsMuted(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: Ev
         action == EventAction.mute.rawValue || (muteAll && action == EventAction.alarm.rawValue)
     }
     return silenced(actions.start) && (actions.reminder.map(silenced) ?? true)
+}
+
+/// 予定一覧の鳴らない行の理由 (#315)。名前と強さの順は shared の SilenceReason と同じ
+enum SilenceReason: String, CaseIterable, Hashable {
+    case calendarOff = "CALENDAR_OFF"
+    case accountOff = "ACCOUNT_OFF"
+    case allDayOff = "ALL_DAY_OFF"
+    case eventOff = "EVENT_OFF"
+    case invite = "INVITE"
+    case eventType = "EVENT_TYPE"
+    case freeTime = "FREE_TIME"
+    case titleCode = "TITLE_CODE"
+    case calendarActionOff = "CALENDAR_ACTION_OFF"
+    case muteAll = "MUTE_ALL"
+
+    /// 行の下の段に出す文。nil の種類は行に出さない
+    var line: String? {
+        switch self {
+        case .calendarOff: return String(localized: "カレンダーが鳴らさない設定")
+        case .accountOff: return String(localized: "アカウントが鳴らさない設定")
+        case .allDayOff: return String(localized: "終日の予定は鳴らさない設定")
+        case .eventOff: return String(localized: "この予定は鳴らさない")
+        case .invite: return String(localized: "招待の返事で対象外")
+        case .eventType: return String(localized: "予定の種類で対象外")
+        case .freeTime: return String(localized: "「予定なし」の予定は対象外")
+        case .titleCode: return String(localized: "タイトルコードで鳴らさない")
+        case .calendarActionOff: return String(localized: "カレンダーの鳴らし方が「鳴らさない」")
+        // WHY: 画面の上の帯が同じ事を知らせる (#315 の持ち主の決定。Android の silenceReasonLine と同じ)
+        case .muteAll: return nil
+        }
+    }
+}
+
+/// shared `AlarmExpander.silenceReason` と同じ手順。鳴るなら nil
+func silenceReason(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?, _ codes: TitleCodeSettings,
+                   invite: InviteFilter, types: EventTypeFilter, importReminders: Bool, muteAll: Bool,
+                   accountOff: Bool, follow: Bool = false) -> SilenceReason? {
+    if !rule.enabled { return .calendarOff }
+    if accountOff { return .accountOff }
+    if ev.allDay && rule.allDayMinutes < 0 { return .allDayOff }
+    if ov?.action == EventAction.mute.rawValue { return .eventOff }
+    if !passesEventFilters(ev, ov, invite, types) {
+        if !invite.allows(ev.inviteStatus) { return .invite }
+        var free = types
+        free.free = true
+        return free.allows(ev) ? .freeTime : .eventType
+    }
+    func silent(_ codes: TitleCodeSettings, muteAll: Bool) -> Bool {
+        resolvedActionsMuted(ev, rule, ov, codes, importReminders: importReminders, muteAll: muteAll, follow: follow)
+    }
+    if !silent(codes, muteAll: muteAll) { return nil }
+    if !silent(codes, muteAll: false) { return .muteAll }
+    // NOTE: 「鳴らす」の言葉は残す。消すと、鳴る側に上げた予定がカレンダーの既定へ戻り、理由を取り違える
+    var withoutNever = codes
+    withoutNever.neverCodes = []
+    return silent(withoutNever, muteAll: false) ? .calendarActionOff : .titleCode
 }
 
 /// 予定ごとの指定を外した時に、何も鳴らないか (shared `AlarmExpander.silencedWithoutOverride` と同じ)。

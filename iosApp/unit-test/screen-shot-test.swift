@@ -342,6 +342,23 @@ final class ScreenShotTests: XCTestCase {
         }
     }
 
+    /// 鳴らない行の下の段に出る理由 (#334)
+    func testSilenceReasonRows() async throws {
+        let start = Int64(Date().addingTimeInterval(3600).timeIntervalSince1970 * 1000)
+        let rows = VStack(spacing: 0) {
+            ForEach(SilenceReason.allCases, id: \.self) { reason in
+                let event = CalendarEventDTO(id: reason.rawValue, calendarId: "work", title: "定例ミーティング", startMillis: start, endMillis: start + 3_600_000, allDay: false)
+                EventRow(ev: DisplayEvent(event: event, calendarName: "仕事", calendarColor: 0, muted: true, effectiveMinutes: 0, silenceReason: reason),
+                         accent: AppPalette.amber.accent) { _ in }
+            }
+        }
+        .background(NightTheme.nightSurface)
+        .frame(maxHeight: .infinity, alignment: .top)
+        try await shoot("silence-reason-light", rows, width: 360, height: 760)
+        try await shoot("silence-reason-dark", rows, width: 360, height: 760, style: .dark)
+        try await shoot("silence-reason-large-text", rows.dynamicTypeSize(.accessibility2), width: 360, height: 2000)
+    }
+
     /// 下タブの4つを選んだ形と、いちばん下まで送った中身 (#353)
     func testTabBarOnEveryTab() async throws {
         for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
