@@ -7,7 +7,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 # なぜ: 複数ファイルで最上位の文を書けるのは main.swift だけ
 cp "$root/iosApp/logic-test/notify-ahead-main.swift" "$tmp/main.swift"
-swiftc -o "$tmp/notify-ahead-test" "$root/iosApp/iosApp/Models.swift" "$tmp/main.swift"
+swiftc -o "$tmp/notify-ahead-test" "$root/iosApp/iosApp/Models.swift" "$root/iosApp/iosApp/DateText.swift" "$tmp/main.swift"
 for zone in America/Los_Angeles Asia/Tokyo; do
   echo "== TZ=$zone (gregorian)"
   TZ="$zone" "$tmp/notify-ahead-test"
