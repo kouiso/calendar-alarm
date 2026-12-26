@@ -61,6 +61,8 @@ final class ScreenShotTests: XCTestCase {
             .environmentObject(ManualSync())
             .environmentObject(ToastCenter())
             .nightFont()
+            // WHY: アプリの根と同じテーマ色を渡さないと、押せる文字が実物と違う青で写る
+            .tint(AppPalette.byId(engine.store.state.themeId).accent)
         // NOTE: 場面 (scene) に属さない窓は iOS 26 では何も描かれない
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let shown = UIWindow(windowScene: scene)
@@ -613,8 +615,8 @@ final class ScreenShotTests: XCTestCase {
         for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
             try await shoot("board-alarms-\(suffix)", AlarmsView(), width: 360, height: 740, style: style)
             try await shoot("board-alarm-edit-\(suffix)", AlarmEditView(alarm: trash, isNew: false), width: 360, height: 740, style: style)
-            try await shoot("board-alarm-edit-end-\(suffix)", AlarmEditView(alarm: trash, isNew: false),
-                            width: 360, height: 740, style: style, scrolledToEnd: true)
+            // WHY: 送っても音とロックの行が写らなかったので、下まで入る高さで撮る
+            try await shoot("board-alarm-edit-whole-\(suffix)", AlarmEditView(alarm: trash, isNew: false), width: 360, height: 1100, style: style)
         }
     }
 
