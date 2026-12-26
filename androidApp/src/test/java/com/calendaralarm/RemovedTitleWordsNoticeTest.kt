@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.activity.ComponentDialog
 import androidx.activity.compose.setContent
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -34,6 +35,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 /** 消したタイトルコードの設定に言葉を登録していた人にだけ、1回だけ知らせる (#203) */
 @RunWith(RobolectricTestRunner::class)
@@ -151,6 +153,17 @@ class RemovedTitleWordsNoticeTest {
         waitUntil { nextShown }
         settle()
         assertFalse(noticeShown())
+    }
+
+    @Test
+    fun `読む前に戻るを押しても、知らせと言葉は残る`() {
+        save(always = "面接")
+        open()
+        waitUntil { noticeShown() }
+        (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertTrue(dialogText(), noticeShown())
+        assertEquals("面接", runBlocking { context.settingsDataStore.data.first() }[SettingsRepository.KEY_ALWAYS_CODES])
     }
 
     @Test

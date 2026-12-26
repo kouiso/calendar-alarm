@@ -16,43 +16,47 @@ struct AlarmsView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                HStack(spacing: 0) {
-                    NightPageTitle(title: Text("アラーム"))
-                    Button {
-                        editing = store.newAlarmDraft
-                        editingNew = true
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(palette.onAccent)
-                            .frame(width: 44, height: 44)
-                            .background(palette.accent, in: Circle())
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        NightPageTitle(title: Text("アラーム"))
+                        Button {
+                            editing = store.newAlarmDraft
+                            editingNew = true
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(palette.onAccent)
+                                .frame(width: 44, height: 44)
+                                .background(palette.accent, in: Circle())
+                        }
+                        .accessibilityLabel("アラーム追加")
+                        .padding(.top, 26).padding(.bottom, 8).padding(.trailing, 20)
                     }
-                    .accessibilityLabel("アラーム追加")
-                    .padding(.top, 26).padding(.bottom, 8).padding(.trailing, 20)
-                }
-                LazyVStack(spacing: 12) {
-                    if store.state.muteAll {
-                        MuteAllBanner {
-                            store.setMuteAll(false)
+                    LazyVStack(spacing: 12) {
+                        if store.state.muteAll {
+                            MuteAllBanner {
+                                store.setMuteAll(false)
+                            }
+                        }
+                        if let next = nextAlarmInstance {
+                            NextAlarmStrip(instance: next, accent: palette.accent)
+                        }
+                        let nowMillis = minuteNow
+                        ForEach(store.state.standaloneAlarms.sorted { ($0.hour, $0.minute) < ($1.hour, $1.minute) }) { a in
+                            alarmRow(a, nowMillis: nowMillis)
+                        }
+                        if store.state.standaloneAlarms.isEmpty {
+                            VStack(spacing: 12) {
+                                NightIconRings(systemImage: "alarm", ring: NightTheme.border, icon: NightTheme.muted)
+                                Text("アラームなし")
+                                    .font(NightTheme.font(15, weight: .medium))
+                                    .foregroundStyle(NightTheme.onNight)
+                            }
+                            .frame(maxWidth: .infinity).padding(.top, 80)
                         }
                     }
-                    if let next = nextAlarmInstance {
-                        NextAlarmStrip(instance: next, accent: palette.accent)
-                    }
-                    let nowMillis = minuteNow
-                    ForEach(store.state.standaloneAlarms.sorted { ($0.hour, $0.minute) < ($1.hour, $1.minute) }) { a in
-                        alarmRow(a, nowMillis: nowMillis)
-                    }
-                    if store.state.standaloneAlarms.isEmpty {
-                        VStack(spacing: 12) {
-                            Image(systemName: "alarm.slash").font(.system(size: 40)).foregroundStyle(NightTheme.muted)
-                            Text("アラームなし").foregroundStyle(NightTheme.muted)
-                        }
-                        .frame(maxWidth: .infinity).padding(.top, 80)
-                    }
+                    .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 16)
                 }
-                .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 16)
             }
             .background(NightTheme.nightBg)
             .onReceive(Self.minuteTimer) { clockTick = $0 }
@@ -98,6 +102,8 @@ struct AlarmsView: View {
                     }
                     rowStatus(a, muted: muted, nowMillis: nowMillis)
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(spacing: 2) {
                     Toggle("", isOn: Binding(get: { a.enabled }, set: { on in
@@ -235,7 +241,7 @@ struct NextAlarmStrip: View {
             .lineLimit(typeSize.isAccessibilitySize ? nil : DateText.is24Hour() ? 1 : 2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 18).padding(.vertical, 12)
-            .background(accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 20))
+            .background(NightTheme.soft(accent), in: RoundedRectangle(cornerRadius: 20))
     }
 
     static func text(_ instance: AlarmInstanceDTO, locale: Locale = .current) -> String {
@@ -303,6 +309,7 @@ struct AlarmEditView: View {
                 }
                 ToolbarItem(placement: .cancellationAction) {
                     Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel("閉じる")
                 }
             }
         }
@@ -501,7 +508,10 @@ struct Chip: View {
             Text(text).font(NightTheme.font(12))
             Button(action: onRemove) {
                 Image(systemName: "xmark.circle.fill").font(.system(size: 12))
+                    .contentShape(Rectangle().inset(by: -16))
             }
+            .accessibilityLabel("削除")
+            .accessibilityValue(text)
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
         .background(Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())

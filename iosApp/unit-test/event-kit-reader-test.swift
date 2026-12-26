@@ -42,4 +42,10 @@ final class EventKitReaderTests: XCTestCase {
         XCTAssertEqual(EventKitReader.originalStartMillis(midnight, allDay: false, zone: tokyo), 1_800_025_200_000)
         XCTAssertEqual(EventKitReader.originalStartMillis(midnight, allDay: true, zone: tokyo), 1_800_057_600_000)
     }
+
+    func testSeriesIdDropsThePartThatNamesOneOccurrence() {
+        XCTAssertEqual(EventKitReader.seriesExternalId("abc@google.com/RID=806000400"), "abc@google.com")
+        XCTAssertEqual(EventKitReader.seriesExternalId("abc@google.com"), "abc@google.com")
+        XCTAssertNil(EventKitReader.seriesExternalId(nil))
+    }
 }

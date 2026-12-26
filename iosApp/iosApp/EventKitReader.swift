@@ -62,13 +62,21 @@ final class EventKitReader {
     /// 繰り返しから外れた1回の、元の予定。
     /// WHY: 外れた回の eventIdentifier が元の予定と同じとは限らない。元の予定の回が読み取りの範囲に無い時は、外部の id で引く
     private func series(of detached: EKEvent, in calendar: EKCalendar, among found: [EKEvent]) -> EKEvent? {
-        guard let externalId = detached.calendarItemExternalIdentifier else { return nil }
+        guard let externalId = Self.seriesExternalId(detached.calendarItemExternalIdentifier) else { return nil }
         func isSeries(_ ev: EKEvent) -> Bool {
-            !ev.isDetached && ev.calendarItemExternalIdentifier == externalId
+            !ev.isDetached && Self.seriesExternalId(ev.calendarItemExternalIdentifier) == externalId
                 && ev.calendar?.calendarIdentifier == calendar.calendarIdentifier
         }
         return found.first(where: isSeries)
             ?? store.calendarItems(withExternalIdentifier: externalId).compactMap { $0 as? EKEvent }.first(where: isSeries)
+    }
+
+    /// 外部の id から、どの回かを表す後ろの部分を落とす。
+    /// WHY: 外れた回の id に「/RID=…」が付くと、元の予定の id と一致しない
+    static func seriesExternalId(_ id: String?) -> String? {
+        guard let id else { return nil }
+        guard let mark = id.range(of: "/RID=") else { return id }
+        return String(id[..<mark.lowerBound])
     }
 
     /// 外れる前の開始。元の予定の回の startMillis と同じ形にそろえる (終日は UTC 0時)

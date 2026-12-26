@@ -874,22 +874,22 @@
         }
       }
     },
-    "鳴らす言葉: %@": {
+    "鳴らす言葉: %@\nこの言葉で鳴っていた予定は、カレンダーを「鳴らさない」にしていると鳴らなくなります。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Words that rang: %@"
+            "value": "Words that rang: %@\nEvents with these words won't ring if their calendar is set to \"Don't ring\"."
           }
         }
       }
     },
-    "鳴らさない言葉: %@": {
+    "鳴らさない言葉: %@\nこの言葉で止めていた予定は、これから鳴ることがあります。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Words that didn't ring: %@"
+            "value": "Words that didn't ring: %@\nEvents with these words may now ring."
           }
         }
       }

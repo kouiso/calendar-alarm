@@ -53,6 +53,7 @@ import com.calendaralarm.ui.theme.NightCard
 import com.calendaralarm.ui.theme.NightIconButton
 import com.calendaralarm.ui.theme.NightPageTitle
 import com.calendaralarm.ui.theme.NightSwitch
+import com.calendaralarm.ui.theme.NightTokens
 import com.calendaralarm.ui.theme.NightType
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DayOfWeek
@@ -184,7 +185,7 @@ internal fun AddAlarmButton(onClick: () -> Unit) {
 @Composable
 internal fun NextAlarmStrip(triggerAtMillis: Long, title: String) {
     Surface(
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+        color = NightTokens.accentSoft,
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth().testTag(NEXT_ALARM_STRIP_TAG),
     ) {

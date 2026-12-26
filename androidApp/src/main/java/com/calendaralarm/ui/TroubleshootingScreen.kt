@@ -58,6 +58,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.calendaralarm.data.firstOrNullOnFailure
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.engine.AlarmService
@@ -72,8 +73,6 @@ import com.calendaralarm.ui.theme.NightSwitch
 import com.calendaralarm.ui.theme.NightTokens
 import com.calendaralarm.ui.theme.NightTopBar
 import com.calendaralarm.ui.theme.StatusColors
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -261,9 +260,7 @@ fun TroubleshootingScreen(repository: AlarmRepository, settings: SettingsReposit
     var showShare by remember { mutableStateOf(false) }
     val round = tick
     LaunchedEffect(round) {
-        val st = runCatching { settings.flow.first() }.getOrNull()
-        // WHY: 取り消しも runCatching に入って null になる。そのまま進むと、既定の値で点検した結果が一瞬出る
-        ensureActive()
+        val st = settings.flow.firstOrNullOnFailure()
         items = TroubleshootChecks.collect(
             context,
             vibrate = st?.vibrateWhileRinging ?: true,

@@ -188,6 +188,8 @@ struct RootView: View {
 
     /// 共有拡張経由で届いたメール本文。非nilで確認シートを表示する。
     @State private var mailImportText: String? = nil
+    /// 取り込みの確認が閉じ終わるまで true。閉じる途中に知らせを出すと、SwiftUI が知らせを捨てることがある
+    @State private var mailSheetShown = false
     @State private var sharedMail = SharedMailInbox()
 
     var body: some View {
@@ -257,7 +259,7 @@ struct RootView: View {
             .showsToast(toast, at: .top)
         }
         .removedTitleWordsAlert(
-            engine.alertingIds.isEmpty && mailImportText == nil ? store.state.removedTitleWords : nil
+            engine.alertingIds.isEmpty && mailImportText == nil && !mailSheetShown ? store.state.removedTitleWords : nil
         ) {
             store.clearRemovedTitleWords()
             Task { await askPermission() }
@@ -274,11 +276,13 @@ struct RootView: View {
             isPresented: Binding(
                 get: { mailImportText != nil },
                 set: { if !$0 { mailImportText = nil } },
-            )
+            ),
+            onDismiss: { mailSheetShown = false }
         ) {
             if let text = mailImportText {
                 MailImportSheet(rawText: text) { _ in mailImportText = nil }
                     .showsToast(toast)
+                    .onAppear { mailSheetShown = true }
             }
         }
     }
@@ -464,7 +468,7 @@ private struct NightTab: View {
                     .frame(width: NightTabBarMetrics.icon, height: NightTabBarMetrics.icon)
                     .foregroundStyle(isSelected ? accent : NightTheme.muted)
                     .frame(width: NightTabBarMetrics.indicator.width, height: NightTabBarMetrics.indicator.height)
-                    .background(isSelected ? accent.opacity(0.15) : .clear, in: Capsule())
+                    .background(isSelected ? NightTheme.soft(accent) : .clear, in: Capsule())
                 Text(label)
                     .font(NightTheme.font(NightTabBarMetrics.label, weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(isSelected ? NightTheme.onNight : NightTheme.muted)

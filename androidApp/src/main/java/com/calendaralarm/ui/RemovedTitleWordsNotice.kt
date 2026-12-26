@@ -41,7 +41,8 @@ internal fun RemovedTitleWordsGate(settings: SettingsRepository, waits: Boolean,
 @Composable
 internal fun RemovedTitleWordsDialog(words: SettingsRepository.RemovedTitleWords, onClose: () -> Unit) {
     AlertDialog(
-        onDismissRequest = onClose,
+        // WHY: 一度しか出さない知らせなので、外側を触った時や戻るでは閉じない。読む前に言葉が消えてしまう
+        onDismissRequest = {},
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.common_close)) } },
         title = { Text(stringResource(R.string.title_words_removed_title)) },
         text = {

@@ -75,14 +75,13 @@ class AlarmEditTimePickerTest {
 
         useHours("24")
         DateTimeText.refresh(app)
-        compose.waitForIdle()
-        assertEquals("AM が残る", 0, count("AM"))
+        // NOTE: 設定の反映は次の描き直しで届く。混んでいると waitForIdle の直後にはまだ届いていない
+        compose.waitUntil("AM が残る", timeoutMillis = 5_000) { count("AM") == 0 }
         assertTrue("19時のまま", count("19") >= 1)
 
         useHours("12")
         DateTimeText.refresh(app)
-        compose.waitForIdle()
-        assertTrue("AM が戻らない", count("AM") >= 1)
+        compose.waitUntil("AM が戻らない", timeoutMillis = 5_000) { count("AM") >= 1 }
         assertTrue("7時のまま", count("07") >= 1)
     }
 }

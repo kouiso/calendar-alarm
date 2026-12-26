@@ -142,6 +142,12 @@ object RingingOverlay {
         // WHY: 既定のままだと窓がナビゲーションバーの上で終わり、下の端に別のアプリの画面が帯で見える (#337)。
         //      中身がバーに潜らないよう避けるのは buildView の余白が受け持つ
         if (android.os.Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
+        // WHY: 既定のままだと窓が画面の切り欠きを避け、上の端にも同じ帯が残りうる
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        } else if (android.os.Build.VERSION.SDK_INT >= 28) {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
     }
 
     /**

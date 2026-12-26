@@ -399,7 +399,7 @@ internal fun NextAlarmBanner(
     Column(
         Modifier.fillMaxWidth()
             .clip(NightShapes.hero)
-            .background(accent.copy(alpha = 0.15f))
+            .background(NightTokens.accentSoft)
             .nightHeroRings(NightTokens.accentRing)
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -682,7 +682,7 @@ internal fun EventRow(
                     if (!item.muted && item.minutesBefore > 0 && appOffsetUsed) {
                         Box(
                             Modifier.background(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                NightTokens.accentSoft,
                                 androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
                             ).padding(horizontal = 8.dp, vertical = 3.dp),
                         ) {

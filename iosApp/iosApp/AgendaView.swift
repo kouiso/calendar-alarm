@@ -548,6 +548,9 @@ struct EventRow: View {
                         .lineLimit(1)
                 }
             }
+            // 行を押すと詳細が開く事を、読み上げでも伝える
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
             Spacer()
             if ev.muted {
                 if onToggle == nil {

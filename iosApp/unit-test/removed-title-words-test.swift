@@ -24,24 +24,24 @@ final class RemovedTitleWordsTests: XCTestCase {
         """#
 
     func testWordsInAnOldStoreAreReadAndOtherSettingsSurvive() throws {
-        let store = try store(saved: old)
-        XCTAssertEqual(store.state.removedTitleWords, RemovedTitleWords(alwaysCodes: ["面接", "-w"], neverCodes: ["ランチ"]))
-        XCTAssertEqual(store.state.defaultSnoozeMinutes, 5)
+        let loaded = try store(saved: old)
+        XCTAssertEqual(loaded.state.removedTitleWords, RemovedTitleWords(alwaysCodes: ["面接", "-w"], neverCodes: ["ランチ"]))
+        XCTAssertEqual(loaded.state.defaultSnoozeMinutes, 5)
     }
 
     func testWordsStayUntilTheNoticeIsClosed() throws {
-        let store = try store(saved: old)
-        store.setThemeId("ocean")
-        XCTAssertTrue(store.flush())
-        XCTAssertEqual(Store(fileURL: storeURL).state.removedTitleWords, store.state.removedTitleWords)
-        XCTAssertNotNil(store.state.removedTitleWords)
+        let loaded = try store(saved: old)
+        loaded.setThemeId("ocean")
+        XCTAssertTrue(loaded.flush())
+        XCTAssertEqual(Store(fileURL: storeURL).state.removedTitleWords, loaded.state.removedTitleWords)
+        XCTAssertNotNil(loaded.state.removedTitleWords)
     }
 
     func testClosingTheNoticeRemovesTheWordsForGood() throws {
-        let store = try store(saved: old)
-        store.clearRemovedTitleWords()
-        XCTAssertTrue(store.flush())
-        XCTAssertNil(store.state.removedTitleWords)
+        let loaded = try store(saved: old)
+        loaded.clearRemovedTitleWords()
+        XCTAssertTrue(loaded.flush())
+        XCTAssertNil(loaded.state.removedTitleWords)
         let reopened = Store(fileURL: storeURL)
         XCTAssertNil(reopened.state.removedTitleWords)
         XCTAssertEqual(reopened.state.defaultSnoozeMinutes, 5)
@@ -59,16 +59,18 @@ final class RemovedTitleWordsTests: XCTestCase {
     }
 
     func testUnreadableWordsDoNotLoseTheRestOfTheStore() throws {
-        let store = try store(saved: #"{"defaultSnoozeMinutes":5,"titleCodes":"broken"}"#)
-        XCTAssertNil(store.state.removedTitleWords)
-        XCTAssertEqual(store.state.defaultSnoozeMinutes, 5)
+        let loaded = try store(saved: #"{"defaultSnoozeMinutes":5,"titleCodes":"broken"}"#)
+        XCTAssertNil(loaded.state.removedTitleWords)
+        XCTAssertEqual(loaded.state.defaultSnoozeMinutes, 5)
     }
 
     func testMessageListsOnlyTheKindsThatHadWords() {
         XCTAssertEqual(RemovedTitleWords(alwaysCodes: ["面接", "-w"], neverCodes: ["ランチ"]).message, """
             Words that rang: 面接 / -w
+            Events with these words won't ring if their calendar is set to "Don't ring".
 
             Words that didn't ring: ランチ
+            Events with these words may now ring.
 
             These words no longer change how events ring. From now on, events ring as set for each calendar.
             """)

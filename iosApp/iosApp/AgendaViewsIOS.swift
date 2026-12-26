@@ -98,6 +98,8 @@ struct MonthGridView: View {
                             }
                             .frame(maxWidth: .infinity).frame(height: 40)
                             .contentShape(Rectangle())
+                            .accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(.isButton)
                             .onTapGesture { focusDate = date }
                         }
                     }
@@ -168,6 +170,8 @@ struct ThreeDayColumnsView: View {
                         .padding(.horizontal, 9).padding(.vertical, 8)
                         .background(calendarColor(ev).opacity(0.16),
                                     in: RoundedRectangle(cornerRadius: 12))
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isButton)
                         .onTapGesture { onSelect(ev) }
                     }
                 }
@@ -202,13 +206,15 @@ struct DayTimelineViewIOS: View {
 
         VStack(spacing: 8) {
             if !allDay.isEmpty {
-                HStack(spacing: 6) {
+                _FlowLayout(spacing: 6) {
                     ForEach(allDay) { ev in
                         Text(ev.event.title)
                             .font(NightTheme.font(12))
                             .padding(6)
                             .background(calendarColor(ev).opacity(0.2),
                                         in: RoundedRectangle(cornerRadius: 8))
+                            .accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(.isButton)
                             .onTapGesture { onSelect(ev) }
                     }
                 }
@@ -254,6 +260,8 @@ struct DayTimelineViewIOS: View {
                                 in: RoundedRectangle(cornerRadius: 10))
                     .offset(y: hourH * CGFloat(startMin / 60))
                     .padding(.leading, axisWidth + 10).padding(.trailing, 2)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isButton)
                     .onTapGesture { onSelect(ev) }
                 }
                 // 今の時刻の線 (#51 PR3)。予定のブロックより上に描く。今日を見ている時だけ。

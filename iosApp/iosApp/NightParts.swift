@@ -9,6 +9,12 @@ extension NightTheme {
     static let hair = Color(UIColor { trait in
         trait.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.06) : UIColor(Color(hex: 0x14171F)).withAlphaComponent(0.07)
     })
+    /// --acs: テーマ色の薄い塗り
+    static func soft(_ accent: Color) -> Color {
+        Color(UIColor { trait in
+            UIColor(accent).resolvedColor(with: trait).withAlphaComponent(trait.userInterfaceStyle == .dark ? 0.15 : 0.10)
+        })
+    }
 }
 
 extension AppPalette {
@@ -125,8 +131,8 @@ struct NightDayCircle: View {
                 .padding(4)
                 .frame(minWidth: 36, minHeight: 36)
                 .background(selected ? palette.accent : NightTheme.raised, in: Capsule())
-                // NOTE: 丸の間は6なので、隣と重ならない所まで押せる所を広げる
-                .contentShape(Rectangle().inset(by: -3))
+                // NOTE: 見た目は36のまま、押せる所を44にする
+                .contentShape(Rectangle().inset(by: -4))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -237,7 +243,7 @@ private struct NightHeroSurface: ViewModifier {
             .padding(.horizontal, 18).padding(.vertical, 14)
             .background {
                 ZStack {
-                    accent.opacity(dark ? 0.15 : 0.10)
+                    NightTheme.soft(accent)
                     NightHeroRings(color: accent.opacity(dark ? 0.30 : 0.26))
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 22))

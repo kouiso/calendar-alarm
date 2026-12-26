@@ -5,6 +5,7 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
 import android.view.View
+import android.view.WindowManager
 import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.TextView
@@ -467,6 +468,8 @@ class RingingOverlayMatchesScreenTest {
     /** 既定のままだと窓がナビゲーションバーの上で終わり、下の端に別のアプリの画面が見える (#337) */
     @Test
     fun `窓は端末のバーの裏まで広がる`() {
-        assertEquals(0, RingingOverlay.windowParams().fitInsetsTypes)
+        val params = RingingOverlay.windowParams()
+        assertEquals(0, params.fitInsetsTypes)
+        assertEquals(WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS, params.layoutInDisplayCutoutMode)
     }
 }

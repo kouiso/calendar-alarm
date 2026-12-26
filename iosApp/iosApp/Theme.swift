@@ -111,7 +111,8 @@ struct NightSegment: View {
                             in: RoundedRectangle(cornerRadius: 12)
                         )
                         .foregroundStyle(selected == i ? NightTheme.onNight : NightTheme.muted)
-                        .contentShape(Rectangle())
+                        // NOTE: 見た目は40のまま、押せる所を44にする
+                        .contentShape(Rectangle().inset(by: -2))
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected == i ? .isSelected : [])

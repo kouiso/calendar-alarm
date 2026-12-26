@@ -89,6 +89,10 @@ object NightTokens {
     val scrim: Color
         @Composable get() = if (isNightDark()) Color(0xA3030407) else Color(0x7514171F)
 
+    /** --acs: テーマ色の薄い塗り */
+    val accentSoft: Color
+        @Composable get() = MaterialTheme.colorScheme.primary.copy(alpha = if (isNightDark()) 0.15f else 0.10f)
+
     /** --acl */
     val accentRing: Color
         @Composable get() = MaterialTheme.colorScheme.primary.copy(alpha = if (isNightDark()) 0.30f else 0.26f)
