@@ -209,7 +209,7 @@ class WeatherApi(
 
         /**
          * WMO weather code → 種類。shared には文字リソースが無いので、画面の文言は持たずに種類だけ返し、
-         * Android は [WeatherKind] から文字リソースを引く (ja/en)。コードと種類の対応はここ1箇所に置く。
+         * Android は文字リソース、iOS は文字の表を [WeatherKind] から引く (ja/en)。コードと種類の対応はここ1箇所に置く。
          */
         fun kindOf(code: Int): WeatherKind = when (code) {
             0 -> WeatherKind.CLEAR
@@ -229,34 +229,10 @@ class WeatherApi(
             96, 99 -> WeatherKind.THUNDERSTORM_HAIL
             else -> WeatherKind.UNKNOWN
         }
-
-        /**
-         * WMO weather code → 日本語の表示名。iOS (SharedKitBridge が呼ぶ。多言語化は #296) と、
-         * まだ [kindOf] へ移っていない Android の画面 (AgendaScreen・RingingActivity) 用に残す。
-         * Android で新しく文言を出す時はこれを使わず [kindOf] から文字リソースを引く。
-         */
-        fun describe(code: Int): String = when (kindOf(code)) {
-            WeatherKind.CLEAR -> "快晴"
-            WeatherKind.MAINLY_CLEAR -> "晴れ"
-            WeatherKind.PARTLY_CLOUDY -> "一部曇り"
-            WeatherKind.OVERCAST -> "曇り"
-            WeatherKind.FOG -> "霧"
-            WeatherKind.DRIZZLE -> "霧雨"
-            WeatherKind.FREEZING_DRIZZLE -> "着氷霧雨"
-            WeatherKind.RAIN -> "雨"
-            WeatherKind.FREEZING_RAIN -> "着氷雨"
-            WeatherKind.SNOW -> "雪"
-            WeatherKind.SNOW_GRAINS -> "雪粒"
-            WeatherKind.RAIN_SHOWERS -> "にわか雨"
-            WeatherKind.SNOW_SHOWERS -> "にわか雪"
-            WeatherKind.THUNDERSTORM -> "雷雨"
-            WeatherKind.THUNDERSTORM_HAIL -> "雹伴う雷雨"
-            WeatherKind.UNKNOWN -> "不明"
-        }
     }
 }
 
-/** WMO weather code の天気の種類。文言は持たない (Android は文字リソース、iOS は当面 [WeatherApi.describe])。 */
+/** WMO weather code の天気の種類。文言は持たない (Android は文字リソース、iOS は文字の表から引く)。 */
 enum class WeatherKind {
     CLEAR,
     MAINLY_CLEAR,

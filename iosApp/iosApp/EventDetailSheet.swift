@@ -7,6 +7,7 @@ struct EventDetailSheet: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var toast: ToastCenter
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     let display: DisplayEvent
     let weather: [WeatherService.Forecast]?
@@ -181,14 +182,22 @@ struct EventDetailSheet: View {
     /// 小さい天気カード: アイコン40 + 気温34 + 天気・降水 + 「地点・HH:mm の予報」 (#51 PR3)。
     /// HH:mm は予報を取った時刻 (日ごとの予報なので、予定の時刻の予報ではない)
     private func weatherCard(_ f: WeatherService.Forecast) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: WeatherService.icon(f.weatherCode))
-                .symbolRenderingMode(.multicolor)
-                .font(.system(size: 40))
-            Text("\(Int(f.tempMax))°")
-                .font(NightTheme.numFont(34, weight: .light))
+        // WHY: 大きい文字で絵と気温の右に並べると、残りの幅が1文字分になり、言葉が縦に割れる。下の段に置く (#296)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            HStack(spacing: 12) {
+                Image(systemName: WeatherService.icon(f.weatherCode))
+                    .symbolRenderingMode(.multicolor)
+                    .font(.system(size: 40))
+                    // WHY: 多色の雲は白で、明るい画面の白い札の上では見えない (#296)
+                    .shadow(color: .black.opacity(0.4), radius: 1)
+                Text("\(Int(f.tempMax))°")
+                    .font(NightTheme.numFont(34, weight: .light))
+            }
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
+                _FlowLayout(spacing: 8) {
                     Text(SharedDomain.weatherDescription(f.weatherCode))
                     Text("\(Int(f.tempMax))°/\(Int(f.tempMin))°")
                     if let p = f.precipitationProbability { Text("降水\(p)%") }
@@ -197,11 +206,14 @@ struct EventDetailSheet: View {
                 Text("\(ev.location)・\(weatherAt.map { DateText.string(.timePadded, $0) } ?? "--:--") の予報")
                     .font(NightTheme.font(11))
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    // NOTE: 地名が長い時は真ん中を省く。末尾を省くと、いつの予報かが消える
+                    .truncationMode(.middle)
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(NightTheme.nightSurface, in: RoundedRectangle(cornerRadius: 16))
     }
 

@@ -37,12 +37,4 @@ class WeatherKindTest {
         val reached = (0..99).map { WeatherApi.kindOf(it) }.toSet()
         assertEquals(WeatherKind.entries.toSet(), reached)
     }
-
-    @Test
-    fun `iOSが使う日本語の表示名は今までと同じ`() {
-        assertEquals("快晴", WeatherApi.describe(0))
-        assertEquals("晴れ", WeatherApi.describe(1))
-        assertEquals("雹伴う雷雨", WeatherApi.describe(99))
-        assertEquals("不明", WeatherApi.describe(4))
-    }
 }

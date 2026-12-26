@@ -214,11 +214,25 @@ final class ScreenShotTests: XCTestCase {
         _ = engine.store.upsertAlarm(StandaloneAlarmDTO(hour: 6, minute: 30, label: "起きる", repeatMode: "ONCE"))
         engine.store.addExtraReminderOffset(1530)
         let shown = events.map { DisplayEvent(event: $0, calendarName: "仕事", calendarColor: 0, muted: false, effectiveMinutes: 0) }
+        var trip = events[1]
+        trip.location = "東京都渋谷区神南1丁目"
+        let outing = DisplayEvent(event: trip, calendarName: "仕事", calendarColor: 0, muted: false, effectiveMinutes: 0)
+        let day = DateFormatter()
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.dateFormat = "yyyy-MM-dd"
+        func forecast(_ code: Int) -> [WeatherService.Forecast] {
+            [.init(date: day.string(from: noon), weatherCode: code, tempMax: 22, tempMin: 15, precipitationProbability: 70)]
+        }
         for (suffix, type) in [("normal", DynamicTypeSize.large), ("large-text", .accessibility2)] {
             try await shoot("date-agenda-\(suffix)", AgendaView().dynamicTypeSize(type), width: 360)
             try await shoot("date-alarms-\(suffix)", AlarmsView().dynamicTypeSize(type), width: 360)
             try await shoot(
                 "date-detail-\(suffix)", EventDetailSheet(display: shown[1], weather: nil, weatherAt: nil).dynamicTypeSize(type), width: 360)
+            for (word, code) in [("short", 61), ("long", 96)] {
+                try await shoot(
+                    "detail-weather-\(word)-\(suffix)",
+                    EventDetailSheet(display: outing, weather: forecast(code), weatherAt: noon).dynamicTypeSize(type), width: 360)
+            }
             try await shoot("date-timeline-\(suffix)", ScrollViewReader { proxy in
                 ScrollView {
                     DayTimelineViewIOS(date: noon, events: shown, calendarColor: { _ in .blue }, onSelect: { _ in }, pageScroll: proxy)

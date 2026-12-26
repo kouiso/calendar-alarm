@@ -3,11 +3,15 @@ import XCTest
 
 /// 英語の翻訳の表から [key] の訳を引く。Text に日本語のリテラルを置いても、表に無ければ英語の端末で日本語のまま出る。
 /// 引けなかった時は "__missing__" を返す
-private func english(_ key: String) throws -> String {
+private func english(_ key: String) throws -> String { try translated(key, language: "en") }
+
+private func japanese(_ key: String) throws -> String { try translated(key, language: "ja") }
+
+private func translated(_ key: String, language: String) throws -> String {
     let appBundle = Bundle(for: Engine.self)
-    let path = try XCTUnwrap(appBundle.path(forResource: "en", ofType: "lproj"), "英語の翻訳がアプリに入っていない")
-    let en = try XCTUnwrap(Bundle(path: path))
-    return en.localizedString(forKey: key, value: "__missing__", table: nil)
+    let path = try XCTUnwrap(appBundle.path(forResource: language, ofType: "lproj"), "\(language) の翻訳がアプリに入っていない")
+    let bundle = try XCTUnwrap(Bundle(path: path))
+    return bundle.localizedString(forKey: key, value: "__missing__", table: nil)
 }
 
 /// 鳴動画面の文言が英語でも出ること
@@ -25,6 +29,38 @@ final class RingingLocalizationTests: XCTestCase {
     func testSnoozeAndChipLabelsWithMinutesHaveEnglish() throws {
         XCTAssertEqual(String(format: try english("スヌーズ %lld分"), 10), "Snooze 10 min")
         XCTAssertEqual(String(format: try english("+%lld分"), 5), "+5 min")
+    }
+
+    func testEveryWeatherKindHasJapaneseAndEnglish() throws {
+        let words: [(code: Int, kind: String, ja: String, en: String)] = [
+            (0, "CLEAR", "快晴", "Clear"),
+            (1, "MAINLY_CLEAR", "晴れ", "Mostly clear"),
+            (2, "PARTLY_CLOUDY", "一部曇り", "Partly cloudy"),
+            (3, "OVERCAST", "曇り", "Overcast"),
+            (45, "FOG", "霧", "Fog"),
+            (51, "DRIZZLE", "霧雨", "Drizzle"),
+            (56, "FREEZING_DRIZZLE", "着氷霧雨", "Freezing drizzle"),
+            (61, "RAIN", "雨", "Rain"),
+            (66, "FREEZING_RAIN", "着氷雨", "Freezing rain"),
+            (71, "SNOW", "雪", "Snow"),
+            (77, "SNOW_GRAINS", "雪粒", "Snow grains"),
+            (80, "RAIN_SHOWERS", "にわか雨", "Rain showers"),
+            (85, "SNOW_SHOWERS", "にわか雪", "Snow showers"),
+            (95, "THUNDERSTORM", "雷雨", "Thunderstorm"),
+            (96, "THUNDERSTORM_HAIL", "雹伴う雷雨", "Thunderstorm with hail"),
+            (1234, "UNKNOWN", "不明", "Unknown"),
+        ]
+        for word in words {
+            let key = "weather-\(word.kind)"
+            XCTAssertEqual(try japanese(key), word.ja, key)
+            XCTAssertEqual(try english(key), word.en, key)
+            XCTAssertEqual(SharedDomain.weatherDescription(word.code), word.en, key)
+        }
+    }
+
+    func testWeatherCardLabelsHaveEnglish() throws {
+        XCTAssertEqual(String(format: try english("降水%lld%%"), 40), "Precip. 40%")
+        XCTAssertEqual(String(format: try english("%@・%@ の予報"), "Tokyo", "3:05 PM"), "Tokyo · forecast at 3:05 PM")
     }
 
     func testDefaultTitlesHaveEnglish() throws {
