@@ -499,17 +499,7 @@ struct EventRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            // WHY: 時刻の幅は数字と文字の大きさで変わる。行で題の左がそろうよう、一番長い時刻の幅を全部の行で取る
-            ZStack(alignment: .leading) {
-                ForEach([0, 44, 20 * 60 + 44, 22 * 60 + 44], id: \.self) { minute in
-                    Text(DateText.clock(minuteOfDay: minute, .timePadded)).hidden()
-                }
-                Text(Self.timeStr(ev.event))
-            }
-            .font(NightTheme.numFont(DateText.is24Hour() ? 20 : 16, weight: .medium))
-            .lineLimit(1)
-            .fixedSize()
-            .frame(minWidth: 52, alignment: .leading)
+            timeColumn
             Circle()
                 .fill(accent)
                 .frame(width: 8, height: 8)
@@ -569,6 +559,24 @@ struct EventRow: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+
+    /// 午前・午後のそれぞれで、時の桁数が1桁と2桁の時刻 (分)
+    private static let widestMinutes: [Int] = [0, 44, 1244, 1364]
+
+    // WHY: 時刻の幅は数字と文字の大きさで変わる。行で題の左がそろうよう、一番長い時刻の幅を全部の行で取る
+    private var timeColumn: some View {
+        let size: CGFloat = DateText.is24Hour() ? 20 : 16
+        return ZStack(alignment: .leading) {
+            ForEach(Self.widestMinutes, id: \.self) { minute in
+                Text(DateText.clock(minuteOfDay: minute, .timePadded)).hidden()
+            }
+            Text(Self.timeStr(ev.event))
+        }
+        .font(NightTheme.numFont(size, weight: .medium))
+        .lineLimit(1)
+        .fixedSize()
+        .frame(minWidth: 52, alignment: .leading)
     }
 
     static func timeStr(_ ev: CalendarEventDTO) -> String {
