@@ -10,7 +10,6 @@ import com.calendaralarm.shared.model.CalendarEvent
 import com.calendaralarm.shared.model.CalendarSource
 import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.shared.model.EventOverride
-import com.calendaralarm.shared.model.TitleCodeSettings
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
@@ -125,7 +124,7 @@ class FollowCalendarRemindersTest {
     fun `鳴る時刻の一覧は出どころ付きで時刻順に並び同じ時刻は1回`() {
         val ev = event(listOf(10, 30))
         val plan = AlarmExpander.planRings(
-            ev, AlarmRule(minutesBefore = 10), null, TitleCodeSettings(), listOf(60),
+            ev, AlarmRule(minutesBefore = 10), null, listOf(60),
             importEventReminders = true, defaultReminderMinutes = 0, zone = TZ,
         )
         val times = AlarmExpander.ringTimes(plan, muteAll = false)
@@ -140,7 +139,7 @@ class FollowCalendarRemindersTest {
     @Test
     fun `通知どおりで通知が無い予定の鳴る時刻は開始時刻で出どころはその旨`() {
         val plan = AlarmExpander.planRings(
-            event(), follow, null, TitleCodeSettings(), emptyList(),
+            event(), follow, null, emptyList(),
             importEventReminders = true, defaultReminderMinutes = 0, zone = TZ,
         )
         val times = AlarmExpander.ringTimes(plan, muteAll = false)
@@ -151,7 +150,7 @@ class FollowCalendarRemindersTest {
     @Test
     fun `鳴る時刻の一覧はすべてミュート中のアラームを出さない`() {
         val plan = AlarmExpander.planRings(
-            event(listOf(5)), follow, null, TitleCodeSettings(), emptyList(),
+            event(listOf(5)), follow, null, emptyList(),
             importEventReminders = true, defaultReminderMinutes = 0, zone = TZ,
         )
         assertTrue(AlarmExpander.ringTimes(plan, muteAll = true).isEmpty())
@@ -162,7 +161,7 @@ class FollowCalendarRemindersTest {
         val ev = event().copy(allDay = true, startMillis = Instant.parse("2026-10-08T00:00:00Z").toEpochMilliseconds())
         assertNull(
             AlarmExpander.planRings(
-                ev, follow.copy(allDayMinutes = -1), null, TitleCodeSettings(), emptyList(),
+                ev, follow.copy(allDayMinutes = -1), null, emptyList(),
                 importEventReminders = true, defaultReminderMinutes = 0, zone = TZ,
             ),
         )

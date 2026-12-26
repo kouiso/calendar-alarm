@@ -814,16 +814,6 @@
         }
       }
     },
-    "キャンセル": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cancel"
-          }
-        }
-      }
-    },
     "ストップウォッチ": {
       "localizations": {
         "en": {
@@ -874,22 +864,42 @@
         }
       }
     },
-    "タイトルコード": {
+    "「タイトルコード」の設定": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Title codes"
+            "value": "Your title codes"
           }
         }
       }
     },
-    "タイトルコードで鳴らさない": {
+    "鳴らす言葉: %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silenced by a title code"
+            "value": "Words that rang: %@"
+          }
+        }
+      }
+    },
+    "鳴らさない言葉: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Words that didn't ring: %@"
+          }
+        }
+      }
+    },
+    "この言葉での鳴らし分けは無くなりました。これからはカレンダーごとの設定のとおりに鳴ります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These words no longer change how events ring. From now on, events ring as set for each calendar."
           }
         }
       }
@@ -1050,16 +1060,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "List"
-          }
-        }
-      }
-    },
-    "両方": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Both"
           }
         }
       }
@@ -1240,16 +1240,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Usable formats: mp3, m4a, wav, aiff, caf and more. Long sounds play only the first 30 seconds or so."
-          }
-        }
-      }
-    },
-    "例: -w": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "e.g. -w"
           }
         }
       }
@@ -1644,16 +1634,6 @@
         }
       }
     },
-    "必ず鳴らすコード": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codes that always ring"
-          }
-        }
-      }
-    },
     "戻る": {
       "localizations": {
         "en": {
@@ -1986,16 +1966,6 @@
         }
       }
     },
-    "編集": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Edit"
-          }
-        }
-      }
-    },
     "聞く": {
       "localizations": {
         "en": {
@@ -2292,16 +2262,6 @@
         }
       }
     },
-    "通知分のみ": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reminders only"
-          }
-        }
-      }
-    },
     "週ごと": {
       "localizations": {
         "en": {
@@ -2318,16 +2278,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "First day of week"
-          }
-        }
-      }
-    },
-    "適用範囲": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Applies to"
           }
         }
       }
@@ -2358,16 +2308,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Start (YYYY-MM-DDTHH:mm)"
-          }
-        }
-      }
-    },
-    "開始のみ": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start only"
           }
         }
       }
@@ -2418,16 +2358,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Don't ring"
-          }
-        }
-      }
-    },
-    "鳴らさないコード": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codes that never ring"
           }
         }
       }

@@ -16,10 +16,10 @@ final class SilenceReasonTests: XCTestCase {
         return result?.blocked[ev.instanceKey]
     }
 
-    private func reason(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO = .init(), action: String? = nil, never: [String] = [],
+    private func reason(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO = .init(), action: String? = nil,
                         types: EventTypeFilter = .init(), muteAll: Bool = false, accountOff: Bool = false) -> SilenceReason? {
         let ov = action.map { EventOverrideDTO(action: $0, minutesBefore: nil, extraOffsets: nil) }
-        return silenceReason(ev, rule, ov, TitleCodeSettings(neverCodes: never), filtered: filtered(ev, ov, types),
+        return silenceReason(ev, rule, ov, filtered: filtered(ev, ov, types),
                              importReminders: true, muteAll: muteAll, accountOff: accountOff)
     }
 
@@ -35,14 +35,12 @@ final class SilenceReasonTests: XCTestCase {
         XCTAssertEqual(reason(event(invite: "DECLINED")), .invite)
         XCTAssertEqual(reason(event("誕生日", allDay: true)), .eventType)
         XCTAssertEqual(reason(event(availability: "FREE"), types: noFree), .freeTime)
-        XCTAssertEqual(reason(event("休み 会議"), never: ["休み"]), .titleCode)
         XCTAssertEqual(reason(event(), silentCalendar), .calendarActionOff)
         XCTAssertEqual(reason(event(), muteAll: true), .muteAll)
     }
 
     func testStrongerReasonWinsAndAlarmOverridePasses() {
         XCTAssertEqual(reason(event(invite: "DECLINED"), .init(enabled: false)), .calendarOff)
-        XCTAssertEqual(reason(event("休み 会議"), never: ["休み"], muteAll: true), .titleCode)
         XCTAssertNil(reason(event(invite: "DECLINED"), action: "ALARM"))
         XCTAssertNil(reason(event(), .init(startAction: "NOTIFY"), muteAll: true))
     }
@@ -50,23 +48,20 @@ final class SilenceReasonTests: XCTestCase {
     /// 理由の有無は、一覧の鳴る・鳴らないの判定と必ず一致する
     func testReasonMatchesMuted() {
         for invite in [nil, "ACCEPTED", "DECLINED"] {
-            for never in [[], ["休み"]] {
-                for action in [nil, "ALARM", "NOTIFY", "MUTE"] {
-                    for start in ["ALARM", "NOTIFY", "MUTE"] {
-                        for reminders in [[], [10]] {
-                            for muteAll in [false, true] {
-                                for follow in [false, true] {
-                                    let ev = event("休み 会議", invite: invite, reminders: reminders)
-                                    let rule = AlarmRuleDTO(startAction: start)
-                                    let ov = action.map { EventOverrideDTO(action: $0, minutesBefore: nil, extraOffsets: nil) }
-                                    let codes = TitleCodeSettings(neverCodes: never)
-                                    let blocked = filtered(ev, ov)
-                                    let muted = blocked != nil
-                                        || resolvedActionsMuted(ev, rule, ov, codes, importReminders: true, muteAll: muteAll, follow: follow)
-                                    let found = silenceReason(ev, rule, ov, codes, filtered: blocked, importReminders: true,
-                                                              muteAll: muteAll, accountOff: false, follow: follow)
-                                    XCTAssertEqual(found != nil, muted, "\(String(describing: invite)) \(never) \(String(describing: action)) \(start) \(reminders) \(muteAll) \(follow)")
-                                }
+            for action in [nil, "ALARM", "NOTIFY", "MUTE"] {
+                for start in ["ALARM", "NOTIFY", "MUTE"] {
+                    for reminders in [[], [10]] {
+                        for muteAll in [false, true] {
+                            for follow in [false, true] {
+                                let ev = event(invite: invite, reminders: reminders)
+                                let rule = AlarmRuleDTO(startAction: start)
+                                let ov = action.map { EventOverrideDTO(action: $0, minutesBefore: nil, extraOffsets: nil) }
+                                let blocked = filtered(ev, ov)
+                                let muted = blocked != nil
+                                    || resolvedActionsMuted(ev, rule, ov, importReminders: true, muteAll: muteAll, follow: follow)
+                                let found = silenceReason(ev, rule, ov, filtered: blocked, importReminders: true,
+                                                          muteAll: muteAll, accountOff: false, follow: follow)
+                                XCTAssertEqual(found != nil, muted, "\(String(describing: invite)) \(String(describing: action)) \(start) \(reminders) \(muteAll) \(follow)")
                             }
                         }
                     }
@@ -79,7 +74,7 @@ final class SilenceReasonTests: XCTestCase {
         XCTAssertEqual(SilenceReason.allCases.map(\.line), [
             "Calendar is set not to ring", "Account is set not to ring", "All-day events are set not to ring",
             "Turned off for this event", "Excluded by your invite response", "Excluded by event type",
-            "Excluded because it's marked free", "Silenced by a title code", "Calendar is set to \"Don't ring\"", nil,
+            "Excluded because it's marked free", "Calendar is set to \"Don't ring\"", nil,
         ])
     }
 }

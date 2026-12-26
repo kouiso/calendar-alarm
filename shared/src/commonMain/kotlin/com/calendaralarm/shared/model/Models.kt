@@ -18,27 +18,6 @@ enum class EventAction { ALARM, NOTIFY, MUTE }
 enum class InviteStatus { ACCEPTED, TENTATIVE, NEEDS_ACTION, DECLINED }
 
 /**
- * 予定タイトルコード (元アプリ仕様)。
- * タイトルに含まれるコードで鳴動を強制: always=必ずアラーム、never=鳴らさない。
- * 各最大15個。適用範囲は開始時刻とリマインダーで分けられる。
- */
-@Serializable
-data class TitleCodeSettings(
-    val alwaysCodes: List<String> = emptyList(),
-    val neverCodes: List<String> = emptyList(),
-    /** 開始時刻トリガにコードを適用するか。 */
-    val applyToStart: Boolean = true,
-    /** リマインダートリガにコードを適用するか。 */
-    val applyToReminders: Boolean = true,
-) {
-    fun alwaysMatch(title: String): Boolean =
-        alwaysCodes.any { it.isNotBlank() && title.contains(it, ignoreCase = true) }
-
-    fun neverMatch(title: String): Boolean =
-        neverCodes.any { it.isNotBlank() && title.contains(it, ignoreCase = true) }
-}
-
-/**
  * 招待予定のフィルタ (元アプリ仕様)。
  * 各ステータスを鳴らすかどうか。招待でない予定は常に対象。
  * 既定は元アプリと同じ「承諾した招待のみ」(Current Selection: Accepted Invitations)。
@@ -284,7 +263,7 @@ data class AlarmRule(
 /**
  * イベント個別の上書き設定。
  * action: null=既定に従う、MUTE=鳴らさない、NOTIFY=通知のみ、ALARM=必ず鳴らす。
- * タイトルコードよりユーザーの明示操作を優先する (イベント1個への指定が最も具体的)。
+ * カレンダーの既定よりユーザーの明示操作を優先する (イベント1個への指定が最も具体的)。
  */
 @Serializable
 data class EventOverride(

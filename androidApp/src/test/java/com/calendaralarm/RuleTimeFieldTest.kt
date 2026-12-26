@@ -76,6 +76,8 @@ class RuleTimeFieldTest {
 
     private fun openRule(hours: String) {
         Settings.System.putString(app.contentResolver, Settings.System.TIME_12_24, hours)
+        // WHY: 前に走った試験が見た 12/24 時間が残っていると、開いたまま設定を変えても変化にならず描き直されない
+        DateTimeText.refresh(app)
         runBlocking {
             settings.setNotificationRules(listOf(NotificationRuleSpec(name = "Work", startMinuteOfDay = 540, endMinuteOfDay = 1080)))
         }

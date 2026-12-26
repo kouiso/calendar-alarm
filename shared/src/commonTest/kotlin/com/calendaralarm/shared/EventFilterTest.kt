@@ -29,12 +29,10 @@ class SilencedWithoutOverrideTest {
 
     private fun silenced(
         rule: AlarmRule,
-        title: String = event.title,
-        codes: com.calendaralarm.shared.model.TitleCodeSettings = com.calendaralarm.shared.model.TitleCodeSettings(),
         types: EventTypeFilter = EventTypeFilter(),
         hasReminderTriggers: Boolean = false,
         muteAll: Boolean = false,
-    ) = AlarmExpander.silencedWithoutOverride(event.copy(title = title), rule, codes, InviteFilter(), types, hasReminderTriggers, muteAll)
+    ) = AlarmExpander.silencedWithoutOverride(event, rule, InviteFilter(), types, hasReminderTriggers, muteAll)
 
     @Test
     fun `すべてミュート中は、指定を外して戻る先がアラームなら鳴らない側、通知なら鳴る側`() {
@@ -70,7 +68,7 @@ class SilencedWithoutOverrideTest {
         val birthday = event.copy(googleEventType = "birthday")
         assertTrue(
             AlarmExpander.silencedWithoutOverride(
-                birthday, rule, com.calendaralarm.shared.model.TitleCodeSettings(), InviteFilter(), EventTypeFilter(), false,
+                birthday, rule, InviteFilter(), EventTypeFilter(), false,
             ),
         )
     }

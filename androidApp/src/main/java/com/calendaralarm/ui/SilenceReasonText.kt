@@ -15,7 +15,6 @@ internal fun silenceReasonLine(res: Resources, reason: SilenceReason): String? =
     SilenceReason.INVITE -> res.getString(R.string.silence_reason_invite)
     SilenceReason.EVENT_TYPE -> res.getString(R.string.silence_reason_event_type)
     SilenceReason.FREE_TIME -> res.getString(R.string.silence_reason_free_time)
-    SilenceReason.TITLE_CODE -> res.getString(R.string.silence_reason_title_code)
     SilenceReason.CALENDAR_ACTION_OFF -> res.getString(R.string.silence_reason_calendar_action_off)
     // WHY: 画面の上の帯が同じ事を知らせる (#315 の持ち主の決定)
     SilenceReason.MUTE_ALL -> null

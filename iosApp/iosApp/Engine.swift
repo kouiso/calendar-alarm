@@ -547,7 +547,6 @@ final class Engine: ObservableObject {
             standaloneDays: horizonDays,
             defaultStartAction: s.defaultStartAction,
             defaultReminderAction: s.defaultReminderAction,
-            titleCodes: s.titleCodes,
             inviteFilter: s.inviteFilter,
             eventTypeFilter: s.eventTypeFilter,
             importEventReminders: s.importEventReminders,

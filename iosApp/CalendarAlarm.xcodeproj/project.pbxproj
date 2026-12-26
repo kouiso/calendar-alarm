@@ -78,6 +78,7 @@
 		8F780525F00F3096C5364349 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE03925928578DE0F3DE47BB /* ShareViewController.swift */; };
 		94273BBCFE59C817C0255177 /* preset_beep.caf in Resources */ = {isa = PBXBuildFile; fileRef = BB616EF89213098FB6D00332 /* preset_beep.caf */; };
 		95C5226BC1A6DFEDB19A8904 /* invite-default-migration-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5278F07C10319A652C3E40B6 /* invite-default-migration-test.swift */; };
+		A0049FDB9BCB17A18F3C46B9 /* removed-title-words-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79EC7F208CFEE1597C76271E /* removed-title-words-test.swift */; };
 		966320DEE11E9E181F326ACE /* engine-snooze-minutes-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AC8EE707421AED144DFAD38 /* engine-snooze-minutes-test.swift */; };
 		9C344CBDC2CF3887BCBC5775 /* weather-forecast-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9B43BAA08286BC866F901A9 /* weather-forecast-test.swift */; };
 		9CAAB560D487FB98F3F2D823 /* theme-palette-selection-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE9C91ADDBA51011EEE5F61C /* theme-palette-selection-test.swift */; };
@@ -95,7 +96,6 @@
 		B35722F57D8E88FD64454F34 /* PermissionAsker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D9FE2D91349946227BD8E55 /* PermissionAsker.swift */; };
 		B419682EEBC47B0FA0D3144C /* AgendaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66A4F7800854676434D761F4 /* AgendaView.swift */; };
 		A13CDA8EC997F93B766A24F2 /* SyncFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EC76156636039DC2CCBC392 /* SyncFeedback.swift */; };
-		BD5D619B846CB9BA9C171212 /* TitleCodesSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A3A04452A7A85976807934D /* TitleCodesSheet.swift */; };
 		C81DC1220A1AA99DF92EE408 /* TimerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F9E4A9E5713FBCAE6C31A3 /* TimerView.swift */; };
 		C85633A926A38048ACF31244 /* WeatherBackdropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E77D9C74BAD6E368F79E4264 /* WeatherBackdropView.swift */; };
 		CF7209FAFAEB823818071B9D /* event-kit-reader-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CE848018BA8342DB2A1249B /* event-kit-reader-test.swift */; };
@@ -186,6 +186,7 @@
 		4F470A49A1B03919D9490580 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		50FCC0EC20B53411569D038F /* NightToggleStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightToggleStyle.swift; sourceTree = "<group>"; };
 		5278F07C10319A652C3E40B6 /* invite-default-migration-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "invite-default-migration-test.swift"; sourceTree = "<group>"; };
+		79EC7F208CFEE1597C76271E /* removed-title-words-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "removed-title-words-test.swift"; sourceTree = "<group>"; };
 		6314AE2E5588D2541B98964B /* screen-shot-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "screen-shot-test.swift"; sourceTree = "<group>"; };
 		64370CDCC54B81F0CD76CFAC /* outfit_medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = outfit_medium.ttf; sourceTree = "<group>"; };
 		66A4F7800854676434D761F4 /* AgendaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgendaView.swift; sourceTree = "<group>"; };
@@ -198,7 +199,6 @@
 		70278C1DA89E0C3594F39E2A /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		718CE6D806B5B18E35707156 /* AlarmStopIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmStopIntent.swift; sourceTree = "<group>"; };
 		7384BC516B1FE4FB2F672E67 /* WeatherService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherService.swift; sourceTree = "<group>"; };
-		7A3A04452A7A85976807934D /* TitleCodesSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleCodesSheet.swift; sourceTree = "<group>"; };
 		83912759CB85B62143B2AAB1 /* engine-override-carry-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "engine-override-carry-test.swift"; sourceTree = "<group>"; };
 		8688F25F9579677C2080FB0E /* RingingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RingingView.swift; sourceTree = "<group>"; };
 		8AB501A24631D260182EFEC1 /* ring-status-summary-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ring-status-summary-test.swift"; sourceTree = "<group>"; };
@@ -307,6 +307,7 @@
 				1CE848018BA8342DB2A1249B /* event-kit-reader-test.swift */,
 				078F9CBCFA341BB85CA4AD40 /* follow-calendar-reminders-test.swift */,
 				5278F07C10319A652C3E40B6 /* invite-default-migration-test.swift */,
+				79EC7F208CFEE1597C76271E /* removed-title-words-test.swift */,
 				C705954A5DE07B4702ABE926 /* next-event-settings-test.swift */,
 				8F79430D8F7A26E16D219C72 /* next-ring-day-test.swift */,
 				F68A82880BE8BF6719CAC855 /* night-toggle-style-test.swift */,
@@ -407,7 +408,6 @@
 				F4F8642EDA4CA9194F126132 /* Store.swift */,
 				C59894E1200D6FB530B33BED /* Theme.swift */,
 				A7F9E4A9E5713FBCAE6C31A3 /* TimerView.swift */,
-				7A3A04452A7A85976807934D /* TitleCodesSheet.swift */,
 				E77D9C74BAD6E368F79E4264 /* WeatherBackdropView.swift */,
 				7384BC516B1FE4FB2F672E67 /* WeatherService.swift */,
 				292CEE1BCE2BA19DFEAD3CBA /* Fonts */,
@@ -685,6 +685,7 @@
 				CF7209FAFAEB823818071B9D /* event-kit-reader-test.swift in Sources */,
 				67D727399541DA5E179B3D93 /* follow-calendar-reminders-test.swift in Sources */,
 				95C5226BC1A6DFEDB19A8904 /* invite-default-migration-test.swift in Sources */,
+				A0049FDB9BCB17A18F3C46B9 /* removed-title-words-test.swift in Sources */,
 				34F77FE82785A6CFE029DCE7 /* next-event-settings-test.swift in Sources */,
 				51EC23CB1C6C8E71D1996C90 /* next-ring-day-test.swift in Sources */,
 				40A5AD81BB21004E044AE5EB /* night-toggle-style-test.swift in Sources */,
@@ -755,7 +756,6 @@
 				A793851C3CD7E4B1FDBE5794 /* Store.swift in Sources */,
 				70C15B080DE1D75F672A4741 /* Theme.swift in Sources */,
 				C81DC1220A1AA99DF92EE408 /* TimerView.swift in Sources */,
-				BD5D619B846CB9BA9C171212 /* TitleCodesSheet.swift in Sources */,
 				C85633A926A38048ACF31244 /* WeatherBackdropView.swift in Sources */,
 				78335F051083F14CA2C916EE /* WeatherService.swift in Sources */,
 				29D3D7F4A3ABEDB81064D524 /* next-ring-day.swift in Sources */,

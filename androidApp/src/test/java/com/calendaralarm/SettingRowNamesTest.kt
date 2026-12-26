@@ -50,9 +50,9 @@ class SettingRowNamesTest {
     }
 
     @Test
-    fun `テーマ・タイトルコード・招待・スヌーズの選択肢・鳴動ログに名前がある`() =
+    fun `テーマ・招待・スヌーズの選択肢・鳴動ログに名前がある`() =
         assertSettingsScreenNames(
-            listOf("テーマ", "タイトルコード", "どの返事の招待を鳴らすか", "鳴動画面で選べるスヌーズ", "鳴動ログ"),
+            listOf("テーマ", "どの返事の招待を鳴らすか", "鳴動画面で選べるスヌーズ", "鳴動ログ"),
         )
 
     @Test
@@ -60,7 +60,7 @@ class SettingRowNamesTest {
     fun `英語の端末では名前が英語で出る`() =
         assertSettingsScreenNames(
             listOf(
-                "Theme", "Title codes", "Which invitations ring, by your reply",
+                "Theme", "Which invitations ring, by your reply",
                 "Snooze choices on the ringing screen", "Alarm log",
             ),
         )

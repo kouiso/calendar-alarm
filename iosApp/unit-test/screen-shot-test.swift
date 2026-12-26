@@ -329,7 +329,7 @@ final class ScreenShotTests: XCTestCase {
             }
             let overSheet = ToastCenter(visible: .seconds(60))
             overSheet.show("取り込み直しました。変更はありません。")
-            try await shoot("toast-over-sheet-\(suffix)", TitleCodesSheet().showsToast(overSheet), width: 320, style: style)
+            try await shoot("toast-over-sheet-\(suffix)", ExtraReminderSheet(existing: [], palette: .amber, onAdd: { _ in }).showsToast(overSheet), width: 320, style: style)
             for (size, type) in [("normal", DynamicTypeSize.large), ("large-text", .accessibility2)] {
                 // NOTE: 高さは、半分の高さで出るシートに合わせる
                 try await shoot(

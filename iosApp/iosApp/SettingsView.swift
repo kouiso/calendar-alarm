@@ -20,7 +20,6 @@ struct SettingsView: View {
     @State private var clockTick = Date()
     private static let minuteTimer = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
     @State private var showImportHelp = false
-    @State private var showCodes = false
     @State private var photoItem: PhotosPickerItem? = nil
     @State private var weatherLocDraft = ""
     @State private var showExtraReminderSheet = false
@@ -311,21 +310,10 @@ struct SettingsView: View {
                         weatherLocDraft = store.state.weatherLocation
                     }
 
-                    // 予定ルールカード (既定アクション/タイトルコード/招待フィルタ/リマインダー取込)
+                    // 予定ルールカード (既定アクション/招待フィルタ/リマインダー取込)
                     Card {
                         VStack(spacing: 14) {
                             DefaultActionRows()
-                            // タイトルコード
-                            IconRow("tag.fill") {
-                                let tc = store.state.titleCodes
-                                Text("タイトルコード").font(NightTheme.font(13)).foregroundStyle(.secondary)
-                                Spacer()
-                                Text(tc.alwaysCodes.isEmpty && tc.neverCodes.isEmpty
-                                     ? "—" : "○\(tc.alwaysCodes.count) ×\(tc.neverCodes.count)")
-                                    .font(NightTheme.font(13)).foregroundStyle(.secondary)
-                                Button("編集") { showCodes = true }
-                                    .font(NightTheme.font(13)).foregroundStyle(NightTheme.indigo)
-                            }
                             // 招待予定フィルタ (複数選択)
                             IconRow("person.2.fill") {
                                 let f = store.state.inviteFilter
@@ -503,9 +491,6 @@ struct SettingsView: View {
                 .padding()
             }
             .background(Color(uiColor: .systemGroupedBackground))
-            .sheet(isPresented: $showCodes) {
-                TitleCodesSheet().showsToast(toast)
-            }
             .alert("取り込みについて", isPresented: $showImportHelp) {
                 Button("OK") {}
             } message: {

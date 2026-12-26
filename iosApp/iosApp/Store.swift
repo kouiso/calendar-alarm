@@ -16,7 +16,8 @@ final class Store: ObservableObject {
         var weatherEnabled: Bool = true
         var defaultStartAction: String = EventAction.alarm.rawValue
         var defaultReminderAction: String = EventAction.alarm.rawValue
-        var titleCodes: TitleCodeSettings = TitleCodeSettings()
+        /// 消したタイトルコードの設定 (#203) に登録されていた言葉。知らせを閉じるまで残し、鳴らし方の判定には使わない
+        var removedTitleWords: RemovedTitleWords? = nil
         var inviteFilter: InviteFilter = InviteFilter()
         var eventTypeFilter: EventTypeFilter = EventTypeFilter()
         /// 元カレンダー通知の「何分前」を正本として鳴らす仕様のため既定 ON。
@@ -297,10 +298,7 @@ final class Store: ObservableObject {
         mutate { $0.defaultReminderAction = a.rawValue }
         scheduleSettingsChanged("default action")
     }
-    func setTitleCodes(_ v: TitleCodeSettings) {
-        mutate { $0.titleCodes = v }
-        scheduleSettingsChanged("title codes")
-    }
+    func clearRemovedTitleWords() { mutate { $0.removedTitleWords = nil } }
     func setEventTypeFilter(_ v: EventTypeFilter) {
         mutate { $0.eventTypeFilter = v }
         scheduleSettingsChanged("event type filter")
@@ -698,6 +696,9 @@ extension Store.Persisted {
 // extension 内 init なので memberwise init は残る。
 
 extension Store.Persisted {
+    /// 前の版の保存データにだけある欄
+    private enum OldCodingKeys: String, CodingKey { case titleCodes }
+
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         defaultMinutesBefore = try c.decodeIfPresent(Int.self, forKey: .defaultMinutesBefore) ?? 0
@@ -706,7 +707,10 @@ extension Store.Persisted {
         weatherEnabled = try c.decodeIfPresent(Bool.self, forKey: .weatherEnabled) ?? true
         defaultStartAction = try c.decodeIfPresent(String.self, forKey: .defaultStartAction) ?? EventAction.alarm.rawValue
         defaultReminderAction = try c.decodeIfPresent(String.self, forKey: .defaultReminderAction) ?? EventAction.alarm.rawValue
-        titleCodes = try c.decodeIfPresent(TitleCodeSettings.self, forKey: .titleCodes) ?? TitleCodeSettings()
+        // WHY: 知らせのためだけの欄なので、形が違って読めなくても、ほかの設定とアラームは残す
+        let words = (try? c.decodeIfPresent(RemovedTitleWords.self, forKey: .removedTitleWords))
+            ?? (try? decoder.container(keyedBy: OldCodingKeys.self).decodeIfPresent(RemovedTitleWords.self, forKey: .titleCodes))
+        removedTitleWords = words.flatMap { $0.isEmpty ? nil : $0 }
         inviteFilter = try c.decodeIfPresent(InviteFilter.self, forKey: .inviteFilter)
             ?? InviteFilter(accepted: true, tentative: true, needsAction: true, declined: false)
         eventTypeFilter = try c.decodeIfPresent(EventTypeFilter.self, forKey: .eventTypeFilter) ?? EventTypeFilter()
@@ -765,6 +769,23 @@ extension Store.Persisted {
         calendars = try c.decodeIfPresent([CalendarSource].self, forKey: .calendars) ?? []
         lastEvents = try c.decodeIfPresent([CalendarEventDTO].self, forKey: .lastEvents) ?? []
         lastImportedAtMillis = try c.decodeIfPresent(Int64.self, forKey: .lastImportedAtMillis)
+    }
+}
+
+/// 前の版のタイトルコードの設定に登録されていた言葉 (#203)。欄の名前は前の版の保存データと同じ
+struct RemovedTitleWords: Codable, Hashable {
+    var alwaysCodes: [String] = []
+    var neverCodes: [String] = []
+
+    var isEmpty: Bool { alwaysCodes.isEmpty && neverCodes.isEmpty }
+
+    /// 知らせの本文
+    var message: String {
+        var lines: [String] = []
+        if !alwaysCodes.isEmpty { lines.append(String(localized: "鳴らす言葉: \(alwaysCodes.joined(separator: " / "))")) }
+        if !neverCodes.isEmpty { lines.append(String(localized: "鳴らさない言葉: \(neverCodes.joined(separator: " / "))")) }
+        lines.append(String(localized: "この言葉での鳴らし分けは無くなりました。これからはカレンダーごとの設定のとおりに鳴ります。"))
+        return lines.joined(separator: "\n\n")
     }
 }
 

@@ -10,7 +10,6 @@ import com.calendaralarm.shared.model.EventOverride
 import com.calendaralarm.shared.model.EventTypeFilter
 import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.InviteStatus
-import com.calendaralarm.shared.model.TitleCodeSettings
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlin.test.Test
@@ -29,7 +28,6 @@ class SilenceReasonTest {
         event: CalendarEvent = this.event,
         rule: AlarmRule = AlarmRule(),
         override: EventOverride? = null,
-        codes: TitleCodeSettings = TitleCodeSettings(),
         invite: InviteFilter = InviteFilter(),
         types: EventTypeFilter = EventTypeFilter(),
         hasReminderTriggers: Boolean = false,
@@ -37,7 +35,7 @@ class SilenceReasonTest {
         calendarOff: Boolean = false,
         accountOff: Boolean = false,
     ) = AlarmExpander.silenceReason(
-        event, rule, override, codes, invite, types, hasReminderTriggers, muteAll, calendarOff, accountOff,
+        event, rule, override, invite, types, hasReminderTriggers, muteAll, calendarOff, accountOff,
     )
 
     @Test
@@ -90,33 +88,10 @@ class SilenceReasonTest {
     }
 
     @Test
-    fun `題の言葉で外れる`() {
-        assertEquals(
-            SilenceReason.TITLE_CODE,
-            reason(
-                event = event.copy(title = "休み 会議"),
-                codes = TitleCodeSettings(neverCodes = listOf("休み")),
-            ),
-        )
-    }
-
-    @Test
     fun `カレンダーの鳴らし方が鳴らさない`() {
         assertEquals(
             SilenceReason.CALENDAR_ACTION_OFF,
             reason(rule = AlarmRule(startAction = EventAction.MUTE, reminderAction = EventAction.MUTE)),
-        )
-    }
-
-    @Test
-    fun `題の言葉が当たってもカレンダーが鳴らさないならカレンダーの理由`() {
-        assertEquals(
-            SilenceReason.CALENDAR_ACTION_OFF,
-            reason(
-                event = event.copy(title = "休み 会議"),
-                rule = AlarmRule(startAction = EventAction.MUTE, reminderAction = EventAction.MUTE),
-                codes = TitleCodeSettings(neverCodes = listOf("休み")),
-            ),
         )
     }
 
@@ -128,42 +103,6 @@ class SilenceReasonTest {
     @Test
     fun `すべてミュート中でも通知は鳴る`() {
         assertNull(reason(rule = AlarmRule(startAction = EventAction.NOTIFY), muteAll = true))
-    }
-
-    @Test
-    fun `題の言葉とすべてミュートが両方当たる時は題の言葉`() {
-        assertEquals(
-            SilenceReason.TITLE_CODE,
-            reason(
-                event = event.copy(title = "休み 会議"),
-                codes = TitleCodeSettings(neverCodes = listOf("休み")),
-                muteAll = true,
-            ),
-        )
-    }
-
-    @Test
-    fun `鳴らすの言葉で上げた予定がすべてミュートで止まる時はすべてミュート`() {
-        assertEquals(
-            SilenceReason.MUTE_ALL,
-            reason(
-                event = event.copy(title = "-w 会議"),
-                rule = AlarmRule(startAction = EventAction.MUTE, reminderAction = EventAction.MUTE),
-                codes = TitleCodeSettings(alwaysCodes = listOf("-w")),
-                muteAll = true,
-            ),
-        )
-    }
-
-    @Test
-    fun `招待で外れ題の言葉にも当たる時は招待`() {
-        assertEquals(
-            SilenceReason.INVITE,
-            reason(
-                event = event.copy(title = "休み 会議", inviteStatus = InviteStatus.DECLINED),
-                codes = TitleCodeSettings(neverCodes = listOf("休み")),
-            ),
-        )
     }
 
     @Test
@@ -211,26 +150,22 @@ class SilenceReasonTest {
     @Test
     fun `理由の有無は何も鳴らない判定と一致する`() {
         val invites = listOf<InviteStatus?>(null, InviteStatus.ACCEPTED, InviteStatus.NEEDS_ACTION, InviteStatus.DECLINED)
-        val codeSets = listOf(
-            "会議" to TitleCodeSettings(),
-            "休み 会議" to TitleCodeSettings(neverCodes = listOf("休み")),
-        )
         val actions = listOf(EventAction.ALARM, EventAction.NOTIFY, EventAction.MUTE)
         val overrides = listOf<EventOverride?>(null, EventOverride(action = EventAction.MUTE), EventOverride(action = EventAction.ALARM))
-        for (invite in invites) for ((title, codes) in codeSets) for (start in actions) for (reminderAct in actions) {
+        for (invite in invites) for (start in actions) for (reminderAct in actions) {
             for (hasReminder in listOf(false, true)) for (muteAll in listOf(false, true)) {
                 for (override in overrides) for (allDay in listOf(false, true)) for (calendarOff in listOf(false, true)) for (startRings in listOf(true, false)) {
                     // 「カレンダーの通知どおり」で通知の付いた予定は、開始の鳴動が無い
                     if (!startRings && !hasReminder) continue
                     val ev = event.copy(
-                        title = title, inviteStatus = invite, allDay = allDay,
+                        inviteStatus = invite, allDay = allDay,
                         calendarReminderMinutes = if (startRings) emptyList() else listOf(5),
                     )
                     val rule = AlarmRule(startAction = start, reminderAction = reminderAct, followCalendarReminders = !startRings)
                     val filter = InviteFilter()
                     val types = EventTypeFilter()
                     val actual = AlarmExpander.silenceReason(
-                        ev, rule, override, codes, filter, types, hasReminder, muteAll, calendarOff = calendarOff, accountOff = false,
+                        ev, rule, override, filter, types, hasReminder, muteAll, calendarOff = calendarOff, accountOff = false,
                         hasStartTrigger = startRings,
                     )
                     // 正解は展開 (expandEvents) の結果から出す。判定を試験の側で書き直すと、同じ誤りを二重に書いてしまう。
@@ -243,14 +178,13 @@ class SilenceReasonTest {
                         now = Instant.fromEpochMilliseconds(ev.startMillis - DAY_MILLIS),
                         horizon = Instant.fromEpochMilliseconds(ev.startMillis + 2 * DAY_MILLIS),
                         zone = TimeZone.UTC,
-                        titleCodes = codes,
                         inviteFilter = filter,
                         eventTypeFilter = types,
                         muteAll = muteAll,
                     )
                     assertEquals(
                         expanded.isEmpty(), actual != null,
-                        "invite=$invite title=$title start=$start reminder=$reminderAct hasReminder=$hasReminder " +
+                        "invite=$invite start=$start reminder=$reminderAct hasReminder=$hasReminder " +
                             "muteAll=$muteAll override=${override?.action} allDay=$allDay calendarOff=$calendarOff startRings=$startRings",
                     )
                 }

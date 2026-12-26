@@ -15,7 +15,6 @@ import com.calendaralarm.shared.model.EventOverride
 import com.calendaralarm.shared.model.EventTypeFilter
 import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.StandaloneAlarm
-import com.calendaralarm.shared.model.TitleCodeSettings
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.Serializable
@@ -52,8 +51,6 @@ object SharedBridge {
         val defaultSnoozeMinutes: Int = 10,
         /** 単発アラームの展開日数。 */
         val standaloneDays: Int = 14,
-        /** タイトルコード設定 (always/never + 適用スコープ)。 */
-        val titleCodes: TitleCodeSettings = TitleCodeSettings(),
         /** 招待予定フィルタ。 */
         val inviteFilter: InviteFilter = InviteFilter(),
         /** イベント種別フィルタ。 */
@@ -104,7 +101,6 @@ object SharedBridge {
             horizon = horizon,
             zone = zone,
             defaultRule = defaultRule(req),
-            titleCodes = req.titleCodes,
             inviteFilter = req.inviteFilter,
             eventTypeFilter = req.eventTypeFilter,
             importEventReminders = req.importEventReminders,
@@ -170,7 +166,7 @@ object SharedBridge {
             if (!rule.enabled || override?.action == EventAction.MUTE) continue
             if (!AlarmExpander.passesEventFilters(event, override, req.inviteFilter, req.eventTypeFilter)) continue
             val plan = AlarmExpander.planRings(
-                event, rule, override, req.titleCodes, req.commonExtraOffsets,
+                event, rule, override, req.commonExtraOffsets,
                 req.importEventReminders, req.defaultMinutesBefore, zone,
             ) ?: continue
             val times = AlarmExpander.ringTimes(plan, req.muteAll)

@@ -205,10 +205,15 @@ class MainActivity : ComponentActivity() {
                     }
                     val snackbar = remember { SnackbarHostState() }
                     MainScaffold(app.container.repository, app.container.settings, snackbar)
-                    com.calendaralarm.ui.PermissionAsker(app.container.repository, snackbar) { granted ->
-                        if (granted == com.calendaralarm.ui.AppPermission.CALENDAR) {
-                            app.ensureCalendarObserver()
-                            lifecycleScope.launch { app.container.repository.resync("calendar granted") }
+                    com.calendaralarm.ui.RemovedTitleWordsGate(
+                        app.container.settings,
+                        waits = sharedText.value != null || extractedJson.value != null,
+                    ) {
+                        com.calendaralarm.ui.PermissionAsker(app.container.repository, snackbar) { granted ->
+                            if (granted == com.calendaralarm.ui.AppPermission.CALENDAR) {
+                                app.ensureCalendarObserver()
+                                lifecycleScope.launch { app.container.repository.resync("calendar granted") }
+                            }
                         }
                     }
                     // 共有→予定 (#102): 本文を読み取ってから、印刷経路と同じ確認ダイアログへ進める

@@ -33,7 +33,6 @@ import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.shared.model.EventOverride
 import com.calendaralarm.shared.model.EventTypeFilter
 import com.calendaralarm.shared.model.InviteFilter
-import com.calendaralarm.shared.model.TitleCodeSettings
 import com.calendaralarm.shared.model.RepeatMode
 import com.calendaralarm.shared.model.StandaloneAlarm
 import androidx.room.withTransaction
@@ -445,7 +444,6 @@ class AlarmRepository(
         /** カレンダーかアカウントを鳴らさない設定 */
         val off: Boolean = false,
         val rule: AlarmRule = AlarmRule(),
-        val titleCodes: TitleCodeSettings = TitleCodeSettings(),
         val inviteFilter: InviteFilter = InviteFilter(),
         val eventTypeFilter: EventTypeFilter = EventTypeFilter(),
         val commonExtraOffsets: List<Int> = emptyList(),
@@ -455,7 +453,7 @@ class AlarmRepository(
         val zone: TimeZone = TimeZone.currentSystemDefault(),
     ) {
         fun plan(event: CalendarEvent, override: EventOverride?): AlarmExpander.EventRingPlan? = AlarmExpander.planRings(
-            event, rule, override, titleCodes, commonExtraOffsets, importEventReminders, defaultMinutesBefore, zone,
+            event, rule, override, commonExtraOffsets, importEventReminders, defaultMinutesBefore, zone,
         )
 
         /** 予定ごとの指定が [override] の時に鳴る時刻。鳴らない予定は空 */
@@ -626,7 +624,7 @@ class AlarmRepository(
             ) {
                 EventAction.MUTE to EventAction.MUTE
             } else {
-                AlarmExpander.resolveActions(ev, rule, override, appSettings.titleCodes)
+                AlarmExpander.resolveActions(rule, override)
             }
             // リマインダー側の鳴る時刻の有無。表示用の判定と理由の判定で同じ値を使う
             val follow = AlarmExpander.followsCalendarReminders(rule, override)
@@ -635,7 +633,6 @@ class AlarmRepository(
             val ringInputs = RingInputs(
                 off = pref?.enabled == false || accountOff,
                 rule = rule,
-                titleCodes = appSettings.titleCodes,
                 inviteFilter = appSettings.inviteFilter,
                 eventTypeFilter = appSettings.eventTypeFilter,
                 commonExtraOffsets = appSettings.extraReminderOffsets,
@@ -665,25 +662,25 @@ class AlarmRepository(
                 ringTimes = ringInputs.ringTimes(ev, override),
                 ringInputs = ringInputs,
                 defaultSilenced = AlarmExpander.silencedWithoutOverride(
-                    ev, rule, appSettings.titleCodes, appSettings.inviteFilter, appSettings.eventTypeFilter,
+                    ev, rule, appSettings.inviteFilter, appSettings.eventTypeFilter,
                     // 何分前などの個別指定は ON でも残すので、リマインダー側の時刻は指定の分まで数える
                     hasReminderTriggers = reminderTriggers,
                     hasStartTrigger = startTrigger,
                 ),
                 restoreSilenced = AlarmExpander.silencedWithoutOverride(
-                    ev, rule, appSettings.titleCodes, appSettings.inviteFilter, appSettings.eventTypeFilter,
+                    ev, rule, appSettings.inviteFilter, appSettings.eventTypeFilter,
                     hasReminderTriggers = reminderTriggers,
                     muteAll = appSettings.muteAll,
                     hasStartTrigger = startTrigger,
                 ),
                 silenceReason = AlarmExpander.silenceReason(
-                    ev, rule, override, appSettings.titleCodes, appSettings.inviteFilter, appSettings.eventTypeFilter,
+                    ev, rule, override, appSettings.inviteFilter, appSettings.eventTypeFilter,
                     reminderTriggers, appSettings.muteAll, calendarOff = pref?.enabled == false, accountOff = accountOff,
                     hasStartTrigger = startTrigger,
                 ),
                 override = override ?: EventOverride(),
                 defaultAction = if (AlarmExpander.passesEventFilters(ev, null, appSettings.inviteFilter, appSettings.eventTypeFilter)) {
-                    AlarmExpander.resolveActions(ev, rule, null, appSettings.titleCodes).first
+                    AlarmExpander.resolveActions(rule, null).first
                 } else {
                     EventAction.MUTE
                 },
@@ -1260,7 +1257,6 @@ class AlarmRepository(
         val defaultSnoozeMinutes: Int,
         val defaultStartAction: EventAction,
         val defaultReminderAction: EventAction,
-        val titleCodes: TitleCodeSettings,
         val inviteFilter: InviteFilter,
         val eventTypeFilter: EventTypeFilter,
         val googleAccountEmails: Set<String>,
@@ -1277,7 +1273,6 @@ class AlarmRepository(
                 defaultSnoozeMinutes = s.defaultSnoozeMinutes,
                 defaultStartAction = s.defaultStartAction,
                 defaultReminderAction = s.defaultReminderAction,
-                titleCodes = s.titleCodes,
                 inviteFilter = s.inviteFilter,
                 eventTypeFilter = s.eventTypeFilter,
                 googleAccountEmails = s.googleAccountEmails,
@@ -1561,7 +1556,6 @@ class AlarmRepository(
                     now = now, horizon = horizon,
                     zone = TimeZone.currentSystemDefault(),
                     defaultRule = defaultRule,
-                    titleCodes = appSettings.titleCodes,
                     inviteFilter = appSettings.inviteFilter,
                     eventTypeFilter = appSettings.eventTypeFilter,
                     importEventReminders = appSettings.importEventReminders,

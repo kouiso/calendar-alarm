@@ -20,14 +20,6 @@ enum InviteStatus: String, Codable, Hashable {
     case declined = "DECLINED"
 }
 
-/// Models.kt TitleCodeSettings。
-struct TitleCodeSettings: Codable, Hashable {
-    var alwaysCodes: [String] = []
-    var neverCodes: [String] = []
-    var applyToStart: Bool = true
-    var applyToReminders: Bool = true
-}
-
 /// Models.kt EventType (誕生日/不在/勤務場所/サイレントモード/タスク/予定)。
 enum EventType: String, Codable, CaseIterable {
     case birthday = "BIRTHDAY", absence = "ABSENCE", workplace = "WORKPLACE", focusTime = "FOCUS_TIME", task = "TASK", event = "EVENT"
@@ -391,7 +383,6 @@ struct ExpandRequest: Codable {
     var standaloneDays: Int = 14
     var defaultStartAction: String = EventAction.alarm.rawValue
     var defaultReminderAction: String = EventAction.alarm.rawValue
-    var titleCodes: TitleCodeSettings = TitleCodeSettings()
     var inviteFilter: InviteFilter = InviteFilter()
     var eventTypeFilter: EventTypeFilter = EventTypeFilter()
     var importEventReminders: Bool = true
@@ -711,36 +702,26 @@ func withCommonReminders(_ rule: AlarmRuleDTO, _ common: [Int]) -> AlarmRuleDTO 
 }
 
 /// 予定が実際に使う動作。優先順は shared `AlarmExpander.resolveActions` と同じ:
-/// 予定の個別指定 > never コード > always コード > カレンダーの既定。
+/// 予定の個別指定 > カレンダーの既定。
 /// 展開と同じく、リマインダーの動作はリマインダー側の時刻 (追加の何分前・取り込んだカレンダーの通知) がある時だけ使う (無ければ nil)
 /// `follow` は「カレンダーの通知どおり」でこの予定を鳴らすか (#482, shared `AlarmExpander.followsCalendarReminders`)。
 /// その時はアプリの何分前の鳴動が無く、開始時刻はカレンダーの通知が無い予定でだけ鳴る (shared `planRings`)。
 /// カレンダーの通知がある予定は開始の鳴動を作らないので、開始の動作は「鳴らない」として返す
-func resolvedRingActions(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?, _ codes: TitleCodeSettings,
+func resolvedRingActions(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?,
                          importReminders: Bool, follow: Bool = false) -> (start: String, reminder: String?) {
-    func matches(_ list: [String]) -> Bool {
-        list.contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty && ev.title.localizedCaseInsensitiveContains($0) }
-    }
-    func resolve(_ apply: Bool, _ fallback: String) -> String {
-        if let a = ov?.action { return a }
-        if apply && matches(codes.neverCodes) { return EventAction.mute.rawValue }
-        if apply && matches(codes.alwaysCodes) { return EventAction.alarm.rawValue }
-        return fallback
-    }
     // 通知どおりは取り込みの設定に関わらずカレンダーの通知を使う (shared `planRings`)
     let hasCalendarReminders = ev.calendarReminderMinutes.contains { $0 >= 0 }
     let hasReminderTriggers = !(ov?.extraOffsets ?? rule.extraOffsets).isEmpty
         || ((importReminders || follow) && hasCalendarReminders)
-    let start = follow && hasCalendarReminders ? EventAction.mute.rawValue : resolve(codes.applyToStart, rule.startAction)
-    return (start,
-            hasReminderTriggers ? resolve(codes.applyToReminders, rule.reminderAction) : nil)
+    let start = follow && hasCalendarReminders ? EventAction.mute.rawValue : (ov?.action ?? rule.startAction)
+    return (start, hasReminderTriggers ? (ov?.action ?? rule.reminderAction) : nil)
 }
 
 /// 何も鳴らないか (`resolvedRingActions` の結果で決める)。
 /// すべてミュート中のアラームも鳴らない側に数える (展開の emit と同じく通知は残る)
-func resolvedActionsMuted(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?, _ codes: TitleCodeSettings,
+func resolvedActionsMuted(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?,
                           importReminders: Bool, muteAll: Bool = false, follow: Bool = false) -> Bool {
-    let actions = resolvedRingActions(ev, rule, ov, codes, importReminders: importReminders, follow: follow)
+    let actions = resolvedRingActions(ev, rule, ov, importReminders: importReminders, follow: follow)
     func silenced(_ action: String) -> Bool {
         action == EventAction.mute.rawValue || (muteAll && action == EventAction.alarm.rawValue)
     }
@@ -756,7 +737,6 @@ enum SilenceReason: String, Codable, CaseIterable, Hashable {
     case invite = "INVITE"
     case eventType = "EVENT_TYPE"
     case freeTime = "FREE_TIME"
-    case titleCode = "TITLE_CODE"
     case calendarActionOff = "CALENDAR_ACTION_OFF"
     case muteAll = "MUTE_ALL"
 
@@ -770,7 +750,6 @@ enum SilenceReason: String, Codable, CaseIterable, Hashable {
         case .invite: return String(localized: "招待の返事で対象外")
         case .eventType: return String(localized: "予定の種類で対象外")
         case .freeTime: return String(localized: "「予定なし」の予定は対象外")
-        case .titleCode: return String(localized: "タイトルコードで鳴らさない")
         case .calendarActionOff: return String(localized: "カレンダーの鳴らし方が「鳴らさない」")
         // WHY: 画面の上の帯が同じ事を知らせる (#315 の持ち主の決定。Android の silenceReasonLine と同じ)
         case .muteAll: return nil
@@ -779,22 +758,18 @@ enum SilenceReason: String, Codable, CaseIterable, Hashable {
 }
 
 /// shared `AlarmExpander.silenceReason` と同じ手順。鳴るなら nil。`filtered` は shared の絞り込みで外れた理由
-func silenceReason(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?, _ codes: TitleCodeSettings,
+func silenceReason(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?,
                    filtered: SilenceReason?, importReminders: Bool, muteAll: Bool,
                    accountOff: Bool, follow: Bool = false) -> SilenceReason? {
     if !rule.enabled { return .calendarOff }
     if accountOff { return .accountOff }
     if ev.allDay && rule.allDayMinutes < 0 { return .allDayOff }
     if let filtered { return filtered }
-    func silent(_ codes: TitleCodeSettings, muteAll: Bool) -> Bool {
-        resolvedActionsMuted(ev, rule, ov, codes, importReminders: importReminders, muteAll: muteAll, follow: follow)
+    func silent(muteAll: Bool) -> Bool {
+        resolvedActionsMuted(ev, rule, ov, importReminders: importReminders, muteAll: muteAll, follow: follow)
     }
-    if !silent(codes, muteAll: muteAll) { return nil }
-    if !silent(codes, muteAll: false) { return .muteAll }
-    // NOTE: 「鳴らす」の言葉は残す。消すと、鳴る側に上げた予定がカレンダーの既定へ戻り、理由を取り違える
-    var withoutNever = codes
-    withoutNever.neverCodes = []
-    return silent(withoutNever, muteAll: false) ? .calendarActionOff : .titleCode
+    if !silent(muteAll: muteAll) { return nil }
+    return silent(muteAll: false) ? .calendarActionOff : .muteAll
 }
 
 /// 予定ごとの指定を外した時に、何も鳴らないか (shared `AlarmExpander.silencedWithoutOverride` と同じ)。
@@ -803,13 +778,13 @@ func silenceReason(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOver
 /// muteAll が true なら、すべてミュートで外れるアラームも鳴らない側に数える (スイッチを押せるかの判定用)。
 /// 何分前などの個別指定は ON でも残すので、リマインダー側の時刻の有無には指定の分まで数える。
 /// `filteredOut` は、指定が無い時に shared の絞り込みで外れるか
-func silencedWithoutOverride(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?, _ codes: TitleCodeSettings,
+func silencedWithoutOverride(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?,
                              filteredOut: Bool, importReminders: Bool, muteAll: Bool = false,
                              follow: Bool = false) -> Bool {
     if filteredOut { return true }
     // 何分前の指定は残すので、通知どおりかどうかは指定を外す前と同じ
     let rest = EventOverrideDTO(action: nil, minutesBefore: ov?.minutesBefore, extraOffsets: ov?.extraOffsets)
-    return resolvedActionsMuted(ev, rule, rest, codes, importReminders: importReminders, muteAll: muteAll, follow: follow)
+    return resolvedActionsMuted(ev, rule, rest, importReminders: importReminders, muteAll: muteAll, follow: follow)
 }
 
 /// 行のスイッチを押した後の、その予定の個別指定。OFF は「鳴らさない」を書く。

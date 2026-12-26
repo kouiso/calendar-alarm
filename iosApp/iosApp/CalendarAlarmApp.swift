@@ -256,13 +256,19 @@ struct RootView: View {
             }
             .showsToast(toast, at: .top)
         }
-        .task { await asker.advance(center: permissions, engine: engine) }
+        .removedTitleWordsAlert(
+            engine.alertingIds.isEmpty && mailImportText == nil ? store.state.removedTitleWords : nil
+        ) {
+            store.clearRemovedTitleWords()
+            Task { await askPermission() }
+        }
+        .task { await askPermission() }
         .onChange(of: engine.alertingIds.isEmpty, initial: true) { _, idle in toast.covered = !idle }
         .onChange(of: engine.alertingIds.isEmpty) { _, idle in
-            if idle { Task { await asker.advance(center: permissions, engine: engine) } }
+            if idle { Task { await askPermission() } }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await asker.advance(center: permissions, engine: engine) } }
+            if phase == .active { Task { await askPermission() } }
         }
         .sheet(
             isPresented: Binding(
@@ -275,6 +281,12 @@ struct RootView: View {
                     .showsToast(toast)
             }
         }
+    }
+
+    /// WHY: 消した設定の知らせ (#203) の上に許可を頼むシートを重ねない。知らせを閉じた時に頼み始める
+    private func askPermission() async {
+        guard store.state.removedTitleWords == nil else { return }
+        await asker.advance(center: permissions, engine: engine)
     }
 
     private var mainTabs: some View {
@@ -300,6 +312,17 @@ struct RootView: View {
     }
 
     @State private var tab = 0
+}
+
+extension View {
+    /// 消したタイトルコードの設定に言葉を登録していた人への知らせ (#203)
+    func removedTitleWordsAlert(_ words: RemovedTitleWords?, onClose: @escaping () -> Void) -> some View {
+        alert("「タイトルコード」の設定", isPresented: .constant(words != nil), presenting: words) { _ in
+            Button("閉じる", action: onClose)
+        } message: { words in
+            Text(words.message)
+        }
+    }
 }
 
 /// 共有拡張が App Group に置いた mail-share.txt の受け取り。返した本文を RootView が確認シートに出す

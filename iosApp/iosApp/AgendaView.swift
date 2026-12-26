@@ -642,7 +642,6 @@ extension Store {
             defaultSnoozeMinutes: state.defaultSnoozeMinutes,
             defaultStartAction: state.defaultStartAction,
             defaultReminderAction: state.defaultReminderAction,
-            titleCodes: state.titleCodes,
             inviteFilter: state.inviteFilter,
             eventTypeFilter: state.eventTypeFilter,
             importEventReminders: state.importEventReminders,
@@ -673,7 +672,7 @@ extension Store {
                 // (shared `SharedBridge.expand` の appOffsetCalendarIds と `followsCalendarReminders`)
                 let followsThis = follow && ov?.minutesBefore == nil && !appOffsetIds.contains(ev.calendarId)
                 let useReminders = state.importEventReminders
-                let actions = resolvedRingActions(ev, rule, ov, state.titleCodes,
+                let actions = resolvedRingActions(ev, rule, ov,
                                                   importReminders: useReminders, follow: followsThis)
                 return DisplayEvent(
                     event: ev,
@@ -683,7 +682,7 @@ extension Store {
                     // 予約の展開と同じ判定を使い、一覧の鳴る／鳴らない表示を実際の予約と一致させる (#79)
                     // 行のスイッチが実際の予約と食い違わないよう、開始とリマインダーの解決後の動作まで見る
                     muted: dropped
-                        || resolvedActionsMuted(ev, rule, ov, state.titleCodes,
+                        || resolvedActionsMuted(ev, rule, ov,
                                                 importReminders: useReminders,
                                                 muteAll: state.muteAll, follow: followsThis),
                     // 通知どおりでアプリの何分前を使わない予定には「○分前」の札を出さない (Android の予定一覧と同じ, #482)
@@ -695,17 +694,17 @@ extension Store {
                     muteAll: state.muteAll,
                     // 始まる前の予定で通知の動作を使うものは、通知の許可が無いと届かない
                     notifies: !dropped && notificationDeliveryAhead(ev, rule, ov, actions: actions, importReminders: useReminders, muteAll: state.muteAll, nowMillis: now, follow: followsThis),
-                    defaultSilenced: silencedWithoutOverride(ev, rule, ov, state.titleCodes,
+                    defaultSilenced: silencedWithoutOverride(ev, rule, ov,
                                                              filteredOut: filteredWithoutOverride,
                                                              importReminders: useReminders, follow: followsThis),
                     // ON で戻る先がすべてミュートで外れるなら押せなくする (今の muted ではなく戻る先で決める)
-                    restoreSilenced: silencedWithoutOverride(ev, rule, ov, state.titleCodes,
+                    restoreSilenced: silencedWithoutOverride(ev, rule, ov,
                                                              filteredOut: filteredWithoutOverride,
                                                              importReminders: useReminders,
                                                              muteAll: state.muteAll, follow: followsThis),
                     // 鳴らないアカウントの予定は shared が知らない (effectiveCalendarRules で enabled=false) ので、ここで外す
                     ringTimes: dropped ? [] : (ringTimes[ev.instanceKey] ?? []),
-                    silenceReason: silenceReason(ev, rule, ov, state.titleCodes,
+                    silenceReason: silenceReason(ev, rule, ov,
                                                  filtered: filtered,
                                                  importReminders: useReminders, muteAll: state.muteAll,
                                                  accountOff: accountOff, follow: followsThis)
