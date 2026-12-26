@@ -1,0 +1,60 @@
+design338-emu-home-3-dark	PASS	
+design338-emu-home-3-light	PASS	
+design338-emu-home-1-dark	PASS	
+design338-emu-home-1-light	PASS	
+design338-emu-home-4-dark	PASS	
+design338-emu-home-4-light	PASS	
+design338-emu-views-1-dark	PASS	
+design338-emu-views-1-light	PASS	
+design338-emu-views-2-dark	PASS	
+design338-emu-views-2-light	PASS	
+design338-emu-views-3-dark	PASS	
+design338-emu-views-3-light	PASS	
+design338-emu-p142-1-dark	PASS	
+design338-emu-p142-1-light	PASS	
+design338-emu-p153-3-dark	PASS	
+design338-emu-p153-3-light	PASS	
+design338-emu-home-2-dark	PASS	
+design338-emu-home-2-light	PASS	
+design338-emu-p151-2-dark	PASS	
+design338-emu-p151-2-light	PASS	
+design338-emu-p151-3-dark	PASS	
+design338-emu-p151-3-light	PASS	
+design340-emu-alarms-list-dark	PASS	
+design340-emu-alarms-edit-dark	PASS	
+design340-emu-alarms-edit-bottom-dark	PASS	
+design340-emu-alarms-list-light	PASS	
+design340-emu-alarms-edit-light	PASS	
+design340-emu-alarms-edit-bottom-light	PASS	
+design342-emu-timer-dark	PASS	
+design342-emu-stopwatch-dark	PASS	
+design342-emu-timer-light	PASS	
+design342-emu-stopwatch-light	PASS	
+design342-emu-reservation	PASS	reserved 6 min ahead by the wheel, gone after cancel
+design354-emu-trouble-1-top-dark	PASS	
+design354-emu-trouble-2-action-dark	PASS	
+design354-emu-trouble-2-bottom-dark	PASS	
+design409-emu-permissions-dark	PASS	
+design403-emu-permissions-missing-dark	PASS	
+design354-emu-trouble-1-top-light	PASS	
+design354-emu-trouble-2-action-light	PASS	
+design354-emu-trouble-2-bottom-light	PASS	
+design409-emu-permissions-light	PASS	
+design403-emu-permissions-missing-light	PASS	
+next280-emu-list-light	PASS	
+next280-emu-list-dark	PASS	
+next280-emu-saved-once	PASS	明日 6:00 に鳴ります
+next280-emu-saved-monthly	PASS	1/15(金) 6:10 に鳴ります
+next280-emu-saved-off	PASS	保存しました。このアラームはオフです
+next280-emu-saved-muted	PASS	保存しました。すべてのアラームをミュート中なので鳴りません
+next280-emu-saved-muted-large	PASS	保存しました。すべてのアラームをミュート中なので鳴りません
+next280-emu-list-en	PASS	
+next280-emu-saved-once-en	PASS	Rings tomorrow at 6:00 AM
+datetime293-emu-en-us-12h-agenda	PASS	
+datetime293-emu-en-us-12h-alarms	PASS	
+datetime293-emu-en-us-12h-alarm-edit	PASS	
+datetime293-emu-en-us-12h-settings	PASS	
+datetime293-emu-en-us-12h-rule-clock	PASS	
+datetime293-emu-en-us-12h-ringing	PASS	 top=activity overlay_windows=0 ringing_activity_resumed=yes
+datetime293-emu-en-gb-24h-agenda	PASS	
+datetime293-emu-en-gb-24h-ringing	PASS	 top=activity overlay_windows=0 ringing_activity_resumed=yes
