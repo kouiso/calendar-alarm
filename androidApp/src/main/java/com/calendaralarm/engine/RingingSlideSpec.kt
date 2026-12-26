@@ -24,8 +24,9 @@ internal object RingingSlideSpec {
 
     const val CHIP_HEIGHT_DP = 40
     const val CHIP_TEXT_SP = 13
-    // 鳴動画面の札が引く Material の bodyLarge の字間
-    const val CHIP_LETTER_SPACING_SP = 0.5f
+    // 鳴動画面の文字が引く Material の bodyLarge の字間。Button の中だけ labelLarge の字間になる
+    const val TEXT_LETTER_SPACING_SP = 0.5f
+    const val BUTTON_LETTER_SPACING_SP = 0.1f
     const val CHIP_GAP_DP = 6
     const val CHIP_PAD_H_DP = 8
     const val CHIP_CORNER_DP = 14
@@ -76,14 +77,15 @@ internal object RingingSlideSpec {
     const val STARTS_IN_TEXT_SP = 15
     const val STARTS_IN_HEIGHT_DP = 24
     const val STARTS_IN_TO_TITLE_DP = 6
-    const val TITLE_SP = 32
-    const val TITLE_LINE_SP = 42
+    // 板の .rt。行の高さは 25 × 1.35
+    const val TITLE_SP = 25
+    const val TITLE_LINE_SP = 33.75f
     // 22 × 1.35
     const val LARGE_TITLE_LINE_SP = 29.7f
 
     // 下の操作群 (高さは Compose の文字の行の高さに依らないよう両画面で固定する)
     const val ACTS_GAP_DP = 10
-    const val SNOOZE_TEXT_SP = 22
+    const val SNOOZE_TEXT_SP = 19
     const val SNOOZE_CHOOSE_HEIGHT_DP = 40
     const val SNOOZE_CHOOSE_TEXT_SP = 14
     const val SNOOZE_CHOOSE_PAD_H_DP = 12

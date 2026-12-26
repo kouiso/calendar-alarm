@@ -16,47 +16,49 @@ struct AlarmsView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(spacing: 12) {
-                    // Night UI: H1 + 44px FAB
-                    HStack {
-                        Text("アラーム")
-                            .font(NightTheme.font(30, weight: .semibold))
-                        Spacer()
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        NightPageTitle(title: Text("アラーム"))
                         Button {
                             editing = store.newAlarmDraft
                             editingNew = true
                         } label: {
                             Image(systemName: "plus")
                                 .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(palette.onAccent)
                                 .frame(width: 44, height: 44)
-                                .background(Color.accentColor, in: Circle())
+                                .background(palette.accent, in: Circle())
+                        }
+                        .accessibilityLabel("アラーム追加")
+                        .padding(.top, 26).padding(.bottom, 8).padding(.trailing, 20)
+                    }
+                    LazyVStack(spacing: 12) {
+                        if store.state.muteAll {
+                            MuteAllBanner {
+                                store.setMuteAll(false)
+                            }
+                        }
+                        if let next = nextAlarmInstance {
+                            NextAlarmStrip(instance: next, accent: palette.accent)
+                        }
+                        let nowMillis = minuteNow
+                        ForEach(store.state.standaloneAlarms.sorted { ($0.hour, $0.minute) < ($1.hour, $1.minute) }) { a in
+                            alarmRow(a, nowMillis: nowMillis)
+                        }
+                        if store.state.standaloneAlarms.isEmpty {
+                            VStack(spacing: 12) {
+                                NightIconRings(systemImage: "alarm", ring: NightTheme.border, icon: NightTheme.muted)
+                                Text("アラームなし")
+                                    .font(NightTheme.font(15, weight: .medium))
+                                    .foregroundStyle(NightTheme.onNight)
+                            }
+                            .frame(maxWidth: .infinity).padding(.top, 80)
                         }
                     }
-                    .padding(.bottom, 4)
-                    if store.state.muteAll {
-                        MuteAllBanner {
-                            store.setMuteAll(false)
-                        }
-                    }
-                    if let next = nextAlarmInstance {
-                        NextAlarmBanner(instance: next, accent: accent)
-                    }
-                    let nowMillis = minuteNow
-                    ForEach(store.state.standaloneAlarms.sorted { ($0.hour, $0.minute) < ($1.hour, $1.minute) }) { a in
-                        alarmRow(a, nowMillis: nowMillis)
-                    }
-                    if store.state.standaloneAlarms.isEmpty {
-                        VStack(spacing: 12) {
-                            Image(systemName: "alarm.slash").font(.system(size: 40)).foregroundStyle(.secondary)
-                            Text("アラームなし").foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity).padding(.top, 80)
-                    }
+                    .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 16)
                 }
-                .padding()
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(NightTheme.nightBg)
             .onReceive(Self.minuteTimer) { clockTick = $0 }
         }
         .sheet(item: $editing) { a in
@@ -73,8 +75,8 @@ struct AlarmsView: View {
         }
     }
 
-    private var accent: Color { AppPalette.byId(store.state.themeId).accent }
-    /// 最も近い pending のスタンドアロンアラームインスタンス (次発バナー用)
+    private var palette: AppPalette { AppPalette.byId(store.state.themeId) }
+    /// 最も近い pending のスタンドアロンアラームインスタンス (「次」の帯用)
     private var nextAlarmInstance: AlarmInstanceDTO? {
         store.state.scheduled.values
             .filter { $0.instance.standaloneAlarmId != nil && $0.isBooked(after: minuteNow) }
@@ -90,63 +92,69 @@ struct AlarmsView: View {
 
     private func alarmRow(_ a: StandaloneAlarmDTO, nowMillis: Int64) -> some View {
         let muted = store.state.muteAll && a.enabled
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                // 1行に入らない時は、時刻を切らずに繰り返しの言葉を下へ送る
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        rowTime(a, dimmed: !a.enabled || muted)
-                        rowRepeat(a, dimmed: !a.enabled || muted)
-                    }
-                    VStack(alignment: .leading, spacing: 0) {
-                        rowTime(a, dimmed: !a.enabled || muted)
-                        rowRepeat(a, dimmed: !a.enabled || muted)
-                    }
-                }
-                HStack(spacing: 10) {
+        return NightCard(padding: EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 8)) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 0) {
+                    rowTime(a, dimmed: !a.enabled || muted)
+                    rowRepeat(a, dimmed: !a.enabled || muted).padding(.top, 6)
                     if !a.label.isEmpty {
-                        Text(a.label).font(NightTheme.font(13)).foregroundStyle(.secondary)
+                        Text(a.label).font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                     }
-                    if !a.exceptions.isEmpty {
-                        Text("休止 \(a.exceptions.count)").font(NightTheme.font(11)).foregroundStyle(.tertiary)
-                    }
-                    if muted {
-                        Text("ミュート中").font(NightTheme.font(11)).foregroundStyle(.tertiary)
-                    } else if let next = nextInstance(a) {
-                        Text(NextRingDay.rowText(NextRingDay.of(triggerAtMillis: next.triggerAtMillis, nowMillis: nowMillis)))
-                            .font(NightTheme.font(11)).foregroundStyle(.tertiary)
-                    }
+                    rowStatus(a, muted: muted, nowMillis: nowMillis)
                 }
-            }
-            Spacer()
-            VStack(spacing: 8) {
-                Toggle("", isOn: Binding(get: { a.enabled }, set: { on in
-                    store.setAlarmEnabled(id: a.id, on)
-                    Task { await engine.resync(reason: "alarm toggle") }
-                })).labelsHidden()
-                    .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
-                Button { deleteTarget = a } label: {
-                    Image(systemName: "trash").foregroundStyle(.secondary).font(.system(size: 14))
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(spacing: 2) {
+                    Toggle("", isOn: Binding(get: { a.enabled }, set: { on in
+                        store.setAlarmEnabled(id: a.id, on)
+                        Task { await engine.resync(reason: "alarm toggle") }
+                    })).labelsHidden()
+                        .toggleStyle(NightToggleStyle(palette: palette))
+                        .accessibilityLabel(Text(verbatim: "\(DateText.clock(minuteOfDay: a.hour * 60 + a.minute)) \(a.label)"))
+                    Button { deleteTarget = a } label: {
+                        Image(systemName: "trash").foregroundStyle(NightTheme.muted).font(.system(size: 14))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("削除")
                 }
             }
         }
-        .padding(16)
-        .background(NightTheme.nightSurface, in: RoundedRectangle(cornerRadius: 22))
+        .contentShape(RoundedRectangle(cornerRadius: 20))
         .onTapGesture { editing = a; editingNew = false }
+    }
+
+    @ViewBuilder private func rowStatus(_ a: StandaloneAlarmDTO, muted: Bool, nowMillis: Int64) -> some View {
+        let next = muted ? nil : nextInstance(a)
+        if !a.exceptions.isEmpty || muted || next != nil {
+            HStack(spacing: 8) {
+                if !a.exceptions.isEmpty { NightBadge(text: Text("休止 \(a.exceptions.count)")) }
+                Group {
+                    if muted {
+                        Text("ミュート中")
+                    } else if let next {
+                        Text(NextRingDay.rowText(NextRingDay.of(triggerAtMillis: next.triggerAtMillis, nowMillis: nowMillis)))
+                    }
+                }
+                .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
+            }
+            .padding(.top, 4)
+        }
     }
 
     private func rowTime(_ a: StandaloneAlarmDTO, dimmed: Bool) -> some View {
         Text(DateText.clock(minuteOfDay: a.hour * 60 + a.minute))
-            .font(NightTheme.numFont(44, weight: .light))
+            .nightType(NightType.heroTime)
             .lineLimit(1)
             .minimumScaleFactor(0.3)
-            .foregroundStyle(dimmed ? .secondary : .primary)
+            .foregroundStyle(dimmed ? NightTheme.muted : NightTheme.onNight)
     }
 
     private func rowRepeat(_ a: StandaloneAlarmDTO, dimmed: Bool) -> some View {
         Text(Self.repeatLabel(a))
-            .font(NightTheme.font(13))
-            .foregroundStyle(dimmed ? NightTheme.muted : AppPalette.byId(store.state.themeId).accent)
+            .nightType(NightType.repeatLabel)
+            .foregroundStyle(dimmed ? NightTheme.muted : palette.accent)
     }
 
     static func repeatLabel(_ a: StandaloneAlarmDTO) -> String {
@@ -216,6 +224,32 @@ struct SavedNoticeCapsule: View {
     }
 }
 
+/// 板 .nxt: 次に鳴るアラームの帯
+struct NextAlarmStrip: View {
+    // WHY: 渡される値は変わらないので、読んでおかないと 12/24時間を切り替えて戻った時に描き直されない
+    @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let instance: AlarmInstanceDTO
+    let accent: Color
+
+    var body: some View {
+        let _ = locale
+        Text(Self.text(instance))
+            .font(NightTheme.font(14, weight: .medium))
+            .foregroundStyle(accent)
+            // WHY: 12時間表記や大きい文字では日時が長く、最後にある名前が1行に入らない
+            .lineLimit(typeSize.isAccessibilitySize ? nil : DateText.is24Hour() ? 1 : 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 18).padding(.vertical, 12)
+            .background(NightTheme.soft(accent), in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    static func text(_ instance: AlarmInstanceDTO, locale: Locale = .current) -> String {
+        let when = DateText.dateTime(.ringDate, millis: instance.triggerAtMillis, time: .time, locale: locale)
+        return String(localized: "次のアラーム \(when) \(instance.title)")
+    }
+}
+
 /// アラーム編集: アイコン行構成 (曜日/休止日/スヌーズ/音/ラベル)。
 struct AlarmEditView: View {
     @EnvironmentObject var store: Store
@@ -234,8 +268,8 @@ struct AlarmEditView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
+            ScrollView {
+                VStack(spacing: 10) {
                     // wheel スタイルで常時展開 (compact 展開だと行上に浮いて位置がずれて見える)
                     DatePicker("時刻", selection: Binding(
                         get: { dateFrom(hour: alarm.hour, minute: alarm.minute) },
@@ -245,101 +279,21 @@ struct AlarmEditView: View {
                         .datePickerStyle(.wheel)
                         .labelsHidden()
                     TextField("ラベル", text: $alarm.label)
-                }
-                Section {
-                    iconRow("repeat") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            // 繰返しモード (元アプリ: 1回のみ/曜日/毎月/x日ごと/x週ごと/xヶ月ごと)
-                            Picker("", selection: Binding(
-                                get: { alarm.effectiveRepeatMode },
-                                set: { alarm.repeatMode = $0 },
-                            )) {
-                                Text("1回").tag("ONCE")
-                                Text("曜日").tag("WEEKLY")
-                                Text("毎月").tag("MONTHLY")
-                                Text("日ごと").tag("INTERVAL_DAYS")
-                                Text("週ごと").tag("INTERVAL_WEEKS")
-                                Text("月ごと").tag("INTERVAL_MONTHS")
-                            }.pickerStyle(.menu).labelsHidden()
-                            if alarm.effectiveRepeatMode == "WEEKLY" {
-                                FlowChips(items: Self.weekdays) { wd in
-                                    let on = alarm.daysOfWeek.contains(wd)
-                                    Button {
-                                        if on { alarm.daysOfWeek.remove(wd) } else { alarm.daysOfWeek.insert(wd) }
-                                    } label: {
-                                        Text(AlarmsView.weekdayShort(wd))
-                                            .font(NightTheme.font(13, weight: .medium))
-                                            .padding(4)
-                                            .frame(minWidth: 32, minHeight: 32)
-                                            .background(on ? NightTheme.indigo : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
-                                            .foregroundStyle(on ? .white : .secondary)
-                                    }.buttonStyle(.plain)
-                                }
-                            }
-                            // 起点日: 毎月=この「日」、周期=この日から数える
-                            if ["MONTHLY", "INTERVAL_DAYS", "INTERVAL_WEEKS", "INTERVAL_MONTHS"]
-                                .contains(alarm.effectiveRepeatMode) {
-                                DatePicker(alarm.effectiveRepeatMode == "MONTHLY" ? "毎月の日" : "起点日",
-                                           selection: $anchorDate, displayedComponents: .date)
-                                    .environment(\.timeZone, anchorZone)
-                                    .font(NightTheme.font(13))
-                            }
-                            if ["INTERVAL_DAYS", "INTERVAL_WEEKS", "INTERVAL_MONTHS"]
-                                .contains(alarm.effectiveRepeatMode) {
-                                FlowChips(items: [1, 2, 3, 5, 7, 10, 14, 30], spacing: 8) { n in
-                                    let on = alarm.repeatInterval == n
-                                    Button { alarm.repeatInterval = n } label: {
-                                        Text("\(n)")
-                                            .font(NightTheme.font(12, weight: .medium))
-                                            .padding(.horizontal, 10).padding(.vertical, 6)
-                                            .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
-                                            .foregroundStyle(on ? NightTheme.indigo : .secondary)
-                                    }.buttonStyle(.plain)
-                                }
-                            }
-                        }
-                    }
-                    // 休止日
-                    iconRow("calendar.badge.minus") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ViewThatFits(in: .horizontal) {
-                                HStack {
-                                    skipLabel
-                                    Spacer()
-                                    skipPicker
-                                    skipAdd
-                                }
-                                VStack(alignment: .leading, spacing: 8) {
-                                    skipLabel
-                                    _FlowLayout(spacing: 8) {
-                                        skipPicker
-                                        skipAdd
-                                    }
-                                }
-                            }
-                            if !alarm.exceptions.isEmpty {
-                                FlowChips(items: alarm.exceptions.sorted()) { d in
-                                    Chip(text: d.dropFirst(5).description) {
-                                        alarm.exceptions.remove(d)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    iconRow("zzz") {
-                        FlowChips(items: [5, 10, 15], spacing: 8) { m in
-                            let on = alarm.snoozeMinutes == m
-                            Button { alarm.snoozeMinutes = m } label: {
-                                Text("\(m)分")
-                                    .font(NightTheme.font(12, weight: .medium))
-                                    .padding(.horizontal, 10).padding(.vertical, 6)
-                                    .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
-                                    .foregroundStyle(on ? NightTheme.indigo : .secondary)
-                            }.buttonStyle(.plain)
-                        }
+                        .font(NightTheme.font(16))
+                        .foregroundStyle(NightTheme.onNight)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 52)
+                        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(NightTheme.border, lineWidth: 1))
+                    NightCard { repeatFields }
+                    NightListCard {
+                        skipRow
+                        NightDivider()
+                        snoozeRow
                     }
                 }
+                .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 16)
             }
+            .background(NightTheme.nightBg)
             .navigationTitle(isNew ? "アラーム" : "アラーム編集")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear(perform: loadAnchor)
@@ -355,13 +309,97 @@ struct AlarmEditView: View {
                 }
                 ToolbarItem(placement: .cancellationAction) {
                     Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel("閉じる")
                 }
             }
         }
     }
 
+    private var palette: AppPalette { AppPalette.byId(store.state.themeId) }
+
+    private static let repeatModes: [(id: String, label: LocalizedStringKey)] = [
+        ("ONCE", "1回"), ("WEEKLY", "曜日"), ("MONTHLY", "毎月"),
+        ("INTERVAL_DAYS", "日ごと"), ("INTERVAL_WEEKS", "週ごと"), ("INTERVAL_MONTHS", "月ごと"),
+    ]
+
+    private func chip(_ text: Text, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) { NightChipLabel(text: text, selected: selected, palette: palette) }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var repeatFields: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // 繰返しモード (元アプリ: 1回のみ/曜日/毎月/x日ごと/x週ごと/xヶ月ごと)
+            FlowChips(items: Self.repeatModes.map(\.id), spacing: 8) { mode in
+                chip(Text(Self.repeatModes.first { $0.id == mode }!.label), selected: alarm.effectiveRepeatMode == mode) {
+                    alarm.repeatMode = mode
+                }
+            }
+            if alarm.effectiveRepeatMode == "WEEKLY" {
+                FlowChips(items: Self.weekdays) { wd in
+                    let on = alarm.daysOfWeek.contains(wd)
+                    NightDayCircle(label: AlarmsView.weekdayShort(wd), selected: on, palette: palette) {
+                        if on { alarm.daysOfWeek.remove(wd) } else { alarm.daysOfWeek.insert(wd) }
+                    }
+                }
+            }
+            // 起点日: 毎月=この「日」、周期=この日から数える
+            if ["MONTHLY", "INTERVAL_DAYS", "INTERVAL_WEEKS", "INTERVAL_MONTHS"].contains(alarm.effectiveRepeatMode) {
+                DatePicker(alarm.effectiveRepeatMode == "MONTHLY" ? "毎月の日" : "起点日",
+                           selection: $anchorDate, displayedComponents: .date)
+                    .environment(\.timeZone, anchorZone)
+                    .font(NightTheme.font(13))
+            }
+            if ["INTERVAL_DAYS", "INTERVAL_WEEKS", "INTERVAL_MONTHS"].contains(alarm.effectiveRepeatMode) {
+                FlowChips(items: [1, 2, 3, 5, 7, 10, 14, 30], spacing: 8) { n in
+                    chip(Text("\(n)"), selected: alarm.repeatInterval == n) { alarm.repeatInterval = n }
+                }
+            }
+        }
+    }
+
+    private var skipRow: some View {
+        iconRow("calendar.badge.minus") {
+            VStack(alignment: .leading, spacing: 8) {
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        skipLabel
+                        Spacer()
+                        skipPicker
+                        skipAdd
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        skipLabel
+                        _FlowLayout(spacing: 8) {
+                            skipPicker
+                            skipAdd
+                        }
+                    }
+                }
+                if !alarm.exceptions.isEmpty {
+                    FlowChips(items: alarm.exceptions.sorted()) { d in
+                        Chip(text: d.dropFirst(5).description) {
+                            alarm.exceptions.remove(d)
+                        }
+                    }
+                    .padding(.bottom, 8)
+                }
+            }
+        }
+    }
+
+    private var snoozeRow: some View {
+        iconRow("zzz") {
+            FlowChips(items: [5, 10, 15]) { m in
+                chip(Text("\(m)分"), selected: alarm.snoozeMinutes == m) { alarm.snoozeMinutes = m }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
     private var skipLabel: some View {
-        Text("休止日").font(NightTheme.font(13)).foregroundStyle(.secondary)
+        Text("休止日").font(NightTheme.font(15)).foregroundStyle(NightTheme.onNight)
     }
 
     private var skipPicker: some View {
@@ -371,14 +409,22 @@ struct AlarmEditView: View {
     private var skipAdd: some View {
         Button {
             alarm.exceptions.insert(Self.dateKey(newException))
-        } label: { Image(systemName: "plus.circle.fill").foregroundStyle(NightTheme.indigo) }
+        } label: {
+            Image(systemName: "plus.circle.fill").foregroundStyle(palette.accent)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("休止日を足す")
     }
 
     private func iconRow(_ icon: String, @ViewBuilder content: () -> some View) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon).frame(width: 22).foregroundStyle(.secondary)
+            Image(systemName: icon).frame(width: 22).frame(minHeight: 44).foregroundStyle(NightTheme.muted)
+                .accessibilityHidden(true)
             content()
         }
+        .padding(.vertical, 2)
+        .frame(minHeight: 48)
     }
 
     /// 編集画面を開いた時点で起点日を復元する (UTC 日付 → ローカル Date)。
@@ -462,7 +508,10 @@ struct Chip: View {
             Text(text).font(NightTheme.font(12))
             Button(action: onRemove) {
                 Image(systemName: "xmark.circle.fill").font(.system(size: 12))
+                    .contentShape(Rectangle().inset(by: -16))
             }
+            .accessibilityLabel("削除")
+            .accessibilityValue(text)
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
         .background(Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())

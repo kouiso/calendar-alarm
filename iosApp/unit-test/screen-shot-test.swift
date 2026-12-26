@@ -329,7 +329,7 @@ final class ScreenShotTests: XCTestCase {
             }
             let overSheet = ToastCenter(visible: .seconds(60))
             overSheet.show("取り込み直しました。変更はありません。")
-            try await shoot("toast-over-sheet-\(suffix)", TitleCodesSheet().showsToast(overSheet), width: 320, style: style)
+            try await shoot("toast-over-sheet-\(suffix)", ExtraReminderSheet(existing: [], palette: .amber, onAdd: { _ in }).showsToast(overSheet), width: 320, style: style)
             for (size, type) in [("normal", DynamicTypeSize.large), ("large-text", .accessibility2)] {
                 // NOTE: 高さは、半分の高さで出るシートに合わせる
                 try await shoot(
@@ -358,7 +358,7 @@ final class ScreenShotTests: XCTestCase {
             ForEach([("定例ミーティング", "仕事", 10), ("歯科検診", "", 0), ("買い物", "", 15)], id: \.0) { title, calendar, minutes in
                 let event = CalendarEventDTO(id: title, calendarId: "work", title: title, startMillis: start, endMillis: start + 3_600_000, allDay: false)
                 EventRow(ev: DisplayEvent(event: event, calendarName: calendar, calendarColor: 0, muted: false, effectiveMinutes: minutes),
-                         accent: AppPalette.amber.accent) { _ in }
+                         calendarColor: AppPalette.amber.accent) { _ in }
             }
         }
         .background(NightTheme.nightSurface)
@@ -468,7 +468,7 @@ final class ScreenShotTests: XCTestCase {
             ForEach(SilenceReason.allCases, id: \.self) { reason in
                 let event = CalendarEventDTO(id: reason.rawValue, calendarId: "work", title: "定例ミーティング", startMillis: start, endMillis: start + 3_600_000, allDay: false)
                 EventRow(ev: DisplayEvent(event: event, calendarName: "仕事", calendarColor: 0, muted: true, effectiveMinutes: 0, silenceReason: reason),
-                         accent: AppPalette.amber.accent) { _ in }
+                         calendarColor: AppPalette.amber.accent) { _ in }
             }
         }
         .background(NightTheme.nightSurface)
@@ -510,6 +510,103 @@ final class ScreenShotTests: XCTestCase {
             try await shoot("diagnostics-missed-\(suffix)", NavigationStack { DiagnosticsView() }, height: 1300, style: style)
         }
         try await shoot("agenda-days-large-text", AgendaView().dynamicTypeSize(.accessibility2), width: 320, height: 1300)
+    }
+
+    /// 板の予定の列 (#339)。切り替えの先は AgendaView の中の状態なので、月・3日・時間軸はそれぞれの部品を描く
+    func testAgendaBoardColumns() async throws {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("board-empty-\(suffix)", AgendaView(), width: 360, height: 740, style: style)
+        }
+        engine.store.setCalendars([
+            CalendarSource(id: "work", name: "仕事", accountName: "work@example.com", color: 0xFF8AB4F8),
+            CalendarSource(id: "home", name: "プライベート", accountName: "home@example.com", color: 0xFFF4A3B5),
+        ])
+        func event(_ title: String, _ calendarId: String, day: Int, from: Double, hours: Double, place: String = "") throws -> CalendarEventDTO {
+            let base = try XCTUnwrap(calendar.date(byAdding: .day, value: day, to: today)).addingTimeInterval(from * 3600)
+            let start = Int64(base.timeIntervalSince1970 * 1000)
+            return CalendarEventDTO(id: title, calendarId: calendarId, title: title, location: place,
+                                    startMillis: start, endMillis: start + Int64(hours * 3_600_000), allDay: false)
+        }
+        // NOTE: 終わった予定は一覧に出ないので、流す時刻に左右されないよう明日の予定で並べる
+        let events = try [
+            event("定例ミーティング", "work", day: 1, from: 9, hours: 1, place: "会議室A"),
+            event("歯医者", "home", day: 1, from: 13.5, hours: 0.5),
+            event("ジム", "home", day: 1, from: 18, hours: 1, place: "駅前ジム"),
+            event("出張の準備", "work", day: 2, from: 10, hours: 2, place: "大阪"),
+        ]
+        engine.store.setLastEvents(events, importedAtMillis: Engine.nowMillis)
+        engine.store.replaceOverride(instanceKey: events[2].instanceKey, with: EventOverrideDTO(action: EventAction.mute.rawValue))
+        // 板の行と同じ「10分前 +1」「30分前」
+        engine.store.replaceOverride(instanceKey: events[0].instanceKey, with: EventOverrideDTO(minutesBefore: 10, extraOffsets: [5]))
+        engine.store.replaceOverride(instanceKey: events[1].instanceKey, with: EventOverrideDTO(minutesBefore: 30))
+        await engine.resync(reason: "screen shot")
+        let shown = engine.store.displayEvents(nowMillis: Engine.nowMillis)
+        XCTAssertEqual(shown.prefix(2).map(\.effectiveMinutes), [10, 30])
+        XCTAssertEqual(shown.prefix(2).map(\.extraCount), [1, 0])
+        let tomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: today))
+        let color = { (ev: DisplayEvent) in Color(argb: ev.calendarColor) }
+        let detail = try XCTUnwrap(shown.first)
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            func page<V: View>(_ content: V) -> some View {
+                content.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(NightTheme.nightBg)
+            }
+            try await shoot("board-list-\(suffix)", AgendaView(), width: 360, height: 740, style: style)
+            try await shoot("board-month-\(suffix)", page(MonthGridView(
+                month: tomorrow, events: shown, focusDate: .constant(tomorrow), calendarColor: color, onSelect: { _ in })),
+                            width: 360, height: 600, style: style)
+            try await shoot("board-three-day-\(suffix)", page(ThreeDayColumnsView(
+                startDate: today, events: shown, calendarColor: color, onSelect: { _ in })), width: 360, height: 400, style: style)
+            try await shoot("board-timeline-\(suffix)", ScrollViewReader { proxy in
+                ScrollView {
+                    DayTimelineViewIOS(date: tomorrow, events: shown, calendarColor: color, onSelect: { _ in }, pageScroll: proxy).padding(.horizontal, 16)
+                }
+                .background(NightTheme.nightBg)
+            }, width: 360, height: 1200, style: style)
+            try await shoot("board-timeline-now-\(suffix)", ScrollViewReader { proxy in
+                ScrollView {
+                    DayTimelineViewIOS(date: today, events: shown, calendarColor: color, onSelect: { _ in }, pageScroll: proxy).padding(.horizontal, 16)
+                }
+                .background(NightTheme.nightBg)
+            }, width: 360, height: 500, style: style)
+            let nears: [(minute: Int, size: String, type: DynamicTypeSize)] = [
+                (54, "normal", .large), (66, "normal", .large), (78, "normal", .large),
+                (66, "large-text", .accessibility2), (78, "large-text", .accessibility2),
+            ]
+            let shorter = try [event("四十五分", "work", day: 1, from: 6, hours: 0.75), event("三十分", "home", day: 1, from: 7, hours: 0.5)]
+                .map { DisplayEvent(event: $0, calendarName: "仕事", calendarColor: 0xFF8FB4F0, muted: false, effectiveMinutes: 0) }
+            for (minute, size, type) in nears {
+                try await shoot("timeline-now-near-\(minute)-\(size)-\(suffix)", ScrollViewReader { proxy in
+                    DayTimelineViewIOS(date: tomorrow, events: shown + shorter, calendarColor: color, onSelect: { _ in }, pageScroll: proxy,
+                                       clock: { _ in calendar.startOfDay(for: tomorrow).addingTimeInterval(Double(minute) * 60) })
+                        .padding(.horizontal, 16)
+                        .background(NightTheme.nightBg)
+                }.dynamicTypeSize(type), width: 360, height: 1200, style: style)
+            }
+            try await shoot("board-detail-\(suffix)", EventDetailSheet(display: detail, weather: nil, weatherAt: nil)
+                .background(NightTheme.nightSurface), width: 360, height: 600, style: style)
+        }
+    }
+
+    /// 板のアラームのタブと編集の列 (#341)
+    func testAlarmsBoardColumns() async throws {
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("board-alarms-empty-\(suffix)", AlarmsView(), width: 360, height: 740, style: style)
+        }
+        let weekdays: Set<String> = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
+        let wake = StandaloneAlarmDTO(hour: 7, minute: 0, daysOfWeek: weekdays, label: "起床", repeatMode: "WEEKLY")
+        var trash = StandaloneAlarmDTO(hour: 8, minute: 30, daysOfWeek: ["TUESDAY", "FRIDAY"], label: "ゴミ出し", repeatMode: "WEEKLY")
+        trash.exceptions = [AlarmEditView.dateKey(Date().addingTimeInterval(20 * 86_400))]
+        let pill = StandaloneAlarmDTO(enabled: false, hour: 22, minute: 30, label: "薬", repeatMode: "ONCE")
+        for alarm in [wake, trash, pill] { _ = engine.store.upsertAlarm(alarm) }
+        await engine.resync(reason: "screen shot")
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("board-alarms-\(suffix)", AlarmsView(), width: 360, height: 740, style: style)
+            try await shoot("board-alarm-edit-\(suffix)", AlarmEditView(alarm: trash, isNew: false), width: 360, height: 740, style: style)
+            try await shoot("board-alarm-edit-end-\(suffix)", AlarmEditView(alarm: trash, isNew: false),
+                            width: 360, height: 740, style: style, scrolledToEnd: true)
+        }
     }
 
     func testSettingsThemeMark() async throws {

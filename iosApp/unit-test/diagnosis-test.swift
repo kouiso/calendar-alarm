@@ -38,7 +38,27 @@ final class FakeNotificationCenter: NotificationCenterPort {
         removed += ids
         pending.removeAll { ids.contains($0) }
     }
-    func add(_ request: UNNotificationRequest) { added.append(request.identifier) }
+    func add(_ request: UNNotificationRequest) {
+        added.append(request.identifier)
+        list(request)
+    }
+    /// 本物の OS と同じく、add も一覧に載せ、64件を超えた分は遠い物から捨てる
+    var keepsNearest64 = false
+    /// 受け付けた依頼が、まだ一覧に載っていない間
+    var listsLate = false
+    private var dueAt: [String: Date] = [:]
+    private func list(_ request: UNNotificationRequest) {
+        guard keepsNearest64, let due = (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() else { return }
+        pending.removeAll { $0 == request.identifier }
+        pending.append(request.identifier)
+        dueAt[request.identifier] = due
+        if pending.count > 64, let farthest = pending.max(by: { (dueAt[$0] ?? .distantPast) < (dueAt[$1] ?? .distantPast) }) {
+            pending.removeAll { $0 == farthest }
+        }
+    }
+    /// 届いた通知を消すように頼まれた識別子
+    var removedDelivered: [String] = []
+    func removeDelivered(_ ids: [String]) { removedDelivered += ids }
     /// submit に渡された依頼。NotificationScheduler が OS に何を予約するかをそのまま見る
     var submitted: [UNNotificationRequest] = []
     var submitError: Error?
@@ -50,6 +70,8 @@ final class FakeNotificationCenter: NotificationCenterPort {
         defer { afterSubmit?(request) }
         // WHY: 時刻のある依頼は OS の予約の一覧に載り、同じ識別子の前の予約と置き換わる。時刻の無い依頼はその場で届く
         guard request.trigger != nil else { return }
+        guard !listsLate else { return }
+        guard !keepsNearest64 else { return list(request) }
         pending.removeAll { $0 == request.identifier }
         pending.append(request.identifier)
     }
@@ -172,7 +194,7 @@ final class DiagnosisPlanTests: XCTestCase {
         input.unreservedCount = 1
         let items = DiagnosisPlan.items(input)
         XCTAssertEqual(items.first { $0.id == "unreserved" }?.state, .ng)
-        XCTAssertEqual(items.first { $0.id == "next" }?.title.hasPrefix("次のアラーム"), true)
+        XCTAssertEqual(items.first { $0.id == "next" }?.title, String(localized: "次のアラーム \(DiagnosisPlan.hm(now + 120_000))"))
     }
 
     /// 旧版で予約 id を残さなかった行は、OS に予約か届いた通知がある時だけ id を埋める。スヌーズの予約失敗は埋めない
@@ -198,7 +220,7 @@ final class DiagnosisPlanTests: XCTestCase {
         let next = DiagnosisPlan.nextAlarm([snoozed, later], audit: audit, countdownIds: ["sa:1:d"], nowMillis: now)
         XCTAssertEqual(next?.id, "sa:1:d")
         XCTAssertEqual(next?.triggerAtMillis, now - 60_000 + 600_000)
-        XCTAssertTrue(next?.title.hasSuffix("（スヌーズ中）") ?? false)
+        XCTAssertTrue(next?.title.hasSuffix(String(localized: "（スヌーズ中）")) ?? false)
         // 数えていない (止められた) スヌーズは入れない
         XCTAssertEqual(DiagnosisPlan.nextAlarm([snoozed, later], audit: audit, countdownIds: [], nowMillis: now)?.id, "booked")
     }
@@ -314,7 +336,7 @@ final class DiagnosisPlanTests: XCTestCase {
         input.offAppBootDismissed = 3
         let item = DiagnosisPlan.items(input).first { $0.id == "boot_dismiss" }
         XCTAssertEqual(item?.state, .info)
-        XCTAssertEqual(item?.title, "アプリの外で止めた扱いにした回数: 3")
+        XCTAssertEqual(item?.title, String(localized: "アプリの外で止めた扱いにした回数: \(3)"))
     }
 
     /// 裏の取り込み (#260) が動いているかを、最後の時刻と回数で見せる
@@ -327,7 +349,37 @@ final class DiagnosisPlanTests: XCTestCase {
         XCTAssertEqual(detail(input), String(localized: "アプリを開いていなくても、予定の変更を定期的に取り込みます。最後に裏で取り込んだのは \(DiagnosisPlan.hm(now - 3_600_000))（直近24時間で \(6) 回）。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。"))
         XCTAssertEqual(DiagnosisPlan.items(input).first { $0.id == "background" }?.state, .ok)
         input.backgroundRefreshAvailable = false
-        XCTAssertEqual(detail(input), "予定を変えた後は、一度アプリを開くとアラームが入り直します。")
+        XCTAssertEqual(detail(input), String(localized: "予定を変えた後は、一度アプリを開くとアラームが入り直します。"))
+    }
+
+    /// 英語の端末では、どの行にも日本語が残らない。訳の表に鍵があっても、素の文字のまま渡すと訳されないので、出来上がった行で見る
+    func testNoJapaneseIsLeftOnAnEnglishPhone() throws {
+        try XCTSkipUnless(Bundle(for: Engine.self).preferredLocalizations.first == "en", "英語の端末で見る試験")
+        func japanese(_ text: String) -> Bool { text.range(of: "[ぁ-んァ-ヶ一-龠]", options: .regularExpression) != nil }
+        var inputs: [DiagnosisInput] = []
+        for real in [true, false] {
+            var good = baseInput(usesRealAlarms: real)
+            good.nextAlarm = row("booked", at: now + 60_000).instance
+            good.nextAlarm?.title = "Standup"
+            inputs.append(good)
+            var bad = baseInput(usesRealAlarms: real)
+            (bad.calendar, bad.alarm, bad.notify) = (.denied, .denied, .denied)
+            (bad.backgroundRefreshAvailable, bad.lowPowerMode) = (false, true)
+            (bad.unreservedCount, bad.unconfirmedCount, bad.recentFailures, bad.offAppBootDismissed) = (2, 1, 1, 3)
+            inputs.append(bad)
+            var quiet = baseInput(usesRealAlarms: real)
+            (quiet.notificationSoundEnabled, quiet.timeSensitiveEnabled) = (false, false)
+            inputs.append(quiet)
+        }
+        for item in inputs.flatMap(DiagnosisPlan.items) {
+            XCTAssertFalse(japanese(item.title), item.title)
+            XCTAssertFalse(japanese(item.detail), item.detail)
+        }
+        for preset in TimerPresets.defaults {
+            XCTAssertFalse(japanese(preset.displayLabel + preset.durationLabel), preset.label)
+        }
+        // 自分で付けた名前は訳さない
+        XCTAssertEqual(TimerPresetDTO(label: "予定", seconds: 60).displayLabel, "予定")
     }
 
     func testBackgroundDetailHasEnglish() throws {

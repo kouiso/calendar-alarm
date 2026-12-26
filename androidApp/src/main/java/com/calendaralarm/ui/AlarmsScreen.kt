@@ -53,7 +53,8 @@ import com.calendaralarm.ui.theme.NightCard
 import com.calendaralarm.ui.theme.NightIconButton
 import com.calendaralarm.ui.theme.NightPageTitle
 import com.calendaralarm.ui.theme.NightSwitch
-import com.calendaralarm.ui.theme.OutfitFontFamily
+import com.calendaralarm.ui.theme.NightTokens
+import com.calendaralarm.ui.theme.NightType
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.Instant
@@ -184,7 +185,7 @@ internal fun AddAlarmButton(onClick: () -> Unit) {
 @Composable
 internal fun NextAlarmStrip(triggerAtMillis: Long, title: String) {
     Surface(
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+        color = NightTokens.accentSoft,
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth().testTag(NEXT_ALARM_STRIP_TAG),
     ) {
@@ -227,16 +228,13 @@ internal fun AlarmRow(
             Column(Modifier.weight(1f)) {
                 Text(
                     DateTimeText.clock(LocalContext.current, alarm.hour, alarm.minute),
-                    fontSize = 44.sp,
-                    fontFamily = OutfitFontFamily,
-                    fontWeight = if (ringing) FontWeight.Light else FontWeight.ExtraLight,
-                    letterSpacing = (-1).sp,
+                    style = NightType.heroTime,
                     color = if (ringing) MaterialTheme.colorScheme.onSurface else muted,
                 )
                 Text(
                     repeatLabel(alarm),
                     modifier = Modifier.padding(top = 6.dp),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = NightType.repeatLabel,
                     color = if (ringing) MaterialTheme.colorScheme.primary else muted,
                 )
                 if (alarm.label.isNotBlank()) {

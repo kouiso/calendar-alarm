@@ -171,8 +171,7 @@ class RingingActivity : ComponentActivity() {
                     androidx.compose.runtime.LaunchedEffect(settings?.weatherLocation) {
                         val loc = settings?.weatherLocation.orEmpty()
                         if (settings?.weatherOnAlarmScreen == true && loc.isNotBlank()) {
-                            // WHY: 圏外だと通信の例外が飛ぶ。受け止めないと、鳴っている最中に画面ごと落ちる
-                            weather = runCatching { app.container.weather.nowForLocation(loc)?.current }.getOrNull()
+                            weather = loadRingingWeather { app.container.weather.nowForLocation(loc)?.current }
                         }
                     }
                     // 通知アラーム由来なら「元の通知を開く」を出す
@@ -480,7 +479,7 @@ internal fun RingingScreen(
                     val titleLineHeightSp = if (largeButtons) {
                         RingingSlideSpec.LARGE_TITLE_LINE_SP
                     } else {
-                        RingingSlideSpec.TITLE_LINE_SP.toFloat()
+                        RingingSlideSpec.TITLE_LINE_SP
                     }
                     var titleLines by remember { mutableStateOf(1) }
                     // 高さを固定した枠の中で、文字には高さの上限を渡さない (wrapContentHeight の unbounded)。
@@ -686,7 +685,7 @@ private fun SnoozeChips(presets: List<Int>, onSnoozeAt: (Int) -> Unit) {
     val labels = presets.map { stringResource(R.string.ring_snooze_chip, it) }
     val style = LocalTextStyle.current.copy(
         fontSize = RingingSlideSpec.CHIP_TEXT_SP.sp,
-        letterSpacing = RingingSlideSpec.CHIP_LETTER_SPACING_SP.sp,
+        letterSpacing = RingingSlideSpec.TEXT_LETTER_SPACING_SP.sp,
         color = Color(RingingSlideSpec.BUTTON_TEXT_ARGB),
     )
     val measurer = rememberTextMeasurer()

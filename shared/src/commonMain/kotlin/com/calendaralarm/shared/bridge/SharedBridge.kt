@@ -5,6 +5,7 @@ import com.calendaralarm.shared.logic.AlarmPlanner
 import com.calendaralarm.shared.logic.DiagnosticReport
 import com.calendaralarm.shared.logic.OverrideCarry
 import com.calendaralarm.shared.logic.ScheduleReconciler
+import com.calendaralarm.shared.logic.SilenceReason
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmKind
 import com.calendaralarm.shared.model.AlarmRule
@@ -14,7 +15,6 @@ import com.calendaralarm.shared.model.EventOverride
 import com.calendaralarm.shared.model.EventTypeFilter
 import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.StandaloneAlarm
-import com.calendaralarm.shared.model.TitleCodeSettings
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.Serializable
@@ -51,8 +51,6 @@ object SharedBridge {
         val defaultSnoozeMinutes: Int = 10,
         /** 単発アラームの展開日数。 */
         val standaloneDays: Int = 14,
-        /** タイトルコード設定 (always/never + 適用スコープ)。 */
-        val titleCodes: TitleCodeSettings = TitleCodeSettings(),
         /** 招待予定フィルタ。 */
         val inviteFilter: InviteFilter = InviteFilter(),
         /** イベント種別フィルタ。 */
@@ -103,7 +101,6 @@ object SharedBridge {
             horizon = horizon,
             zone = zone,
             defaultRule = defaultRule(req),
-            titleCodes = req.titleCodes,
             inviteFilter = req.inviteFilter,
             eventTypeFilter = req.eventTypeFilter,
             importEventReminders = req.importEventReminders,
@@ -169,7 +166,7 @@ object SharedBridge {
             if (!rule.enabled || override?.action == EventAction.MUTE) continue
             if (!AlarmExpander.passesEventFilters(event, override, req.inviteFilter, req.eventTypeFilter)) continue
             val plan = AlarmExpander.planRings(
-                event, rule, override, req.titleCodes, req.commonExtraOffsets,
+                event, rule, override, req.commonExtraOffsets,
                 req.importEventReminders, req.defaultMinutesBefore, zone,
             ) ?: continue
             val times = AlarmExpander.ringTimes(plan, req.muteAll)
@@ -178,6 +175,43 @@ object SharedBridge {
             }
         }
         json.encodeToString(RingTimesResult.serializer(), RingTimesResult(out))
+    }.getOrDefault("")
+
+    // ---- eventFilters ----
+
+    @Serializable
+    data class FilterRequest(
+        val events: List<CalendarEvent> = emptyList(),
+        val overrides: Map<String, EventOverride> = emptyMap(),
+        val inviteFilter: InviteFilter = InviteFilter(),
+        val eventTypeFilter: EventTypeFilter = EventTypeFilter(),
+    )
+
+    @Serializable
+    data class FilterResult(
+        /** 絞り込みで外れる予定の instanceKey → 理由。通る予定は入れない */
+        val blocked: Map<String, SilenceReason>,
+        /** 予定ごとの指定が無ければ外れる予定の instanceKey */
+        val blockedWithoutOverride: Set<String>,
+    )
+
+    /**
+     * 予定の一覧の絞り込み (#303)。判定は [expand] と同じ [AlarmExpander.filterReason]。
+     * 失敗した時は [overdue] と同じく空文字を返す
+     */
+    fun eventFilters(requestJson: String): String = runCatching {
+        val req = json.decodeFromString(FilterRequest.serializer(), requestJson)
+        fun reason(event: CalendarEvent, override: EventOverride?) =
+            AlarmExpander.filterReason(event, override, req.inviteFilter, req.eventTypeFilter)
+        val result = FilterResult(
+            blocked = buildMap {
+                for (event in req.events) {
+                    reason(event, req.overrides[event.instanceKey])?.let { put(event.instanceKey, it) }
+                }
+            },
+            blockedWithoutOverride = req.events.filter { reason(it, null) != null }.map { it.instanceKey }.toSet(),
+        )
+        json.encodeToString(FilterResult.serializer(), result)
     }.getOrDefault("")
 
     // ---- plan ----
@@ -228,7 +262,6 @@ object SharedBridge {
         val overrides: Map<String, EventOverride>,
         val moved: Map<String, String>,
         val dropped: Set<String>,
-        /** TODO: 繰り返しの1回だけ動いた回の印を足したキー。OverrideCarry がまだ返さないので常に空 (#243) */
         val originAdded: Set<String> = emptySet(),
     )
 
@@ -243,7 +276,7 @@ object SharedBridge {
             fromMillis = req.fromMillis, untilMillis = req.untilMillis,
             recurringSeries = req.recurringSeries,
         )
-        json.encodeToString(CarryResult.serializer(), CarryResult(r.overrides, r.moved, r.dropped))
+        json.encodeToString(CarryResult.serializer(), CarryResult(r.overrides, r.moved, r.dropped, r.originAdded))
     }.getOrDefault("")
 
     // ---- reconcile ----

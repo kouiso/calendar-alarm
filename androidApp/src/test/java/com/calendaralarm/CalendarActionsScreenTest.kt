@@ -150,8 +150,8 @@ class CalendarActionsScreenTest {
     fun `3つの操作はカレンダーの一覧のすぐ下にあり、印だけの操作と重なる入口は無い`() {
         showSettings()
         waitFor("仕事")
-        waitFor("タイトルコード")
-        val rows = listOf("仕事", "端末にアカウントを追加", "今すぐ取り込み直す", "取り込みについて", "タイトルコード").map(::top)
+        waitFor("どの返事の招待を鳴らすか")
+        val rows = listOf("仕事", "端末にアカウントを追加", "今すぐ取り込み直す", "取り込みについて", "どの返事の招待を鳴らすか").map(::top)
         assertEquals("上からの並び", rows.sorted(), rows)
         assertEquals("Google だけの入口", 0, count("Google アカウントを追加"))
         listOf("アカウントを追加", "取り込みの説明", "今すぐ再同期").forEach {

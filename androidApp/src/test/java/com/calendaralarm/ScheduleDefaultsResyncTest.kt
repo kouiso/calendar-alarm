@@ -41,7 +41,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 予約に効く設定 (ScheduleSettings の13欄) を変えたら、resync を呼ばなくても予約済みのアラームが作り直される (#231 #254 #255)。
+ * 予約に効く設定 (ScheduleSettings の12欄) を変えたら、resync を呼ばなくても予約済みのアラームが作り直される (#231 #254 #255)。
  * 予約に効かない設定は再同期しない。
  * 画面と同じく SettingsRepository の setter だけを呼ぶ。
  */
@@ -238,12 +238,27 @@ class ScheduleDefaultsResyncTest {
     }
 
     @Test
-    fun `見張る設定は予約に効く13欄`() {
+    fun `前の版で登録した「鳴らす言葉」が題に当たっても、鳴らさない設定のまま`() = runBlocking {
+        context.settingsDataStore.edit { it[SettingsRepository.KEY_ALWAYS_CODES] = "会議" }
+        settings.setDefaultStartAction(EventAction.MUTE)
+        repository.resync("start")
+        assertEquals(emptyList<ScheduledInstanceEntity>(), pending())
+    }
+
+    @Test
+    fun `前の版で登録した「鳴らさない言葉」が題に当たっても、アラームのまま`() = runBlocking {
+        context.settingsDataStore.edit { it[SettingsRepository.KEY_NEVER_CODES] = "会議" }
+        repository.resync("start")
+        assertEquals(listOf(start), pending().map { it.triggerAtMillis })
+    }
+
+    @Test
+    fun `見張る設定は予約に効く12欄`() {
         // 予約に効く欄を足した時に、ここを直し忘れないための固定
         assertEquals(
             listOf(
                 "defaultMinutesBefore", "defaultSnoozeMinutes", "defaultStartAction", "defaultReminderAction",
-                "titleCodes", "inviteFilter", "eventTypeFilter", "googleAccountEmails", "accountSettings",
+                "inviteFilter", "eventTypeFilter", "googleAccountEmails", "accountSettings",
                 "importEventReminders", "extraReminderOffsets", "muteAll", "followCalendarReminders",
             ),
             AlarmRepository.ScheduleSettings::class.java.declaredFields

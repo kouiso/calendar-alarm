@@ -9,6 +9,11 @@
 /* Begin PBXBuildFile section */
 		5F3961B48371EF4FD643928C /* silence-reason-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4253D47A8EC5E3CBC60AEA7F /* silence-reason-test.swift */; };
 		4B425DF3D7A9611CBA4E99AA /* night-contrast-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 434EDA1C170932FF79732232 /* night-contrast-test.swift */; };
+		5C52D3A1F704B09D10BDFF1D /* night-type-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3DE7E8B93F5CDDBE110C6CC /* night-type-test.swift */; };
+		B41C70D25E8A4F6390C1D7E2 /* ringing-weather-retry-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D2E91B7C6034AF88E1B70C4 /* ringing-weather-retry-test.swift */; };
+		F91B0AF6D56888B602130696 /* weather-backdrop-stops-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3F08D7454C1EBDF16343624 /* weather-backdrop-stops-test.swift */; };
+		E9A67E7CF4C70FDEAD35B9BE /* alarms-shape-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 793C01DD9F7269DCE6639D79 /* alarms-shape-test.swift */; };
+		2D3DB5F3262A797E5D656035 /* night-parts-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AD571447EF3870BB70D9453 /* night-parts-test.swift */; };
 		58E069BFBEED456C8B3CF05A /* agenda-day-header-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ED503260385AC74050C41F5 /* agenda-day-header-test.swift */; };
 		094BD4E072C1873F44155D56 /* tab-bar-visibility-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D873BA08702B17522FC6AF5 /* tab-bar-visibility-test.swift */; };
 		B8D6A08CE90005628441DF30 /* tab-bar-visibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF5EE188C45E0FFFCFEB81F2 /* tab-bar-visibility.swift */; };
@@ -74,6 +79,7 @@
 		8F780525F00F3096C5364349 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE03925928578DE0F3DE47BB /* ShareViewController.swift */; };
 		94273BBCFE59C817C0255177 /* preset_beep.caf in Resources */ = {isa = PBXBuildFile; fileRef = BB616EF89213098FB6D00332 /* preset_beep.caf */; };
 		95C5226BC1A6DFEDB19A8904 /* invite-default-migration-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5278F07C10319A652C3E40B6 /* invite-default-migration-test.swift */; };
+		A0049FDB9BCB17A18F3C46B9 /* removed-title-words-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79EC7F208CFEE1597C76271E /* removed-title-words-test.swift */; };
 		966320DEE11E9E181F326ACE /* engine-snooze-minutes-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AC8EE707421AED144DFAD38 /* engine-snooze-minutes-test.swift */; };
 		9C344CBDC2CF3887BCBC5775 /* weather-forecast-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9B43BAA08286BC866F901A9 /* weather-forecast-test.swift */; };
 		9CAAB560D487FB98F3F2D823 /* theme-palette-selection-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE9C91ADDBA51011EEE5F61C /* theme-palette-selection-test.swift */; };
@@ -91,12 +97,12 @@
 		B35722F57D8E88FD64454F34 /* PermissionAsker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D9FE2D91349946227BD8E55 /* PermissionAsker.swift */; };
 		B419682EEBC47B0FA0D3144C /* AgendaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66A4F7800854676434D761F4 /* AgendaView.swift */; };
 		A13CDA8EC997F93B766A24F2 /* SyncFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EC76156636039DC2CCBC392 /* SyncFeedback.swift */; };
-		BD5D619B846CB9BA9C171212 /* TitleCodesSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A3A04452A7A85976807934D /* TitleCodesSheet.swift */; };
 		C81DC1220A1AA99DF92EE408 /* TimerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F9E4A9E5713FBCAE6C31A3 /* TimerView.swift */; };
 		C85633A926A38048ACF31244 /* WeatherBackdropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E77D9C74BAD6E368F79E4264 /* WeatherBackdropView.swift */; };
 		CF7209FAFAEB823818071B9D /* event-kit-reader-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CE848018BA8342DB2A1249B /* event-kit-reader-test.swift */; };
 		D00DDF3835BD77953502752A /* CalendarAlarmApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1664780F463A19E9DA0C56BA /* CalendarAlarmApp.swift */; };
 		D2474ECC3BF7424A85E2D3DB /* NightParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 196B5DC63EB2ACA5168421A7 /* NightParts.swift */; };
+		88575A516720286204E1C966 /* NightType.swift in Sources */ = {isa = PBXBuildFile; fileRef = B24CCDE41EF8D7760D3D61D2 /* NightType.swift */; };
 		D2F71B9D368217654F47B9C9 /* preset_bell.caf in Resources */ = {isa = PBXBuildFile; fileRef = 2DD6E79FBFC46CEDCF7F7BF7 /* preset_bell.caf */; };
 		D5FE40480C851F233EFBA4B6 /* plex_sans_jp_light.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 93E52D4230819F38EC3DE33A /* plex_sans_jp_light.ttf */; };
 		E710C0FCC3752DD55B30D5BC /* engine-off-app-stop-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3DB907D283B90CDEE0E5F06 /* engine-off-app-stop-test.swift */; };
@@ -148,6 +154,11 @@
 /* Begin PBXFileReference section */
 		4253D47A8EC5E3CBC60AEA7F /* silence-reason-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "silence-reason-test.swift"; sourceTree = "<group>"; };
 		434EDA1C170932FF79732232 /* night-contrast-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "night-contrast-test.swift"; sourceTree = "<group>"; };
+		C3DE7E8B93F5CDDBE110C6CC /* night-type-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "night-type-test.swift"; sourceTree = "<group>"; };
+		5D2E91B7C6034AF88E1B70C4 /* ringing-weather-retry-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ringing-weather-retry-test.swift"; sourceTree = "<group>"; };
+		A3F08D7454C1EBDF16343624 /* weather-backdrop-stops-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "weather-backdrop-stops-test.swift"; sourceTree = "<group>"; };
+		793C01DD9F7269DCE6639D79 /* alarms-shape-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "alarms-shape-test.swift"; sourceTree = "<group>"; };
+		1AD571447EF3870BB70D9453 /* night-parts-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "night-parts-test.swift"; sourceTree = "<group>"; };
 		1ED503260385AC74050C41F5 /* agenda-day-header-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "agenda-day-header-test.swift"; sourceTree = "<group>"; };
 		2D873BA08702B17522FC6AF5 /* tab-bar-visibility-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "tab-bar-visibility-test.swift"; sourceTree = "<group>"; };
 		CF5EE188C45E0FFFCFEB81F2 /* tab-bar-visibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "tab-bar-visibility.swift"; sourceTree = "<group>"; };
@@ -156,6 +167,7 @@
 		078F9CBCFA341BB85CA4AD40 /* follow-calendar-reminders-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "follow-calendar-reminders-test.swift"; sourceTree = "<group>"; };
 		1664780F463A19E9DA0C56BA /* CalendarAlarmApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarAlarmApp.swift; sourceTree = "<group>"; };
 		196B5DC63EB2ACA5168421A7 /* NightParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightParts.swift; sourceTree = "<group>"; };
+		B24CCDE41EF8D7760D3D61D2 /* NightType.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightType.swift; sourceTree = "<group>"; };
 		1AC8EE707421AED144DFAD38 /* engine-snooze-minutes-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "engine-snooze-minutes-test.swift"; sourceTree = "<group>"; };
 		1CE848018BA8342DB2A1249B /* event-kit-reader-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "event-kit-reader-test.swift"; sourceTree = "<group>"; };
 		218C782FC3E24320A8442DC3 /* CalendarAlarmWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = CalendarAlarmWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -176,6 +188,7 @@
 		4F470A49A1B03919D9490580 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		50FCC0EC20B53411569D038F /* NightToggleStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightToggleStyle.swift; sourceTree = "<group>"; };
 		5278F07C10319A652C3E40B6 /* invite-default-migration-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "invite-default-migration-test.swift"; sourceTree = "<group>"; };
+		79EC7F208CFEE1597C76271E /* removed-title-words-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "removed-title-words-test.swift"; sourceTree = "<group>"; };
 		6314AE2E5588D2541B98964B /* screen-shot-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "screen-shot-test.swift"; sourceTree = "<group>"; };
 		64370CDCC54B81F0CD76CFAC /* outfit_medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = outfit_medium.ttf; sourceTree = "<group>"; };
 		66A4F7800854676434D761F4 /* AgendaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgendaView.swift; sourceTree = "<group>"; };
@@ -188,7 +201,6 @@
 		70278C1DA89E0C3594F39E2A /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		718CE6D806B5B18E35707156 /* AlarmStopIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmStopIntent.swift; sourceTree = "<group>"; };
 		7384BC516B1FE4FB2F672E67 /* WeatherService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherService.swift; sourceTree = "<group>"; };
-		7A3A04452A7A85976807934D /* TitleCodesSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleCodesSheet.swift; sourceTree = "<group>"; };
 		83912759CB85B62143B2AAB1 /* engine-override-carry-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "engine-override-carry-test.swift"; sourceTree = "<group>"; };
 		8688F25F9579677C2080FB0E /* RingingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RingingView.swift; sourceTree = "<group>"; };
 		8AB501A24631D260182EFEC1 /* ring-status-summary-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ring-status-summary-test.swift"; sourceTree = "<group>"; };
@@ -297,6 +309,7 @@
 				1CE848018BA8342DB2A1249B /* event-kit-reader-test.swift */,
 				078F9CBCFA341BB85CA4AD40 /* follow-calendar-reminders-test.swift */,
 				5278F07C10319A652C3E40B6 /* invite-default-migration-test.swift */,
+				79EC7F208CFEE1597C76271E /* removed-title-words-test.swift */,
 				C705954A5DE07B4702ABE926 /* next-event-settings-test.swift */,
 				8F79430D8F7A26E16D219C72 /* next-ring-day-test.swift */,
 				F68A82880BE8BF6719CAC855 /* night-toggle-style-test.swift */,
@@ -309,6 +322,11 @@
 				9A536D4B75357BDBC102BE24 /* shared-decision-table-test.swift */,
 				4253D47A8EC5E3CBC60AEA7F /* silence-reason-test.swift */,
 				434EDA1C170932FF79732232 /* night-contrast-test.swift */,
+				C3DE7E8B93F5CDDBE110C6CC /* night-type-test.swift */,
+				5D2E91B7C6034AF88E1B70C4 /* ringing-weather-retry-test.swift */,
+				A3F08D7454C1EBDF16343624 /* weather-backdrop-stops-test.swift */,
+				793C01DD9F7269DCE6639D79 /* alarms-shape-test.swift */,
+				1AD571447EF3870BB70D9453 /* night-parts-test.swift */,
 				6CF0A04B53494A2C1258428E /* snooze-presets-test.swift */,
 				DDCCE143F1EF23B904CA07C0 /* manual-sync-test.swift */,
 				EC57415F555C051174EC87CF /* store-resync-wiring-test.swift */,
@@ -377,6 +395,7 @@
 				3C4B1C1CFBE436D31467257B /* Models.swift */,
 				C5690468EEC49A50F2FEF1AA /* next-ring-day.swift */,
 				196B5DC63EB2ACA5168421A7 /* NightParts.swift */,
+				B24CCDE41EF8D7760D3D61D2 /* NightType.swift */,
 				50FCC0EC20B53411569D038F /* NightToggleStyle.swift */,
 				2EEE1565D963DCF58E797F77 /* OffAppStopPlan.swift */,
 				01AB4C06EB145E37B770350C /* OpenRouterService.swift */,
@@ -392,7 +411,6 @@
 				F4F8642EDA4CA9194F126132 /* Store.swift */,
 				C59894E1200D6FB530B33BED /* Theme.swift */,
 				A7F9E4A9E5713FBCAE6C31A3 /* TimerView.swift */,
-				7A3A04452A7A85976807934D /* TitleCodesSheet.swift */,
 				E77D9C74BAD6E368F79E4264 /* WeatherBackdropView.swift */,
 				7384BC516B1FE4FB2F672E67 /* WeatherService.swift */,
 				292CEE1BCE2BA19DFEAD3CBA /* Fonts */,
@@ -670,6 +688,7 @@
 				CF7209FAFAEB823818071B9D /* event-kit-reader-test.swift in Sources */,
 				67D727399541DA5E179B3D93 /* follow-calendar-reminders-test.swift in Sources */,
 				95C5226BC1A6DFEDB19A8904 /* invite-default-migration-test.swift in Sources */,
+				A0049FDB9BCB17A18F3C46B9 /* removed-title-words-test.swift in Sources */,
 				34F77FE82785A6CFE029DCE7 /* next-event-settings-test.swift in Sources */,
 				51EC23CB1C6C8E71D1996C90 /* next-ring-day-test.swift in Sources */,
 				40A5AD81BB21004E044AE5EB /* night-toggle-style-test.swift in Sources */,
@@ -682,6 +701,11 @@
 				0A8CB4DB71C3A04E16014A70 /* shared-decision-table-test.swift in Sources */,
 				5F3961B48371EF4FD643928C /* silence-reason-test.swift in Sources */,
 				4B425DF3D7A9611CBA4E99AA /* night-contrast-test.swift in Sources */,
+				5C52D3A1F704B09D10BDFF1D /* night-type-test.swift in Sources */,
+				B41C70D25E8A4F6390C1D7E2 /* ringing-weather-retry-test.swift in Sources */,
+				F91B0AF6D56888B602130696 /* weather-backdrop-stops-test.swift in Sources */,
+				E9A67E7CF4C70FDEAD35B9BE /* alarms-shape-test.swift in Sources */,
+				2D3DB5F3262A797E5D656035 /* night-parts-test.swift in Sources */,
 				62477EB76C5B27D505648E4F /* snooze-presets-test.swift in Sources */,
 				3F9BC876F3766D9887F90A80 /* manual-sync-test.swift in Sources */,
 				B2658AEBE538AC1FF330C4D9 /* store-resync-wiring-test.swift in Sources */,
@@ -724,6 +748,7 @@
 				4E485751888C27D65F6C4ABA /* MailImportView.swift in Sources */,
 				FD5F5F9529EEDE44FE18F446 /* Models.swift in Sources */,
 				D2474ECC3BF7424A85E2D3DB /* NightParts.swift in Sources */,
+				88575A516720286204E1C966 /* NightType.swift in Sources */,
 				0F024DA01C8654FC166CE1FC /* NightToggleStyle.swift in Sources */,
 				4F6BD3C9781EB50C7D026E32 /* OffAppStopPlan.swift in Sources */,
 				626990B5CF8E3DC8C227D393 /* OpenRouterService.swift in Sources */,
@@ -735,7 +760,6 @@
 				A793851C3CD7E4B1FDBE5794 /* Store.swift in Sources */,
 				70C15B080DE1D75F672A4741 /* Theme.swift in Sources */,
 				C81DC1220A1AA99DF92EE408 /* TimerView.swift in Sources */,
-				BD5D619B846CB9BA9C171212 /* TitleCodesSheet.swift in Sources */,
 				C85633A926A38048ACF31244 /* WeatherBackdropView.swift in Sources */,
 				78335F051083F14CA2C916EE /* WeatherService.swift in Sources */,
 				29D3D7F4A3ABEDB81064D524 /* next-ring-day.swift in Sources */,

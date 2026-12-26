@@ -469,10 +469,6 @@ phase_288() {
   tap "About importing"
   shot settings288-emu-en-dialog-help 15 --expect 're:Calendars of the accounts(.|\n)*' --forbid "$japanese"
   tap Close
-  scroll_to Edit
-  tap Edit
-  shot settings288-emu-en-dialog-codes 15 --expect "Codes that always ring" --expect "Before" --forbid "$japanese"
-  tap Cancel
   scroll_to "Extra reminders for all events"
   tap Add --below "Extra reminders for all events"
   shot settings288-emu-en-dialog-extra 15 --expect "Extra reminder" --expect Hours --forbid "$japanese"
@@ -991,6 +987,13 @@ phase_354() {
     scroll_to "権限の一覧を開く（全部許可・項目ごとに切替）"
     tap "権限の一覧を開く（全部許可・項目ごとに切替）"
     shot "design409-emu-permissions-$theme" 15 --expect 権限 --expect 正確なアラーム --forbid タイマー
+    # WHY: 足りない許可がある時の画面。先に外すと起動した時に許可を頼む面が重なるので、設定を開いてから外す (#403)
+    launch
+    tap 設定
+    appop USE_FULL_SCREEN_INTENT deny
+    scroll_to "権限の一覧を開く（全部許可・項目ごとに切替）"
+    tap "権限の一覧を開く（全部許可・項目ごとに切替）"
+    shot "design403-emu-permissions-missing-$theme" 15 --expect 権限 --expect 未許可 --forbid タイマー
   done
   appop USE_FULL_SCREEN_INTENT allow
 }

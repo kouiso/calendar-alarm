@@ -295,7 +295,10 @@ fun DayTimelineView(
     items: List<AlarmRepository.AgendaItem>,
     onSelectEvent: (AlarmRepository.AgendaItem) -> Unit,
 ) {
-    val hourHeight = 48.dp
+    val density = LocalDensity.current
+    // WHY: 目盛りの幅・線・予定の左・1時間の高さを同じ倍率で広げ、大きい文字の設定でも目盛りと予定の文字が切れないようにする
+    val axisScale = with(density) { axisTextSize.toDp() } / 11.dp
+    val hourHeight = 48.dp * axisScale.coerceAtLeast(1f)
     val dayItems = items.filter { eventDateOf(it) == date }
     val allDayItems = dayItems.filter {
         it.event.allDay || it.event.endMillis - it.event.startMillis >= 23L * 3_600_000L
@@ -306,7 +309,6 @@ fun DayTimelineView(
     val isToday = date == kotlinx.datetime.Instant.fromEpochMilliseconds(nowMillis).toLocalDateTime(viewTz).date
     val nowMinute = minuteOfDay(nowMillis)
     val scroll = rememberScrollState()
-    val density = LocalDensity.current
     // 今日を開いた時は今の時刻が上から少し下に来るところまで送る (#51 PR3)
     LaunchedEffect(date) {
         if (isToday) {
@@ -330,8 +332,6 @@ fun DayTimelineView(
             }
             Spacer(Modifier.height(8.dp))
         }
-        // WHY: 目盛りの幅・線・予定の左を同じ倍率で広げ、大きい文字の設定でも目盛りが切れず予定に重ならないようにする
-        val axisScale = with(density) { axisTextSize.toDp() } / 11.dp
         val context = LocalContext.current
         val hourLabels = List(24) { DateTimeText.clock(context, it, 0, DatePattern.TIME_PADDED) }
         // WHY: 12時間表記の「12:00 PM」は 36 に入らないので、一番長い目盛りまで広げる
@@ -342,6 +342,7 @@ fun DayTimelineView(
                 maxOf(base, widestText(hourLabels, TextStyle(fontSize = axisTextSize, fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily)))
             }
         }
+        val covered = if (isToday) coveredHour(nowMinute) else null
         Box(Modifier.fillMaxWidth().height(hourHeight * 24)) {
             // 時間目盛り
             repeat(24) { h ->
@@ -360,7 +361,7 @@ fun DayTimelineView(
                         maxLines = 1,
                         softWrap = false,
                         fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (h == covered) Color.Transparent else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Box(
                         Modifier.weight(1f).height(1.dp)
@@ -438,6 +439,13 @@ fun DayTimelineView(
 }
 
 // ---- 内部ヘルパ ----
+
+/**
+ * 「今」の文字の下地に一部だけ隠れる時刻の目盛り。WHY: 字が半分だけ見えると切れた字に見えるので、丸ごと隠す。
+ * 下地は上へ8、目盛りの数字は下へ4ほどで、1時間は48なので、15分より近いと触れる。どれも文字と同じ倍率で広がる
+ */
+internal fun coveredHour(nowMinute: Int): Int? =
+    kotlin.math.round(nowMinute / 60f).toInt().takeIf { kotlin.math.abs(nowMinute - it * 60) <= 15 }
 
 private fun minuteOfDay(millis: Long): Int {
     val t = kotlinx.datetime.Instant.fromEpochMilliseconds(millis).toLocalDateTime(viewTz)

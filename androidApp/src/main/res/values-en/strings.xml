@@ -365,13 +365,6 @@
     <string name="settings_sound_volume_percent">Volume: %1$d%%</string>
     <string name="settings_sound_volume_system">Volume: system</string>
     <string name="settings_theme_selected">Selected</string>
-    <string name="settings_title_codes_always">Codes that always ring</string>
-    <string name="settings_title_codes_edit">Edit</string>
-    <string name="settings_title_codes_never">Codes that never ring</string>
-    <string name="settings_title_codes_scope">Applies to</string>
-    <string name="settings_title_codes_scope_both">Both</string>
-    <string name="settings_title_codes_scope_reminder">Before</string>
-    <string name="settings_title_codes_scope_start">Start</string>
     <string name="settings_weather_header">Header</string>
     <string name="settings_weather_location_hint">Location (e.g. Tokyo)</string>
     <string name="settings_weather_ringing_screen">Ringing screen</string>
@@ -515,8 +508,12 @@
     <string name="silence_reason_invite">Excluded by your invite response</string>
     <string name="silence_reason_event_type">Excluded by event type</string>
     <string name="silence_reason_free_time">Excluded because it\'s marked free</string>
-    <string name="silence_reason_title_code">Silenced by a title code</string>
     <string name="silence_reason_calendar_action_off">Calendar is set to \"Don\'t ring\"</string>
+    <!-- 消したタイトルコードの設定の知らせ (#203) -->
+    <string name="title_words_removed_title">Your title codes</string>
+    <string name="title_words_removed_ringing">Words that rang: %1$s\nEvents with these words won\'t ring if their calendar is set to \"Don\'t ring\", and only send a notification if it\'s set to \"Notify only\".</string>
+    <string name="title_words_removed_silent">Words that didn\'t ring: %1$s\nEvents with these words may now ring.</string>
+    <string name="title_words_removed_body">These words no longer change how events ring. From now on, events ring as set for each calendar.</string>
     <!-- Confirm after stopping, with re-ring (#483) -->
     <string name="stop_confirm_channel">Confirm after stopping</string>
     <plurals name="stop_confirm_minutes_left">
@@ -545,7 +542,6 @@
     <string name="settings_snooze_presets_none">With none selected, the ringing screen does not show \"Choose snooze time\".</string>
     <string name="settings_snooze_presets_large">While \"Large buttons on the ringing screen\" is on, these choices are not shown there.</string>
     <string name="settings_theme_title">Theme</string>
-    <string name="settings_title_codes_title">Title codes</string>
     <string name="settings_invite_filter_title">Which invitations ring, by your reply</string>
     <string name="settings_minutes_before_title">How early to ring</string>
     <string name="settings_ring_log_title">Alarm log</string>

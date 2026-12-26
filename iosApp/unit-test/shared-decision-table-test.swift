@@ -104,7 +104,10 @@ final class SharedDecisionTableTests: XCTestCase {
                                          allDay: false, googleEventType: try value(ev, "googleEventType"),
                                          availability: try value(ev, "availability"))
             let override = (row["override"] as? Row).map { EventOverrideDTO(action: $0["action"] as? String) }
-            XCTAssertEqual(passesEventFilters(event, override, InviteFilter(), filter), try value(row, "expected"), "eventTypeFilter: \(name)")
+            let result = try XCTUnwrap(SharedDomain.eventFilters(FilterRequest(
+                events: [event], overrides: override.map { [event.instanceKey: $0] } ?? [:],
+                inviteFilter: InviteFilter(), eventTypeFilter: filter)), "eventTypeFilter: \(name)")
+            XCTAssertEqual(result.blocked[event.instanceKey] == nil, try value(row, "expected"), "eventTypeFilter: \(name)")
         }
     }
 

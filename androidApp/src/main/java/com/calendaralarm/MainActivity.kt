@@ -37,6 +37,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.calendaralarm.ai.ShareImport
+import com.calendaralarm.data.firstOrNullOnFailure
 import com.calendaralarm.ui.AgendaScreen
 import com.calendaralarm.ui.AlarmEditScreen
 import com.calendaralarm.ui.AlarmsScreen
@@ -50,7 +51,6 @@ import com.calendaralarm.ui.TimerScreen
 import com.calendaralarm.ui.showsTabBar
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -172,7 +172,7 @@ class MainActivity : ComponentActivity() {
                     com.calendaralarm.engine.AlarmService.ringingInstanceId.collect { id ->
                         // 「フルスクリーンを強制」OFF なら、アプリを開いていても鳴動画面を勝手に出さない (#153)。
                         // 通知が出せない時だけは止める手段として出す (オーバーレイと同じ判定)
-                        val prefs = runCatching { app.container.settings.flow.first() }.getOrNull()
+                        val prefs = app.container.settings.flow.firstOrNullOnFailure()
                         val force = prefs?.forceFullScreen ?: true
                         val notificationsOk = runCatching {
                             com.calendaralarm.engine.StopUiPermissions.notificationsUsable(
@@ -202,10 +202,15 @@ class MainActivity : ComponentActivity() {
                     }
                     val snackbar = remember { SnackbarHostState() }
                     MainScaffold(app.container.repository, app.container.settings, snackbar)
-                    com.calendaralarm.ui.PermissionAsker(app.container.repository, snackbar) { granted ->
-                        if (granted == com.calendaralarm.ui.AppPermission.CALENDAR) {
-                            app.ensureCalendarObserver()
-                            lifecycleScope.launch { app.container.repository.resync("calendar granted") }
+                    com.calendaralarm.ui.RemovedTitleWordsGate(
+                        app.container.settings,
+                        waits = sharedText.value != null || extractedJson.value != null,
+                    ) {
+                        com.calendaralarm.ui.PermissionAsker(app.container.repository, snackbar) { granted ->
+                            if (granted == com.calendaralarm.ui.AppPermission.CALENDAR) {
+                                app.ensureCalendarObserver()
+                                lifecycleScope.launch { app.container.repository.resync("calendar granted") }
+                            }
                         }
                     }
                     // 共有→予定 (#102): 本文を読み取ってから、印刷経路と同じ確認ダイアログへ進める

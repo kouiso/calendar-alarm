@@ -65,6 +65,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.calendaralarm.ui.theme.StatusColors
 
 /**
  * アプリが求める許可。並び順がそのまま「1つずつ頼む」順になる。
@@ -274,7 +275,7 @@ fun PermissionsScreen(
     val offCount = AppPermission.entries.count { granted[it] == false }
     val allOn = offCount == 0
     val ok = MaterialTheme.colorScheme.primary
-    val warn = MaterialTheme.colorScheme.error
+    val warn = StatusColors.warn
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         NightTopBar(stringResource(R.string.perm_screen_title), onBack)

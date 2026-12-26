@@ -195,13 +195,12 @@ class TroubleshootShapeTest {
         }
     }
 
-    // NOTE: 要対応の面のダークの濃さは #403 が .12 へ直すので、ここでは今の値 .10 を見る
     @Test
     fun `札の色は板の変数の値で読める_ダーク`() = assertChipColors(
         dark = true,
         mapOf(
             CheckState.OK to (Color(0x216FD6A6) to Color(0xFF6FD6A6)),
-            CheckState.NG to (Color(0x1AFF8A80) to Color(0xFFFF8A80)),
+            CheckState.NG to (Color(0x1FFF8A80) to Color(0xFFFF8A80)),
             CheckState.NA to (Color(0xFF1A1F2A) to Color(0xFF9AA3B2)),
             CheckState.INFO to (Color(0xFF1A1F2A) to Color(0xFF9AA3B2)),
         ),

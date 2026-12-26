@@ -10,7 +10,6 @@ import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.InviteStatus
 import com.calendaralarm.shared.model.RepeatMode
 import com.calendaralarm.shared.model.StandaloneAlarm
-import com.calendaralarm.shared.model.TitleCodeSettings
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
@@ -433,7 +432,7 @@ class AlarmExpanderTest {
         assertTrue(outTokyo[0].triggerAtMillis < outNy[0].triggerAtMillis)
     }
 
-    // ---- 条件ドメイン (元アプリのタイトルコード/招待フィルタ/3状態アクション) ----
+    // ---- 条件ドメイン (元アプリの招待フィルタ/3状態アクション) ----
 
     @Test
     fun `アクションが NOTIFY のインスタンスは delivery に残る`() {
@@ -469,56 +468,15 @@ class AlarmExpanderTest {
     }
 
     @Test
-    fun `タイトルコードの必ず鳴らすがルール MUTE を上書く`() {
-        val ev = event("e1", start = ldt("2026-10-05T10:00:00"), title = "朝会 -w")
-        val out = AlarmExpander.expandEvents(
-            listOf(ev),
-            calendarRules = mapOf("c1" to AlarmRule(startAction = EventAction.MUTE)),
+    fun `題に昔の言葉が入っていても、鳴らし方はルールのまま`() {
+        fun rings(title: String, rule: AlarmRule) = AlarmExpander.expandEvents(
+            listOf(event("e1", start = ldt("2026-10-05T10:00:00"), title = title)),
+            calendarRules = mapOf("c1" to rule),
             overrides = emptyMap(), disabledCalendarIds = emptySet(),
             now = now, horizon = horizon, zone = TZ,
-            titleCodes = TitleCodeSettings(alwaysCodes = listOf("-w")),
-        )
-        assertEquals(1, out.size)
-        assertEquals(EventAction.ALARM, out[0].delivery)
-    }
-
-    @Test
-    fun `タイトルコードの鳴らさないが必ず鳴らすより優先される`() {
-        val ev = event("e1", start = ldt("2026-10-05T10:00:00"), title = "朝会 -w -x")
-        val out = AlarmExpander.expandEvents(
-            listOf(ev),
-            calendarRules = mapOf("c1" to AlarmRule()),
-            overrides = emptyMap(), disabledCalendarIds = emptySet(),
-            now = now, horizon = horizon, zone = TZ,
-            titleCodes = TitleCodeSettings(
-                alwaysCodes = listOf("-w"), neverCodes = listOf("-x"),
-            ),
-        )
-        assertTrue(out.isEmpty())
-    }
-
-    @Test
-    fun `コードの適用範囲が開始のみなら追加リマインダーは強制しない`() {
-        val ev = event("e1", start = ldt("2026-10-05T10:00:00"), title = "朝会 -w")
-        val out = AlarmExpander.expandEvents(
-            listOf(ev),
-            calendarRules = mapOf(
-                "c1" to AlarmRule(
-                    minutesBefore = 15, extraOffsets = listOf(30),
-                    startAction = EventAction.MUTE,
-                    reminderAction = EventAction.MUTE,
-                ),
-            ),
-            overrides = emptyMap(), disabledCalendarIds = emptySet(),
-            now = now, horizon = horizon, zone = TZ,
-            titleCodes = TitleCodeSettings(
-                alwaysCodes = listOf("-w"),
-                applyToStart = true, applyToReminders = false,
-            ),
-        )
-        // 開始だけ強制ALARM。リマインダーはルール MUTE のまま
-        assertEquals(1, out.size)
-        assertEquals(15, out[0].minutesBefore)
+        ).map { it.delivery }
+        assertEquals(emptyList(), rings("朝会 -w", AlarmRule(startAction = EventAction.MUTE)))
+        assertEquals(listOf(EventAction.ALARM), rings("休み 会議", AlarmRule()))
     }
 
     @Test

@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTextExactly
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -30,8 +31,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
@@ -304,10 +307,15 @@ class AgendaShapeTest {
     }
 
     @Test
-    fun 二十四時間表記の次のアラームの時刻は36のまま() {
+    fun 二十四時間表記の次のアラームの時刻は44で小見出しは11() {
         useHours("24")
         showNext("定例ミーティング")
-        assertEquals(36.sp, textLayout("22:44").layoutInput.style.fontSize)
+        val time = textLayout("22:44").layoutInput.style
+        assertEquals(44.sp, time.fontSize)
+        assertEquals(FontWeight.Light, time.fontWeight)
+        val eyebrow = textLayout("次のアラーム").layoutInput.style
+        assertEquals(11.sp, eyebrow.fontSize)
+        assertEquals(0.14.em, eyebrow.letterSpacing)
     }
 
     private fun stripLayout(title: String): TextLayoutResult {
@@ -425,11 +433,13 @@ class AgendaShapeTest {
 
     private fun assertAxisReadable() {
         show { DayTimelineView(date = AgendaBoardItems.DAY, items = AgendaBoardItems.all, onSelectEvent = {}) }
-        val block = compose.onNode(hasText("定例ミーティング") and hasClickAction()).performScrollTo().bounds()
+        val block = compose.onNode(hasText("定例ミーティング") and hasClickAction()).bounds()
         for (h in 0..23) assertNotCut("%02d:00".format(h))
         val label = textBounds("09:00")
         assertDp("目盛りと予定の間", 10f, (block.left - label.right).value)
         assertEquals("時刻の文字の中央が線の高さ", block.top.value, (label.top + label.bottom).value / 2, 1f)
+        assertNotCut("9:00〜10:00")
+        assertTrue("予定の時刻が下で切れない", !textLayout("9:00〜10:00").didOverflowHeight)
     }
 
     @Test
@@ -470,8 +480,17 @@ class AgendaShapeTest {
         assertNotCut(layout)
         val (hour, minute) = NOW.matchEntire(layout.layoutInput.text.text)!!.destructured
         val midnight = textBounds("00:00").let { (it.top + it.bottom).value / 2 }
-        val expected = midnight + 48f * (hour.toInt() * 60 + minute.toInt()) / 60
+        val expected = midnight + 48f * layout.layoutInput.density.fontScale * (hour.toInt() * 60 + minute.toInt()) / 60
         assertEquals("線の高さ", expected, now.bounds().let { (it.top + it.bottom).value / 2 }, 1.5f)
+        val nowMinute = hour.toInt() * 60 + minute.toInt()
+        val covered = com.calendaralarm.ui.coveredHour(nowMinute)
+        val hidden = (0..23).filter { h ->
+            val tick = mutableListOf<TextLayoutResult>()
+            compose.onNode(hasTextExactly("%02d:00".format(h)), useUnmergedTree = true).fetchSemanticsNode()
+                .config[SemanticsActions.GetTextLayoutResult].action!!.invoke(tick)
+            tick.single().layoutInput.style.color == androidx.compose.ui.graphics.Color.Transparent
+        }
+        assertEquals("「今」の文字に近い目盛りだけを隠す", listOfNotNull(covered).filter { it < 24 }, hidden)
     }
 
     /** 余白を板の 5 のままにすると、短い予定は題の高さが残らない */

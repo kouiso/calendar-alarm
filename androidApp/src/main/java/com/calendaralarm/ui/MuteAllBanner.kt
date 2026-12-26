@@ -1,12 +1,12 @@
 package com.calendaralarm.ui
 
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.calendaralarm.R
 import com.calendaralarm.ui.theme.NightBanner
+import com.calendaralarm.ui.theme.StatusColors
 
 /**
  * 「すべてのアラームをミュート」中に予定・アラームの両タブへ出す帯 (#272)。
@@ -16,8 +16,8 @@ import com.calendaralarm.ui.theme.NightBanner
 internal fun MuteAllBanner(onUnmute: () -> Unit, modifier: Modifier = Modifier) {
     NightBanner(
         message = stringResource(R.string.mute_all_banner),
-        containerColor = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        containerColor = StatusColors.warnBackground,
+        contentColor = StatusColors.warn,
         modifier = modifier.fillMaxWidth(),
         action = stringResource(R.string.mute_all_banner_unmute),
         onAction = onUnmute,

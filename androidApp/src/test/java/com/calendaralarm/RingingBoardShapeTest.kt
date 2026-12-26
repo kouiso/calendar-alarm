@@ -51,9 +51,9 @@ import com.calendaralarm.engine.SNOOZE_CHOOSE_CLOSED_ICON_TAG
 import com.calendaralarm.engine.SNOOZE_CHOOSE_OPEN_ICON_TAG
 import com.calendaralarm.engine.SNOOZE_CHOOSE_TAG
 import com.calendaralarm.shared.model.CurrentWeather
+import com.calendaralarm.ui.baseGradientStops
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import com.calendaralarm.ui.theme.OutfitFontFamily
-import com.calendaralarm.ui.weatherGradientColors
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -311,7 +311,7 @@ class RingingBoardShapeTest {
         // 晴れ・曇り・霧・雨・にわか雨・雪・雷雨・知らない番号
         for (code in listOf(0, 1, 2, 3, 45, 61, 80, 71, 95, 999)) for (isDay in listOf(true, false)) {
             showScreen(CurrentWeather(weatherCode = code, temperature = 18.0, isDay = isDay))
-            val face = weatherGradientColors(code, isDay).maxBy { it.luminance() }
+            val face = baseGradientStops(code, isDay).map { it.second }.maxBy { it.luminance() }
                 .let { Color(RingingSlideSpec.DATE_FILL_ARGB).compositeOver(it) }
             for (tag in listOf(RING_DATE_TAG, RINGING_WEATHER_TAG)) {
                 val ratio = contrast(pillLayout(tag).layoutInput.style.color, face)

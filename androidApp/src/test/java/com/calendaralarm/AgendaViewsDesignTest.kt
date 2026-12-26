@@ -24,6 +24,7 @@ import com.calendaralarm.ui.DayTimelineView
 import com.calendaralarm.ui.EventWeatherCard
 import com.calendaralarm.ui.MonthView
 import com.calendaralarm.ui.ThreeDayView
+import com.calendaralarm.ui.coveredHour
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import com.calendaralarm.ui.theme.OutfitFontFamily
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -177,6 +178,15 @@ class AgendaViewsDesignTest {
         assertEquals(11f, time.fontSize.value, 0f)
         assertEquals(FontWeight.Normal, time.fontWeight)
         assertEquals(OutfitFontFamily, time.fontFamily)
+    }
+
+    @Test
+    fun 今の文字に近い目盛りだけを隠す() {
+        // 板の 8:42 は 09:00 の目盛りも見せている
+        assertEquals(null, coveredHour(nowMinute = 8 * 60 + 42))
+        assertEquals(9, coveredHour(nowMinute = 8 * 60 + 45))
+        assertEquals(9, coveredHour(nowMinute = 9 * 60 + 6))
+        assertEquals(null, coveredHour(nowMinute = 9 * 60 + 16))
     }
 
     @Test

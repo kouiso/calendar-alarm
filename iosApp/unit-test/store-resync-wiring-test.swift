@@ -85,12 +85,11 @@ final class StoreResyncWiringTests: XCTestCase {
         store.setAccountSetting("acc", AccountSettingDTO())
         store.setCalendarRule("c1", AlarmRuleDTO())
         store.setCalendarMinutes("c1", 10)
-        store.setTitleCodes(TitleCodeSettings())
 
         XCTAssertEqual(reasons, [
             "default", "follow calendar", "default", "mute all", "default action", "default action",
             "invite filter", "event type filter", "event type filter", "free events", "import reminders",
-            "common reminders", "common reminders", "account setting", "cal pref", "cal pref", "title codes",
+            "common reminders", "common reminders", "account setting", "cal pref", "cal pref",
         ])
     }
 

@@ -14,11 +14,11 @@ enum AgendaViewMode: String, CaseIterable, Identifiable {
     }
     var label: String {
         switch self {
-        case .list: return "一覧"
-        case .month: return "月"
-        case .threeDay: return "3日"
+        case .list: return String(localized: "一覧")
+        case .month: return String(localized: "月")
+        case .threeDay: return String(localized: "3日")
         // デザイン正本の推奨 (「タイムライン」は狭い幅で2行に折れる)
-        case .timeline: return "時間軸"
+        case .timeline: return String(localized: "時間軸")
         }
     }
 }
@@ -45,16 +45,16 @@ struct MonthGridView: View {
         let gridStart = cal.date(byAdding: .day, value: -weekdayOffset, to: first)!
         let byDay = Dictionary(grouping: events) { Self.df.string(from: $0.startDate) }
 
-        // Night UI: 週番号列なし / 日曜赤・土曜青 / 34px 円
+        // 週番号列なし / 日曜赤・土曜青
         let dark = UITraitCollection.current.userInterfaceStyle == .dark
         let sundayRed = dark ? Color(red: 1, green: 0.56, blue: 0.56) : Color(red: 0.78, green: 0.16, blue: 0.16)
         let saturdayBlue = dark ? Color(red: 0.49, green: 0.53, blue: 1) : Color(red: 0.12, green: 0.44, blue: 0.82)
-        VStack(spacing: 4) {
+        VStack(spacing: 0) {
             HStack(spacing: 0) {
                 ForEach(WeekDisplay.order(firstWeekday), id: \.self) { iso in
                     Text(WeekDisplay.label(iso)).font(NightTheme.font(11))
-                        .foregroundStyle(iso == 7 ? sundayRed : iso == 6 ? saturdayBlue : .secondary)
-                        .frame(maxWidth: .infinity)
+                        .foregroundStyle(iso == 7 ? sundayRed : iso == 6 ? saturdayBlue : NightTheme.muted)
+                        .frame(maxWidth: .infinity, minHeight: 22)
                 }
             }
             ForEach(0..<6, id: \.self) { w in
@@ -74,13 +74,13 @@ struct MonthGridView: View {
                                 ZStack {
                                     Circle()
                                         .fill(isToday ? NightTheme.onNight : selected ? NightTheme.surfaceVariant : Color.clear)
-                                        .frame(width: 34, height: 34)
+                                        .frame(width: 30, height: 30)
                                     Circle()
                                         .stroke(NightTheme.outline, lineWidth: selected ? 1.5 : 0)
-                                        .frame(width: 34, height: 34)
+                                        .frame(width: 30, height: 30)
                                     Text("\(cal.component(.day, from: date))")
-                                        .font(NightTheme.numFont(17,
-                                            weight: isToday || isFocus ? .semibold : .regular))
+                                        .font(NightTheme.numFont(16,
+                                            weight: isToday || isFocus ? .medium : .regular))
                                         .foregroundStyle(
                                             isToday ? NightTheme.nightSurface
                                             : !inMonth ? Color.secondary.opacity(0.35)
@@ -89,14 +89,17 @@ struct MonthGridView: View {
                                             : cal.component(.weekday, from: date) == 7 ? saturdayBlue
                                             : .primary)
                                 }
-                                HStack(spacing: 3) {
+                                HStack(spacing: 2) {
                                     ForEach(dayEvents.prefix(2)) { ev in
                                         Circle().fill(calendarColor(ev)).frame(width: 5, height: 5)
                                     }
                                 }
                                 .frame(height: 5)
                             }
-                            .frame(maxWidth: .infinity).frame(height: 44)
+                            .frame(maxWidth: .infinity).frame(height: 40)
+                            .contentShape(Rectangle())
+                            .accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(.isButton)
                             .onTapGesture { focusDate = date }
                         }
                     }
@@ -105,15 +108,11 @@ struct MonthGridView: View {
             // 選択日のイベント
             let dayEvents = byDay[Self.df.string(from: focusDate)] ?? []
             if !dayEvents.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(dayEvents) { ev in
-                        EventRow(ev: ev, accent: calendarColor(ev))
-                            .onTapGesture { onSelect(ev) }
-                    }
+                EventListCard(events: dayEvents) { ev in
+                    EventRow(ev: ev, calendarColor: calendarColor(ev))
+                        .onTapGesture { onSelect(ev) }
                 }
-                .background(NightTheme.nightSurface,
-                            in: RoundedRectangle(cornerRadius: 22))
-                .padding(.top, 8)
+                .padding(.top, 10)
             }
         }
     }
@@ -147,37 +146,37 @@ struct ThreeDayColumnsView: View {
                 let date = cal.date(byAdding: .day, value: i, to: startDate)!
                 let dayEvents = byDay[Self.df.string(from: date)] ?? []
                 VStack(spacing: 6) {
-                    // 今日の見出しは surfaceVariant。テーマ色は「鳴る/オン」専用なので使わない (#51 PR3)
+                    // 今日の見出しは中立色。テーマ色は「鳴る/オン」専用なので使わない (#51 PR3)
                     Text(DateText.string(.dayWeekday, date))
-                        .font(NightTheme.numFont(22,
-                            weight: cal.isDateInToday(date) ? .semibold : .medium))
+                        .font(NightTheme.numFont(20, weight: .medium))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                         .foregroundStyle(.primary)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
-                        .background(cal.isDateInToday(date) ? NightTheme.surfaceVariant : Color.clear,
+                        .padding(.vertical, 5)
+                        .background(cal.isDateInToday(date) ? NightTheme.border : Color.clear,
                                     in: RoundedRectangle(cornerRadius: 12))
                     ForEach(dayEvents) { ev in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(ev.event.allDay ? String(localized: "終日") : DateText.string(.time, ev.startDate))
-                                .font(NightTheme.numFont(10))
+                                .font(NightTheme.numFont(11, weight: .regular))
                                 .foregroundStyle(.secondary)
                             Text(ev.event.title)
-                                .font(NightTheme.font(12))
+                                .font(NightTheme.font(13, weight: .medium))
                                 .lineLimit(2)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(6)
-                        .background(calendarColor(ev).opacity(0.15),
+                        .padding(.horizontal, 9).padding(.vertical, 8)
+                        .background(calendarColor(ev).opacity(0.16),
                                     in: RoundedRectangle(cornerRadius: 12))
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isButton)
                         .onTapGesture { onSelect(ev) }
                     }
                 }
                 .frame(maxWidth: .infinity)
             }
         }
-        .padding(.horizontal, 8)
     }
 }
 
@@ -191,13 +190,27 @@ struct DayTimelineViewIOS: View {
     /// 予定画面全体の縦スクロール。時間軸は自分では縦に送らず、予定画面のスクロールに乗る。
     /// 同じ向きの ScrollView を入れ子にすると外側だけが動き、内側の scrollTo が効かないため (#51 PR3)
     let pageScroll: ScrollViewProxy
+    /// 試験で今の時刻を決める
+    var clock: (Date) -> Date = { $0 }
 
-    private let hourH: CGFloat = 48
+    /// numFont が文字の大きさの設定で広がるのと同じ倍率
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
+    /// WHY: 高さが 48 のままだと、大きい文字で予定の時刻が面からはみ出す
+    private var hourH: CGFloat { 48 * max(textScale, 1) }
+    /// WHY: 2倍を超えて広げると、360 の幅で予定の題の場所が残らない。超えた分は字を縮めて幅に収める
+    private var axisScale: CGFloat { min(textScale, 2) }
     /// 「12:00 PM」は24時間表記の幅に入らない
-    private var axisWidth: CGFloat { DateText.is24Hour() ? 40 : 56 }
+    private var axisWidth: CGFloat { (DateText.is24Hour() ? 36 : 52) * axisScale }
     private var cal: Calendar { Calendar.current }
 
     static func hourID(_ h: Int) -> String { "timeline-hour-\(h)" }
+
+    /// 「今」の文字の下地に一部だけ隠れる時刻の目盛り。
+    /// WHY: 下地は上下8、目盛りの数字は上下4ほどなので、線の間が12 (15分) より近いと数字が切れて見える。どれも文字と同じ倍率で広がる
+    static func coveredHour(nowMinute: Double) -> Int? {
+        let hour = (nowMinute / 60).rounded()
+        return hour < 24 && abs(nowMinute - hour * 60) <= 15 ? Int(hour) : nil
+    }
 
     var body: some View {
         let dayEvents = events.filter { cal.isDate($0.startDate, inSameDayAs: date) }
@@ -206,13 +219,15 @@ struct DayTimelineViewIOS: View {
 
         VStack(spacing: 8) {
             if !allDay.isEmpty {
-                HStack(spacing: 6) {
+                _FlowLayout(spacing: 6) {
                     ForEach(allDay) { ev in
                         Text(ev.event.title)
                             .font(NightTheme.font(12))
                             .padding(6)
                             .background(calendarColor(ev).opacity(0.2),
                                         in: RoundedRectangle(cornerRadius: 8))
+                            .accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(.isButton)
                             .onTapGesture { onSelect(ev) }
                     }
                 }
@@ -223,12 +238,13 @@ struct DayTimelineViewIOS: View {
                     ForEach(0..<24, id: \.self) { h in
                         HStack(alignment: .top, spacing: 8) {
                             Text(DateText.clock(minuteOfDay: h * 60, .timePadded))
-                                .font(NightTheme.font(10))
-                                .foregroundStyle(.secondary)
+                                .font(NightTheme.numFont(11, weight: .regular))
+                                .foregroundStyle(NightTheme.muted)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.5)
-                                .frame(width: axisWidth, alignment: .leading)
-                            Rectangle().fill(Color.secondary.opacity(0.15)).frame(height: 1)
+                                .frame(width: axisWidth, alignment: .trailing)
+                                .offset(y: -7 * axisScale)
+                            Rectangle().fill(NightTheme.divider).frame(height: 1)
                         }
                         .frame(height: hourH, alignment: .top)
                         .id(Self.hourID(h))
@@ -242,44 +258,56 @@ struct DayTimelineViewIOS: View {
                     let dur = min((e.timeIntervalSince(s) / 60), 1440 - startMin)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(ev.event.title)
-                            .font(NightTheme.font(12))
+                            .font(NightTheme.font(13, weight: .medium))
                             .lineLimit(dur < 45 ? 1 : 3)
                         if dur >= 45 {
                             Text("\(DateText.string(.time, s))〜\(DateText.string(.time, e))")
-                                .font(NightTheme.font(10))
+                                .font(NightTheme.numFont(11, weight: .regular))
                                 .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.5)
                         }
                     }
-                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    // WHY: 45〜59分は題と時刻の2行を出すので、上下 1 まで詰めないと時刻が面からはみ出す。45分より短い予定は題だけ
+                    .padding(.horizontal, 10).padding(.vertical, dur >= 60 ? 5 : dur >= 45 ? 1 : 3)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .frame(height: hourH * CGFloat(dur / 60))
+                    .frame(height: hourH * CGFloat(dur / 60), alignment: .top)
                     .background(calendarColor(ev).opacity(0.25),
-                                in: RoundedRectangle(cornerRadius: 6))
+                                in: RoundedRectangle(cornerRadius: 10))
                     .offset(y: hourH * CGFloat(startMin / 60))
-                    .padding(.leading, axisWidth + 8)
+                    .padding(.leading, axisWidth + 10).padding(.trailing, 2)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isButton)
                     .onTapGesture { onSelect(ev) }
                 }
                 // 今の時刻の線 (#51 PR3)。予定のブロックより上に描く。今日を見ている時だけ。
                 // テーマ色は「鳴る/オン」専用なので色表の赤で引く
                 // 開いた時刻の秒に合わせると分の境目から次の更新までラベルが1分前のままになるので、分の頭で更新する
                 TimelineView(.everyMinute) { ctx in
+                    let now = clock(ctx.date)
                     // 日付の判定も1分ごとにやり直す (開いたまま日付が変わったら前日の画面から線を消す)
-                    if cal.isDate(date, inSameDayAs: ctx.date) {
-                        let label = "今 \(DateText.string(.timePadded, ctx.date))"
+                    if cal.isDate(date, inSameDayAs: now) {
+                        let label = String(localized: "今 \(DateText.string(.timePadded, now))")
                         HStack(spacing: 0) {
                             // 時刻目盛りの文字に重なるので、面の色で下地を敷いて読めるようにする
                             Text(label)
                                 .font(NightTheme.numFont(10, weight: .semibold))
                                 .foregroundStyle(NightTheme.nowLine)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.7)
+                                .minimumScaleFactor(0.5)
                                 .frame(width: axisWidth + 4, alignment: .leading)
-                                .background(Color(uiColor: .systemGroupedBackground))
+                                .background(NightTheme.nightBg)
                             Circle().fill(NightTheme.nowLine).frame(width: 8, height: 8)
                             Rectangle().fill(NightTheme.nowLine).frame(height: 2)
                         }
-                        .frame(height: 16)
-                        .offset(y: hourH * CGFloat(minutesOfDay(ctx.date)) / 60 - 8)
+                        .frame(height: 16 * axisScale)
+                        .background(alignment: .topLeading) {
+                            if let hour = Self.coveredHour(nowMinute: minutesOfDay(now)) {
+                                NightTheme.nightBg.frame(width: axisWidth, height: 16 * axisScale)
+                                    .offset(y: hourH * CGFloat(Double(hour) - minutesOfDay(now) / 60))
+                            }
+                        }
+                        .offset(y: hourH * CGFloat(minutesOfDay(now)) / 60 - 8 * axisScale)
                         // 線は表示だけ。重なった予定へのタップを奪わない
                         .allowsHitTesting(false)
                         .accessibilityElement(children: .ignore)
@@ -289,13 +317,14 @@ struct DayTimelineViewIOS: View {
             }
             .frame(height: hourH * 24)
         }
-        .padding(.horizontal, 12)
+        .padding(.top, 10)
         // 今日を開いた時は、今の時刻の1時間前の目盛りが上に来るところまで送る (#51 PR3)。
         // 出た直後はまだ配置が決まっていないので、次の描画で送る
         .onAppear {
             guard cal.isDateInToday(date) else { return }
             let target = Self.hourID(max(0, cal.component(.hour, from: Date()) - 1))
-            DispatchQueue.main.async { pageScroll.scrollTo(target, anchor: .top) }
+            // NOTE: 時刻の文字は線より上に出るので、線を画面の上の端に合わせると文字が隠れる
+            DispatchQueue.main.async { pageScroll.scrollTo(target, anchor: UnitPoint(x: 0, y: 0.03)) }
         }
     }
 

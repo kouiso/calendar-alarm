@@ -513,7 +513,8 @@ final class Engine: ObservableObject {
             if let aid = rec.instance.standaloneAlarmId { missedAlarmIds.insert(aid) }
         }
         disableConsumedOneShots(missedAlarmIds)
-        let requestIds = await notifications.pendingRequestIds()
+        // WHY: 取り込みの知らせは予定の通知に場所を譲る。数に入れると、予定の通知を入れ直す空きが無いように見える
+        let requestIds = await notifications.pendingRequestIds().filter { $0 != Self.importReminderId }
         let missingNotifyIds = await notifyIdsMissingFromSystem(requestIds: requestIds, listedAtMillis: clockMillis())
         s = store.state
 
@@ -547,7 +548,6 @@ final class Engine: ObservableObject {
             standaloneDays: horizonDays,
             defaultStartAction: s.defaultStartAction,
             defaultReminderAction: s.defaultReminderAction,
-            titleCodes: s.titleCodes,
             inviteFilter: s.inviteFilter,
             eventTypeFilter: s.eventTypeFilter,
             importEventReminders: s.importEventReminders,
@@ -771,6 +771,10 @@ final class Engine: ObservableObject {
         func bookFutureNotification(_ inst: AlarmInstanceDTO) async {
             await bookNotification(inst, atMillis: inst.triggerAtMillis > clockMillis() ? inst.triggerAtMillis : nil)
         }
+        // WHY: 知らせが入ったまま予定の通知を足すと、64件を超えた分として予定の通知が捨てられることがある
+        if calendarsOk, plan.toSchedule.contains(where: { $0.delivery == EventAction.notify.rawValue }) {
+            notifications.removePending([Self.importReminderId])
+        }
         // 未来分は時刻順 (スヌーズ子を最優先)
         let future = plan.toSchedule
             .filter { !fireNowIds.contains($0.id) && !silenced.contains($0.id) && $0.triggerAtMillis > now }
@@ -893,6 +897,7 @@ final class Engine: ObservableObject {
                 nearerIsWaiting: CapacityWait.isNearerWaiting(reserved: reserved, waiting: waitingMillis)))
         }
 
+        if calendarsOk { await bookImportReminder(importedAtMillis: now) }
         await renewReservationWatch(watch, nowMillis: now)
         store.pruneOldInstances(nowMillis: now)
         // 止めた・見逃したで鳴る予約が無くなった音はここで片付く
@@ -1712,13 +1717,7 @@ final class Engine: ObservableObject {
         content.sound = .default
         var trigger: UNNotificationTrigger? = nil
         if let at = atMillis {
-            var comps = Calendar.current.dateComponents(
-                [.year, .month, .day, .hour, .minute, .second],
-                from: Date(timeIntervalSince1970: TimeInterval(at) / 1000))
-            // 生成時のTZに固定しないと、TZ変更後に dateComponents の解釈がずれて
-            // 通知時刻が狂う (timeZone フィールドがトリガ解釈に使われる)
-            comps.timeZone = Calendar.current.timeZone
-            trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+            trigger = Self.trigger(atMillis: at)
         }
         let requestId = "notify-\(inst.id)"
         let req = UNNotificationRequest(identifier: requestId, content: content, trigger: trigger)
@@ -1759,6 +1758,45 @@ final class Engine: ObservableObject {
         store.putScheduled(ScheduledRecord(instance: inst, state: .fired))
         bookingChanges += 1
         return .booked
+    }
+
+    private static func trigger(atMillis millis: Int64) -> UNCalendarNotificationTrigger {
+        var comps = Calendar.current.dateComponents(
+            [.year, .month, .day, .hour, .minute, .second],
+            from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000))
+        // 生成時のTZに固定しないと、TZ変更後に dateComponents の解釈がずれて
+        // 通知時刻が狂う (timeZone フィールドがトリガ解釈に使われる)
+        comps.timeZone = Calendar.current.timeZone
+        return UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+    }
+
+    static let importReminderId = "import-reminder"
+
+    /// 最後の取り込みから24時間たった時に届く知らせ (#234)
+    static func importReminder(importedAtMillis: Int64) -> UNNotificationRequest {
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "予定を取り込めていません")
+        content.body = String(localized: "アプリを開いて、カレンダーの予定を取り込めているか確かめてください")
+        // NOTE: 音は付けない。前の日にアプリを開いた時刻しだいで、夜中に届く
+        return UNNotificationRequest(identifier: importReminderId, content: content,
+                                     trigger: trigger(atMillis: importedAtMillis + 86_400_000))
+    }
+
+    /// 取り込むたびに24時間先へ予約し直すので、取り込めている間は届かない。
+    /// WHY: 予約が上限まで埋まると OS は遠い物を黙って捨てる。予定の通知を全部入れた後の空きにだけ入れる
+    private func bookImportReminder(importedAtMillis: Int64) async {
+        notifications.removeDelivered([Self.importReminderId])
+        // WHY: 今入れた通知が一覧に載るのは遅れうる。記録にある鳴る前の通知も足して、空きを多く見積もらない。
+        // 通知のみの行は、OS が受け付けた時に .fired になる。時刻が先の物だけが、まだ届いていない予約
+        let booked = store.state.scheduled.values.filter {
+            $0.state == .fired && $0.instance.delivery == EventAction.notify.rawValue && $0.instance.triggerAtMillis > importedAtMillis
+        }.map { "notify-\($0.instance.id)" }
+        let others = Set(await notifications.pendingRequestIds()).union(booked).subtracting([Self.importReminderId])
+        guard others.count < Self.systemRequestLimit else {
+            notifications.removePending([Self.importReminderId])
+            return
+        }
+        notifications.add(Self.importReminder(importedAtMillis: importedAtMillis))
     }
 
     /// 取り消したアラームが OS の一覧から消えるのを待つ。消えたら true。

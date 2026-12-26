@@ -128,6 +128,51 @@ final class EngineOverrideCarryTests: XCTestCase {
         XCTAssertEqual(carryAudit, [])
     }
 
+    /// 毎週の予定 e1 の original の回だけが start へ動いた姿
+    private func movedInstance(_ original: Int64, to start: Int64) -> CalendarEventDTO {
+        var ev = event(start, recurring: true)
+        ev.seriesId = "e1"
+        ev.originalStartMillis = original
+        return ev
+    }
+
+    func testOneMovedInstanceOfRecurringEventKeepsItsMinutes() async {
+        let x = now + 5 * hour
+        setOverride(x, EventOverrideDTO(minutesBefore: 30))
+        calendar.eventsToReturn = [event(now + 3 * hour, recurring: true), movedInstance(x, to: x + hour)]
+
+        await engine.resync(reason: "test")
+
+        XCTAssertEqual(engine.store.state.overrides, [key(x + hour): EventOverrideDTO(minutesBefore: 30, originKey: key(x))])
+        XCTAssertTrue(fake.booked.contains("ev:\(key(x + hour)):b30"), "\(fake.booked)")
+        XCTAssertEqual(carryAudit, ["OVERRIDE_CARRY moved=1 dropped=0 origin=0"])
+    }
+
+    func testMovedTwiceKeepsItsMinutes() async {
+        let x = now + 5 * hour
+        setOverride(x, EventOverrideDTO(minutesBefore: 30))
+        for start in [x + hour, x + 2 * hour] {
+            calendar.eventsToReturn = [event(now + 3 * hour, recurring: true), movedInstance(x, to: start)]
+            await engine.resync(reason: "test")
+        }
+
+        XCTAssertEqual(engine.store.state.overrides, [key(x + 2 * hour): EventOverrideDTO(minutesBefore: 30, originKey: key(x))])
+    }
+
+    func testChangingAMovedInstanceKeepsItsOrigin() throws {
+        let k = key(now + 2 * hour), origin = key(now + hour)
+        setOverride(now + 2 * hour, EventOverrideDTO(minutesBefore: 30, originKey: origin))
+        engine.store.updateOverride(instanceKey: k) { $0.minutesBefore = 15 }
+        XCTAssertEqual(engine.store.state.overrides[k], EventOverrideDTO(minutesBefore: 15, originKey: origin))
+        let off = overrideAfterRingSwitch(engine.store.state.overrides[k], on: false, defaultSilenced: false)
+        engine.store.replaceOverride(instanceKey: k, with: off)
+        let muted = EventOverrideDTO(action: EventAction.mute.rawValue, minutesBefore: 15, originKey: origin)
+        XCTAssertEqual(engine.store.state.overrides[k], muted)
+        XCTAssertEqual(try JSONDecoder().decode(EventOverrideDTO.self, from: JSONEncoder().encode(muted)), muted)
+        engine.store.updateOverride(instanceKey: k) { $0 = EventOverrideDTO() }
+        XCTAssertNil(engine.store.state.overrides[k])
+    }
+
     func testMuteOfAnotherInstanceIsDroppedWhenRecurrenceEnds() async {
         let first = now + 2 * hour, next = first + 7 * 24 * hour
         calendar.eventsToReturn = [event(first, recurring: true), event(next, recurring: true)]

@@ -12,7 +12,7 @@ import ActivityKit
 /// 失敗は必ず throw で表す。
 enum SchedulerError: LocalizedError {
     case notAuthorized
-    var errorDescription: String? { "アラーム権限がありません" }
+    var errorDescription: String? { String(localized: "アラーム権限がありません") }
 }
 
 protocol AlarmScheduler {

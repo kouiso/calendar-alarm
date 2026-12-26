@@ -188,6 +188,8 @@ struct RootView: View {
 
     /// 共有拡張経由で届いたメール本文。非nilで確認シートを表示する。
     @State private var mailImportText: String? = nil
+    /// 取り込みの確認が閉じ終わるまで true。閉じる途中に知らせを出すと、SwiftUI が知らせを捨てることがある
+    @State private var mailSheetShown = false
     @State private var sharedMail = SharedMailInbox()
 
     var body: some View {
@@ -256,25 +258,39 @@ struct RootView: View {
             }
             .showsToast(toast, at: .top)
         }
-        .task { await asker.advance(center: permissions, engine: engine) }
+        .removedTitleWordsAlert(
+            engine.alertingIds.isEmpty && mailImportText == nil && !mailSheetShown ? store.state.removedTitleWords : nil
+        ) {
+            store.clearRemovedTitleWords()
+            Task { await askPermission() }
+        }
+        .task { await askPermission() }
         .onChange(of: engine.alertingIds.isEmpty, initial: true) { _, idle in toast.covered = !idle }
         .onChange(of: engine.alertingIds.isEmpty) { _, idle in
-            if idle { Task { await asker.advance(center: permissions, engine: engine) } }
+            if idle { Task { await askPermission() } }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await asker.advance(center: permissions, engine: engine) } }
+            if phase == .active { Task { await askPermission() } }
         }
         .sheet(
             isPresented: Binding(
                 get: { mailImportText != nil },
                 set: { if !$0 { mailImportText = nil } },
-            )
+            ),
+            onDismiss: { mailSheetShown = false }
         ) {
             if let text = mailImportText {
                 MailImportSheet(rawText: text) { _ in mailImportText = nil }
                     .showsToast(toast)
+                    .onAppear { mailSheetShown = true }
             }
         }
+    }
+
+    /// WHY: 消した設定の知らせ (#203) の上に許可を頼むシートを重ねない。知らせを閉じた時に頼み始める
+    private func askPermission() async {
+        guard store.state.removedTitleWords == nil else { return }
+        await asker.advance(center: permissions, engine: engine)
     }
 
     private var mainTabs: some View {
@@ -300,6 +316,17 @@ struct RootView: View {
     }
 
     @State private var tab = 0
+}
+
+extension View {
+    /// 消したタイトルコードの設定に言葉を登録していた人への知らせ (#203)
+    func removedTitleWordsAlert(_ words: RemovedTitleWords?, onClose: @escaping () -> Void) -> some View {
+        alert("「タイトルコード」の設定", isPresented: .constant(words != nil), presenting: words) { _ in
+            Button("閉じる", action: onClose)
+        } message: { words in
+            Text(words.message)
+        }
+    }
 }
 
 /// 共有拡張が App Group に置いた mail-share.txt の受け取り。返した本文を RootView が確認シートに出す
@@ -428,7 +455,7 @@ struct NightTabBar: View {
 private struct NightTab: View {
     let id: String
     let icon: String
-    let label: String
+    let label: LocalizedStringKey
     let isSelected: Bool
     let accent: Color
     let action: () -> Void
@@ -441,7 +468,7 @@ private struct NightTab: View {
                     .frame(width: NightTabBarMetrics.icon, height: NightTabBarMetrics.icon)
                     .foregroundStyle(isSelected ? accent : NightTheme.muted)
                     .frame(width: NightTabBarMetrics.indicator.width, height: NightTabBarMetrics.indicator.height)
-                    .background(isSelected ? accent.opacity(0.15) : .clear, in: Capsule())
+                    .background(isSelected ? NightTheme.soft(accent) : .clear, in: Capsule())
                 Text(label)
                     .font(NightTheme.font(NightTabBarMetrics.label, weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(isSelected ? NightTheme.onNight : NightTheme.muted)

@@ -222,7 +222,7 @@ class AccountDefaultMinutesTest {
     fun `v5のDBをアプリと同じ移行一覧で開くとRoomのスキーマ検査を通って読める`() = runBlocking {
         val name = "migration-5-6-room.db"
         context.deleteDatabase(name)
-        // いったん今の版で作り、calendar_prefs と audit_log を v5 の形へ戻して版を 5 にする (v6→v7 も続けて通す)
+        // いったん今の版で作り、calendar_prefs と audit_log と event_overrides を v5 の形へ戻して版を 5 にする (v6→v7 も続けて通す)
         Room.databaseBuilder(context, AppDatabase::class.java, name).build().also { it.openHelper.writableDatabase }.close()
         val file = context.getDatabasePath(name)
         android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { raw ->
@@ -240,6 +240,7 @@ class AccountDefaultMinutesTest {
             )
             raw.execSQL("INSERT INTO calendar_prefs (calendarId, enabled, minutesBefore) VALUES ('1', 1, 0)")
             raw.execSQL("INSERT INTO calendar_prefs (calendarId, enabled, minutesBefore) VALUES ('2', 1, 30)")
+            raw.dropOriginKeyColumn()
             raw.version = 5
         }
         val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)

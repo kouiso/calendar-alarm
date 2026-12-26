@@ -31,6 +31,20 @@ enum SharedDomain {
         return Bridge.decode(RingTimesResult.self, out)
     }
 
+    /// 予定の一覧の絞り込み (#303)。shared は失敗の時に空文字を返すので nil になる
+    static func eventFilters(_ req: FilterRequest) -> FilterResult? {
+        guard let json = Bridge.encode(req) else { return nil }
+        let out = SharedBridge.shared.eventFilters(requestJson: json)
+        return Bridge.decode(FilterResult.self, out)
+    }
+
+    /// shared RingStatus.Kind の名前 ("READY" など)
+    static func ringStatusKind(missingPermissions: Int, recentMissed: Int, hasNextAlarm: Bool, allMuted: Bool) -> String {
+        // NOTE: iOS は端末のアラームの音量を読めないので alarmMuted は false のまま渡す
+        RingStatus.shared.summarize(missingPermissions: Int32(clamping: missingPermissions), recentMissed: Int32(clamping: recentMissed),
+                                    hasNextAlarm: hasNextAlarm, alarmMuted: false, allMuted: allMuted).kind.name
+    }
+
     static func plan(_ req: PlanRequest) -> PlanResult? {
         guard let json = Bridge.encode(req) else { return nil }
         let out = SharedBridge.shared.plan(requestJson: json)

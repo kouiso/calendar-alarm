@@ -54,7 +54,6 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Repeat
@@ -74,11 +73,8 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
@@ -132,10 +128,10 @@ import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.shared.model.EventType
 import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.InviteStatus
-import com.calendaralarm.shared.model.TitleCodeSettings
 import com.calendaralarm.ui.theme.AppPalette
 import com.calendaralarm.ui.theme.NightBanner
 import com.calendaralarm.ui.theme.NightSwitch
+import com.calendaralarm.ui.theme.NightType
 import com.calendaralarm.ui.theme.StatusColors
 import com.google.android.gms.auth.api.identity.Identity
 import kotlinx.coroutines.Dispatchers
@@ -453,7 +449,7 @@ fun SettingsScreen(
                 onAbout = { showAboutImport = true },
             )
         }
-        // ---- 予定ルール: 既定アクション / タイトルコード / 招待フィルタ / リマインダー取込 ----
+        // ---- 予定ルール: 既定アクション / 招待フィルタ / リマインダー取込 ----
         item { Spacer(Modifier.height(12.dp)) }
         item {
             prefs?.let { p ->
@@ -1081,7 +1077,7 @@ private fun String?.toActionOr(fallback: EventAction): EventAction =
     this?.let { runCatching { EventAction.valueOf(it) }.getOrNull() } ?: fallback
 
 /**
- * 予定ルールカード: 既定の開始/リマインダーアクション、タイトルコード、
+ * 予定ルールカード: 既定の開始/リマインダーアクション、
  * 招待フィルタ、予定側リマインダー取込をまとめる。
  */
 @Composable
@@ -1091,7 +1087,6 @@ private fun EventRulesCard(
     repository: AlarmRepository,
     scope: kotlinx.coroutines.CoroutineScope,
 ) {
-    var showCodes by remember { mutableStateOf(false) }
     // 鳴らし方の3択の言葉は予定の詳細と両 OS でそろえる (#224)
     val actionLabels = listOf(
         EventAction.ALARM to stringResource(R.string.action_alarm),
@@ -1138,21 +1133,6 @@ private fun EventRulesCard(
                         modifier = Modifier.padding(end = 4.dp),
                     )
                 }
-            }
-            // タイトルコード
-            IconSettingRow(Icons.Default.Label) {
-                val tc = prefs.titleCodes
-                Text(
-                    stringResource(R.string.settings_title_codes_title),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    if (tc.alwaysCodes.isEmpty() && tc.neverCodes.isEmpty()) "—"
-                    else "○${tc.alwaysCodes.size} ×${tc.neverCodes.size}",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                TextButton(onClick = { showCodes = true }) { Text(stringResource(R.string.settings_title_codes_edit)) }
             }
             // 招待予定フィルタ
             SettingHeading(stringResource(R.string.settings_invite_filter_title))
@@ -1300,119 +1280,6 @@ private fun EventRulesCard(
                     },
                 )
             }
-        }
-    }
-    if (showCodes) {
-        TitleCodeDialog(
-            initial = prefs.titleCodes,
-            onDismiss = { showCodes = false },
-            onSave = { scope.launch { settings.setTitleCodes(it) }; showCodes = false },
-        )
-    }
-}
-
-/** タイトルコード編集: 「必ず鳴らす」「鳴らさない」コードリスト + 適用範囲。 */
-@Composable
-private fun TitleCodeDialog(
-    initial: TitleCodeSettings,
-    onDismiss: () -> Unit,
-    onSave: (TitleCodeSettings) -> Unit,
-) {
-    var always by remember { mutableStateOf(initial.alwaysCodes) }
-    var never by remember { mutableStateOf(initial.neverCodes) }
-    var scope by remember { mutableStateOf(initial.scopeValue()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = {
-                onSave(
-                    TitleCodeSettings(
-                        alwaysCodes = always,
-                        neverCodes = never,
-                        applyToStart = scope != 2,
-                        applyToReminders = scope != 1,
-                    ),
-                )
-            }) { Text(stringResource(R.string.common_save)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
-        title = { Text(stringResource(R.string.settings_title_codes_title)) },
-        text = {
-            Column {
-                CodeEditor(
-                    label = stringResource(R.string.settings_title_codes_always),
-                    codes = always,
-                    onChange = { always = it },
-                )
-                Spacer(Modifier.height(12.dp))
-                CodeEditor(
-                    label = stringResource(R.string.settings_title_codes_never),
-                    codes = never,
-                    onChange = { never = it },
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(stringResource(R.string.settings_title_codes_scope), style = MaterialTheme.typography.labelMedium)
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                    listOf(
-                        stringResource(R.string.settings_title_codes_scope_both),
-                        stringResource(R.string.settings_title_codes_scope_start),
-                        stringResource(R.string.settings_title_codes_scope_reminder),
-                    ).forEachIndexed { i, label ->
-                        SegmentedButton(
-                            selected = scope == i,
-                            onClick = { scope = i },
-                            shape = SegmentedButtonDefaults.itemShape(index = i, count = 3),
-                        ) { Text(label) }
-                    }
-                }
-            }
-        },
-    )
-}
-
-private fun TitleCodeSettings.scopeValue(): Int = when {
-    applyToStart && applyToReminders -> 0
-    applyToStart -> 1
-    else -> 2
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CodeEditor(
-    label: String,
-    codes: List<String>,
-    onChange: (List<String>) -> Unit,
-) {
-    var input by remember { mutableStateOf("") }
-    Text(label, style = MaterialTheme.typography.labelMedium)
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            value = input,
-            onValueChange = { input = it.take(20) },
-            modifier = Modifier.weight(1f),
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyMedium,
-        )
-        TextButton(
-            onClick = {
-                val v = input.trim()
-                if (v.isNotEmpty() && v !in codes && codes.size < 15) {
-                    onChange(codes + v)
-                    input = ""
-                }
-            },
-        ) { Text(stringResource(R.string.common_add)) }
-    }
-    FlowRow(
-        Modifier.fillMaxWidth().padding(top = 4.dp),
-    ) {
-        codes.forEach { code ->
-            FilterChip(
-                selected = true,
-                onClick = { onChange(codes - code) },
-                label = { Text(code) },
-                modifier = Modifier.padding(end = 4.dp),
-            )
         }
     }
 }
@@ -1715,7 +1582,7 @@ internal fun ThemeSwatchRow(
                 }
                 Text(
                     palette.label,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = NightType.caption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

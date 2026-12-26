@@ -5,6 +5,7 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
 import android.view.View
+import android.view.WindowManager
 import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.TextView
@@ -430,5 +431,45 @@ class RingingOverlayMatchesScreenTest {
     fun 重ねて出す停止画面の時刻は鳴動画面と同じ太さ200で描く() {
         val time = overlay().findViewWithTag<TextView>(RING_TIME_TAG)
         assertEquals("'wght' 200", time.fontVariationSettings)
+    }
+
+    private fun allTexts(root: View): List<TextView> = when (root) {
+        is TextView -> listOf(root)
+        is ViewGroup -> (0 until root.childCount).flatMap { allTexts(root.getChildAt(it)) }
+        else -> emptyList()
+    }
+
+    /** 書体か字間が違うと文字の幅がずれる (#337) */
+    private fun assertTextWidthsMatch(large: Boolean, texts: List<String>) {
+        val now = System.currentTimeMillis()
+        launchScreen("default", large = large, triggerAt = now, eventStart = now + 15 * 60_000L)
+        val views = allTexts(overlay(large = large, triggerAt = now, eventStart = now + 15 * 60_000L))
+        for (text in texts + views.first { it.tag == RING_DATE_TAG }.text.toString()) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(text, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val screen = layouts.single()
+            val expected = screen.multiParagraph.getLineWidth(0)
+            val view = views.first { it.text.toString() == text }
+            assertEquals("「$text」の幅", expected, view.paint.measureText(text), 1f)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `文字の幅が鳴動画面と同じになる`() =
+        assertTextWidthsMatch(large = false, listOf(TITLE, "15分後に開始", "スヌーズ 10分", "スヌーズ時間を選ぶ", "スライドして停止", app.getString(R.string.app_name)))
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `大きいボタンでも文字の幅が鳴動画面と同じになる`() =
+        assertTextWidthsMatch(large = true, listOf(TITLE, "スヌーズ 10分", app.getString(R.string.common_stop)))
+
+    /** 既定のままだと窓がナビゲーションバーの上で終わり、下の端に別のアプリの画面が見える (#337) */
+    @Test
+    fun `窓は端末のバーの裏まで広がる`() {
+        val params = RingingOverlay.windowParams()
+        assertEquals(0, params.fitInsetsTypes)
+        assertEquals(WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS, params.layoutInDisplayCutoutMode)
     }
 }

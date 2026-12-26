@@ -19,7 +19,6 @@ import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.EventType
 import com.calendaralarm.shared.model.EventTypeFilter
 import com.calendaralarm.shared.model.InviteStatus
-import com.calendaralarm.shared.model.TitleCodeSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -136,8 +135,6 @@ class SettingsRepository(private val context: Context) {
         val defaultStartAction: EventAction = EventAction.ALARM,
         /** 既定のリマインダーアクション。 */
         val defaultReminderAction: EventAction = EventAction.ALARM,
-        /** タイトルコード設定。 */
-        val titleCodes: TitleCodeSettings = TitleCodeSettings(),
         /** 招待予定フィルタ。 */
         val inviteFilter: InviteFilter = InviteFilter(),
         val eventTypeFilter: EventTypeFilter = EventTypeFilter(),
@@ -220,12 +217,6 @@ class SettingsRepository(private val context: Context) {
                 ?.let { runCatching { EventAction.valueOf(it) }.getOrNull() } ?: EventAction.ALARM,
             defaultReminderAction = p[KEY_DEF_REM_ACTION]
                 ?.let { runCatching { EventAction.valueOf(it) }.getOrNull() } ?: EventAction.ALARM,
-            titleCodes = TitleCodeSettings(
-                alwaysCodes = p[KEY_ALWAYS_CODES].toCsvList(),
-                neverCodes = p[KEY_NEVER_CODES].toCsvList(),
-                applyToStart = (p[KEY_CODE_SCOPE] ?: 0) != 2,
-                applyToReminders = (p[KEY_CODE_SCOPE] ?: 0) != 1,
-            ),
             // キー未保存 (一度も触っていない) 人の既定は元アプリと同じ「承諾した招待のみ」(#155)。
             // 保存済みの選択はそのまま残る
             inviteFilter = InviteFilter(
@@ -328,15 +319,6 @@ class SettingsRepository(private val context: Context) {
     suspend fun setOnboardingDone(v: Boolean) = edit { it[KEY_ONBOARDED] = v }
     suspend fun setDefaultStartAction(v: EventAction) = edit { it[KEY_DEF_START_ACTION] = v.name }
     suspend fun setDefaultReminderAction(v: EventAction) = edit { it[KEY_DEF_REM_ACTION] = v.name }
-    suspend fun setTitleCodes(v: TitleCodeSettings) = edit {
-        it[KEY_ALWAYS_CODES] = v.alwaysCodes.joinToString(",")
-        it[KEY_NEVER_CODES] = v.neverCodes.joinToString(",")
-        it[KEY_CODE_SCOPE] = when {
-            v.applyToStart && v.applyToReminders -> 0
-            v.applyToStart -> 1
-            else -> 2
-        }
-    }
     suspend fun setInviteFilter(v: InviteFilter) = edit {
         it[KEY_INVITE_MASK] =
             (if (v.accepted) 1 else 0) +
@@ -450,6 +432,21 @@ class SettingsRepository(private val context: Context) {
         // 旧版と同じキーで秒を保持。読み取り側は `sec:` 接頭辞で新形式と判別する
         it[KEY_TIMER_PRESETS] = v.joinToString(";") { p -> "${p.label}|sec:${p.seconds}" }
     }
+    /** 消したタイトルコードの設定 (#203) に登録されていた言葉。知らせを閉じるまで残し、鳴らし方の判定には使わない */
+    data class RemovedTitleWords(val ringing: List<String> = emptyList(), val silent: List<String> = emptyList()) {
+        val isEmpty: Boolean get() = ringing.isEmpty() && silent.isEmpty()
+    }
+
+    val removedTitleWords: Flow<RemovedTitleWords> = context.settingsDataStore.data.map { p ->
+        RemovedTitleWords(ringing = p[KEY_ALWAYS_CODES].toCsvList(), silent = p[KEY_NEVER_CODES].toCsvList())
+    }.distinctUntilChanged()
+
+    suspend fun clearRemovedTitleWords() = edit {
+        it.remove(KEY_ALWAYS_CODES)
+        it.remove(KEY_NEVER_CODES)
+        it.remove(KEY_CODE_SCOPE)
+    }
+
     /** 入力欄を廃止した旧版で保存されたキーを端末に残さない。 */
     suspend fun dropLegacyAiKey() = edit {
         it.remove(KEY_OPENROUTER_KEY)

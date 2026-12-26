@@ -13,6 +13,8 @@ struct EventDetailSheet: View {
     let weather: [WeatherService.Forecast]?
     let weatherAt: Date?
 
+    private var palette: AppPalette { AppPalette.byId(store.state.themeId) }
+
     // LocalizedStringKey にして、Text が Localizable.xcstrings の英訳を引けるようにする
     private let timingOptions: [(LocalizedStringKey, Int)] = [("開始時", 0), ("5分前", 5), ("10分前", 10), ("15分前", 15), ("30分前", 30), ("1時間前", 60)]
     private let extraOptions = [5, 10, 15, 30, 60]
@@ -33,9 +35,20 @@ struct EventDetailSheet: View {
     private var extras: [Int] { ov.extraOffsets ?? withCommonReminders(rule, store.state.extraReminderOffsets).extraOffsets }
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            ZStack(alignment: .top) {
+                NightSheetHandle()
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(NightTheme.muted)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("閉じる")
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.trailing, 10)
+            }
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 10) {
                     // タイトルを主役にして一番上に置く。天気はその下の小さいカード (#51 PR3)
                     header
                     if let f = eventForecast { weatherCard(f) }
@@ -45,7 +58,7 @@ struct EventDetailSheet: View {
                     if !display.muted, let line = ringTimesText(display.ringTimes) {
                         Text(line)
                             .font(NightTheme.font(12))
-                            .foregroundStyle(NightTheme.indigo)
+                            .foregroundStyle(palette.accent)
                             .lineLimit(4)
                     }
                     // 受け継いだ時刻のチップが増えても画面からはみ出さないよう横にスクロールさせる
@@ -55,17 +68,14 @@ struct EventDetailSheet: View {
                         resetButton
                     }
                 }
-                .padding(20)
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                }
+                .padding(.horizontal, 22).padding(.bottom, 26)
             }
         }
         .showsToast(toast)
         .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.hidden)
+        .presentationCornerRadius(28)
+        .presentationBackground(NightTheme.nightSurface)
     }
 
     /// 触った項目だけを保存して再同期する
@@ -95,8 +105,8 @@ struct EventDetailSheet: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             // 予定詳細はタイトルを主役にする (#51 PR3: 28〜34 の太字)
-            Text(ev.title).font(NightTheme.font(30, weight: .bold)).lineLimit(3)
-            Text(Self.dateStr(ev)).font(NightTheme.font(14)).foregroundStyle(.secondary)
+            Text(ev.title).nightType(NightType.sheetTitle).lineLimit(3)
+            Text(Self.dateStr(ev)).font(NightTheme.font(14)).foregroundStyle(NightTheme.muted)
             if !display.calendarName.isEmpty {
                 HStack(spacing: 6) {
                     Circle().fill(Color(argb: display.calendarColor)).frame(width: 8, height: 8)
@@ -107,30 +117,35 @@ struct EventDetailSheet: View {
     }
 
     /// アクション3択: アラーム鳴動 / 通知のみ / 鳴らさない (Android版と同じ)
-    private var actionPicker: some View {
-        HStack(spacing: 8) {
-            Image(systemName: action == .mute ? "bell.slash" : "bell.fill")
-                .foregroundStyle(action == .mute ? .secondary : NightTheme.indigo)
-            EventActionChips(current: action) { a in
-                save { $0.action = a.rawValue }
-            }
-            .frame(maxWidth: .infinity, alignment: .trailing)
+    @ViewBuilder private var actionPicker: some View {
+        let choose = { (a: EventAction) in save { $0.action = a.rawValue } }
+        // WHY: 大きい文字では3つが横1列に入らず、言葉が切れる
+        if typeSize.isAccessibilitySize {
+            EventActionChips(current: action, palette: palette, onSelect: choose)
+        } else {
+            NightSegment(labels: EventAction.allCases.map { Text($0.label) }, selected: Binding(
+                get: { EventAction.allCases.firstIndex(of: action) ?? -1 },
+                set: { choose(EventAction.allCases[$0]) }))
         }
     }
 
-    private var timingPicker: some View {
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-            ForEach(timingOptions, id: \.1) { label, m in
-                Button {
-                    saveTimes { $0.minutesBefore = m }
-                } label: {
-                    Text(label)
-                        .font(NightTheme.font(13, weight: .medium))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(minutes == m ? NightTheme.indigo : NightTheme.nightSurface,
-                                    in: RoundedRectangle(cornerRadius: 10))
-                        .foregroundStyle(minutes == m ? .white : .primary)
+    @ViewBuilder private var timingPicker: some View {
+        let choose = { (m: Int) in saveTimes { $0.minutesBefore = m } }
+        if typeSize.isAccessibilitySize {
+            FlowChips(items: timingOptions.map(\.1), spacing: 8) { m in
+                Button { choose(m) } label: {
+                    NightChipLabel(text: Text(timingOptions.first { $0.1 == m }!.0), selected: minutes == m, palette: palette)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(minutes == m ? .isSelected : [])
+            }
+        } else {
+            VStack(spacing: 6) {
+                ForEach([0, 3], id: \.self) { first in
+                    let row = Array(timingOptions[first..<first + 3])
+                    NightSegment(labels: row.map { Text($0.0) }, selected: Binding(
+                        get: { row.firstIndex { $0.1 == minutes } ?? -1 },
+                        set: { choose(row[$0].1) }))
                 }
             }
         }
@@ -138,7 +153,6 @@ struct EventDetailSheet: View {
 
     private var extraChips: some View {
         HStack(spacing: 8) {
-            Image(systemName: "plus.bell").foregroundStyle(.secondary)
             // 共通リマインダーなどで受け継いだ、決まった候補に無い時刻もチップに出す (#143)。
             // 出さないと、その予定だけ外すことができない
             ForEach(Array(Set(extraOptions + extras)).sorted(), id: \.self) { m in
@@ -151,13 +165,10 @@ struct EventDetailSheet: View {
                         $0.extraOffsets = e
                     }
                 } label: {
-                    Text(extraOptions.contains(m) ? "+\(m)" : "+" + reminderOffsetLabel(m))
-                        .font(NightTheme.font(12, weight: .medium))
-                        .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground),
-                                    in: Capsule())
-                        .foregroundStyle(on ? NightTheme.indigo : .secondary)
+                    NightChipLabel(text: Text("+" + reminderOffsetLabel(m)), selected: on, palette: palette)
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
     }
@@ -185,7 +196,7 @@ struct EventDetailSheet: View {
         // WHY: 大きい文字で絵と気温の右に並べると、残りの幅が1文字分になり、言葉が縦に割れる。下の段に置く (#296)
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-            : AnyLayout(HStackLayout(spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 14))
         return layout {
             HStack(spacing: 12) {
                 Image(systemName: WeatherService.icon(f.weatherCode))
@@ -212,9 +223,9 @@ struct EventDetailSheet: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(NightTheme.nightSurface, in: RoundedRectangle(cornerRadius: 16))
+        .background(NightTheme.raised, in: RoundedRectangle(cornerRadius: 18))
     }
 
     private var resetButton: some View {
@@ -222,9 +233,11 @@ struct EventDetailSheet: View {
             store.removeOverride(instanceKey: ev.instanceKey)
             resync(reason: "override clear")
         } label: {
-            Label("既定に戻す", systemImage: "arrow.uturn.backward")
-                .font(NightTheme.font(13))
-                .foregroundStyle(.secondary)
+            Text("既定に戻す")
+                .font(NightTheme.font(14, weight: .medium))
+                .foregroundStyle(palette.accent)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
     }
 
@@ -235,21 +248,19 @@ struct EventDetailSheet: View {
     }
 }
 
-/// 予定の詳細の3択。大きい文字で1行に入らない時は、札ごと次の行へ送る (#224)
+/// 予定の詳細の3択を、大きい文字の時に出す形。1行に入らない時は、札ごと次の行へ送る (#224)
 struct EventActionChips: View {
     let current: EventAction
+    let palette: AppPalette
     let onSelect: (EventAction) -> Void
 
     var body: some View {
         FlowChips(items: EventAction.allCases, spacing: 8) { a in
             Button { onSelect(a) } label: {
-                Text(a.label)
-                    .font(NightTheme.font(12, weight: .medium))
-                    .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(current == a ? NightTheme.indigo : Color(uiColor: .tertiarySystemGroupedBackground),
-                                in: Capsule())
-                    .foregroundStyle(current == a ? .white : .secondary)
-            }.buttonStyle(.plain)
+                NightChipLabel(text: Text(a.label), selected: current == a, palette: palette)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(current == a ? .isSelected : [])
         }
     }
 }

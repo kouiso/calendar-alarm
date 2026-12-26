@@ -33,7 +33,6 @@ import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.shared.model.EventOverride
 import com.calendaralarm.shared.model.EventTypeFilter
 import com.calendaralarm.shared.model.InviteFilter
-import com.calendaralarm.shared.model.TitleCodeSettings
 import com.calendaralarm.shared.model.RepeatMode
 import com.calendaralarm.shared.model.StandaloneAlarm
 import androidx.room.withTransaction
@@ -445,7 +444,6 @@ class AlarmRepository(
         /** カレンダーかアカウントを鳴らさない設定 */
         val off: Boolean = false,
         val rule: AlarmRule = AlarmRule(),
-        val titleCodes: TitleCodeSettings = TitleCodeSettings(),
         val inviteFilter: InviteFilter = InviteFilter(),
         val eventTypeFilter: EventTypeFilter = EventTypeFilter(),
         val commonExtraOffsets: List<Int> = emptyList(),
@@ -455,7 +453,7 @@ class AlarmRepository(
         val zone: TimeZone = TimeZone.currentSystemDefault(),
     ) {
         fun plan(event: CalendarEvent, override: EventOverride?): AlarmExpander.EventRingPlan? = AlarmExpander.planRings(
-            event, rule, override, titleCodes, commonExtraOffsets, importEventReminders, defaultMinutesBefore, zone,
+            event, rule, override, commonExtraOffsets, importEventReminders, defaultMinutesBefore, zone,
         )
 
         /** 予定ごとの指定が [override] の時に鳴る時刻。鳴らない予定は空 */
@@ -626,7 +624,7 @@ class AlarmRepository(
             ) {
                 EventAction.MUTE to EventAction.MUTE
             } else {
-                AlarmExpander.resolveActions(ev, rule, override, appSettings.titleCodes)
+                AlarmExpander.resolveActions(rule, override)
             }
             // リマインダー側の鳴る時刻の有無。表示用の判定と理由の判定で同じ値を使う
             val follow = AlarmExpander.followsCalendarReminders(rule, override)
@@ -635,7 +633,6 @@ class AlarmRepository(
             val ringInputs = RingInputs(
                 off = pref?.enabled == false || accountOff,
                 rule = rule,
-                titleCodes = appSettings.titleCodes,
                 inviteFilter = appSettings.inviteFilter,
                 eventTypeFilter = appSettings.eventTypeFilter,
                 commonExtraOffsets = appSettings.extraReminderOffsets,
@@ -665,25 +662,25 @@ class AlarmRepository(
                 ringTimes = ringInputs.ringTimes(ev, override),
                 ringInputs = ringInputs,
                 defaultSilenced = AlarmExpander.silencedWithoutOverride(
-                    ev, rule, appSettings.titleCodes, appSettings.inviteFilter, appSettings.eventTypeFilter,
+                    ev, rule, appSettings.inviteFilter, appSettings.eventTypeFilter,
                     // 何分前などの個別指定は ON でも残すので、リマインダー側の時刻は指定の分まで数える
                     hasReminderTriggers = reminderTriggers,
                     hasStartTrigger = startTrigger,
                 ),
                 restoreSilenced = AlarmExpander.silencedWithoutOverride(
-                    ev, rule, appSettings.titleCodes, appSettings.inviteFilter, appSettings.eventTypeFilter,
+                    ev, rule, appSettings.inviteFilter, appSettings.eventTypeFilter,
                     hasReminderTriggers = reminderTriggers,
                     muteAll = appSettings.muteAll,
                     hasStartTrigger = startTrigger,
                 ),
                 silenceReason = AlarmExpander.silenceReason(
-                    ev, rule, override, appSettings.titleCodes, appSettings.inviteFilter, appSettings.eventTypeFilter,
+                    ev, rule, override, appSettings.inviteFilter, appSettings.eventTypeFilter,
                     reminderTriggers, appSettings.muteAll, calendarOff = pref?.enabled == false, accountOff = accountOff,
                     hasStartTrigger = startTrigger,
                 ),
                 override = override ?: EventOverride(),
                 defaultAction = if (AlarmExpander.passesEventFilters(ev, null, appSettings.inviteFilter, appSettings.eventTypeFilter)) {
-                    AlarmExpander.resolveActions(ev, rule, null, appSettings.titleCodes).first
+                    AlarmExpander.resolveActions(rule, null).first
                 } else {
                     EventAction.MUTE
                 },
@@ -1260,7 +1257,6 @@ class AlarmRepository(
         val defaultSnoozeMinutes: Int,
         val defaultStartAction: EventAction,
         val defaultReminderAction: EventAction,
-        val titleCodes: TitleCodeSettings,
         val inviteFilter: InviteFilter,
         val eventTypeFilter: EventTypeFilter,
         val googleAccountEmails: Set<String>,
@@ -1277,7 +1273,6 @@ class AlarmRepository(
                 defaultSnoozeMinutes = s.defaultSnoozeMinutes,
                 defaultStartAction = s.defaultStartAction,
                 defaultReminderAction = s.defaultReminderAction,
-                titleCodes = s.titleCodes,
                 inviteFilter = s.inviteFilter,
                 eventTypeFilter = s.eventTypeFilter,
                 googleAccountEmails = s.googleAccountEmails,
@@ -1480,6 +1475,7 @@ class AlarmRepository(
                     action = it.action.toActionOrNull(),
                     minutesBefore = it.minutesBefore,
                     extraOffsets = it.extraOffsetsCsv?.toOffsets(),
+                    originKey = it.originKey,
                 )
             }
             var overrides = storedOverrides
@@ -1560,7 +1556,6 @@ class AlarmRepository(
                     now = now, horizon = horizon,
                     zone = TimeZone.currentSystemDefault(),
                     defaultRule = defaultRule,
-                    titleCodes = appSettings.titleCodes,
                     inviteFilter = appSettings.inviteFilter,
                     eventTypeFilter = appSettings.eventTypeFilter,
                     importEventReminders = appSettings.importEventReminders,
@@ -1986,12 +1981,12 @@ class AlarmRepository(
         resync("calendar pref")
     }
 
-    /** [OverrideCarry] の結果を DB へ書く。古いキーの行を新しいキーで作り直し、終わった回の行を消す (#243) */
+    /** [OverrideCarry] の結果を DB へ書く。古いキーの行を新しいキーで作り直し、元の回の印を書き足し、終わった回の行を消す (#243) */
     private suspend fun applyOverrideCarry(
         rows: List<EventOverrideEntity>,
         carry: com.calendaralarm.shared.logic.OverrideCarry.Result,
     ) {
-        if (carry.moved.isEmpty() && carry.dropped.isEmpty()) return
+        if (carry.moved.isEmpty() && carry.dropped.isEmpty() && carry.originAdded.isEmpty()) return
         val readRows = rows.associateBy { it.instanceKey }
         try {
             var moved = 0
@@ -2011,18 +2006,23 @@ class AlarmRepository(
                     // WHY: 動いた後の回に先に付いた指定は、触った項目だけを持つ。残りは前の指定で埋める。
                     // 動作だけは埋めない。前の回の「鳴らさない」を写すと、いま触った回が黙って鳴らなくなる
                     val newer = current[new]
+                    val originKey = carry.overrides[new]?.originKey
                     db.eventOverrides().upsert(
                         newer?.copy(
                             minutesBefore = newer.minutesBefore ?: row.minutesBefore,
                             extraOffsetsCsv = newer.extraOffsetsCsv ?: row.extraOffsetsCsv,
-                        ) ?: row.copy(instanceKey = new),
+                            originKey = originKey,
+                        ) ?: row.copy(instanceKey = new, originKey = originKey),
                     )
                     moved++
                     db.eventOverrides().delete(old)
                 }
+                carry.originAdded.forEach { key ->
+                    current[key]?.let { db.eventOverrides().upsert(it.copy(originKey = carry.overrides[key]?.originKey)) }
+                }
                 carry.dropped.forEach { db.eventOverrides().delete(it) }
             }
-            audit("OVERRIDE_CARRY", "moved=$moved dropped=${carry.dropped.size}")
+            audit("OVERRIDE_CARRY", "moved=$moved dropped=${carry.dropped.size} origin=${carry.originAdded.size}")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -2075,13 +2075,15 @@ class AlarmRepository(
     }
 
     private suspend fun writeOverride(instanceKey: String, change: (EventOverride) -> EventOverride): EventOverride {
-        val current = db.eventOverrides().all().firstOrNull { it.instanceKey == instanceKey }?.toModel() ?: EventOverride()
-        val next = change(current)
+        val current = db.eventOverrides().all().firstOrNull { it.instanceKey == instanceKey }
+        val next = change(current?.toModel() ?: EventOverride())
         if (next == EventOverride()) {
             db.eventOverrides().delete(instanceKey)
         } else {
             db.eventOverrides().upsert(
-                EventOverrideEntity(instanceKey, next.action?.name, next.minutesBefore, next.extraOffsets?.toCsv()),
+                EventOverrideEntity(
+                    instanceKey, next.action?.name, next.minutesBefore, next.extraOffsets?.toCsv(), current?.originKey,
+                ),
             )
         }
         return next

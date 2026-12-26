@@ -116,10 +116,10 @@ class LargeButtonRingingLayoutTest {
     }
 
     @Test
-    fun `通常はスヌーズ64で、スヌーズ時間を選ぶが出て、文字盤は240、予定名は32`() {
+    fun `通常はスヌーズ64で、スヌーズ時間を選ぶが出て、文字盤は240、予定名は25`() {
         launch(large = false, waitTag = SNOOZE_CHOOSE_TAG)
         compose.onNodeWithTag(SNOOZE_BUTTON_TAG).assertHeightIsEqualTo(64.dp)
         compose.onNodeWithTag(RING_DIAL_TAG).assertWidthIsEqualTo(240.dp)
-        assertEquals(32f, titleFontSizeSp(), 0.01f)
+        assertEquals(25f, titleFontSizeSp(), 0.01f)
     }
 }

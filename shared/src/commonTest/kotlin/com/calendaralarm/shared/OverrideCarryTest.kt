@@ -190,6 +190,143 @@ class OverrideCarryTest {
         assertEquals(mapOf("1:9:$x" to mute), r.overrides)
     }
 
+    /** 予定 9 の [original] の回だけが [start] へ動いた姿。Android は別の id、iOS は同じ id のこともある */
+    private fun detached(id: String, start: Long, original: Long) =
+        ev(id, start, recurring = true).copy(seriesId = "9", originalStartMillis = original)
+
+    @Test
+    fun 繰り返しの1回だけ動いた回は元の回の指定を引き継ぐ() {
+        val x = now + day
+        val to = x + 2 * hour
+        val r = reconcile(
+            mapOf("1:9:$x" to thirty),
+            listOf(ev("9", now + 8 * day, recurring = true), detached("12", to, x)),
+        )
+        assertEquals(mapOf("1:9:$x" to "1:12:$to"), r.moved)
+        assertEquals(mapOf("1:12:$to" to thirty.copy(originKey = "1:9:$x")), r.overrides)
+        assertEquals(emptySet(), r.originAdded)
+    }
+
+    @Test
+    fun 二度動いた回も元の回の印で引き継ぐ() {
+        val x = now + day
+        val t1 = x + hour
+        val t2 = x + 2 * hour
+        val marked = thirty.copy(originKey = "1:9:$x")
+        val r = reconcile(mapOf("1:12:$t1" to marked), listOf(detached("12", t2, x)))
+        assertEquals(mapOf("1:12:$t1" to "1:12:$t2"), r.moved)
+        assertEquals(mapOf("1:12:$t2" to marked), r.overrides)
+    }
+
+    @Test
+    fun 同じidのまま1回だけ動いた回も引き継ぐ() {
+        val x = now + day
+        val events = listOf(ev("9", now + 8 * day, recurring = true), detached("9", x + hour, x))
+        val r = reconcile(mapOf("1:9:$x" to mute), events)
+        assertEquals(mapOf("1:9:$x" to "1:9:${x + hour}"), r.moved)
+    }
+
+    @Test
+    fun 動いた回が元の時刻へ戻ったら指定も戻り印は消える() {
+        val x = now + day
+        val r = reconcile(
+            mapOf("1:12:${x + hour}" to mute.copy(originKey = "1:9:$x")),
+            listOf(ev("9", x, recurring = true), ev("9", x + 7 * day, recurring = true)),
+        )
+        assertEquals(mapOf("1:9:$x" to mute), r.overrides)
+    }
+
+    @Test
+    fun 動いた回に自分の指定がある時は付け替えない() {
+        val x = now + day
+        val to = x + 2 * hour
+        val own = mute.copy(originKey = "1:9:$x")
+        val overrides = mapOf("1:9:$x" to thirty, "1:12:$to" to own)
+        val r = reconcile(overrides, listOf(ev("9", now + 8 * day, recurring = true), detached("12", to, x)))
+        assertEquals(emptyMap(), r.moved)
+        assertEquals(overrides, r.overrides)
+        // その回がもう一度動いても、付いてくるのは動いた回の指定
+        val again = reconcile(r.overrides, listOf(detached("12", to + hour, x)))
+        assertEquals(mapOf("1:9:$x" to thirty, "1:12:${to + hour}" to own), again.overrides)
+    }
+
+    @Test
+    fun 今の回に付いた指定には元の回の印を書き足す() {
+        val x = now + day
+        val t1 = x + hour
+        val events = listOf(detached("12", t1, x))
+        val r = reconcile(mapOf("1:12:$t1" to thirty), events)
+        assertEquals(setOf("1:12:$t1"), r.originAdded)
+        assertEquals(mapOf("1:12:$t1" to thirty.copy(originKey = "1:9:$x")), r.overrides)
+        assertEquals(emptySet(), reconcile(r.overrides, events).originAdded)
+    }
+
+    @Test
+    fun 範囲の外へ動いた回は範囲に入った時に引き継ぐ() {
+        val x = now + day
+        val to = now + 40 * day
+        val rest = ev("9", now + 8 * day, recurring = true)
+        val first = reconcile(mapOf("1:9:$x" to thirty), listOf(rest))
+        assertEquals(emptyMap(), first.moved)
+        assertEquals(emptySet(), first.dropped)
+        val second = reconcile(first.overrides, listOf(rest, detached("12", to, x)), until = now + 42 * day)
+        assertEquals(mapOf("1:9:$x" to "1:12:$to"), second.moved)
+    }
+
+    @Test
+    fun 範囲の外へ動いた回は元の日を過ぎてから範囲に入っても引き継ぐ() {
+        val x = now - 20 * day
+        val to = now + 5 * day
+        val rest = ev("9", now + day, recurring = true)
+        val before = reconcile(mapOf("1:9:$x" to thirty), listOf(rest))
+        assertEquals(emptySet(), before.dropped)
+        assertEquals(emptyMap(), before.moved)
+        assertEquals(mapOf("1:9:$x" to "1:12:$to"), reconcile(before.overrides, listOf(rest, detached("12", to, x))).moved)
+        // ずっと残すと、終わった回の指定がたまり続ける
+        assertEquals(setOf("1:9:${now - 91 * day}"), reconcile(mapOf("1:9:${now - 91 * day}" to mute), listOf(rest)).dropped)
+    }
+
+    @Test
+    fun 元の回のまま読めた回に残った古い印は消す() {
+        val x = now + day
+        val y = now + 8 * day
+        val events = listOf(ev("9", x, recurring = true), ev("9", y, recurring = true))
+        val r = reconcile(mapOf("1:9:$x" to mute.copy(originKey = "1:9:$y")), events)
+        assertEquals(setOf("1:9:$x"), r.originAdded)
+        assertEquals(mapOf("1:9:$x" to mute), r.overrides)
+        // 印を消さないと、別の回 y が動いた時に x の指定が付いていく
+        val later = reconcile(r.overrides, listOf(ev("9", now + 15 * day, recurring = true), detached("12", y + hour, y)))
+        assertEquals(emptyMap(), later.moved)
+    }
+
+    @Test
+    fun 一回だけ動いた回があっても残りの全部の回のずれは引き継ぐ() {
+        val x = now + day
+        val a = now + 2 * day
+        val b = now + 3 * day
+        val r = reconcile(
+            mapOf("1:9:$x" to mute, "1:9:$a" to thirty, "1:9:$b" to mute),
+            listOf(detached("9", x + 5 * hour, x), ev("9", a + hour, recurring = true), ev("9", b + hour, recurring = true)),
+        )
+        assertEquals(
+            mapOf(
+                "1:9:${x + 5 * hour}" to mute.copy(originKey = "1:9:$x"),
+                "1:9:${a + hour}" to thirty, "1:9:${b + hour}" to mute,
+            ),
+            r.overrides,
+        )
+    }
+
+    @Test
+    fun SharedBridgeのcarryOverridesは元の回の印を書き足したキーを返す() {
+        val x = now + day
+        val request = SharedBridge.CarryRequest(
+            mapOf("1:12:${x + hour}" to thirty), listOf(detached("12", x + hour, x)), now, day, now - 14 * day, now + 28 * day,
+        )
+        val out = SharedBridge.carryOverrides(Json.encodeToString(SharedBridge.CarryRequest.serializer(), request))
+        assertEquals(setOf("1:12:${x + hour}"), Json.decodeFromString(SharedBridge.CarryResult.serializer(), out).originAdded)
+    }
+
     @Test
     fun SharedBridgeのcarryOverridesはreconcileと同じ結果を返す() {
         val overrides = mapOf("1:7:${now + 2 * hour}" to thirty, "1:5:${now - 3 * day}" to mute)

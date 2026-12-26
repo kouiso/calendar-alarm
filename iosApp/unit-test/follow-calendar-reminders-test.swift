@@ -42,16 +42,16 @@ final class FollowCalendarRemindersTests: XCTestCase {
     func testFollowWithCalendarReminderHasNoStartRing() {
         let rule = AlarmRuleDTO(startAction: EventAction.alarm.rawValue, reminderAction: EventAction.mute.rawValue)
         // カレンダーの通知 (5分前) がある予定は開始を鳴らさず、通知の動作が鳴らないなら何も鳴らない
-        XCTAssertTrue(resolvedActionsMuted(event(reminders: [5]), rule, nil, TitleCodeSettings(),
+        XCTAssertTrue(resolvedActionsMuted(event(reminders: [5]), rule, nil,
                                            importReminders: false, follow: true))
         // 通知どおりでなければ、アプリの何分前 (開始) が鳴る
-        XCTAssertFalse(resolvedActionsMuted(event(reminders: [5]), rule, nil, TitleCodeSettings(),
+        XCTAssertFalse(resolvedActionsMuted(event(reminders: [5]), rule, nil,
                                             importReminders: false, follow: false))
     }
 
     func testFollowWithoutCalendarReminderRingsAtStart() {
         let rule = AlarmRuleDTO(startAction: EventAction.alarm.rawValue, reminderAction: EventAction.mute.rawValue)
-        XCTAssertFalse(resolvedActionsMuted(event(reminders: []), rule, nil, TitleCodeSettings(),
+        XCTAssertFalse(resolvedActionsMuted(event(reminders: []), rule, nil,
                                             importReminders: false, follow: true))
     }
 
@@ -101,7 +101,7 @@ final class FollowCalendarRemindersTests: XCTestCase {
                         events: events, calendarRules: store.effectiveCalendarRules(), overrides: overrides,
                         nowMillis: now, horizonMillis: now + 14 * 86_400_000, zoneId: TimeZone.current.identifier,
                         defaultMinutesBefore: s.defaultMinutesBefore, defaultStartAction: start, defaultReminderAction: reminder,
-                        titleCodes: s.titleCodes, inviteFilter: s.inviteFilter, eventTypeFilter: s.eventTypeFilter,
+                        inviteFilter: s.inviteFilter, eventTypeFilter: s.eventTypeFilter,
                         importEventReminders: importing, muteAll: muteAll, commonExtraOffsets: s.extraReminderOffsets,
                         followCalendarReminders: follow, appOffsetCalendarIds: Store.appOffsetCalendarIds(s))))
                     let ringing = Set(expanded.instances.compactMap(\.eventId))
@@ -118,7 +118,7 @@ final class FollowCalendarRemindersTests: XCTestCase {
     }
 
     func testFollowUsesCalendarRemindersEvenWhenImportIsOff() {
-        let actions = resolvedRingActions(event(reminders: [10]), AlarmRuleDTO(), nil, TitleCodeSettings(),
+        let actions = resolvedRingActions(event(reminders: [10]), AlarmRuleDTO(), nil,
                                           importReminders: false, follow: true)
         XCTAssertEqual(actions.reminder, EventAction.alarm.rawValue)
     }
