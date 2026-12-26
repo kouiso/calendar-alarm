@@ -3619,6 +3619,46 @@
           }
         }
       }
+    },
+    "記録を共有": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share the log"
+          }
+        }
+      }
+    },
+    "鳴動の記録と端末の状態を文字にまとめて送れます。予定の題は伏せます。サーバーには送りません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sends the ring log and device status as text. Event titles are hidden. Nothing goes to a server"
+          }
+        }
+      }
+    },
+    "共有する": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share"
+          }
+        }
+      }
+    },
+    "記録をまとめられませんでした": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not prepare the log"
+          }
+        }
+      }
     }
   }
 }

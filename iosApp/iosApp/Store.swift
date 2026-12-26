@@ -618,6 +618,7 @@ final class Store: ObservableObject {
     /// atMillis は後から分かった出来事 (閉じている間に届いた通知) を起きた時刻で残す時だけ渡す。
     /// 一覧が時刻順のままになるよう、その時刻の位置に差し込む。
     /// ring には停止・スヌーズ・鳴らずの対象の予約を渡す。予約の行が後で消えても記録に残すため
+    /// NOTE: detail に予定の題を書く種類を足したら、共有で題を伏せる shared の DiagnosticReport.TITLE_IN_DETAIL の "ios" にも足す (#287)
     func audit(_ type: String, _ detail: String, atMillis: Int64? = nil, ring: AlarmInstanceDTO? = nil) {
         mutate { Self.appendAudit(&$0, type, detail, atMillis: atMillis, ring: ring) }
     }

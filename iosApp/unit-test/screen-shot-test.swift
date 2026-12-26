@@ -492,6 +492,19 @@ final class ScreenShotTests: XCTestCase {
         try await shoot("diagnostics-wait-nearer", NavigationStack { DiagnosticsView() }, height: 1300)
     }
 
+    func testDiagnosticShare() async throws {
+        engine.store.audit("MISSED", "打ち合わせ @10/28 09:00", atMillis: Engine.nowMillis - 3_600_000)
+        let report = SharedDomain.diagnosticReport(DiagnosticShare.collect(
+            state: engine.store.state, items: [DiagnosisItem(id: "calendar", state: .ok, title: "", detail: "", fix: nil)],
+            ringStatus: RingStatusSummary(missingPermissions: 0, recentMissed: 1, hasNextAlarm: false),
+            usesRealAlarms: true, nowMillis: Engine.nowMillis))
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("diagnostic-share-\(suffix)", DiagnosticShareSheet(report: report), style: style)
+        }
+        try await shoot("diagnostic-share-failed", DiagnosticShareSheet(report: nil), height: 400)
+        try await shoot("diagnostic-share-row", NavigationStack { DiagnosticsView() }, height: 1300, scrolledToEnd: true)
+    }
+
     func testMuteAllBannerAndNextRingDay() async throws {
         let calendar = Calendar.current
         let past = calendar.dateComponents([.hour, .minute], from: Date().addingTimeInterval(-2 * 3600))

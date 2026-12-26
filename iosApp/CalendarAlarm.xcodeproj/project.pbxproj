@@ -26,6 +26,7 @@
 		29D3D7F4A3ABEDB81064D524 /* next-ring-day.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5690468EEC49A50F2FEF1AA /* next-ring-day.swift */; };
 		2C48431DBDA0DF45F9D75583 /* diagnosis-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DC0168732CA8F32750FBF0A /* diagnosis-test.swift */; };
 		C873EEE0FB96A575F95EF7B3 /* timer-choices-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A3105C08AE3D524AB6A72C2 /* timer-choices-test.swift */; };
+		D12A4CE6839029519D39E8ED /* diagnostic-share-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24B96D4DC0D3AC1434762772 /* diagnostic-share-test.swift */; };
 		A53DE384C2215171D80D51F5 /* all-day-contract-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F6CCD76C864BBFB5E84B486 /* all-day-contract-test.swift */; };
 		B499CAC6622E4C109C1C2692 /* last-import-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEAD34EAF9A4E50D99573D95 /* last-import-test.swift */; };
 		D76DE9ED2F746BEB0579EC69 /* date-text-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2F0C5B32BE888109EBE84D9 /* date-text-test.swift */; };
@@ -84,6 +85,7 @@
 		AAFC4648F481E8E284EC4F80 /* outfit_light.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 8DD3A0F17E4F13654090ABE8 /* outfit_light.ttf */; };
 		AEC3BD02501412B8D0E8D7E5 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = BAB229DAF4F036F5841F17AE /* Localizable.xcstrings */; };
 		AFFCC564CECA94EEBC56CA98 /* ring-history.swift in Sources */ = {isa = PBXBuildFile; fileRef = D910DFCFDA9A98A380AC51E6 /* ring-history.swift */; };
+		1475582ABEC90EA9BE62E802 /* diagnostic-share.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AE45D659F6D88F50CA95959 /* diagnostic-share.swift */; };
 		B2658AEBE538AC1FF330C4D9 /* store-resync-wiring-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC57415F555C051174EC87CF /* store-resync-wiring-test.swift */; };
 		B35722F57D8E88FD64454F34 /* PermissionAsker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D9FE2D91349946227BD8E55 /* PermissionAsker.swift */; };
 		B419682EEBC47B0FA0D3144C /* AgendaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66A4F7800854676434D761F4 /* AgendaView.swift */; };
@@ -157,6 +159,7 @@
 		218C782FC3E24320A8442DC3 /* CalendarAlarmWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = CalendarAlarmWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		24F9472624F7ECEBFD26FF3E /* Engine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Engine.swift; sourceTree = "<group>"; };
 		2A3105C08AE3D524AB6A72C2 /* timer-choices-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "timer-choices-test.swift"; sourceTree = "<group>"; };
+		24B96D4DC0D3AC1434762772 /* diagnostic-share-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "diagnostic-share-test.swift"; sourceTree = "<group>"; };
 		7F6CCD76C864BBFB5E84B486 /* all-day-contract-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "all-day-contract-test.swift"; sourceTree = "<group>"; };
 		BEAD34EAF9A4E50D99573D95 /* last-import-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "last-import-test.swift"; sourceTree = "<group>"; };
 		2DD6E79FBFC46CEDCF7F7BF7 /* preset_bell.caf */ = {isa = PBXFileReference; path = preset_bell.caf; sourceTree = "<group>"; };
@@ -225,6 +228,7 @@
 		D6464B22E89509B51558CFD5 /* repeat-anchor-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "repeat-anchor-test.swift"; sourceTree = "<group>"; };
 		D8EB8DEF9DAD9CCF3FED35DE /* AlarmSoundLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmSoundLibrary.swift; sourceTree = "<group>"; };
 		D910DFCFDA9A98A380AC51E6 /* ring-history.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ring-history.swift"; sourceTree = "<group>"; };
+		7AE45D659F6D88F50CA95959 /* diagnostic-share.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "diagnostic-share.swift"; sourceTree = "<group>"; };
 		D9B43BAA08286BC866F901A9 /* weather-forecast-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "weather-forecast-test.swift"; sourceTree = "<group>"; };
 		DD581386A891F7FC538C69A5 /* CalendarAlarmWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarAlarmWidget.swift; sourceTree = "<group>"; };
 		E327F22CF200C73E0FB08AA7 /* EventKitReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventKitReader.swift; sourceTree = "<group>"; };
@@ -308,6 +312,7 @@
 				2D873BA08702B17522FC6AF5 /* tab-bar-visibility-test.swift */,
 				AE9C91ADDBA51011EEE5F61C /* theme-palette-selection-test.swift */,
 				2A3105C08AE3D524AB6A72C2 /* timer-choices-test.swift */,
+				24B96D4DC0D3AC1434762772 /* diagnostic-share-test.swift */,
 				7F6CCD76C864BBFB5E84B486 /* all-day-contract-test.swift */,
 				BEAD34EAF9A4E50D99573D95 /* last-import-test.swift */,
 				D9B43BAA08286BC866F901A9 /* weather-forecast-test.swift */,
@@ -376,6 +381,7 @@
 				EBC7C20D6CC306ED12728299 /* Permissions.swift */,
 				4F470A49A1B03919D9490580 /* PrivacyInfo.xcprivacy */,
 				D910DFCFDA9A98A380AC51E6 /* ring-history.swift */,
+				7AE45D659F6D88F50CA95959 /* diagnostic-share.swift */,
 				CF5EE188C45E0FFFCFEB81F2 /* tab-bar-visibility.swift */,
 				8688F25F9579677C2080FB0E /* RingingView.swift */,
 				70278C1DA89E0C3594F39E2A /* SettingsView.swift */,
@@ -678,6 +684,7 @@
 				094BD4E072C1873F44155D56 /* tab-bar-visibility-test.swift in Sources */,
 				9CAAB560D487FB98F3F2D823 /* theme-palette-selection-test.swift in Sources */,
 				C873EEE0FB96A575F95EF7B3 /* timer-choices-test.swift in Sources */,
+				D12A4CE6839029519D39E8ED /* diagnostic-share-test.swift in Sources */,
 				A53DE384C2215171D80D51F5 /* all-day-contract-test.swift in Sources */,
 				B499CAC6622E4C109C1C2692 /* last-import-test.swift in Sources */,
 				9C344CBDC2CF3887BCBC5775 /* weather-forecast-test.swift in Sources */,
@@ -729,6 +736,7 @@
 				78335F051083F14CA2C916EE /* WeatherService.swift in Sources */,
 				29D3D7F4A3ABEDB81064D524 /* next-ring-day.swift in Sources */,
 				AFFCC564CECA94EEBC56CA98 /* ring-history.swift in Sources */,
+				1475582ABEC90EA9BE62E802 /* diagnostic-share.swift in Sources */,
 				B8D6A08CE90005628441DF30 /* tab-bar-visibility.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

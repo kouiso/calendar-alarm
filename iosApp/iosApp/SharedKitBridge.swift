@@ -44,6 +44,13 @@ enum SharedDomain {
         return Bridge.decode(CarryResult.self, out)
     }
 
+    /// 診断の記録の共有の文字 (#287)。shared は失敗の時に空文字を返すので nil になる
+    static func diagnosticReport(_ input: DiagnosticReportInput) -> String? {
+        guard let json = Bridge.encode(input) else { return nil }
+        let out = SharedBridge.shared.diagnosticReport(requestJson: json)
+        return out.isEmpty ? nil : out
+    }
+
     static func weatherDescription(_ code: Int) -> String {
         let kind = WeatherApi.companion.kindOf(code: Int32(code))
         return NSLocalizedString("weather-\(kind.name)", comment: "天気の種類の名前")
