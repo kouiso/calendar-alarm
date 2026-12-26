@@ -91,14 +91,27 @@ final class ScreenShotTests: XCTestCase {
 
     /// 読み上げの部品を名前で探す。SwiftUI のボタンは UIView にならないので、ここから押す
     private func accessibilityNode(labeled label: String, in node: NSObject) -> NSObject? {
-        if node.accessibilityLabel == label { return node }
+        accessibilityNode(in: node) { $0.accessibilityLabel == label }
+    }
+
+    private func accessibilityNode(identified id: String, in node: NSObject) -> NSObject? {
+        accessibilityNode(in: node) {
+            $0.responds(to: NSSelectorFromString("accessibilityIdentifier")) && $0.value(forKey: "accessibilityIdentifier") as? String == id
+        }
+    }
+
+    private func accessibilityNode(in node: NSObject, where matches: (NSObject) -> Bool) -> NSObject? {
+        if matches(node) { return node }
         let count = node.accessibilityElementCount()
         var children = (node.accessibilityElements ?? []).compactMap { $0 as? NSObject }
         if children.isEmpty, count > 0, count != NSNotFound {
             children = (0..<count).compactMap { node.accessibilityElement(at: $0) as? NSObject }
         }
         if let view = node as? UIView { children += view.subviews }
-        return children.lazy.compactMap { self.accessibilityNode(labeled: label, in: $0) }.first
+        for child in children {
+            if let found = accessibilityNode(in: child, where: matches) { return found }
+        }
+        return nil
     }
 
     private func wheelOffsets(height: CGFloat, in view: UIView) -> [CGFloat] {
@@ -368,16 +381,53 @@ final class ScreenShotTests: XCTestCase {
 
     /// 権限の画面では下タブを隠し、戻ると出す (#409)
     func testTabBarOnPushedPermissions() async throws {
+        try enableAccessibilityTree()
         for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
-            for (name, path) in [("pushed", [1]), ("root", [])] {
-                let frame = NightTabFrame(tab: .constant(3), accent: AppPalette.indigo.accent, toast: ToastCenter()) {
-                    NavigationStack(path: .constant(path)) {
-                        SettingsView().navigationDestination(for: Int.self) { _ in PermissionsView() }
-                    }
-                }
-                try await shoot("tab-bar-\(name)-\(suffix)", frame, width: 360, height: 780, style: style)
-            }
+            let frame = NightTabFrame(tab: .constant(3), accent: AppPalette.indigo.accent, toast: ToastCenter()) { SettingsView() }
+            try await shoot("tab-bar-root-\(suffix)", frame, width: 360, height: 780, style: style)
+            let root = try XCTUnwrap(window)
+            XCTAssertNotNil(accessibilityNode(identified: "tab.settings", in: root), suffix)
+            let title = String(localized: "権限画面を開く")
+            let link = try XCTUnwrap(accessibilityNode(in: root) { $0.accessibilityLabel?.contains(title) == true }, suffix)
+            XCTAssertTrue(link.accessibilityActivate(), suffix)
+            try await Task.sleep(nanoseconds: 1_500_000_000)
+            XCTAssertNil(accessibilityNode(identified: "tab.settings", in: root), suffix)
+            try drawWindow("tab-bar-pushed-\(suffix)")
         }
+    }
+
+    /// 端末の外からの試験が部品を探す名前 (#353 #351)
+    func testAccessibilityIdentifiers() async throws {
+        try enableAccessibilityTree()
+        let tabs = NightTabFrame(tab: .constant(1), accent: AppPalette.amber.accent, toast: ToastCenter()) { Color.clear }
+        try await shoot("identifier-tab-bar", tabs)
+        for id in ["tab.agenda", "tab.alarms", "tab.timer", "tab.settings"] {
+            XCTAssertNotNil(accessibilityNode(identified: id, in: try XCTUnwrap(window)), id)
+        }
+        let ask = PermissionAskSheet(permission: .calendar, retry: false, needsSettings: false, palette: .amber) { _ in }
+        try await shoot("identifier-ask", ask, width: 390, height: 426)
+        for id in ["permission.cta", "permission.later"] {
+            XCTAssertNotNil(accessibilityNode(identified: id, in: try XCTUnwrap(window)), id)
+        }
+    }
+
+    /// 権限の画面の操作 (#349)。スイッチは押した許可だけを伝え、全部そろうとボタンを押せない
+    func testPermissionsListActions() async throws {
+        try enableAccessibilityTree()
+        var toggled: [String] = []
+        func list(_ alarm: PermissionState) -> PermissionsList {
+            PermissionsList(states: [.calendar: .granted, .alarm: alarm, .notify: .granted], palette: .amber, onRequestAll: {},
+                            onToggle: { toggled.append("\($0) \($1)") })
+        }
+        try await shoot("permissions-actions", list(.denied), height: 640)
+        let alarm = NSLocalizedString(AppPermission.alarm.label, comment: "")
+        let row = try XCTUnwrap(accessibilityNode(in: try XCTUnwrap(window)) { $0.accessibilityLabel?.hasPrefix(alarm) == true })
+        XCTAssertTrue(row.accessibilityActivate())
+        XCTAssertEqual(toggled, ["alarm true"])
+
+        try await shoot("permissions-actions-granted", list(.granted), height: 640)
+        let done = try XCTUnwrap(accessibilityNode(labeled: String(localized: "すべて許可済み"), in: try XCTUnwrap(window)))
+        XCTAssertTrue(done.accessibilityTraits.contains(.notEnabled))
     }
 
     /// 許可を頼むシートと準備完了のシート (#351)。高さは、半分の高さで出るシートに合わせる
