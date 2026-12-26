@@ -136,6 +136,7 @@ import com.calendaralarm.shared.model.TitleCodeSettings
 import com.calendaralarm.ui.theme.AppPalette
 import com.calendaralarm.ui.theme.NightBanner
 import com.calendaralarm.ui.theme.NightSwitch
+import com.calendaralarm.ui.theme.NightType
 import com.calendaralarm.ui.theme.StatusColors
 import com.google.android.gms.auth.api.identity.Identity
 import kotlinx.coroutines.Dispatchers
@@ -1715,7 +1716,7 @@ internal fun ThemeSwatchRow(
                 }
                 Text(
                     palette.label,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = NightType.caption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

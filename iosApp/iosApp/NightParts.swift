@@ -88,7 +88,7 @@ struct NightPageTitle: View {
 
     var body: some View {
         title
-            .font(NightTheme.font(27, weight: .semibold))
+            .nightType(NightType.pageTitle)
             .foregroundStyle(NightTheme.onNight)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityAddTraits(.isHeader)

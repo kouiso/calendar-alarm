@@ -93,6 +93,7 @@ import com.calendaralarm.ui.theme.NightPageTitle
 import com.calendaralarm.ui.theme.NightShapes
 import com.calendaralarm.ui.theme.NightSwitch
 import com.calendaralarm.ui.theme.NightTokens
+import com.calendaralarm.ui.theme.NightType
 import com.calendaralarm.ui.theme.StatusColors
 import com.calendaralarm.ui.theme.nightHeroRings
 import kotlinx.coroutines.currentCoroutineContext
@@ -412,9 +413,7 @@ internal fun NextAlarmBanner(
                 Column(Modifier.weight(1f)) {
                     Text(
                         stringResource(R.string.agenda_next_alarm),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.sp,
+                        style = NightType.eyebrow,
                         color = accent,
                     )
                     Text(
@@ -432,10 +431,12 @@ internal fun NextAlarmBanner(
                 if (triggerAtMillis != null) {
                     Text(
                         DateTimeText.format(context, DatePattern.TIME, triggerAtMillis),
-                        // WHY: 12時間表記の「10:44 PM」を 36 で書くと、題の幅が半分も残らない
-                        fontSize = if (DateTimeText.is24Hour(context)) 36.sp else 26.sp,
-                        fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
-                        fontWeight = FontWeight.Light,
+                        // WHY: 12時間表記の「10:44 PM」を 44 で書くと、題の幅が半分も残らない
+                        style = if (DateTimeText.is24Hour(context)) {
+                            NightType.heroTime
+                        } else {
+                            NightType.heroTime.copy(fontSize = 26.sp)
+                        },
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
@@ -653,7 +654,7 @@ internal fun EventRow(
         Column(Modifier.weight(1f)) {
             Text(
                 ev.title.ifBlank { stringResource(R.string.agenda_untitled) },
-                style = MaterialTheme.typography.bodyLarge,
+                style = NightType.rowTitle,
                 color = if (item.muted) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 } else {
@@ -789,12 +790,9 @@ internal fun EventDetailSheet(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column {
-            // 予定詳細はタイトルを主役にする (#51 PR3: 28〜34 の太字)
             Text(
                 ev.title.ifBlank { stringResource(R.string.agenda_untitled) },
-                fontSize = 30.sp,
-                lineHeight = 36.sp,
-                fontWeight = FontWeight.Bold,
+                style = NightType.sheetTitle,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )

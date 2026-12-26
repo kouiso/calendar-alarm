@@ -480,7 +480,7 @@ internal fun RingingScreen(
                     val titleLineHeightSp = if (largeButtons) {
                         RingingSlideSpec.LARGE_TITLE_LINE_SP
                     } else {
-                        RingingSlideSpec.TITLE_LINE_SP.toFloat()
+                        RingingSlideSpec.TITLE_LINE_SP
                     }
                     var titleLines by remember { mutableStateOf(1) }
                     // 高さを固定した枠の中で、文字には高さの上限を渡さない (wrapContentHeight の unbounded)。

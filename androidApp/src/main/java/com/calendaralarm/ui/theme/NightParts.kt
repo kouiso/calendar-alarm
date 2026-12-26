@@ -600,9 +600,7 @@ fun NightPageTitle(
             title,
             modifier = Modifier.weight(1f),
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 30.sp,
-            fontWeight = FontWeight.SemiBold,
-            lineHeight = 40.5.sp,
+            style = NightType.pageTitle,
         )
         trailing()
     }

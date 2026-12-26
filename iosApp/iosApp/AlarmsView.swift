@@ -139,7 +139,7 @@ struct AlarmsView: View {
 
     private func rowTime(_ a: StandaloneAlarmDTO, dimmed: Bool) -> some View {
         Text(DateText.clock(minuteOfDay: a.hour * 60 + a.minute))
-            .font(NightTheme.numFont(44, weight: .light))
+            .nightType(NightType.heroTime)
             .lineLimit(1)
             .minimumScaleFactor(0.3)
             .foregroundStyle(dimmed ? NightTheme.muted : NightTheme.onNight)
@@ -147,7 +147,7 @@ struct AlarmsView: View {
 
     private func rowRepeat(_ a: StandaloneAlarmDTO, dimmed: Bool) -> some View {
         Text(Self.repeatLabel(a))
-            .font(NightTheme.font(13))
+            .nightType(NightType.repeatLabel)
             .foregroundStyle(dimmed ? NightTheme.muted : palette.accent)
     }
 

@@ -105,7 +105,7 @@ struct EventDetailSheet: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             // 予定詳細はタイトルを主役にする (#51 PR3: 28〜34 の太字)
-            Text(ev.title).font(NightTheme.font(30, weight: .bold)).lineLimit(3)
+            Text(ev.title).nightType(NightType.sheetTitle).lineLimit(3)
             Text(Self.dateStr(ev)).font(NightTheme.font(14)).foregroundStyle(NightTheme.muted)
             if !display.calendarName.isEmpty {
                 HStack(spacing: 6) {

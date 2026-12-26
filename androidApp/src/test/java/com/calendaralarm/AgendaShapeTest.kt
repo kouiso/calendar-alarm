@@ -30,8 +30,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
@@ -304,10 +306,15 @@ class AgendaShapeTest {
     }
 
     @Test
-    fun 二十四時間表記の次のアラームの時刻は36のまま() {
+    fun 二十四時間表記の次のアラームの時刻は44で小見出しは11() {
         useHours("24")
         showNext("定例ミーティング")
-        assertEquals(36.sp, textLayout("22:44").layoutInput.style.fontSize)
+        val time = textLayout("22:44").layoutInput.style
+        assertEquals(44.sp, time.fontSize)
+        assertEquals(FontWeight.Light, time.fontWeight)
+        val eyebrow = textLayout("次のアラーム").layoutInput.style
+        assertEquals(11.sp, eyebrow.fontSize)
+        assertEquals(0.14.em, eyebrow.letterSpacing)
     }
 
     private fun stripLayout(title: String): TextLayoutResult {

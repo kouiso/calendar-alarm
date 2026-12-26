@@ -322,7 +322,7 @@ object RingingOverlay {
 
         val titleLineHeightPx = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_SP,
-            if (largeButtons) RingingSlideSpec.LARGE_TITLE_LINE_SP else RingingSlideSpec.TITLE_LINE_SP.toFloat(),
+            if (largeButtons) RingingSlideSpec.LARGE_TITLE_LINE_SP else RingingSlideSpec.TITLE_LINE_SP,
             context.resources.displayMetrics,
         ).roundToInt()
         area.addView(TitleTextView(context, titleLineHeightPx).apply {

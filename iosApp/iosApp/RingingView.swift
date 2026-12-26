@@ -100,7 +100,7 @@ struct RingingView: View {
                                 .foregroundStyle(accent)
                                 .padding(.bottom, RingingMetrics.startsInToTitle)
                             Text(inst.title)
-                                .font(NightTheme.font(32, weight: .semibold))
+                                .nightType(NightType.ringTitle)
                                 .foregroundStyle(NightTheme.onNight)
                                 .multilineTextAlignment(.center)
                                 .lineLimit(2)
@@ -127,7 +127,7 @@ struct RingingView: View {
                     // スヌーズは大きい1ボタンのみ: プリセット常時表示は押し間違いの元なので畳む
                     Button { engine.snooze(inst) } label: {
                         Text("スヌーズ \(inst.snoozeMinutes)分")
-                            .font(NightTheme.font(22, weight: .semibold))
+                            .nightType(NightType.snooze)
                             .foregroundStyle(NightTheme.onNight)
                             .lineLimit(1).minimumScaleFactor(0.4)
                             .padding(.horizontal, 16)

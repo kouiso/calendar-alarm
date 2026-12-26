@@ -290,8 +290,7 @@ struct AgendaNextAlarmCard: View {
                 layout {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("次のアラーム")
-                            .font(NightTheme.font(12, weight: .semibold))
-                            .tracking(1)
+                            .nightType(NightType.eyebrow)
                             .foregroundStyle(accent)
                         Text(instance?.title ?? "なし")
                             .font(NightTheme.font(15))
@@ -301,7 +300,7 @@ struct AgendaNextAlarmCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     if let instance {
                         Text(DateText.string(.time, millis: instance.triggerAtMillis))
-                            .font(NightTheme.numFont(36, weight: .light))
+                            .nightType(DateText.is24Hour() ? NightType.heroTime : NightType.heroTimeTwelveHour)
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)
                             .layoutPriority(1)
@@ -514,7 +513,7 @@ struct EventRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 if timeOnTop { timeColumn }
                 Text(ev.event.title)
-                    .font(NightTheme.font(15))
+                    .nightType(NightType.rowTitle)
                     .lineLimit(timeOnTop ? 2 : 1)
                     .foregroundStyle(ev.muted ? .secondary : .primary)
                 // 「○分前」の札は予定名の下の段 (カレンダー名の前) に置く (#227)。

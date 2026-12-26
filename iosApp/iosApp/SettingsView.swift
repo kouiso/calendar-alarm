@@ -181,7 +181,7 @@ struct SettingsView: View {
                                                                 }
                                                             }
                                                         Text(p.label)
-                                                            .font(NightTheme.font(9))
+                                                            .nightType(NightType.caption)
                                                             .foregroundStyle(.secondary)
                                                     }
                                                 }
