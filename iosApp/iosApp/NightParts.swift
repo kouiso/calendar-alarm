@@ -40,8 +40,20 @@ struct NightButtonStyle: ButtonStyle {
             .foregroundStyle(palette.onAccent)
             .padding(.horizontal, 16).padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(palette.accent, in: RoundedRectangle(cornerRadius: 18))
+            .background(palette.accent, in: RoundedRectangle(cornerRadius: 26))
             .opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+
+/// 板 .card.ls: 行を並べる面
+struct NightListCard<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .padding(.vertical, 4).padding(.horizontal, 16)
+            .background(NightTheme.nightSurface, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(NightTheme.hair, lineWidth: 1))
     }
 }
 

@@ -356,6 +356,21 @@ final class ScreenShotTests: XCTestCase {
         try await shoot("ask-large-text-end", ask(.calendar).dynamicTypeSize(.accessibility5), width: 390, height: 426, scrolledToEnd: true)
     }
 
+    /// 権限の画面 (#349)。1つ足りない形と、全部そろった形
+    func testPermissionsList() async throws {
+        func list(_ alarm: PermissionState) -> some View {
+            NavigationStack {
+                PermissionsList(states: [.calendar: .granted, .alarm: alarm, .notify: .granted], palette: .amber, onRequestAll: {}, onToggle: { _, _ in })
+                    .navigationTitle(Text("権限")).navigationBarTitleDisplayMode(.inline)
+            }
+        }
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("permissions-missing-\(suffix)", list(.denied), height: 640, style: style)
+            try await shoot("permissions-granted-\(suffix)", list(.granted), height: 640, style: style)
+        }
+        try await shoot("permissions-large-text", list(.denied).dynamicTypeSize(.accessibility3), width: 320, height: 1100)
+    }
+
     /// 鳴らない行の下の段に出る理由 (#334)
     func testSilenceReasonRows() async throws {
         let start = Int64(Date().addingTimeInterval(3600).timeIntervalSince1970 * 1000)
