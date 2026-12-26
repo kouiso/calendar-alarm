@@ -1,3 +1,4 @@
+import UserNotifications
 import XCTest
 @testable import iosApp
 
@@ -64,5 +65,39 @@ final class LastImportTests: XCTestCase {
         engine.clockMillis = { 1_800_000_060_000 }
         await engine.resync(reason: "test")
         XCTAssertEqual(store.state.lastImportedAtMillis, 1_800_000_000_000)
+    }
+
+    func testReminderIsSetADayAfterTheImport() throws {
+        let request = Engine.importReminder(importedAtMillis: 1_800_000_000_000)
+        let trigger = try XCTUnwrap(request.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertFalse(trigger.repeats)
+        XCTAssertEqual(Calendar.current.date(from: trigger.dateComponents), Date(timeIntervalSince1970: 1_800_086_400))
+        XCTAssertEqual(request.content.title, "Events aren't being imported")
+        XCTAssertNil(request.content.sound)
+    }
+
+    func testEveryImportSetsTheReminderAgainAndClearsTheOldOne() async {
+        let calendar = LastImportFakeCalendar()
+        let center = FakeNotificationCenter()
+        let engine = Engine(scheduler: FakeScheduler(), store: Store(fileURL: storeURL), notifications: center, calendar: calendar)
+        await engine.resync(reason: "test")
+        await engine.resync(reason: "test")
+        XCTAssertEqual(center.added, [Engine.importReminderId, Engine.importReminderId])
+        XCTAssertEqual(center.removedDelivered, [Engine.importReminderId, Engine.importReminderId])
+
+        // 読めなかった回は、前の取り込みから数えた知らせを残す
+        calendar.authorizationGranted = false
+        await engine.resync(reason: "test")
+        XCTAssertEqual(center.added.count, 2)
+        XCTAssertFalse(center.removed.contains(Engine.importReminderId))
+    }
+
+    func testReminderGivesWayWhenTheSystemListIsFull() async {
+        let center = FakeNotificationCenter()
+        center.pending = (0..<64).map { "other-\($0)" }
+        let engine = Engine(scheduler: FakeScheduler(), store: Store(fileURL: storeURL), notifications: center, calendar: LastImportFakeCalendar())
+        await engine.resync(reason: "test")
+        XCTAssertFalse(center.added.contains(Engine.importReminderId))
+        XCTAssertTrue(center.removed.contains(Engine.importReminderId))
     }
 }

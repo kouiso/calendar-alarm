@@ -39,6 +39,9 @@ final class FakeNotificationCenter: NotificationCenterPort {
         pending.removeAll { ids.contains($0) }
     }
     func add(_ request: UNNotificationRequest) { added.append(request.identifier) }
+    /// 届いた通知を消すように頼まれた識別子
+    var removedDelivered: [String] = []
+    func removeDelivered(_ ids: [String]) { removedDelivered += ids }
     /// submit に渡された依頼。NotificationScheduler が OS に何を予約するかをそのまま見る
     var submitted: [UNNotificationRequest] = []
     var submitError: Error?

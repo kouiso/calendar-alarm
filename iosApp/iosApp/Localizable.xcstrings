@@ -894,6 +894,16 @@
         }
       }
     },
+    "アプリを開くと、カレンダーの新しい予定を取り込みます": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the app to import new events from your calendar."
+          }
+        }
+      }
+    },
     "この言葉での鳴らし分けは無くなりました。これからはカレンダーごとの設定のとおりに鳴ります。": {
       "localizations": {
         "en": {
@@ -1440,6 +1450,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Importing is taking a while. You will be told when it finishes."
+          }
+        }
+      }
+    },
+    "予定を取り込めていません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Events aren't being imported"
           }
         }
       }

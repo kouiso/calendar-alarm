@@ -409,7 +409,7 @@ struct AlarmEditView: View {
     private var skipAdd: some View {
         Button {
             alarm.exceptions.insert(Self.dateKey(newException))
-        } label: { 
+        } label: {
             Image(systemName: "plus.circle.fill").foregroundStyle(palette.accent)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
