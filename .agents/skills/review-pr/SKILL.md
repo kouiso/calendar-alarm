@@ -1493,7 +1493,7 @@ If SHA matches → proceed.
 
 **Step 2 — Post.**
 - New threads: one `POST /repos/<O>/<R>/pulls/<N>/reviews`。`body` は build-v のとおり、結論1行・件数（インライン N件・本文 N件）・付ける行が無い指摘（UI が未確認なら、その旨と確かめる道筋も1文足す。未解決の異議があれば、それも本文に書く）。`commit_id` は Phase 1 で取った `headRefOid`。`comments[]` は path / line / side / body（複数行は start_line / start_side も）。`event` は MUST か SHOULD があれば `REQUEST_CHANGES`、無ければ `COMMENT`。自分の PR など `REQUEST_CHANGES` が使えない時は `COMMENT`。pending にしない。
-- 判定に数える must・should が、重複で drop した分・新しいスレッドを立てなかった分・bot のスレッドへの返信に回した分だけで、新しいスレッドが 0 件の時も、review は出す（`comments[]` は空、`event` は上と同じ規則）。本文に `must N 件・should N 件（既存スレッドと重複: <thread URL>）` と書く。新しいスレッドがある時も、この分の must・should が1件以上あれば、本文に同じ1行を書く。返信の endpoint は review を作らないので、返信だけでは判定が残らない。
+- 判定に数える must・should が、重複で drop した分・新しいスレッドを立てなかった分・bot のスレッドへの返信に回した分・前の回の review の本文にだけ書いた分（2e）だけで、新しいスレッドが 0 件の時も、review は出す（`comments[]` は空、`event` は上と同じ規則）。既存スレッドがある分は、新しいスレッドの有無に関わらず、1件以上あれば本文に `must N 件・should N 件（既存スレッドと重複: <thread URL>）` と書く。前の回の本文にだけ書いた分はこの N に入れず、2e の1行（題と前の review の URL）で書く。返信の endpoint は review を作らないので、返信だけでは判定が残らない。
 - Reply to an existing bot thread (from Phase 3b.5): REST `POST /repos/<O>/<R>/pulls/<N>/comments/<COMMENT_ID>/replies` with `@<author>` mention.
 
 **Step 3 — Report.** `投稿済み: <1 行 title> — <thread URL>` を1件ずつ。最後に件数。指摘の本文は Step 1 で書いたので、ここでは並べ直さん。
