@@ -305,6 +305,34 @@ iOS は AlarmKit の予約上限 (約 64 件) と繰り返しが週次のみと�
   予定側の通知を取り込む時は、読むまで分からないので上限 4 週 (`MAX_EVENT_REMINDER_MINUTES`) を使う
 - 単発・曜日繰り返しのアラームとタイマーには共通リマインダーは効かない (`expandEvents` だけが使う)
 
+### 7.4.1 カレンダーの通知の取り込み (#75・#207)
+
+2026-12-26 時点のコードの動き。予定の通知は読むだけで、このアプリから書き換えない。
+
+**鳴る時刻の規則**
+
+- カレンダーの通知の取り込みは設定「カレンダーの通知設定を使う」(`importEventReminders`。既定 ON)
+- 1つの予定で鳴る時刻は3組。開始の「何分前」、アプリの追加リマインダー、取り込んだカレンダーの通知。同じ時刻は先に出た側の1回だけ (上の「同じ時刻の鳴動は1回だけ」)
+- 予定に通知が無ければ、カレンダーの通知から来る鳴動は作らない。アプリの時刻では鳴る
+- カレンダーの通知が変わると再同期し、消えた時刻の予約を取り消す。Android は `CalendarContract.Reminders.CONTENT_URI` を見張る
+- 「カレンダーの通知どおり」(`followCalendarReminders`。新しく入れた人の既定) では、アプリの「何分前」を使わず、カレンダーの通知の時刻に鳴らす。この時は `importEventReminders` を見ない。通知が無い予定は開始時に鳴らす。アプリの追加リマインダーは足す。
+  アカウント・カレンダー・予定で「何分前」を選んだ所は、選んだ時刻で鳴らす (`AlarmExpander.planRings`、`AccountRules.apply`)
+
+**端末から取れる事と取れない事**
+
+| 事 | Android（端末のカレンダー） | iOS（EventKit） |
+|---|---|---|
+| 予定ごとの通知の分数 | 読める。`Reminders.MINUTES` (`CalendarContractReader.eventReminders`) | 読める。`EKAlarm.relativeOffset` (`EventKitReader.reminderMinutes`) |
+| 通知の方法（画面かメールか） | 読める。`Reminders.METHOD`。画面と既定だけ取り込み、メールと SMS は捨てる | 見ていない。メールの通知も時刻として取り込む (#213) |
+| 予定が「カレンダーの既定の通知」のままか、予定ごとに変えたか | 端末のカレンダーからは読めない（未確認。資料の列の一覧からの判断）。Google 連携をしたアカウントは Calendar API の `reminders.useDefault` で読める見込みだが、今は読んでいない (#213) | 読めない（未確認）。iOS には Google 連携が無い |
+| カレンダーの既定の通知（Google の設定） | 端末のカレンダーからは読めない（未確認）。Calendar API の `calendarList` の `defaultReminders` で読める見込み（未確認） | 読めない（未確認） |
+| 分数が入っていない通知（`MINUTES = -1`） | 設定の「何分前」に置き換える（予約は `AlarmExpander.planRings`、予定一覧は `withResolvedDefaultReminders`）。Google の既定の通知が端末に実際の分数で入るか -1 で入るかは未確認 | 無い |
+| 開始時（0 分）の通知 | 取り込む | 取り込む |
+| 日時で指定した通知 | 無い | 捨てる（`absoluteDate`） |
+| 予定の通知の書き換え | しない | しない |
+
+区別が読めない所では、既定の通知か予定ごとの通知かを推し量って出さない。
+
 ## 7.5 放置したら自動でスヌーズ (#145)
 
 競合の Auto-snooze に対応。**Android のみ**。iOS は AlarmKit のスヌーズボタンの範囲で、放置時の動きは OS 管轄のため対象外 (PR #186)。
