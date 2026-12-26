@@ -266,7 +266,6 @@ object SharedBridge {
         val overrides: Map<String, EventOverride>,
         val moved: Map<String, String>,
         val dropped: Set<String>,
-        /** TODO: 繰り返しの1回だけ動いた回の印を足したキー。OverrideCarry がまだ返さないので常に空 (#243) */
         val originAdded: Set<String> = emptySet(),
     )
 
@@ -281,7 +280,7 @@ object SharedBridge {
             fromMillis = req.fromMillis, untilMillis = req.untilMillis,
             recurringSeries = req.recurringSeries,
         )
-        json.encodeToString(CarryResult.serializer(), CarryResult(r.overrides, r.moved, r.dropped))
+        json.encodeToString(CarryResult.serializer(), CarryResult(r.overrides, r.moved, r.dropped, r.originAdded))
     }.getOrDefault("")
 
     // ---- reconcile ----

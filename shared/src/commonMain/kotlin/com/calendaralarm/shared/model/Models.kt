@@ -247,9 +247,17 @@ data class CalendarEvent(
     val availability: Availability = Availability.UNKNOWN,
     /** 繰り返しの予定の回か (繰り返しの規則があるか、繰り返しから外した 1 回か)。取れない時は false */
     val recurring: Boolean = false,
+    /** 繰り返しから外れた 1 回 (1 回だけ動いた回) の時、元の予定の id。それ以外は null (#243) */
+    val seriesId: String? = null,
+    /** 繰り返しから外れた 1 回の時、外れる前の開始 (ミリ秒)。それ以外は null (#243) */
+    val originalStartMillis: Long? = null,
 ) {
     /** 同一イベントの複数回を区別するため、開始時刻込みの安定キーを返す。 */
     val instanceKey: String get() = "$calendarId:$id:$startMillis"
+
+    /** その回の元の回の印。1 回だけ動いた回は動く前の instanceKey と同じ値になる (#243) */
+    val occurrenceKey: String get() =
+        if (seriesId != null && originalStartMillis != null) "$calendarId:$seriesId:$originalStartMillis" else instanceKey
 }
 
 /** カレンダー/イベント単位の鳴動ルール。minutesBefore=0 は開始時刻ちょうど。 */
@@ -284,6 +292,8 @@ data class EventOverride(
     val minutesBefore: Int? = null,
     /** null はカレンダー既定を使う。空リストは「追加リマインダーなし」。 */
     val extraOffsets: List<Int>? = null,
+    /** 指定を付けた回の印 ([CalendarEvent.occurrenceKey])。キーの instanceKey と同じ時は null (#243) */
+    val originKey: String? = null,
 ) {
     val muted: Boolean get() = action == EventAction.MUTE
 }

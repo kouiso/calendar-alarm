@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.database.MatrixCursor
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.provider.CalendarContract
 import androidx.datastore.preferences.core.edit
@@ -16,6 +17,7 @@ import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.calendar.CalendarContractReader
 import com.calendaralarm.data.db.AppDatabase
 import com.calendaralarm.data.db.EventOverrideEntity
+import com.calendaralarm.data.db.Migration5To6
 import com.calendaralarm.data.settingsDataStore
 import com.calendaralarm.engine.AlarmScheduler
 import com.calendaralarm.shared.model.AlarmInstance
@@ -56,6 +58,10 @@ class OverrideCarryResyncTest {
         companion object {
             var eventStart = 0L
             var secondStart: Long? = null
+            var eventId = 1L
+            var originalId: Long? = null
+            var originalInstanceTime: Long? = null
+            var rrule: String? = null
             /** 予定を読んでいる最中に起きる事。再同期が指定を読んだ後になる */
             var whileReading: (() -> Unit)? = null
         }
@@ -68,7 +74,7 @@ class OverrideCarryResyncTest {
             if (path.contains("instances")) whileReading?.invoke()
             val rows: List<Map<String, Any?>> = when {
                 path.contains("instances") -> listOfNotNull(eventStart, secondStart).map { begin -> mapOf(
-                    CalendarContract.Instances.EVENT_ID to 1L,
+                    CalendarContract.Instances.EVENT_ID to eventId,
                     CalendarContract.Instances.CALENDAR_ID to 1L,
                     CalendarContract.Instances.TITLE to "会議",
                     CalendarContract.Instances.DESCRIPTION to "",
@@ -79,7 +85,9 @@ class OverrideCarryResyncTest {
                     CalendarContract.Instances.SELF_ATTENDEE_STATUS to CalendarContract.Attendees.ATTENDEE_STATUS_NONE,
                     CalendarContract.Instances.ORGANIZER to null,
                     CalendarContract.Instances.AVAILABILITY to CalendarContract.Events.AVAILABILITY_BUSY,
-                    CalendarContract.Instances.RRULE to secondStart?.let { "FREQ=DAILY" },
+                    CalendarContract.Instances.RRULE to (rrule ?: secondStart?.let { "FREQ=DAILY" }),
+                    CalendarContract.Instances.ORIGINAL_ID to originalId,
+                    CalendarContract.Instances.ORIGINAL_INSTANCE_TIME to originalInstanceTime,
                 ) }
                 path.contains("calendars") -> listOf(mapOf(
                     CalendarContract.Calendars._ID to 1L,
@@ -110,6 +118,10 @@ class OverrideCarryResyncTest {
         settings = SettingsRepository(context)
         OneEventProvider.eventStart = start
         OneEventProvider.secondStart = null
+        OneEventProvider.eventId = 1L
+        OneEventProvider.originalId = null
+        OneEventProvider.originalInstanceTime = null
+        OneEventProvider.rrule = null
         OneEventProvider.whileReading = null
         Robolectric.buildContentProvider(OneEventProvider::class.java).create(CalendarContract.AUTHORITY)
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -298,6 +310,101 @@ class OverrideCarryResyncTest {
         assertEquals(emptySet<String>(), pendingIds())
     }
 
+    /** 毎週の予定 1 の [start] の回だけを、主催者が [at] へ動かした。端末は例外の予定 5 として返す */
+    private fun moveOneInstance(at: Long) {
+        OneEventProvider.eventId = 5L
+        OneEventProvider.originalId = 1L
+        OneEventProvider.originalInstanceTime = start
+        OneEventProvider.rrule = null
+        OneEventProvider.eventStart = at
+    }
+
+    private suspend fun lastCarryAudit() =
+        db.auditLog().recentList(50).first { it.action == "OVERRIDE_CARRY" }.detail
+
+    @Test
+    fun `繰り返しの1回だけが動いても、その回に決めた何分前で鳴る`() = runBlocking {
+        OneEventProvider.rrule = "FREQ=WEEKLY"
+        repository.setEventOverride("1:1:$start", null, 30)
+
+        moveOneInstance(moved)
+        repository.resync("event moved")
+
+        assertEquals(setOf("ev:1:5:$moved:b30"), pendingIds())
+        assertEquals(
+            listOf(EventOverrideEntity("1:5:$moved", null, 30, originKey = "1:1:$start")),
+            db.eventOverrides().all(),
+        )
+        assertEquals("moved=1 dropped=0 origin=0", lastCarryAudit())
+    }
+
+    @Test
+    fun `繰り返しの1回が二度動いても、鳴らさないのまま`() = runBlocking {
+        OneEventProvider.rrule = "FREQ=WEEKLY"
+        repository.setEventOverride("1:1:$start", EventAction.MUTE, null)
+
+        for (at in listOf(moved, moved + 3_600_000L)) {
+            moveOneInstance(at)
+            repository.resync("event moved")
+        }
+
+        assertEquals(emptySet<String>(), pendingIds())
+        assertEquals(listOf("1:5:${moved + 3_600_000L}"), db.eventOverrides().all().map { it.instanceKey })
+    }
+
+    @Test
+    fun `動いた後の回で指定を変えても、次に動いた時に引き継ぐ`() = runBlocking {
+        moveOneInstance(moved)
+        repository.setEventOverride("1:5:$moved", null, 30)
+        assertEquals("moved=0 dropped=0 origin=1", lastCarryAudit())
+        repository.setEventOverride("1:5:$moved", null, 15)
+        assertEquals(
+            listOf(EventOverrideEntity("1:5:$moved", null, 15, originKey = "1:1:$start")),
+            db.eventOverrides().all(),
+        )
+
+        moveOneInstance(moved + 3_600_000L)
+        repository.resync("event moved")
+
+        assertEquals(setOf("ev:1:5:${moved + 3_600_000L}:b15"), pendingIds())
+    }
+
+    @Test
+    fun `付け替えの途中で動いた後の回を鳴らさないにしても、元の回の印が付く`() = runBlocking {
+        OneEventProvider.rrule = "FREQ=WEEKLY"
+        repository.setEventOverride("1:1:$start", null, 30)
+        moveOneInstance(moved)
+        whileReading { db.eventOverrides().upsert(EventOverrideEntity("1:5:$moved", EventAction.MUTE.name, null)) }
+
+        repository.resync("event moved")
+
+        assertEquals(
+            listOf(EventOverrideEntity("1:5:$moved", EventAction.MUTE.name, 30, originKey = "1:1:$start")),
+            db.eventOverrides().all(),
+        )
+    }
+
+    @Test
+    fun `v8のDBを移行の一覧で開くと指定の表に元の回の印の列ができる`() = runBlocking {
+        val name = "migration-8-9-room.db"
+        context.deleteDatabase(name)
+        Room.databaseBuilder(context, AppDatabase::class.java, name).build().also { it.openHelper.writableDatabase }.close()
+        SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
+            raw.dropOriginKeyColumn()
+            raw.execSQL("INSERT INTO event_overrides (instanceKey, minutesBefore) VALUES ('1:1:$start', 30)")
+            raw.version = 8
+        }
+
+        val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
+            .addMigrations(*AppDatabase.MIGRATIONS, Migration5To6 { 0 })
+            .build()
+        val rows = runCatching { migrated.eventOverrides().all() }
+        migrated.close()
+        context.deleteDatabase(name)
+
+        assertEquals(listOf(EventOverrideEntity("1:1:$start", null, 30)), rows.getOrThrow())
+    }
+
     @Test
     fun `終わった回の指定は再同期で消える`() = runBlocking {
         val past = Clock.System.now().toEpochMilliseconds() - 3 * 24 * 3_600_000L
@@ -305,4 +412,13 @@ class OverrideCarryResyncTest {
         repository.resync("prune")
         assertEquals(emptyList<String>(), db.eventOverrides().all().map { it.instanceKey })
     }
+}
+
+/** 今の版で作った DB の指定の表を、元の回の印の列が無い v8 までの形へ戻す */
+internal fun SQLiteDatabase.dropOriginKeyColumn() {
+    execSQL("DROP TABLE event_overrides")
+    execSQL(
+        "CREATE TABLE event_overrides (instanceKey TEXT NOT NULL PRIMARY KEY, action TEXT, " +
+            "minutesBefore INTEGER, extraOffsetsCsv TEXT)",
+    )
 }

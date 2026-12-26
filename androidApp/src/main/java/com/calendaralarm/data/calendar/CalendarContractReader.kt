@@ -114,6 +114,7 @@ class CalendarContractReader(private val context: Context) {
             CalendarContract.Instances.RRULE,
             CalendarContract.Instances.RDATE,
             CalendarContract.Instances.ORIGINAL_ID,
+            CalendarContract.Instances.ORIGINAL_INSTANCE_TIME,
         )
         val out = mutableListOf<CalendarEvent>()
         val baseEventIds = mutableSetOf<Long>()
@@ -129,6 +130,7 @@ class CalendarContractReader(private val context: Context) {
                 val begin = c.getLong(5)
                 val selfStatus = c.getInt(8)
                 val organizer = c.getString(9)
+                val detached = !c.isNull(13) && !c.isNull(14)
                 baseEventIds += eventId
                 out += CalendarEvent(
                     // 繰り返し回を区別するため instanceKey には開始時刻が入る
@@ -146,6 +148,8 @@ class CalendarContractReader(private val context: Context) {
                     availability = availabilityOf(c.getInt(10)),
                     recurring = !c.getString(11).isNullOrEmpty() || !c.getString(12).isNullOrEmpty() ||
                         !c.isNull(13),
+                    seriesId = if (detached) c.getString(13) else null,
+                    originalStartMillis = if (detached) c.getLong(14) else null,
                 )
             }
         }

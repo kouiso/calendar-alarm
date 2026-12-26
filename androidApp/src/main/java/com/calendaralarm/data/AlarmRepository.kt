@@ -1480,6 +1480,7 @@ class AlarmRepository(
                     action = it.action.toActionOrNull(),
                     minutesBefore = it.minutesBefore,
                     extraOffsets = it.extraOffsetsCsv?.toOffsets(),
+                    originKey = it.originKey,
                 )
             }
             var overrides = storedOverrides
@@ -1986,12 +1987,12 @@ class AlarmRepository(
         resync("calendar pref")
     }
 
-    /** [OverrideCarry] の結果を DB へ書く。古いキーの行を新しいキーで作り直し、終わった回の行を消す (#243) */
+    /** [OverrideCarry] の結果を DB へ書く。古いキーの行を新しいキーで作り直し、元の回の印を書き足し、終わった回の行を消す (#243) */
     private suspend fun applyOverrideCarry(
         rows: List<EventOverrideEntity>,
         carry: com.calendaralarm.shared.logic.OverrideCarry.Result,
     ) {
-        if (carry.moved.isEmpty() && carry.dropped.isEmpty()) return
+        if (carry.moved.isEmpty() && carry.dropped.isEmpty() && carry.originAdded.isEmpty()) return
         val readRows = rows.associateBy { it.instanceKey }
         try {
             var moved = 0
@@ -2011,18 +2012,23 @@ class AlarmRepository(
                     // WHY: 動いた後の回に先に付いた指定は、触った項目だけを持つ。残りは前の指定で埋める。
                     // 動作だけは埋めない。前の回の「鳴らさない」を写すと、いま触った回が黙って鳴らなくなる
                     val newer = current[new]
+                    val originKey = carry.overrides[new]?.originKey
                     db.eventOverrides().upsert(
                         newer?.copy(
                             minutesBefore = newer.minutesBefore ?: row.minutesBefore,
                             extraOffsetsCsv = newer.extraOffsetsCsv ?: row.extraOffsetsCsv,
-                        ) ?: row.copy(instanceKey = new),
+                            originKey = originKey,
+                        ) ?: row.copy(instanceKey = new, originKey = originKey),
                     )
                     moved++
                     db.eventOverrides().delete(old)
                 }
+                carry.originAdded.forEach { key ->
+                    current[key]?.let { db.eventOverrides().upsert(it.copy(originKey = carry.overrides[key]?.originKey)) }
+                }
                 carry.dropped.forEach { db.eventOverrides().delete(it) }
             }
-            audit("OVERRIDE_CARRY", "moved=$moved dropped=${carry.dropped.size}")
+            audit("OVERRIDE_CARRY", "moved=$moved dropped=${carry.dropped.size} origin=${carry.originAdded.size}")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -2075,13 +2081,15 @@ class AlarmRepository(
     }
 
     private suspend fun writeOverride(instanceKey: String, change: (EventOverride) -> EventOverride): EventOverride {
-        val current = db.eventOverrides().all().firstOrNull { it.instanceKey == instanceKey }?.toModel() ?: EventOverride()
-        val next = change(current)
+        val current = db.eventOverrides().all().firstOrNull { it.instanceKey == instanceKey }
+        val next = change(current?.toModel() ?: EventOverride())
         if (next == EventOverride()) {
             db.eventOverrides().delete(instanceKey)
         } else {
             db.eventOverrides().upsert(
-                EventOverrideEntity(instanceKey, next.action?.name, next.minutesBefore, next.extraOffsets?.toCsv()),
+                EventOverrideEntity(
+                    instanceKey, next.action?.name, next.minutesBefore, next.extraOffsets?.toCsv(), current?.originKey,
+                ),
             )
         }
         return next

@@ -73,7 +73,7 @@ class CalendarPrefKeyMigrationTest {
     fun `版 7 の DB を今の版で開ける`() = runBlocking {
         val name = "migration-7-8-room.db"
         context.deleteDatabase(name)
-        // いったん今の版で作り、calendar_prefs を v7 の形へ戻して版を 7 にする
+        // いったん今の版で作り、calendar_prefs と event_overrides を v7 の形へ戻して版を 7 にする
         Room.databaseBuilder(context, AppDatabase::class.java, name).build().also { it.openHelper.writableDatabase }.close()
         val file = context.getDatabasePath(name)
         android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { raw ->
@@ -85,6 +85,7 @@ class CalendarPrefKeyMigrationTest {
                     "reminderAction TEXT NOT NULL DEFAULT 'ALARM')",
             )
             raw.execSQL("INSERT INTO calendar_prefs (calendarId, enabled, minutesBefore) VALUES ('1', 0, NULL)")
+            raw.dropOriginKeyColumn()
             raw.version = 7
         }
         val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
