@@ -262,7 +262,7 @@ struct DayTimelineViewIOS: View {
                 TimelineView(.everyMinute) { ctx in
                     // 日付の判定も1分ごとにやり直す (開いたまま日付が変わったら前日の画面から線を消す)
                     if cal.isDate(date, inSameDayAs: ctx.date) {
-                        let label = "今 \(DateText.string(.timePadded, ctx.date))"
+                        let label = String(localized: "今 \(DateText.string(.timePadded, ctx.date))")
                         HStack(spacing: 0) {
                             // 時刻目盛りの文字に重なるので、面の色で下地を敷いて読めるようにする
                             Text(label)

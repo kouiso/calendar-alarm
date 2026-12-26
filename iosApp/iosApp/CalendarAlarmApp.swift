@@ -428,7 +428,7 @@ struct NightTabBar: View {
 private struct NightTab: View {
     let id: String
     let icon: String
-    let label: String
+    let label: LocalizedStringKey
     let isSelected: Bool
     let accent: Color
     let action: () -> Void

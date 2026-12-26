@@ -292,7 +292,7 @@ struct AgendaNextAlarmCard: View {
                         Text("次のアラーム")
                             .nightType(NightType.eyebrow)
                             .foregroundStyle(accent)
-                        Text(instance?.title ?? "なし")
+                        Text(instance?.title ?? String(localized: "なし"))
                             .font(NightTheme.font(15))
                             .foregroundStyle(instance == nil ? NightTheme.muted : NightTheme.onNight)
                             .lineLimit(1)

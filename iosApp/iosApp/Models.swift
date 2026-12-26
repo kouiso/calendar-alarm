@@ -276,7 +276,12 @@ struct TimerPresetDTO: Codable, Hashable {
     }
     /// "90秒" or "5分" の表示用
     var durationLabel: String {
-        seconds % 60 == 0 ? "\(seconds / 60)分" : "\(seconds)秒"
+        seconds % 60 == 0 ? String(localized: "\(seconds / 60)分") : String(localized: "\(seconds)秒")
+    }
+    /// 初めから入っている札の名前だけ、端末の言語で出す。
+    /// WHY: 保存は日本語のまま持つ。訳した名前を保存すると、端末の言語を変えた時に前の言語のまま残る
+    var displayLabel: String {
+        TimerPresets.defaults.contains { $0.label == label } ? NSLocalizedString(label, comment: "初めから入っているタイマーの名前") : label
     }
 }
 

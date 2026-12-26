@@ -98,9 +98,9 @@ struct TimerFace: View {
                 ForEach(Array(store.state.timerPresets.enumerated()), id: \.offset) { _, p in
                     Button {
                         presetSeconds = p.seconds
-                        label = p.label
+                        label = p.displayLabel
                     } label: {
-                        NightChipLabel(text: Text(verbatim: "\(p.label) \(p.durationLabel)"), selected: presetSeconds == p.seconds, palette: palette)
+                        NightChipLabel(text: Text(verbatim: "\(p.displayLabel) \(p.durationLabel)"), selected: presetSeconds == p.seconds, palette: palette)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(presetSeconds == p.seconds ? .isSelected : [])
