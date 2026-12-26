@@ -162,11 +162,15 @@ class ForceFullScreenServiceTest {
         assertTrue(waitUntil(3_000) { RingingOverlay.isShowing() })
     }
 
-    private fun startedScreen(id: String): Intent? {
+    private fun ring(id: String) {
         val c = start(id)
         assertTrue(waitUntil(5_000) { c.get().isPlaying() })
         assertTrue(waitUntil(3_000) { RingingOverlay.isShowing() })
-        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun startedScreen(id: String): Intent {
+        ring(id)
+        assertTrue("鳴動画面を開くこと", waitUntil(3_000) { shadowOf(app).peekNextStartedActivity() != null })
         return shadowOf(app).nextStartedActivity
     }
 
@@ -177,8 +181,8 @@ class ForceFullScreenServiceTest {
         try {
             power.turnScreenOn(false)
             val screen = startedScreen("screen-off")
-            assertEquals(RingingActivity::class.java.name, screen?.component?.className)
-            assertEquals("screen-off", screen?.getStringExtra(RingingActivity.EXTRA_INSTANCE_ID))
+            assertEquals(RingingActivity::class.java.name, screen.component?.className)
+            assertEquals("screen-off", screen.getStringExtra(RingingActivity.EXTRA_INSTANCE_ID))
         } finally {
             power.turnScreenOn(true)
         }
@@ -190,7 +194,7 @@ class ForceFullScreenServiceTest {
         seed("keyguard")
         try {
             keyguard.setKeyguardLocked(true)
-            assertEquals(RingingActivity::class.java.name, startedScreen("keyguard")?.component?.className)
+            assertEquals(RingingActivity::class.java.name, startedScreen("keyguard").component?.className)
         } finally {
             keyguard.setKeyguardLocked(false)
         }
@@ -199,7 +203,8 @@ class ForceFullScreenServiceTest {
     @Test
     fun `使っている時に鳴ってもアプリの画面へ切り替えない`() {
         seed("in-use")
-        assertNull(startedScreen("in-use"))
+        ring("in-use")
+        assertFalse(waitUntil(1_000) { shadowOf(app).peekNextStartedActivity() != null })
     }
 
     @Test

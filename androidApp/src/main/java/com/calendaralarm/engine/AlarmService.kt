@@ -877,10 +877,12 @@ class AlarmService : Service() {
 
     private fun openRingingScreen(instanceId: String, gen: Int) {
         // WHY: オーバーレイの表示と同じメインスレッドに後から積み、画面が開いた時にオーバーレイを畳ませる。
-        //      止めた後に開かないよう、開く直前にもう一度確かめる
+        //      止めた後や、ロックを解いて使い始めた後に開かないよう、開く直前にもう一度確かめる
         Handler(Looper.getMainLooper()).post {
-            if (!synchronized(ringLock) { !destroyed && ringGen == gen }) return@post
-            val result = runCatching { startActivity(RingingActivity.intent(this, instanceId)) }
+            val result = synchronized(ringLock) {
+                if (destroyed || ringGen != gen || !lockedOrScreenOff()) return@post
+                runCatching { startActivity(RingingActivity.intent(this, instanceId)) }
+            }
             scope.launch {
                 app.container.repository.audit(
                     if (result.isSuccess) "SCREEN_REQUESTED" else "ERROR",
