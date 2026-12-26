@@ -29,7 +29,7 @@ SBI GitHub Issue #76（決定4）。対象は `doc/spec/kmp-replacement.md` の 
 | F-9 タイマー | あり | あり | A `ui/TimerScreen.kt:129` / I `TimerView.swift:31` `TimerFace` |
 | F-9 ストップウォッチ | あり | あり | A `ui/TimerScreen.kt:269` / I `TimerView.swift:175` `StopwatchFace` |
 | F-9 タイマープリセット（追加・削除） | あり | あり | A `ui/TimerScreen.kt:199-221` / I `TimerView.swift:74,89,111`, `Models.swift:220` 7件 |
-| F-10 ホームウィジェット | あり | あり | A `widget/NextAlarmWidget.kt:27` / I `Widget/CalendarAlarmWidget.swift:62`, `Store.swift:260` |
+| F-10 ホームウィジェット | あり | あり | A `widget/NextAlarmWidget.kt:27` / I `Widget/NextAlarmWidgetView.swift`, `Store.swift:260` |
 | F-11 課金/広告 | 未確認 | 未確認 | Phase 3。Android の宣言権限（`AndroidManifest.xml`）に課金・広告関連なし。コード側 grep は未実施 |
 | F-12 アカウント直同期 | 一部（Google アカウントを1つ連携、eventType 取得用） | なし | A `ui/SettingsScreen.kt:833,842` `googleAccountEmail` / I `iosApp/iosApp` 配下は `Models.swift:56-58` の写像関数のみ。複数アカウントは #74 の範囲 |
 | F-13 iOS 版（EventKit + AlarmKit） | 対象外 | あり | I `EventKitReader.swift:7`, `AlarmKitScheduler.swift:36` |

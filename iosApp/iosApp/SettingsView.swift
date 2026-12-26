@@ -73,7 +73,7 @@ struct SettingsView: View {
                                             result: "\(PreviewClock.clock(9 * 60 - PreviewClock.sampleGoogleReminderMinutes)) に鳴る（5分前の通知の場合）",
                                             note: nil)
                                 Text("各予定のカレンダーの通知の時刻にだけ鳴ります。通知の無い予定は開始時刻に鳴ります。カレンダーや予定ごとに「何分前」を選んだ物は、その時刻で鳴ります")
-                                    .font(NightTheme.font(11)).foregroundStyle(.secondary)
+                                    .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .fixedSize(horizontal: false, vertical: true)
                             } else {
@@ -99,7 +99,7 @@ struct SettingsView: View {
                             }
                             IconRow("sun.max.fill") {
                                 Text("天気を出す")
-                                    .font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                    .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                                 Spacer()
                                 Toggle("", isOn: Binding(get: { store.state.weatherEnabled },
                                                          set: { store.setWeatherEnabled($0) })).labelsHidden()
@@ -108,7 +108,7 @@ struct SettingsView: View {
                             // 全アラームの一括ミュート (通知・タイマーは止まらない)
                             IconRow("bell.slash.fill") {
                                 Text("アラームをすべてミュート")
-                                    .font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                    .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                                 Spacer()
                                 Toggle("", isOn: Binding(
                                     get: { store.state.muteAll },
@@ -121,9 +121,9 @@ struct SettingsView: View {
                             IconRow("checkmark.circle.fill") {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("止めた後に予定を確認する")
-                                        .font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                        .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                                     Text("予定のアラームを止めると予定名と開始までの残りを出し、「確認した」を押すまで2分おきに最大3回鳴り直します。目覚ましのアラームは変わりません")
-                                        .font(NightTheme.font(11)).foregroundStyle(.tertiary)
+                                        .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                                 Spacer()
@@ -143,15 +143,15 @@ struct SettingsView: View {
                             } label: {
                                 IconRow("music.note") {
                                     Text("アラーム音: \(AlarmSoundLibrary.displayName(file: store.state.alarmSoundFile, label: store.state.alarmSoundLabel))")
-                                        .font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                        .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                                         .lineLimit(1)
                                     Spacer()
-                                    Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.tertiary)
+                                    Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(NightTheme.muted)
                                 }
                             }
                             // AlarmKit が受け付けない項目は、出来ないと画面に書く (Android にはある設定)
                             Text("音量・だんだん大きくする・バイブは、iPhone の「サウンドと触覚」の設定に従います。iPhone のアラーム機能では、アプリから変えられるのは音だけです。")
-                                .font(NightTheme.font(11)).foregroundStyle(.secondary)
+                                .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
@@ -162,7 +162,7 @@ struct SettingsView: View {
                             // テーマ (10種の色スウォッチ)
                             IconRow("paintpalette.fill") {
                                 VStack(alignment: .leading, spacing: 6) {
-                                    Text("テーマ").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                                    Text("テーマ").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
                                     ScrollView(.horizontal) {
                                         HStack(spacing: 10) {
                                             ForEach(AppPalette.allCases, id: \.self) { p in
@@ -181,7 +181,7 @@ struct SettingsView: View {
                                                             }
                                                         Text(p.label)
                                                             .nightType(NightType.caption)
-                                                            .foregroundStyle(.secondary)
+                                                            .foregroundStyle(NightTheme.muted)
                                                     }
                                                 }
                                                 .buttonStyle(.plain)
@@ -193,7 +193,7 @@ struct SettingsView: View {
                             }
                             // カスタム背景
                             IconRow("photo.fill") {
-                                Text("背景画像").font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                Text("背景画像").font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                                 Spacer()
                                 PhotosPicker(
                                     selection: $photoItem,
@@ -214,7 +214,7 @@ struct SettingsView: View {
                                 if store.state.hasCustomBackground {
                                     Button { store.setCustomBackground(data: nil) } label: {
                                         Image(systemName: "xmark")
-                                            .font(.system(size: 13)).foregroundStyle(.secondary)
+                                            .font(.system(size: 13)).foregroundStyle(NightTheme.muted)
                                     }
                                     .accessibilityLabel("背景画像を削除")
                                 }
@@ -222,7 +222,7 @@ struct SettingsView: View {
                             // 週番号と週の始まり (旧版の「Show Calendar Week」「First day of week」, #106)
                             IconRow("number") {
                                 Text("予定一覧に週番号を出す")
-                                    .font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                    .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                                 Spacer()
                                 Toggle("", isOn: Binding(get: { store.state.showWeekNumbers },
                                                          set: { store.setShowWeekNumbers($0) })).labelsHidden()
@@ -231,7 +231,7 @@ struct SettingsView: View {
                             // 競合の「Show upcoming event」相当 (#151)
                             IconRow("calendar.badge.clock") {
                                 Text("メイン画面に次のアラームを出す")
-                                    .font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                    .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                                 Spacer()
                                 Toggle("", isOn: Binding(get: { store.state.showNextEvent },
                                                          set: { store.setShowNextEvent($0) })).labelsHidden()
@@ -240,7 +240,7 @@ struct SettingsView: View {
                             IconRow("calendar") {
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text("週の始まり")
-                                        .font(NightTheme.font(12)).foregroundStyle(.secondary)
+                                        .font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
                                     Chips(items: WeekDisplay.order(1), current: store.state.firstWeekday) { iso in
                                         store.setFirstWeekday(iso)
                                     } label: { LocalizedStringKey(WeekDisplay.label($0)) }
@@ -248,7 +248,7 @@ struct SettingsView: View {
                                     HStack(spacing: 0) {
                                         ForEach(WeekDisplay.order(store.state.firstWeekday), id: \.self) { iso in
                                             Text(WeekDisplay.label(iso))
-                                                .font(NightTheme.font(11)).foregroundStyle(.secondary)
+                                                .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
                                                 .frame(maxWidth: .infinity)
                                         }
                                     }
@@ -258,7 +258,7 @@ struct SettingsView: View {
                             IconRow("location.fill") {
                                 // 欄の名前 (#482)。空欄だと何を入れるか分からないため
                                 Text("天気の地点")
-                                    .font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                    .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                                 TextField("例: 東京", text: $weatherLocDraft)
                                     .font(NightTheme.font(14))
                                     .textFieldStyle(.roundedBorder)
@@ -274,8 +274,8 @@ struct SettingsView: View {
                                 IconRow("rectangle.topthird.inset.filled") {
                                     // 何が変わるかを一行で添える (#482)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text("ヘッダー").font(NightTheme.font(13)).foregroundStyle(.secondary)
-                                        Text("予定の画面の上に、今日の天気を出します").font(NightTheme.font(11)).foregroundStyle(.tertiary)
+                                        Text("ヘッダー").font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
+                                        Text("予定の画面の上に、今日の天気を出します").font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
                                     }
                                     Spacer()
                                     Toggle("", isOn: Binding(get: { store.state.weatherHeaderEnabled },
@@ -284,8 +284,8 @@ struct SettingsView: View {
                                 }
                                 IconRow("alarm.fill") {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text("鳴動画面").font(NightTheme.font(13)).foregroundStyle(.secondary)
-                                        Text("アラームが鳴っている画面に、天気を出します").font(NightTheme.font(11)).foregroundStyle(.tertiary)
+                                        Text("鳴動画面").font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
+                                        Text("アラームが鳴っている画面に、天気を出します").font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
                                     }
                                     Spacer()
                                     Toggle("", isOn: Binding(get: { store.state.weatherOnAlarmScreen },
@@ -295,7 +295,7 @@ struct SettingsView: View {
                             }
                             // Open-Meteo の利用条件（CC-BY 4.0）が求める出典の表示。地点が空でも天気を切っていても出す（#448）
                             Text("天気のデータ: Open-Meteo.com")
-                                .font(NightTheme.font(11)).foregroundStyle(.secondary)
+                                .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
                                 .underline()
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .onTapGesture {
@@ -318,7 +318,7 @@ struct SettingsView: View {
                             IconRow("person.2.fill") {
                                 let f = store.state.inviteFilter
                                 VStack(alignment: .leading, spacing: 6) {
-                                    Text("どの返事の招待を鳴らすか").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                                    Text("どの返事の招待を鳴らすか").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
                                     MultiChips(
                                         items: [InviteStatus.accepted, .tentative, .needsAction, .declined],
                                         isOn: { s in
@@ -345,7 +345,7 @@ struct SettingsView: View {
                                 Text("鳴らす予定の種類").font(NightTheme.font(13, weight: .semibold))
                                 // iOS は予定の種類を OS から取れない。誕生日カレンダー以外はタイトルから推定する
                                 Text("種類は予定のタイトルから推定します（誕生日カレンダーの予定は誕生日として扱います）。")
-                                    .font(NightTheme.font(11)).foregroundStyle(.secondary)
+                                    .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
                                 ForEach([EventType.event, .task, .absence, .focusTime, .workplace, .birthday], id: \.self) { t in
                                     Toggle(t.label, isOn: Binding(
                                         get: { store.state.eventTypeFilter.allows(t) },
@@ -367,7 +367,7 @@ struct SettingsView: View {
                                     Text("カレンダーの通知設定を使う")
                                         .font(NightTheme.font(13))
                                     Text("開始時刻の鳴動に加えて、予定の「○分前」通知時刻でも鳴らします。取得できない既定通知は既定値（\(store.state.defaultMinutesBefore)分前）として扱います")
-                                        .font(NightTheme.font(11)).foregroundStyle(.secondary)
+                                        .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
                                 }
                                 Spacer()
                                 Toggle("", isOn: Binding(
@@ -383,7 +383,7 @@ struct SettingsView: View {
                                     Text("全イベントへの追加リマインダー")
                                         .font(NightTheme.font(13))
                                     Text("全ての予定に共通で鳴らす時刻。同じ時刻は1回だけ鳴ります")
-                                        .font(NightTheme.font(11)).foregroundStyle(.secondary)
+                                        .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
                                     ScrollView(.horizontal) {
                                         HStack(spacing: 6) {
                                             ForEach(store.state.extraReminderOffsets, id: \.self) { m in
@@ -437,7 +437,7 @@ struct SettingsView: View {
                             if store.state.calendars.isEmpty {
                                 IconRow("calendar") {
                                     Text(store.state.calendars.isEmpty ? "カレンダー権限が必要" : "")
-                                        .font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                        .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                                 }
                             }
                         }
@@ -464,23 +464,23 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             Button { showLog.toggle() } label: {
                                 HStack {
-                                    Image(systemName: "list.bullet").frame(width: 22).foregroundStyle(.secondary)
+                                    Image(systemName: "list.bullet").frame(width: 22).foregroundStyle(NightTheme.muted)
                                     Text("鳴動ログ")
-                                        .font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                        .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                                     Spacer()
                                     Text("直近 \(store.state.audit.count) 件")
-                                        .font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                        .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                                     Image(systemName: showLog ? "chevron.up" : "chevron.down")
-                                        .font(.system(size: 12)).foregroundStyle(.tertiary)
+                                        .font(.system(size: 12)).foregroundStyle(NightTheme.muted)
                                 }
                             }
                             if showLog {
                                 Divider().padding(.vertical, 8)
                                 ForEach(store.state.audit.suffix(50).reversed()) { e in
                                     HStack {
-                                        Text(DateText.dateTime(.shortDate, millis: e.atMillis)).font(NightTheme.font(11)).foregroundStyle(.tertiary)
+                                        Text(DateText.dateTime(.shortDate, millis: e.atMillis)).font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
                                         Text(e.type).font(NightTheme.font(11, weight: .medium)).foregroundStyle(NightTheme.indigo)
-                                        Text(e.detail).font(NightTheme.font(11)).foregroundStyle(.secondary).lineLimit(1)
+                                        Text(e.detail).font(NightTheme.font(11)).foregroundStyle(NightTheme.muted).lineLimit(1)
                                     }
                                     .padding(.vertical, 2)
                                 }
@@ -506,14 +506,14 @@ struct SettingsView: View {
     private func permissionRow(_ p: AppPermission, ok: Bool, needed: Bool) -> some View {
         let state = Text(ok ? "OK" : (needed ? "足りない" : "未許可"))
             .font(NightTheme.font(12, weight: .semibold))
-            .foregroundStyle(ok ? NightTheme.statusOk : (needed ? NightTheme.statusWarn : .secondary))
+            .foregroundStyle(ok ? NightTheme.statusOk : (needed ? NightTheme.statusWarn : NightTheme.muted))
         let stacked = typeSize.isAccessibilitySize
         return HStack {
-            Image(systemName: p.icon).frame(width: 22).foregroundStyle(.secondary)
+            Image(systemName: p.icon).frame(width: 22).foregroundStyle(NightTheme.muted)
             VStack(alignment: .leading, spacing: 1) {
                 Text(LocalizedStringKey(p.label)).font(NightTheme.font(13))
                 if !ok && !needed {
-                    Text(p.detail).font(NightTheme.font(11)).foregroundStyle(.secondary)
+                    Text(p.detail).font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
                 }
                 if stacked { state }
             }
@@ -538,7 +538,7 @@ struct SettingsView: View {
             hasNextAlarm: store.state.nextBooked(after: now) != nil,
             allMuted: store.state.muteAll)
         let statusColor: Color = missingCount == 0 && status.recentMissed == 0 && !status.allMuted
-            ? (status.hasNextAlarm ? NightTheme.statusOk : .secondary)
+            ? (status.hasNextAlarm ? NightTheme.statusOk : NightTheme.muted)
             : NightTheme.statusWarn
         let recent = RingHistory.newestFirst(store.state.ringHistory, limit: 3)
         return Card {
@@ -553,7 +553,7 @@ struct SettingsView: View {
                         }
                         Spacer()
                         Image(systemName: showPerms ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 12)).foregroundStyle(.tertiary)
+                            .font(.system(size: 12)).foregroundStyle(NightTheme.muted)
                     }
                 }
                 .accessibilityLabel("鳴動の状態: \(status.line)")
@@ -576,11 +576,11 @@ struct SettingsView: View {
                     PermissionsView()
                 } label: {
                     HStack {
-                        Image(systemName: "checkmark.shield").frame(width: 22).foregroundStyle(.secondary)
+                        Image(systemName: "checkmark.shield").frame(width: 22).foregroundStyle(NightTheme.muted)
                         Text("権限画面を開く").font(NightTheme.font(13))
                             .multilineTextAlignment(.leading)
                         Spacer()
-                        Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.tertiary)
+                        Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(NightTheme.muted)
                     }
                 }
                 // 鳴らなかった時の自己診断 (#104): 許可・集中モード・裏の更新・予約の状態をまとめて見る
@@ -589,11 +589,11 @@ struct SettingsView: View {
                     DiagnosticsView()
                 } label: {
                     HStack {
-                        Image(systemName: "stethoscope").frame(width: 22).foregroundStyle(.secondary)
+                        Image(systemName: "stethoscope").frame(width: 22).foregroundStyle(NightTheme.muted)
                         Text("鳴らない時の診断").font(NightTheme.font(13))
                             .multilineTextAlignment(.leading)
                         Spacer()
-                        Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.tertiary)
+                        Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(NightTheme.muted)
                     }
                 }
                 Divider().padding(.vertical, 8)
@@ -605,13 +605,13 @@ struct SettingsView: View {
                 }
                 Divider().padding(.vertical, 8)
                 HStack {
-                    Text("最近の鳴動").font(NightTheme.font(11)).foregroundStyle(.secondary)
+                    Text("最近の鳴動").font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
                     Spacer()
                     Button("すべて見る") { showRingLog = true }
                         .font(NightTheme.font(12, weight: .medium))
                 }
                 if recent.isEmpty {
-                    Text("まだ記録がありません").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                    Text("まだ記録がありません").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
                         .padding(.top, 4)
                 }
                 ForEach(recent) { RingLogRow(entry: $0) }
@@ -627,7 +627,7 @@ struct SettingsView: View {
             NavigationStack {
                 List {
                     if store.state.ringHistory.isEmpty {
-                        Text("まだ記録がありません").font(NightTheme.font(13)).foregroundStyle(.secondary)
+                        Text("まだ記録がありません").font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                     }
                     // 7日分の停止・スヌーズ・鳴らずを新しい順に全部
                     ForEach(RingHistory.newestFirst(store.state.ringHistory, limit: Int.max)) { RingLogRow(entry: $0) }
@@ -666,22 +666,22 @@ struct SettingsView: View {
                 Text(title.isEmpty ? "端末のカレンダー" : title)
                     .font(NightTheme.font(14, weight: .semibold)).lineLimit(1)
                 Spacer()
-                Text("使う").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                Text("使う").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
                 Toggle("", isOn: Binding(get: { s.use }, set: { var n = s; n.use = $0; set(n) })).labelsHidden()
                     .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
             }
             if !s.use {
                 Text("このアプリでは使っていません（iPhone からは消していません）")
-                    .font(NightTheme.font(11)).foregroundStyle(.secondary)
+                    .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
             } else {
                 HStack {
-                    Text("このアカウントの予定で鳴らす").font(NightTheme.font(13)).foregroundStyle(.secondary)
+                    Text("このアカウントの予定で鳴らす").font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                     Spacer()
                     Toggle("", isOn: Binding(get: { s.ring }, set: { var n = s; n.ring = $0; set(n) })).labelsHidden()
                         .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
                 }
                 if s.ring {
-                    Text("何分前に鳴らすか").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                    Text("何分前に鳴らすか").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
                     Chips(items: [-1] + minutesOptions, current: s.minutesBefore ?? -1) { m in
                         var n = s; n.minutesBefore = m < 0 ? nil : m; set(n)
                     } label: { m in
@@ -710,7 +710,7 @@ struct SettingsView: View {
                         let allDayLabel = rule.allDayMinutes < 0
                             ? String(localized: "鳴らさない") : DateText.clock(minuteOfDay: rule.allDayMinutes)
                         Text("\(cal.accountName) · \(minutesLabel) · 終日は\(allDayLabel)")
-                            .font(NightTheme.font(11)).foregroundStyle(.tertiary)
+                            .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
                             .multilineTextAlignment(.leading)
                     }
                     Spacer()
@@ -719,7 +719,7 @@ struct SettingsView: View {
                         store.setCalendarRule(cal.id, r)
                     })).labelsHidden()
                         .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
-                    Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 11)).foregroundStyle(.tertiary)
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 11)).foregroundStyle(NightTheme.muted)
                 }
                 .padding(.vertical, 10)
             }
@@ -727,7 +727,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     IconRow("bell.fill") {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("何分前に鳴らすか").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                            Text("何分前に鳴らすか").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
                             // -1 = 既定 (アカウントの既定、無ければアプリの既定)。選んだ時だけカレンダーの値として残す (#74)
                             Chips(items: [-1] + minutesOptions,
                                   current: store.isCalendarMinutesChosen(cal.id) ? rule.minutesBefore : -1) { m in
@@ -740,7 +740,7 @@ struct SettingsView: View {
                     }
                     IconRow("calendar.badge.clock") {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("終日").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                            Text("終日").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
                             Chips(items: allDayOptions, current: rule.allDayMinutes) { m in
                                 var r = rule; r.allDayMinutes = m
                                 store.setCalendarRule(cal.id, r)
@@ -758,7 +758,7 @@ struct SettingsView: View {
                     // 何の設定か分かるよう、Android のカレンダー行と同じく見出しを字で出す (#224)
                     IconRow("alarm.fill") {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("予定の開始").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                            Text("予定の開始").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
                             Chips(items: EventAction.allCases,
                                   current: EventAction(rawValue: rule.startAction) ?? .alarm) { a in
                                 var r = rule; r.startAction = a.rawValue
@@ -768,7 +768,7 @@ struct SettingsView: View {
                     }
                     IconRow("bell.badge.fill") {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("「○分前」の通知").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                            Text("「○分前」の通知").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
                             Chips(items: EventAction.allCases,
                                   current: EventAction(rawValue: rule.reminderAction) ?? .alarm) { a in
                                 var r = rule; r.reminderAction = a.rawValue
@@ -856,7 +856,7 @@ struct AlarmSoundView: View {
                 HStack(spacing: 12) {
                     Image(systemName: selected ? "largecircle.fill.circle" : "circle")
                         .font(.system(size: 20))
-                        .foregroundStyle(selected ? NightTheme.indigo : .secondary)
+                        .foregroundStyle(selected ? NightTheme.indigo : NightTheme.muted)
                     Text(name).font(NightTheme.font(15)).foregroundStyle(.primary).lineLimit(1)
                     Spacer(minLength: 0)
                 }
@@ -957,12 +957,12 @@ struct RingLogRow: View {
             switch entry.type {
             case "DISMISS", "DISMISS_OFFAPP": return ("停止（記録）", NightTheme.statusOk, NightTheme.statusOk.opacity(0.14))
             case "MISSED": return ("鳴らず", NightTheme.statusWarn, NightTheme.statusWarnBackground)
-            default: return ("スヌーズ（記録）", .secondary, NightTheme.surfaceVariant)
+            default: return ("スヌーズ（記録）", NightTheme.muted, NightTheme.surfaceVariant)
             }
         }()
         HStack(spacing: 8) {
             Text(DateText.dateTime(.shortDate, millis: entry.triggerAtMillis ?? entry.atMillis))
-                .font(NightTheme.font(12)).foregroundStyle(.secondary)
+                .font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
                 .frame(width: DateText.is24Hour() ? 92 : 112, alignment: .leading)
             Text(label)
                 .font(NightTheme.font(11, weight: .semibold))
@@ -992,7 +992,7 @@ struct IconRow<Content: View>: View {
     init(_ icon: String, @ViewBuilder content: () -> Content) { self.icon = icon; self.content = content() }
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).frame(width: 22).foregroundStyle(.secondary)
+            Image(systemName: icon).frame(width: 22).foregroundStyle(NightTheme.muted)
             content
         }
     }
@@ -1026,7 +1026,7 @@ struct CalendarActionRows: View {
 
     var body: some View {
         ActionRow(icon: "arrow.clockwise", title: status.phase == .running ? "取り込み直しています…" : "今すぐ取り込み直す",
-                  note: note, noteColor: status.phase == .done ? .secondary : NightTheme.statusWarn,
+                  note: note, noteColor: status.phase == .done ? NightTheme.muted : NightTheme.statusWarn,
                   running: status.phase == .running) {
             presses += 1
             onResync()
@@ -1044,7 +1044,7 @@ struct ActionRow: View {
     let icon: String
     let title: LocalizedStringKey
     var note: LocalizedStringKey?
-    var noteColor: Color = .secondary
+    var noteColor: Color = NightTheme.muted
     var running = false
     let action: () -> Void
 
@@ -1088,7 +1088,7 @@ struct DefaultActionRows: View {
     var body: some View {
         IconRow("alarm.fill") {
             VStack(alignment: .leading, spacing: 6) {
-                Text("予定の開始").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                Text("予定の開始").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
                 Chips(items: EventAction.allCases,
                       current: EventAction(rawValue: store.state.defaultStartAction) ?? .alarm) { a in
                     store.setDefaultStartAction(a)
@@ -1097,7 +1097,7 @@ struct DefaultActionRows: View {
         }
         IconRow("bell.fill") {
             VStack(alignment: .leading, spacing: 6) {
-                Text("「○分前」の通知").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                Text("「○分前」の通知").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
                 Chips(items: EventAction.allCases,
                       current: EventAction(rawValue: store.state.defaultReminderAction) ?? .alarm) { a in
                     store.setDefaultReminderAction(a)
@@ -1134,7 +1134,7 @@ struct Chips<T: Hashable>: View {
                         .font(NightTheme.font(11, weight: .medium))
                         .padding(.horizontal, 9).padding(.vertical, 6)
                         .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
-                        .foregroundStyle(on ? NightTheme.indigo : .secondary)
+                        .foregroundStyle(on ? NightTheme.indigo : NightTheme.muted)
                 }.buttonStyle(.plain)
             }
         }
@@ -1156,7 +1156,7 @@ struct MultiChips<T: Hashable>: View {
                         .font(NightTheme.font(11, weight: .medium))
                         .padding(.horizontal, 9).padding(.vertical, 6)
                         .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
-                        .foregroundStyle(on ? NightTheme.indigo : .secondary)
+                        .foregroundStyle(on ? NightTheme.indigo : NightTheme.muted)
                 }.buttonStyle(.plain)
             }
         }
@@ -1179,7 +1179,7 @@ struct SnoozePresetSection: View {
                         .font(NightTheme.font(11, weight: .medium))
                         .padding(.horizontal, 9).padding(.vertical, 6)
                         .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
-                        .foregroundStyle(on ? NightTheme.indigo : .secondary)
+                        .foregroundStyle(on ? NightTheme.indigo : NightTheme.muted)
                 }
                 .buttonStyle(SnoozeChipStyle())
                 .disabled(!on && !SnoozePresets.canAdd(selected))
@@ -1196,7 +1196,7 @@ struct SnoozePresetSection: View {
 
     private func note(_ text: LocalizedStringKey) -> some View {
         Text(text)
-            .font(NightTheme.font(11)).foregroundStyle(.secondary)
+            .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -1218,10 +1218,10 @@ struct PreviewLine: View {
     let note: LocalizedStringKey?
     var body: some View {
         HStack(spacing: 6) {
-            Text(sample).foregroundStyle(.secondary)
-            Image(systemName: "arrow.right").font(.system(size: 10)).foregroundStyle(.secondary)
+            Text(sample).foregroundStyle(NightTheme.muted)
+            Image(systemName: "arrow.right").font(.system(size: 10)).foregroundStyle(NightTheme.muted)
             Text(result).fontWeight(.semibold).foregroundStyle(NightTheme.indigo)
-            if let note { Text(note).font(NightTheme.font(10)).foregroundStyle(.secondary) }
+            if let note { Text(note).font(NightTheme.font(10)).foregroundStyle(NightTheme.muted) }
             Spacer(minLength: 0)
         }
         .font(NightTheme.font(12))
@@ -1306,11 +1306,11 @@ struct RingTimesCard: View {
                      : useCalendarReminders
                      ? "Google カレンダーの通知の時刻に鳴ります。アプリで選ぶと、その時刻にも足して鳴ります。同じ時刻なら1回だけです。"
                      : "アプリで選んだ時刻に鳴ります。「カレンダーの通知設定を使う」がオフなので、Google カレンダーの通知では鳴りません。")
-                    .font(NightTheme.font(12)).foregroundStyle(.secondary)
+                    .font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
-                    Text("\(PreviewClock.clock(9 * 60)) の予定").foregroundStyle(.secondary)
-                    Image(systemName: "arrow.right").font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text("\(PreviewClock.clock(9 * 60)) の予定").foregroundStyle(NightTheme.muted)
+                    Image(systemName: "arrow.right").font(.system(size: 10)).foregroundStyle(NightTheme.muted)
                     Text(followCalendarReminders
                          ? PreviewClock.clock(9 * 60 - PreviewClock.sampleGoogleReminderMinutes)
                          : PreviewClock.ringTimesLabel(
@@ -1321,7 +1321,7 @@ struct RingTimesCard: View {
                 .font(NightTheme.font(13))
                 if useCalendarReminders || followCalendarReminders {
                     Text("例の Google の時刻は「5分前」の通知の場合です。")
-                        .font(NightTheme.font(10)).foregroundStyle(.secondary)
+                        .font(NightTheme.font(10)).foregroundStyle(NightTheme.muted)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

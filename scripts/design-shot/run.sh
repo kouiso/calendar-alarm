@@ -1236,6 +1236,10 @@ ring_shot() {
         PRECHECK="want_$want"
         shot "$name" 25 --expect "$SLIDE_DESC" --expect "$title" --expect "$starts" \
           --expect "re:スヌーズ \d+分" --expect "re:\d+月\d+日 \(.\)"
+        if [ "$where" = app ]; then
+          tap "スヌーズ時間を選ぶ"
+          shot "$name-choose" 15 --expect "$SLIDE_DESC" --expect "$title" --expect "スヌーズ時間を選ぶ" --expect "+15分"
+        fi
         PRECHECK=""
         sh_ dumpsys window windows | grep -E "Window #[0-9]+ .*$PKG|ty=APPLICATION_OVERLAY" > "$OUT/$name.window.txt"
       fi
@@ -1300,7 +1304,9 @@ weather_shots() {
   local lang=$1 word=$2 rain=$3 tab=$4 egg=$5 tea=$6 name=strings367-emu summary failed="" hour=() ring=() try started
   summary="re:$word -?\d+°/-?\d+°( $rain\d+%)?"
   # WHY: 画面は開いた時に1回だけ天気を取りに行く。出なければ開き直して取り直す (鳴る画面も同じ)
-  for try in 1 2 3; do
+  # WHY: 天気のサーバーへ1〜2分つながらない事がある。3回続けて出なければ間を空けて待つ
+  for try in 1 2 3 4 5; do
+    [ "$try" -le 3 ] || sleep 20
     launch
     wait_for "re:$word" 15 && break
     log "$name-$lang-header: weather did not load (try $try)"
