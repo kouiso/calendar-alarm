@@ -975,7 +975,7 @@ Procedure:
    `AGREE`, or R3 ends. Until the loop terminates, Phase 3e MUST NOT take the Approve branch (4b)
    AND MUST NOT post the finding set while a debate round is unfinished. Posting after R1 while any
    verdict is `REFUTED` posts a half-finished debate — run R2 first. If W ≥ 1 after R3, list each as
-   `レビュアー異議あり: <finding-id> <1行>` in the Phase 3d summary and in the first line of the review text;
+   `レビュアー異議あり: <finding-id> <1行>` in the Phase 3d summary and in the review text（位置は Step build-v の1）;
    post the findings that stay uncontested and do not Approve.
 
 Fallback: Codex unavailable (binary absent / auth failure / 429 / cap reached / 600s-bound expiry ×2 on the same round — after the first expiry, retry that round once before declaring unavailable) → run the same rounds on a fresh read-only Claude subagent (model set explicitly) and name it in the summary line. Both unavailable → proceed with the parent's review only, but state the fallback explicitly in the Phase 3d summary, retaining any verdicts/NEW findings already validated from completed rounds. Findings still contested at the moment of fallback count toward `unresolved W` — step 9's Approve block applies to them exactly as if R3 had ended contested. NEVER silently skip 2d.
@@ -1457,11 +1457,11 @@ Detection: a report/summary mentions a PR by number without its title on first m
 build-v は、返事に書くレビュー本文のコードブロックの組み立て方。返事に書くのはこのコードブロック1つと、その外の「投稿しなかった指摘」だけで、ファイルや別ページは作らん。1つのレビューを複数の返事に割らん。
 投稿と返事の関係は次の通り（二重に出さんための取り決め）。
 
-- 投稿するのは review 1件。`body` は下の1の結論1行と、件数（インライン N件・本文 N件）と、付ける行が無い指摘（Step build-h）と、ほかの節や決まり（Devin の PR の `@devin` など）で本文に書くと決めた行。ほかの指摘の文面は `comments[]` に入れる。インラインにした指摘は、題も `body` に写さない。Approve の時の `body` は Phase 4b の手順2に従う。
+- 投稿するのは review 1件。`body` は下の1（結論の行から `owner/repo#N` の行まで。推奨するマージ順は返事にだけ書く）と、件数（インライン N件・本文 N件）と、付ける行が無い指摘（Step build-h）と、ほかの節や決まり（Devin の PR の `@devin` など）で本文に書くと決めた行。ほかの指摘の文面は `comments[]` に入れる。インラインにした指摘は、題も `body` に写さない。Approve の時の `body` は Phase 4b の手順2に従う。
 - 返事のコードブロックは、1の結論1行と、2の指摘ごとの内容と、3のマージ可否をまとめた物。指摘の文面は、投稿した物と同じ文を2の `投稿する文面` に入れる。
 - 返事で指摘の文面をもう一度並べ直さん（4a-post の Step 3 は件数と URL だけ）。
 
-1. 結論1行（Approve するか、コメントを投稿するか）。続けて `owner/repo#N` + PR タイトル + 照合した head SHA。複数 PR の時は PBI ごとに並べ、推奨するマージ順を1行で書く。
+1. 結論1行（Approve するか、コメントを投稿するか）。続けて `owner/repo#N` + PR タイトル + 照合した head SHA。複数 PR の時は PBI ごとに並べ、推奨するマージ順を1行で書く。本文の先頭の並びは、`@devin`（Devin の PR だけ）→ 結論の行 → `レビュアー異議あり:`（1件1行。ある時だけ）→ `owner/repo#N` の行。Phase 3e で Approve の枝に入った時は、Phase 4b の手順2と手順3の並びに従う。
 2. 指摘ごとに、丸番号 + 題、`どうなる`、`どうする`、確信度（コードを読んで言える NN% / 実機込み NN%）、`投稿する文面`。専門語は初めて出た所に括弧で訳す。丸番号は改版でも詰め直さない。
 3. PR ごとのマージ可否: `はい` / `いいえ`（何が残るか）/ `はい（ただし<PR>のマージが先）`。赤い `reviewDecision`・失敗チェック・古い Approve だけを理由に `いいえ` と書かない（Phase 4c の3手で確かめる）。
 
@@ -1492,7 +1492,7 @@ If SHA matches → proceed.
 **Step 1 — Return the review text.** Step build-v のコードブロックを返事に1回だけ書く。`投稿する文面` は、Step 2 で投稿する文と同じ物にする。
 
 **Step 2 — Post.**
-- New threads: one `POST /repos/<O>/<R>/pulls/<N>/reviews`。`body` は build-v のとおり、結論1行・件数（インライン N件・本文 N件）・付ける行が無い指摘（UI が未確認なら、その旨と確かめる道筋も1文足す。未解決の異議があれば、それも本文に書く）。`commit_id` は Phase 1 で取った `headRefOid`。`comments[]` は path / line / side / body（複数行は start_line / start_side も）。`event` は MUST か SHOULD があれば `REQUEST_CHANGES`、無ければ `COMMENT`。自分の PR など `REQUEST_CHANGES` が使えない時は `COMMENT`。pending にしない。
+- New threads: one `POST /repos/<O>/<R>/pulls/<N>/reviews`。`body` は build-v のとおり、1の行（推奨するマージ順は除く）・件数（インライン N件・本文 N件）・付ける行が無い指摘（UI が未確認なら、その旨と確かめる道筋も1文足す。未解決の異議があれば、それも本文に書く）。`commit_id` は Phase 1 で取った `headRefOid`。`comments[]` は path / line / side / body（複数行は start_line / start_side も）。`event` は MUST か SHOULD があれば `REQUEST_CHANGES`、無ければ `COMMENT`。自分の PR など `REQUEST_CHANGES` が使えない時は `COMMENT`。pending にしない。
 - 判定に数える must・should が、重複で drop した分・新しいスレッドを立てなかった分・bot のスレッドへの返信に回した分・前の回の review の本文にだけ書いた分（2e）だけで、新しいスレッドが 0 件の時も、review は出す（`comments[]` は空、`event` は上と同じ規則）。既存スレッドがある分は、新しいスレッドの有無に関わらず、1件以上あれば本文に `must N 件・should N 件（既存スレッドと重複: <thread URL>）` と書く。前の回の本文にだけ書いた分はこの N に入れず、2e の1行（題と前の review の URL）で書く。返信の endpoint は review を作らないので、返信だけでは判定が残らない。
 - Reply to an existing bot thread (from Phase 3b.5): REST `POST /repos/<O>/<R>/pulls/<N>/comments/<COMMENT_ID>/replies` with `@<author>` mention.
 
@@ -1518,12 +1518,12 @@ If SHA matches → proceed.
    never in an Approve body.
    例外は、SUGGEST 以下の指摘を今回新しく出す時だけ。画像の下に「インライン N件・本文 N件」の1行を足し、付ける行が無い指摘はその下に1件2行までで足す（Step build-h）。今回新しく出す指摘が1件も無ければ（既存スレッドへの返信だけの時も）、件数の行は書かない。2e の見落としがある時は「見落とし N件」の1行も足す。
    Devin の PR の時は、本文の先頭に `@devin` の行も書く。
-3. **Post**: `POST /repos/<O>/<R>/pulls/<N>/reviews` with `event: APPROVE`, `body: <approve_body>`, `commit_id: <Phase 1 で取った headRefOid>`。SUGGEST 以下の指摘が残っていれば、同じ呼び出しの `comments[]` に載せる。自分の PR など `APPROVE` が使えない時は `COMMENT`。
+3. **Post**: `POST /repos/<O>/<R>/pulls/<N>/reviews` with `event: APPROVE`, `body: <approve_body>`, `commit_id: <Phase 1 で取った headRefOid>`。SUGGEST 以下の指摘が残っていれば、同じ呼び出しの `comments[]` に載せる。自分の PR など `APPROVE` が使えない時は `COMMENT`。この時だけ、画像のすぐ下に結論の行（`must 0 件・should 0 件。自分の PR のため承認は出さない`。自分の PR でない時は、承認を使えない理由）を1行足す。
 4. **Confirm**: 4a-post の Post-post verification を同じように行う。返事に書くのは、PR の URL、結論1行（Approve した旨）、照合した head SHA、確信度、マージ可否の4つと、投稿しなかった指摘（リリース順の相談など。ある時だけ）。投稿した body は、返事でもそのまま書き写すだけにする。build-v のコードブロックは、Approve の時は書かん。残った指摘を載せた時は、件数を1行で書く。
 
 **Prohibited in 4b**:
 - ANY non-image text in the Approve body — kudos, verification summary, follow-up
-  request, `LGTM 🙏`. The body is the image markdown line and nothing else（例外は手順2の、`@devin` の行と件数の行と付ける行が無い指摘と「見落とし N件」の行だけ）.
+  request, `LGTM 🙏`. The body is the image markdown line and nothing else（例外は手順2の、`@devin` の行と件数の行と付ける行が無い指摘と「見落とし N件」の行と、手順3の `COMMENT` の時の結論の行だけ）.
   Check it yourself before posting (the hook was removed 2026-11-17).
 
 ### Phase 4c: Merge-readiness by evidence, never by flags
