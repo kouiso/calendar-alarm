@@ -430,6 +430,7 @@ class AlarmService : Service() {
         val plan = StopUiPlan.of(
             StopUiPermissions.probe(this, ringSettings.vibrateWhileRinging, ringSettings.ignoreDnd),
             forceFullScreen = ringSettings.forceFullScreen,
+            lockedOrScreenOff = lockedOrScreenOff(),
         )
         if (plan.showOverlay) {
             // 表示自体はメインスレッドで行い、成否はオーバーレイ側が鳴動ログへ記録する。
@@ -447,6 +448,7 @@ class AlarmService : Service() {
                 stillValid = { synchronized(ringLock) { !destroyed && ringGen == gen } },
             )
         }
+        if (plan.openScreen) openRingingScreen(instance.id, gen)
         // 停止経路が欠けた状態を鳴動ログに残し、次の「止まらない」報告をログだけで切り分ける。
         // 監査の失敗で鳴動処理ごと落とさない
         plan.warnings.forEach { w ->
@@ -865,6 +867,31 @@ class AlarmService : Service() {
         } catch (e: Exception) {
             scope.launch { app.container.repository.audit("ERROR", "バイブ開始失敗: ${e.message}") }
             null
+        }
+    }
+
+    private fun lockedOrScreenOff(): Boolean = runCatching {
+        !getSystemService(PowerManager::class.java).isInteractive ||
+            getSystemService(KeyguardManager::class.java).isKeyguardLocked
+    }.getOrDefault(false)
+
+    private fun openRingingScreen(instanceId: String, gen: Int) {
+        // WHY: オーバーレイの表示と同じメインスレッドに後から積み、画面が開いた時にオーバーレイを畳ませる。
+        //      止めた後や、ロックを解いて使い始めた後に開かないよう、開く直前にもう一度確かめる
+        Handler(Looper.getMainLooper()).post {
+            // NOTE: 端末への問い合わせは、止める処理が待つ ringLock の外で済ませる
+            if (!lockedOrScreenOff()) return@post
+            val result = synchronized(ringLock) {
+                if (destroyed || ringGen != gen) return@post
+                runCatching { startActivity(RingingActivity.intent(this, instanceId)) }
+            }
+            scope.launch {
+                app.container.repository.audit(
+                    if (result.isSuccess) "SCREEN_REQUESTED" else "ERROR",
+                    result.exceptionOrNull()?.let { "$instanceId: 鳴動画面を開けない: ${it.javaClass.simpleName}" }
+                        ?: "$instanceId: ロック中か消灯中のため鳴動画面を直接開く",
+                )
+            }
         }
     }
 

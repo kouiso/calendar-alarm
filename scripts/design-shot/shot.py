@@ -9,8 +9,6 @@
   alarm-clock <dumpsys_alarm.txt>   次に鳴る予約の時刻 (epoch ミリ秒。無ければ exit 1、読めなければ exit 2)
   texts <ui.xml>        見えている text の一覧
   signature <ui.xml>    画面の中身の指紋 (スクロールが端に着いたかの判定)
-  locked-overlay <ui.xml> <window.txt> <題>
-      ロック中に重ねた窓が隠れているだけ (鳴動は起きている) なら exit 0
   times <epoch秒>       予定の投入に使う時刻 (Asia/Tokyo 基準) を shell の代入文で出す
 
 Q は text か content-desc との完全一致。"re:" で始めると正規表現 (全体一致)。
@@ -143,25 +141,6 @@ def check(root, expect, forbid, above=False, timer=False):
     return reasons
 
 
-# 鳴動の通知の本文 (AlarmService)
-RING_NOTICE = "「停止」でそのまま止められます"
-
-
-def locked_overlay(root, window_dump, title):
-    """OS はロック画面の上に他アプリの重ね窓を出さない。それだけが撮れない理由だと言えない点を返す"""
-    reasons = [
-        f"'{q}' is not on the lock screen" for q in (title, RING_NOTICE)
-        if not find(root, q, "com.android.systemui")
-    ]
-    if any(n.get("package") == PKG and bounds(n) and (n.get("text") or n.get("content-desc"))
-           for n in root.iter("node")):
-        reasons.append("an app screen is visible")
-    blocks = re.split(r"(?m)^(?=\s*Window #\d+ Window\{)", window_dump)
-    if not any(f" {PKG}}}" in b.split("\n", 1)[0] and "ty=APPLICATION_OVERLAY" in b for b in blocks):
-        reasons.append("the app added no overlay window")
-    return reasons
-
-
 def times(epoch):
     """今日・明日以降の予定の時刻 (ミリ秒)。端末は Asia/Tokyo なので 9:00 JST は UTC の 0:00"""
     today = datetime.datetime.fromtimestamp(epoch, JST).date()
@@ -210,9 +189,6 @@ def main(argv):
     sub.add_parser("alarm-clock").add_argument("dump")
     for name in ("texts", "signature"):
         sub.add_parser(name).add_argument("xml")
-    c = sub.add_parser("locked-overlay")
-    for name in ("xml", "window", "title"):
-        c.add_argument(name)
     sub.add_parser("times").add_argument("epoch", type=int)
     args = parser.parse_args(argv)
 
@@ -238,11 +214,6 @@ def main(argv):
         return 1
     if args.cmd == "check":
         reasons = check(root, args.expect, args.forbid, args.above_tab_bar, args.timer_button)
-        print("; ".join(reasons))
-        return 1 if reasons else 0
-    if args.cmd == "locked-overlay":
-        with open(args.window, encoding="utf-8", errors="replace") as f:
-            reasons = locked_overlay(root, f.read(), args.title)
         print("; ".join(reasons))
         return 1 if reasons else 0
     if args.cmd == "center":
