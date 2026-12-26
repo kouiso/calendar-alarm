@@ -465,6 +465,10 @@ phase_288() {
   scroll_to work
   tap work
   shot settings288-emu-en-calendar-row 15 --expect "Default (At start)" --expect "5 min before" --forbid "$japanese"
+  scroll_to "About importing"
+  tap "About importing"
+  shot settings288-emu-en-dialog-help 15 --expect 're:Calendars of the accounts(.|\n)*' --forbid "$japanese"
+  tap Close
   scroll_to Edit
   tap Edit
   shot settings288-emu-en-dialog-codes 15 --expect "Codes that always ring" --expect "Before" --forbid "$japanese"
@@ -473,10 +477,6 @@ phase_288() {
   tap Add --below "Extra reminders for all events"
   shot settings288-emu-en-dialog-extra 15 --expect "Extra reminder" --expect Hours --forbid "$japanese"
   tap Cancel
-  scroll_to "How importing works"
-  tap "How importing works"
-  shot settings288-emu-en-dialog-help 15 --expect 're:Calendars from the accounts(.|\n)*' --forbid "$japanese"
-  tap Close
   ring_times_shot settings313-emu-en-same-time Settings "How early to ring before an event" "5 min before" \
     --expect "8:55 AM (App, Google)" --forbid "$japanese"
   font_scale 2.0
