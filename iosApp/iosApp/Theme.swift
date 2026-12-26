@@ -10,6 +10,7 @@ enum NightTheme {
     static let nightBg = adaptive(dark: 0x0A0C11, light: 0xF4F5F8)
     static let nightSurface = adaptive(dark: 0x12151C, light: 0xFFFFFF)
     static let nightSurfaceHigh = adaptive(dark: 0x161A23, light: 0xFFFFFF)
+    static let raised = adaptive(dark: 0x1A1F2A, light: 0xEDEFF4)
     static let onNight = adaptive(dark: 0xECEEF3, light: 0x14171F)
     static let muted = adaptive(dark: 0x9AA3B2, light: 0x5B6372)
     static let divider = adaptive(dark: 0x1F2430, light: 0xE6E8EE)
