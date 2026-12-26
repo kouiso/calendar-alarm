@@ -72,6 +72,7 @@ final class TimerChoicesTests: XCTestCase {
     func testAllDayPreviewSubtractsTheLead() {
         let rule = AlarmRuleDTO(minutesBefore: 10)
         var s = Store.Persisted()
+        s.followCalendarReminders = false
         XCTAssertEqual(AllDayPreview.lead("1", rule, s), 10)
         s.followCalendarReminders = true
         XCTAssertEqual(AllDayPreview.lead("1", rule, s), 0)
