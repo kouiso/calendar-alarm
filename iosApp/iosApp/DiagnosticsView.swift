@@ -117,17 +117,12 @@ enum DiagnosisPlan {
         scheduled.filter { $0.state == .pending && $0.alarmKitId == nil && $0.instance.triggerAtMillis > nowMillis }.count
     }
 
-    static func capacityDetail(reservedThroughMillis: Int64?, zone: TimeZone = .current,
-                               language: String = Bundle.main.preferredLocalizations.first ?? "ja") -> String {
+    static func capacityDetail(reservedThroughMillis: Int64?, zone: TimeZone = .current, locale: Locale = .current) -> String {
         // NOTE: 枠が空いても、次の再同期までは予約されない。必ず走るのはアプリを開いた時なので、それだけを伝える
         guard let through = reservedThroughMillis else {
             return String(localized: "近いものから先に予約しています。アプリを開くと予約を更新します。")
         }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: language)
-        f.timeZone = zone
-        f.setLocalizedDateFormatFromTemplate("MMMdHmm")
-        let at = f.string(from: Date(timeIntervalSince1970: TimeInterval(through) / 1000))
+        let at = DateText.dateTime(.monthDay, millis: through, time: .time, locale: locale, timeZone: zone)
         return String(localized: "\(at) の分まで予約済みです。アプリを開くと予約を更新します。")
     }
 

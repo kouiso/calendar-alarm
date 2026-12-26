@@ -24,6 +24,7 @@ final class DateTextTests: XCTestCase {
         XCTAssertEqual(text(.time, morning, japan), "9:05")
         XCTAssertEqual(text(.timePadded, morning, japan), "09:05")
         XCTAssertEqual(text(.monthDayWeekday, morning, japan), "11月16日 (月)")
+        XCTAssertEqual(text(.monthDay, morning, japan), "11月16日")
         XCTAssertEqual(text(.shortDateWeekday, morning, japan), "11/16 (月)")
         XCTAssertEqual(text(.dayWeekday, morning, japan), "16(月)")
         XCTAssertEqual(text(.shortDate, morning, japan), "11/16")
@@ -42,6 +43,7 @@ final class DateTextTests: XCTestCase {
         XCTAssertEqual(text(.time, afternoon, us), "3:05 PM")
         XCTAssertEqual(text(.hour, afternoon, us), "3 PM")
         XCTAssertEqual(text(.monthDayWeekday, afternoon, us), "Mon, Nov 16")
+        XCTAssertEqual(text(.monthDay, afternoon, us), "Nov 16")
         XCTAssertEqual(text(.shortDate, afternoon, us), "11/16")
     }
 
@@ -49,6 +51,7 @@ final class DateTextTests: XCTestCase {
         XCTAssertEqual(text(.time, afternoon, uk), "15:05")
         // NOTE: 曜日の後の読点は ICU の版で変わる
         XCTAssertEqual(text(.monthDayWeekday, afternoon, uk).replacingOccurrences(of: ",", with: ""), "Mon 16 Nov")
+        XCTAssertEqual(text(.monthDay, afternoon, uk), "16 Nov")
         XCTAssertEqual(text(.shortDate, afternoon, uk), "16/11")
     }
 

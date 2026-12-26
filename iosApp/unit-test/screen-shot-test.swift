@@ -240,6 +240,8 @@ final class ScreenShotTests: XCTestCase {
             }
             try await shoot("date-ring-log-\(suffix)", VStack { ForEach(log) { RingLogRow(entry: $0) } }.padding().dynamicTypeSize(type),
                             width: 360, height: 300)
+            try await shoot("date-missed-\(suffix)", NavigationStack { MissedAlarmsView(records: [log[0]]) }.dynamicTypeSize(type),
+                            width: 360, height: 500)
             try await shoot("settings-reminder-\(suffix)", ExtraReminderSheet(existing: [], onAdd: { _ in }).dynamicTypeSize(type), width: 360)
         }
     }
@@ -327,6 +329,7 @@ final class ScreenShotTests: XCTestCase {
         try await shoot("diagnostics-no-wait", NavigationStack { DiagnosticsView() }, height: 1300)
         let through = Int64(Date().addingTimeInterval(6 * 86_400).timeIntervalSince1970 * 1000)
         engine.store.setCapacityWait(CapacityWait(count: 3, reservedThroughMillis: through))
+        engine.store.audit("FIRED", "朝の打ち合わせ", atMillis: through - 7 * 86_400_000)
         try await shoot("diagnostics-wait-light", NavigationStack { DiagnosticsView() }, height: 1300)
         try await shoot("diagnostics-wait-dark", NavigationStack { DiagnosticsView() }, height: 1300, style: .dark)
         engine.store.setCapacityWait(CapacityWait(count: 3, reservedThroughMillis: nil))

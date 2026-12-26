@@ -1,7 +1,7 @@
 import Foundation
 
 enum DateKind {
-    case time, timePadded, monthDayWeekday, shortDateWeekday, dayWeekday, shortDate, ringDate, hour
+    case time, timePadded, monthDay, monthDayWeekday, shortDateWeekday, dayWeekday, shortDate, ringDate, hour
 }
 
 /// 画面に出す日付と時刻の書式。端末の地域と12/24時間の設定に従う (#294)。決まりは Android の `DateTimeText` と同じ
@@ -19,6 +19,7 @@ enum DateText {
             switch kind {
             case .time: return is24Hour ? "H:mm" : best("hmm")
             case .timePadded: return is24Hour ? "HH:mm" : best("hmm")
+            case .monthDay: return "M月d日"
             case .monthDayWeekday: return "M月d日 (E)"
             case .shortDateWeekday: return "M/d (E)"
             case .dayWeekday: return "d(E)"
@@ -29,6 +30,7 @@ enum DateText {
         }
         switch kind {
         case .time, .timePadded: return best(is24Hour ? "Hmm" : "hmm")
+        case .monthDay: return best("MMMd")
         case .monthDayWeekday: return best("MMMEd")
         case .shortDateWeekday, .ringDate: return best("MdE")
         case .dayWeekday: return best("dE")
@@ -52,8 +54,9 @@ enum DateText {
         string(kind, Date(timeIntervalSince1970: TimeInterval(millis) / 1000), locale: locale, timeZone: timeZone)
     }
 
-    static func dateTime(_ dateKind: DateKind, millis: Int64, time: DateKind = .timePadded, locale: Locale = .current) -> String {
-        "\(string(dateKind, millis: millis, locale: locale)) \(string(time, millis: millis, locale: locale))"
+    static func dateTime(_ dateKind: DateKind, millis: Int64, time: DateKind = .timePadded,
+                         locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        "\(string(dateKind, millis: millis, locale: locale, timeZone: timeZone)) \(string(time, millis: millis, locale: locale, timeZone: timeZone))"
     }
 
     /// 0時からの分を時刻にする。日をまたいだ分は 0:00〜23:59 に収める
