@@ -386,6 +386,7 @@ final class ScreenShotTests: XCTestCase {
             // 20分が登録済みなので、知らせが出て「追加」を押せない形になる
             try await shoot("extra-reminder-duplicate-\(suffix)", ExtraReminderSheet(existing: [20], palette: .amber, onAdd: { _ in }), width: 390, height: 400, style: style)
             try await shoot("extra-reminder-\(suffix)", ExtraReminderSheet(existing: [], palette: .amber, onAdd: { _ in }), width: 390, height: 380, style: style)
+            try await shoot("stopwatch-\(suffix)", TimerView(mode: .stopwatch), style: style)
             try await shoot("stopwatch-laps-\(suffix)", StopwatchFace(laps: laps), height: 640, style: style)
             try await shoot("event-row-narrow-\(suffix)", rows, width: 320, height: 260, style: style)
             try await shoot("missed-no-title-\(suffix)", NavigationStack { missed }, width: 360, height: 420, style: style)
