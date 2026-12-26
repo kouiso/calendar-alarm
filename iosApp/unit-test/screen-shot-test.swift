@@ -8,6 +8,15 @@ private final class ScreenShotNoCalendar: CalendarReading {
     func events(from start: Date, to end: Date) -> [CalendarEventDTO] { [] }
 }
 
+private final class ScreenShotCalendar: CalendarReading {
+    let authorizationGranted = true
+    private let source: [CalendarSource]
+    private let shown: [CalendarEventDTO]
+    init(source: [CalendarSource], shown: [CalendarEventDTO]) { (self.source, self.shown) = (source, shown) }
+    func calendars() -> [CalendarSource] { source }
+    func events(from start: Date, to end: Date) -> [CalendarEventDTO] { shown }
+}
+
 /// 画面を実物の View のまま窓に入れて描き、見た目の証跡の画像を書き出す。
 /// 書き出し先は環境変数 IOS_SHOT_DIR。無い時は何もしない
 @MainActor
@@ -25,14 +34,14 @@ final class ScreenShotTests: XCTestCase {
         engine = makeEngine(FakeScheduler())
     }
 
-    private func makeEngine(_ scheduler: AlarmScheduler) -> Engine {
+    private func makeEngine(_ scheduler: AlarmScheduler, calendar: CalendarReading = ScreenShotNoCalendar()) -> Engine {
         Engine(
             scheduler: scheduler,
             store: Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("store-\(UUID().uuidString).json")),
             // NOTE: 渡さないと、流した端末に入っている本物の通知の予約を resync が消す
             notifications: FakeNotificationCenter(),
             // NOTE: 渡さないと、カレンダーを許可した端末では resync が試しの予定を本物の予定で置き換える
-            calendar: ScreenShotNoCalendar()
+            calendar: calendar
         )
     }
 
@@ -614,6 +623,55 @@ final class ScreenShotTests: XCTestCase {
             engine.store.setThemeId(theme)
             for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
                 try await shoot("settings-theme-\(theme)-\(suffix)", SettingsView(), height: 2600, style: style)
+            }
+        }
+    }
+
+    /// 次のアラーム欄に時刻が出ている形と、週番号・次のアラーム欄を両方消した形 (#316 の p151 列2・3)
+    func testAgendaNextAlarmColumns() async throws {
+        let tomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date())))
+        let events = [(1, 9.0, "定例ミーティング"), (1, 13.5, "歯医者"), (9, 10.0, "健康診断")].map { day, hour, title in
+            let start = Int64(tomorrow.timeIntervalSince1970 * 1000) + Int64((Double(day - 1) * 24 + hour) * 3_600_000)
+            return CalendarEventDTO(id: title, calendarId: "work", title: title, startMillis: start, endMillis: start + 3_600_000, allDay: false)
+        }
+        let work = CalendarSource(id: "work", name: "仕事", accountName: "work@example.com", color: 0xFF8AB4F8)
+        engine = makeEngine(FakeScheduler(), calendar: ScreenShotCalendar(source: [work], shown: events))
+        await engine.resync(reason: "screen shot")
+        let next = try XCTUnwrap(engine.store.state.scheduled.values.map(\.instance).min { $0.triggerAtMillis < $1.triggerAtMillis })
+        XCTAssertEqual(next.title, "定例ミーティング")
+        // NOTE: 試験の端末には許可が無く、画面では「許可が足りない」が出る。許可がそろった形は欄だけを描く
+        let ready = RingStatusSummary(missingPermissions: 0, recentMissed: 0, hasNextAlarm: true)
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            for (name, on) in [("on", true), ("off", false)] {
+                engine.store.setShowWeekNumbers(on)
+                engine.store.setShowNextEvent(on)
+                try await shoot("board-next-\(name)-\(suffix)", AgendaView(), width: 360, height: 740, style: style)
+                try await shoot("board-next-card-\(name)-\(suffix)", AgendaNextAlarmCard(
+                    instance: next, accent: AppPalette.byId(engine.store.state.themeId).accent, status: ready, showEvent: on)
+                    .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity).background(NightTheme.nightBg),
+                                width: 360, height: 180, style: style)
+            }
+        }
+    }
+
+    func testRemovedTitleWordsNotice() async throws {
+        let words = RemovedTitleWords(alwaysCodes: ["面接"], neverCodes: ["ランチ"])
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("removed-title-words-\(suffix)", SettingsView().removedTitleWordsAlert(words) {}, style: style)
+        }
+    }
+
+    func testNextAlarmWidget() async throws {
+        let (alarm, imported) = (Engine.nowMillis + 3_600_000, Engine.nowMillis - 86_400_000)
+        let entries = [
+            ("alarm", NextAlarmEntry(date: .now, title: "定例ミーティング", triggerAtMillis: alarm, importedAtMillis: imported)),
+            ("none", NextAlarmEntry(date: .now, title: "", triggerAtMillis: 0, importedAtMillis: imported)),
+            ("not-imported", NextAlarmEntry(date: .now, title: "", triggerAtMillis: 0)),
+        ]
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            for (name, entry) in entries {
+                // NOTE: 158 は 393 幅の iPhone の小さいウィジェットの大きさ。余白は OS が付ける 16 と同じにする
+                try await shoot("widget-\(name)-\(suffix)", WidgetView(entry: entry).padding(16), width: 158, height: 158, style: style)
             }
         }
     }

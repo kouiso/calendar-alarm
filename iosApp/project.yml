@@ -41,6 +41,8 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - path: unit-test
+      # WHY: ウィジェットは別のアプリの部品なので、試験からそのまま描けるように見た目だけを試験にも入れる
+      - path: Widget/NextAlarmWidgetView.swift
       - path: ../testdata/shared-decisions.json
         buildPhase: resources
     dependencies:
