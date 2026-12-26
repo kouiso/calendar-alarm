@@ -19,6 +19,8 @@ private fun semanticsRootsOf(view: View): List<SemanticsNode> {
     val out = mutableListOf<SemanticsNode>()
     fun walk(v: View) {
         if (v.javaClass.methods.any { it.name == "getSemanticsOwner" }) {
+            // WHY: 窓に付く前と外れた後の Compose の画面は根の semantics を持たず、読むと落ちる
+            if (!v.isAttachedToWindow) return
             val owner = v.javaClass.getMethod("getSemanticsOwner").invoke(v)
             val root = owner.javaClass.getMethod("getRootSemanticsNode").invoke(owner)
             if (root is SemanticsNode) out += root
