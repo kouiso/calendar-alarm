@@ -28,6 +28,7 @@ HARNESS="$PKG/.emu.EmuHarnessReceiver"
 STOP_TEXT="停止|Stop"             # 通知の停止アクション (ヘッズアップ)
 screen_dpi() { adb shell wm density 2>/dev/null | grep -oE '[0-9]+' | tail -1; }
 SLIDE_DESC="スライドして停止|Slide to stop"  # 鳴動画面/オーバーレイの停止スライダー (タップでは止まらずドラッグで止める)
+SNOOZE_CHOOSE="スヌーズ時間を選ぶ|Choose snooze time"
 NOTIF_ID=1
 PIN=1111
 # WHY: 予定から鳴動の検出までには、予約の放送が届くまでの数秒と、起動直後の重い端末での採取 1 回分が乗る。
@@ -663,7 +664,7 @@ confirm_ringing() {
 }
 
 scenario_snooze() {
-  local name=snooze p="$OUT/snooze" id t_snooze t_refire t_stop gap
+  local name=snooze p="$OUT/snooze" id t_snooze t_refire t_stop gap xy
   unlock_screen
   start_recording "$name"
   id=$(schedule 45 EmuSnooze)
@@ -699,6 +700,12 @@ scenario_snooze() {
   fi
   if ! confirm_ringing "$name" "$p.refire"; then
     cleanup_ring; stop_recording "$name"; return
+  fi
+  # NOTE: 「スヌーズ時間を選ぶ」を開いた形の絵だけを残す (#346)。合否には使わない
+  if ui_dump "$p.refire.ui.xml" && xy=$("${CHECK[@]}" stop-node "$p.refire.ui.xml" "$PKG" "$SNOOZE_CHOOSE"); then
+    sh_ input tap $xy >/dev/null 2>&1
+    sleep 1
+    adb exec-out screencap -p > "$p.choices.png" 2>/dev/null
   fi
   # NOTE: 鳴り直しはスヌーズで作られた別の id なので、id を付けずに今の鳴動を止める
   harness_dismiss
