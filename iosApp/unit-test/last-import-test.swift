@@ -41,7 +41,9 @@ final class LastImportTests: XCTestCase {
     }
 
     func testImportTimeSurvivesSaving() throws {
-        Store(fileURL: storeURL).setLastEvents([], importedAtMillis: 123)
+        let store = Store(fileURL: storeURL)
+        store.setLastEvents([], importedAtMillis: 123)
+        XCTAssertTrue(store.flush())
         XCTAssertEqual(Store(fileURL: storeURL).state.lastImportedAtMillis, 123)
     }
 

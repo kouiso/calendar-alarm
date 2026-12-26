@@ -44,7 +44,10 @@ enum DateText {
         let f = DateFormatter()
         // WHY: 端末の暦が和暦だと年が元号の年になり、12時間表示だと HH:mm を読めない
         f.locale = Locale(identifier: "en_US_POSIX")
-        f.calendar = Calendar(identifier: .gregorian)
+        // WHY: 暦にも時間帯を持たせる。暦だけ端末の時間帯のままだと、この暦で足し引きした時に日がずれる
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        f.calendar = calendar
         f.timeZone = timeZone
         f.dateFormat = pattern
         return f
