@@ -1689,8 +1689,8 @@ final class Engine: ObservableObject {
         let content = UNMutableNotificationContent()
         content.title = inst.title
         content.body = inst.minutesBefore <= 0
-            ? "開始時刻です"
-            : "\(inst.minutesBefore)分前です"
+            ? String(localized: "開始時刻です")
+            : String(localized: "\(inst.minutesBefore)分前です")
         content.sound = .default
         var trigger: UNNotificationTrigger? = nil
         if let at = atMillis {
@@ -1773,7 +1773,7 @@ final class Engine: ObservableObject {
     /// MISSED になったアラームの通知 (通知権限がある時のみ実際に出る)。
     private func notifyMissed(_ inst: AlarmInstanceDTO) {
         let content = UNMutableNotificationContent()
-        content.title = "鳴らせなかったアラーム"
+        content.title = String(localized: "鳴らせなかったアラーム")
         content.body = "\(inst.title) (\(DateText.dateTime(.shortDate, millis: inst.triggerAtMillis)))"
         content.sound = .default
         let req = UNNotificationRequest(identifier: "missed-\(inst.id)", content: content, trigger: nil)
