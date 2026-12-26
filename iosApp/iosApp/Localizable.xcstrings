@@ -1714,6 +1714,16 @@
         }
       }
     },
+    "毎週 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weekly %@"
+          }
+        }
+      }
+    },
     "毎日": {
       "localizations": {
         "en": {

@@ -570,19 +570,25 @@ struct EventRow: View {
     private var showsLead: Bool { !ev.muted && ev.effectiveMinutes > 0 }
     private var place: String { [ev.calendarName, ev.event.location].filter { !$0.isEmpty }.joined(separator: " · ") }
 
-    /// 書体の幅で一番長くなる時刻 (分)。24時間は 00:00、12時間は 10:00 AM と 10:00 PM
-    private static let widestMinutes: [Int] = [0, 600, 1320]
+    /// 書体の幅で一番長くなる時刻 (分)。24時間は 10:00 と 22:00、12時間は 10:00 AM と 10:00 PM
+    private static let widestMinutes: [Int] = [600, 1320]
     /// 大きい文字では時刻だけで行の半分を使うので、題の上に置く
     private var timeOnTop: Bool { typeSize.isAccessibilitySize }
 
     // WHY: 時刻の幅は数字と文字の大きさで変わる。行で題の左がそろうよう、一番長い時刻の幅を全部の行で取る
     private var timeColumn: some View {
         let size: CGFloat = DateText.is24Hour() ? 20 : 16
-        return ZStack(alignment: .leading) {
+        let label = Self.timeLabel(ev.event)
+        return ZStack(alignment: .topLeading) {
             ForEach(Self.widestMinutes, id: \.self) { minute in
-                Text(DateText.clock(minuteOfDay: minute, .timePadded)).hidden()
+                Text(DateText.clock(minuteOfDay: minute)).hidden()
             }
-            Text(Self.timeStr(ev.event))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(label.start)
+                if let end = label.end {
+                    Text(end).font(NightTheme.numFont(11)).foregroundStyle(NightTheme.muted)
+                }
+            }
         }
         .font(NightTheme.numFont(size, weight: .medium))
         .lineLimit(1)
@@ -590,14 +596,13 @@ struct EventRow: View {
         .frame(minWidth: 52, alignment: .leading)
     }
 
-    static func timeStr(_ ev: CalendarEventDTO) -> String {
-        // 0:00〜0:00 の実質終日は「終日」に統一 (Android と同じ表示規則)
-        let midnightToMidnight = [ev.startMillis, ev.endMillis].allSatisfy { millis in
-            let c = Calendar.current.dateComponents([.hour, .minute], from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000))
-            return c.hour == 0 && c.minute == 0
+    /// 終日と、23時間以上か長さ 0 以下の予定は「終日」とだけ出す (#405)。Android の AgendaScreen と同じ決まり
+    static func timeLabel(_ ev: CalendarEventDTO, locale: Locale = .current, timeZone: TimeZone = .current) -> (start: String, end: String?) {
+        if ev.allDay || ev.endMillis - ev.startMillis >= 23 * 3_600_000 || ev.endMillis <= ev.startMillis {
+            return (String(localized: "終日"), nil)
         }
-        if ev.allDay || midnightToMidnight { return String(localized: "終日") }
-        return DateText.string(.timePadded, millis: ev.startMillis)
+        return (DateText.string(.time, millis: ev.startMillis, locale: locale, timeZone: timeZone),
+                "~" + DateText.string(.time, millis: ev.endMillis, locale: locale, timeZone: timeZone))
     }
 }
 

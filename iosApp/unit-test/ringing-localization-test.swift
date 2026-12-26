@@ -16,6 +16,18 @@ private func translated(_ key: String, language: String) throws -> String {
 
 /// 鳴動画面の文言が英語でも出ること
 final class RingingLocalizationTests: XCTestCase {
+    /// アラームの一覧の繰り返しの言葉 (#405)
+    @MainActor
+    func testRepeatLabelSaysWeekly() throws {
+        func label(_ days: Set<String>, _ mode: String = "WEEKLY") -> String {
+            AlarmsView.repeatLabel(StandaloneAlarmDTO(hour: 7, minute: 0, daysOfWeek: days, repeatMode: mode))
+        }
+        XCTAssertEqual(label(["MONDAY", "WEDNESDAY"]), "Weekly Mon Wed")
+        XCTAssertEqual(label([]), "Once")
+        XCTAssertEqual(label(["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]), "Every day")
+        XCTAssertEqual(try japanese("毎週 %@"), "毎週 %@")
+    }
+
     func testDisplayTitleKeepsUserTitle() {
         XCTAssertEqual(SharedDomain.displayTitle("会議", kind: "EVENT"), "会議")
         XCTAssertEqual(SharedDomain.displayTitle(" ", kind: "EVENT"), "(No title)")

@@ -96,11 +96,11 @@ struct AlarmsView: View {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         rowTime(a, dimmed: !a.enabled || muted)
-                        rowRepeat(a)
+                        rowRepeat(a, dimmed: !a.enabled || muted)
                     }
                     VStack(alignment: .leading, spacing: 0) {
                         rowTime(a, dimmed: !a.enabled || muted)
-                        rowRepeat(a)
+                        rowRepeat(a, dimmed: !a.enabled || muted)
                     }
                 }
                 HStack(spacing: 10) {
@@ -136,20 +136,20 @@ struct AlarmsView: View {
     }
 
     private func rowTime(_ a: StandaloneAlarmDTO, dimmed: Bool) -> some View {
-        Text(DateText.clock(minuteOfDay: a.hour * 60 + a.minute, .timePadded))
+        Text(DateText.clock(minuteOfDay: a.hour * 60 + a.minute))
             .font(NightTheme.numFont(44, weight: .light))
             .lineLimit(1)
             .minimumScaleFactor(0.3)
             .foregroundStyle(dimmed ? .secondary : .primary)
     }
 
-    private func rowRepeat(_ a: StandaloneAlarmDTO) -> some View {
-        Text(repeatLabel(a))
+    private func rowRepeat(_ a: StandaloneAlarmDTO, dimmed: Bool) -> some View {
+        Text(Self.repeatLabel(a))
             .font(NightTheme.font(13))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(dimmed ? NightTheme.muted : AppPalette.byId(store.state.themeId).accent)
     }
 
-    private func repeatLabel(_ a: StandaloneAlarmDTO) -> String {
+    static func repeatLabel(_ a: StandaloneAlarmDTO) -> String {
         switch a.effectiveRepeatMode {
         case "ONCE": return String(localized: "1回のみ")
         case "MONTHLY": return String(localized: "毎月")
@@ -163,9 +163,10 @@ struct AlarmsView: View {
             let order = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]
             // 曜日名は表から引いた後に訳す。日本語は「月水金」、英語は「Mon Wed Fri」と区切って並べる
             let separator = Bundle.main.preferredLocalizations.first == "en" ? " " : ""
-            return order.filter { a.daysOfWeek.contains($0) }
+            let days = order.filter { a.daysOfWeek.contains($0) }
                 .map { Self.weekdayShort($0) }
                 .joined(separator: separator)
+            return String(localized: "毎週 \(days)")
         }
     }
 
