@@ -34,12 +34,14 @@ final class RingingLocalizationTests: XCTestCase {
     }
 
     func testSnoozePickerLabelsHaveEnglish() throws {
-        XCTAssertEqual(try english("スヌーズ時間を選ぶ ▾"), "Choose snooze time ▾")
-        XCTAssertEqual(try english("スヌーズ時間を選ぶ ▴"), "Choose snooze time ▴")
+        XCTAssertEqual(try english("スヌーズ時間を選ぶ"), "Choose snooze time")
     }
 
     func testSlideToStopLabelHasEnglish() throws {
-        XCTAssertEqual(try english("スライドして停止 ›"), "Slide to stop ›")
+        XCTAssertEqual(try english("スライドして停止"), "Slide to stop")
+        XCTAssertEqual(try english("まもなく開始"), "Starting soon")
+        XCTAssertEqual(String(localized: "\(1)分後に開始"), "Starts in 1 minute")
+        XCTAssertEqual(String(localized: "\(5)分後に開始"), "Starts in 5 minutes")
     }
 
     /// 数を入れる文言は、訳の表では %lld のまま持つ。差し込んだ後の形で確かめる

@@ -558,6 +558,16 @@
         }
       }
     },
+    "まもなく開始": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting soon"
+          }
+        }
+      }
+    },
     "もう一度設定を開く": {
       "localizations": {
         "en": {
@@ -824,32 +834,12 @@
         }
       }
     },
-    "スヌーズ時間を選ぶ ▴": {
+    "スライドして停止": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose snooze time ▴"
-          }
-        }
-      }
-    },
-    "スヌーズ時間を選ぶ ▾": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose snooze time ▾"
-          }
-        }
-      }
-    },
-    "スライドして停止 ›": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Slide to stop ›"
+            "value": "Slide to stop"
           }
         }
       }
@@ -2810,6 +2800,28 @@
         }
       }
     },
+    "%lld分後に開始": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Starts in %lld minute"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Starts in %lld minutes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld日": {
       "localizations": {
         "en": {
@@ -2902,6 +2914,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "停止"
+          }
+        }
+      }
+    },
+    "スヌーズ時間を選ぶ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose snooze time"
           }
         }
       }
