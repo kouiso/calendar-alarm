@@ -303,6 +303,31 @@ final class ScreenShotTests: XCTestCase {
         }
     }
 
+    /// タイマーの分の選択とラップ (#415)、狭い幅の「○分前」の札 (#331)、題の無い記録 (#312)
+    func testTimerAndNarrowRows() async throws {
+        let laps: [TimeInterval] = [372.4, 301.25, 243.08, 181.9, 122.33, 61.07]
+        let start = Int64(Date().addingTimeInterval(3600).timeIntervalSince1970 * 1000)
+        let rows = VStack(spacing: 0) {
+            ForEach([("定例ミーティング", "仕事", 10), ("歯科検診", "", 0), ("買い物", "", 15)], id: \.0) { title, calendar, minutes in
+                let event = CalendarEventDTO(id: title, calendarId: "work", title: title, startMillis: start, endMillis: start + 3_600_000, allDay: false)
+                EventRow(ev: DisplayEvent(event: event, calendarName: calendar, calendarColor: 0, muted: false, effectiveMinutes: minutes),
+                         accent: AppPalette.amber.accent) { _ in }
+            }
+        }
+        .background(NightTheme.nightSurface)
+        .frame(maxHeight: .infinity, alignment: .top)
+        let missed = MissedAlarmsView(records: [
+            AuditEntry(id: 1, atMillis: start, type: "MISSED", detail: ""),
+            AuditEntry(id: 2, atMillis: start, type: "MISSED", detail: "", title: "会議"),
+        ])
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("timer-\(suffix)", TimerView(), style: style)
+            try await shoot("stopwatch-laps-\(suffix)", StopwatchFace(laps: laps), height: 640, style: style)
+            try await shoot("event-row-narrow-\(suffix)", rows, width: 320, height: 260, style: style)
+            try await shoot("missed-no-title-\(suffix)", NavigationStack { missed }, width: 360, height: 420, style: style)
+        }
+    }
+
     func testSettingsThemeMark() async throws {
         for theme in ["default", "indigo"] {
             engine.store.setThemeId(theme)

@@ -39,6 +39,17 @@ enum DateText {
         }
     }
 
+    /// 保存する値や外から来た値を読み書きする、決まった形の日付
+    static func fixed(_ pattern: String, timeZone: TimeZone = .current) -> DateFormatter {
+        let f = DateFormatter()
+        // WHY: 端末の暦が和暦だと年が元号の年になり、12時間表示だと HH:mm を読めない
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
+        f.timeZone = timeZone
+        f.dateFormat = pattern
+        return f
+    }
+
     static func string(_ kind: DateKind, _ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
         let f = DateFormatter()
         f.locale = locale

@@ -63,7 +63,7 @@ final class EventKitReader {
         return CalendarEventDTO(
             id: ev.eventIdentifier ?? "\(cal.calendarIdentifier)-\(Int64(ev.startDate.timeIntervalSince1970))",
             calendarId: cal.calendarIdentifier,
-            title: ev.title ?? "(無題)",
+            title: SharedDomain.displayTitle(ev.title ?? "", kind: "EVENT"),
             description: ev.notes ?? "",
             location: ev.location ?? "",
             startMillis: Int64(ev.startDate.timeIntervalSince1970 * 1000),
@@ -99,18 +99,14 @@ final class EventKitReader {
         ev.notes = notes
         ev.isAllDay = allDay
         if allDay {
-            let fmt = DateFormatter()
-            fmt.dateFormat = "yyyy-MM-dd"
             // 展開側の契約 (allDay は UTC の日解釈) に合わせる。
             // ローカル時刻で保存すると西寄りTZで前日に鳴る
-            fmt.timeZone = TimeZone(secondsFromGMT: 0)
+            let fmt = DateText.fixed("yyyy-MM-dd", timeZone: .gmt)
             guard let s = fmt.date(from: startIso) else { return nil }
             ev.startDate = s
             ev.endDate = endIso.flatMap { fmt.date(from: $0) } ?? s.addingTimeInterval(86400)
         } else {
-            let fmt = DateFormatter()
-            fmt.dateFormat = "yyyy-MM-dd'T'HH:mm"
-            fmt.timeZone = TimeZone.current
+            let fmt = DateText.fixed("yyyy-MM-dd'T'HH:mm")
             guard let s = fmt.date(from: startIso) else { return nil }
             ev.startDate = s
             ev.endDate = endIso.flatMap { fmt.date(from: $0) } ?? s.addingTimeInterval(3600)

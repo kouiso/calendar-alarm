@@ -406,10 +406,7 @@ struct AlarmEditView: View {
         return Calendar.current.date(from: c) ?? Date()
     }
 
-    static func dateKey(_ d: Date) -> String {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: d)
-    }
+    static func dateKey(_ d: Date) -> String { DateText.fixed("yyyy-MM-dd").string(from: d) }
 }
 
 /// 休止日チップ等の簡易フロー (横並び→折返し)

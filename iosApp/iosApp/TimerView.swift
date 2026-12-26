@@ -29,6 +29,9 @@ struct TimerView: View {
 
 /// タイマー: 分ピッカー + 開始/取消。鳴動は AlarmKit/通知経由。
 struct TimerFace: View {
+    /// 選べる分数 (#415)。板と Android と同じ
+    static let minuteChoices = Array(1...90)
+
     @EnvironmentObject var engine: Engine
     @EnvironmentObject var store: Store
     @State private var minutes = 5
@@ -57,7 +60,7 @@ struct TimerFace: View {
                             get: { minutes },
                             // 分数入力を動かしたらプリセット選択を外す
                             set: { minutes = $0; presetSeconds = nil })) {
-                            ForEach([1, 3, 5, 10, 15, 20, 30, 45, 60], id: \.self) {
+                            ForEach(Self.minuteChoices, id: \.self) {
                                 Text("\($0)分").tag($0)
                             }
                         }
@@ -171,10 +174,28 @@ struct TimerFace: View {
 
 /// ストップウォッチ (アプリ前面でのみ動く純粋 UI)。
 struct StopwatchFace: View {
+    struct LapLine: Equatable {
+        /// 記録の通し番号。最初のラップが 1
+        let number: Int
+        let time: TimeInterval
+    }
+
+    /// 見せるラップの数 (#415)。Android と同じ
+    static let visibleLapLimit = 5
+
+    /// laps は新しい物が先頭
+    static func visibleLaps(_ laps: [TimeInterval]) -> [LapLine] {
+        laps.prefix(visibleLapLimit).enumerated().map { LapLine(number: laps.count - $0.offset, time: $0.element) }
+    }
+
+    init(laps: [TimeInterval] = []) { _laps = State(initialValue: laps) }
+
+    static func lapTitle(_ number: Int) -> String { String(localized: "ラップ \(number):") }
+
     @State private var running = false
     @State private var start: Date? = nil
     @State private var elapsed: TimeInterval = 0
-    @State private var laps: [TimeInterval] = []
+    @State private var laps: [TimeInterval]
     private let ticker = Timer.publish(every: 0.05, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -209,11 +230,11 @@ struct StopwatchFace: View {
             }
 
             if !laps.isEmpty {
-                List(laps.indices, id: \.self) { i in
+                List(Self.visibleLaps(laps), id: \.number) { line in
                     HStack {
-                        Text("Lap \(laps.count - i)").font(NightTheme.font(13)).foregroundStyle(.secondary)
+                        Text(Self.lapTitle(line.number)).font(NightTheme.font(13)).foregroundStyle(.secondary)
                         Spacer()
-                        Text(Self.fmt(laps[i])).font(NightTheme.font(13)).monospacedDigit()
+                        Text(Self.fmt(line.time)).font(NightTheme.font(13)).monospacedDigit()
                     }
                 }
                 .listStyle(.plain).frame(maxHeight: 220)

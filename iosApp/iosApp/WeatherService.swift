@@ -51,12 +51,8 @@ final class WeatherService {
     static func forecast(on start: Date, allDay: Bool, in forecasts: [Forecast]?,
                          deviceZone: TimeZone = .current) -> Forecast? {
         guard let forecasts, let first = forecasts.first else { return nil }
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.calendar = Calendar(identifier: .gregorian)
-        f.timeZone = allDay ? deviceZone : (first.timeZoneId.flatMap(TimeZone.init(identifier:)) ?? deviceZone)
-        let key = f.string(from: start)
+        let zone = allDay ? deviceZone : (first.timeZoneId.flatMap(TimeZone.init(identifier:)) ?? deviceZone)
+        let key = DateText.fixed("yyyy-MM-dd", timeZone: zone).string(from: start)
         return forecasts.first { $0.date == key }
     }
 

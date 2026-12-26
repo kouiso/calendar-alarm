@@ -16,6 +16,11 @@ private func translated(_ key: String, language: String) throws -> String {
 
 /// 鳴動画面の文言が英語でも出ること
 final class RingingLocalizationTests: XCTestCase {
+    func testDisplayTitleKeepsUserTitle() {
+        XCTAssertEqual(SharedDomain.displayTitle("会議", kind: "EVENT"), "会議")
+        XCTAssertEqual(SharedDomain.displayTitle(" ", kind: "EVENT"), "(No title)")
+    }
+
     func testSnoozePickerLabelsHaveEnglish() throws {
         XCTAssertEqual(try english("スヌーズ時間を選ぶ ▾"), "Choose snooze time ▾")
         XCTAssertEqual(try english("スヌーズ時間を選ぶ ▴"), "Choose snooze time ▴")

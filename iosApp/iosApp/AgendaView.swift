@@ -132,8 +132,7 @@ struct AgendaView: View {
     }
 
     private var groupedDays: [(String, [DisplayEvent])] {
-        let df = DateFormatter()
-        df.dateFormat = "yyyy-MM-dd"
+        let df = DateText.fixed("yyyy-MM-dd")
         var groups: [(String, [DisplayEvent])] = []
         for ev in filteredEvents {
             let key = df.string(from: Date(timeIntervalSince1970: TimeInterval(ev.event.startMillis) / 1000))
@@ -153,8 +152,7 @@ struct AgendaView: View {
     private func calColor(_ ev: DisplayEvent) -> Color { Color(argb: ev.calendarColor) }
 
     private func dayLabel(_ key: String) -> String {
-        let df = DateFormatter()
-        df.dateFormat = "yyyy-MM-dd"
+        let df = DateText.fixed("yyyy-MM-dd")
         guard let d = df.date(from: key) else { return key }
         if Calendar.current.isDateInToday(d) { return "今日" }
         if Calendar.current.isDateInTomorrow(d) { return "明日" }
@@ -194,8 +192,7 @@ struct AgendaView: View {
     /// 週番号を出す設定の時だけ、その日の ISO 週番号を返す (#106)
     private func weekNumber(_ key: String) -> Int? {
         guard store.state.showWeekNumbers else { return nil }
-        let df = DateFormatter()
-        df.dateFormat = "yyyy-MM-dd"
+        let df = DateText.fixed("yyyy-MM-dd")
         guard let d = df.date(from: key) else { return nil }
         return WeekDisplay.isoWeekNumber(d)
     }
@@ -241,9 +238,7 @@ struct AgendaView: View {
 /// 現在気温 + 時間別チップの1行 (Android WeatherHeaderRow と同等)。
 struct WeatherHeaderRow: View {
     let forecast: WeatherService.NowForecast
-    private static let isoFmt: DateFormatter = {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd'T'HH:mm"; return f
-    }()
+    private static let isoFmt = DateText.fixed("yyyy-MM-dd'T'HH:mm")
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -372,7 +367,7 @@ struct MissedAlarmsView: View {
             }
             ForEach(records) { rec in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text((rec.title ?? "").isEmpty ? "(タイトルなし)" : rec.title ?? "")
+                    Text(SharedDomain.displayTitle(rec.title ?? "", kind: "EVENT"))
                     Text(Self.label(rec.triggerAtMillis ?? rec.atMillis))
                         .font(NightTheme.font(12)).foregroundStyle(.secondary)
                 }
@@ -519,19 +514,21 @@ struct EventRow: View {
                     .foregroundStyle(ev.muted ? .secondary : .primary)
                 // 「○分前」の札は予定名の下の段 (カレンダー名の前) に置く (#227)。
                 // 右端に並べると予定名が途中で切れるため (Android の EventRow と同じ並び)
-                HStack(spacing: 6) {
-                    if !ev.muted && ev.effectiveMinutes > 0 {
-                        Text("\(ev.effectiveMinutes)分前")
-                            .font(NightTheme.font(11))
-                            .foregroundStyle(accent)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
-                    }
-                    if !ev.event.location.isEmpty || !ev.calendarName.isEmpty {
-                        Text([ev.calendarName, ev.event.location].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(NightTheme.font(12))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                if showsLead || !place.isEmpty {
+                    HStack(spacing: 6) {
+                        if showsLead {
+                            Text("\(ev.effectiveMinutes)分前")
+                                .font(NightTheme.font(11))
+                                .foregroundStyle(accent)
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        if !place.isEmpty {
+                            Text(place)
+                                .font(NightTheme.font(12))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
                     }
                 }
                 // この予定が鳴る時刻と出どころ (#482, Android の RingTimesLine と同じ)
@@ -569,6 +566,9 @@ struct EventRow: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
     }
+
+    private var showsLead: Bool { !ev.muted && ev.effectiveMinutes > 0 }
+    private var place: String { [ev.calendarName, ev.event.location].filter { !$0.isEmpty }.joined(separator: " · ") }
 
     /// 書体の幅で一番長くなる時刻 (分)。24時間は 00:00、12時間は 10:00 AM と 10:00 PM
     private static let widestMinutes: [Int] = [0, 600, 1320]

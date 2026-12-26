@@ -954,6 +954,16 @@
         }
       }
     },
+    "ラップ %lld:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lap %lld:"
+          }
+        }
+      }
+    },
     "ラベル": {
       "localizations": {
         "en": {

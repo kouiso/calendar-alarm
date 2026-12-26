@@ -3,6 +3,16 @@ import XCTest
 
 /// 画面の日付と時刻が端末の地域と12/24時間の設定に従う事 (#294)
 final class DateTextTests: XCTestCase {
+    /// 端末の暦が和暦でも、保存する日付は西暦のまま (#240)
+    func testFixedDatesIgnoreTheDeviceCalendar() throws {
+        let f = DateText.fixed("yyyy-MM-dd'T'HH:mm", timeZone: .gmt)
+        XCTAssertEqual(f.calendar.identifier, .gregorian)
+        XCTAssertEqual(f.locale.identifier, "en_US_POSIX")
+        let date = try XCTUnwrap(f.date(from: "2026-12-26T18:05"))
+        XCTAssertEqual(date.timeIntervalSince1970, 1_798_308_300)
+        XCTAssertEqual(f.string(from: date), "2026-12-26T18:05")
+    }
+
     private let japan = Locale(identifier: "ja_JP")
     private let us = Locale(identifier: "en_US")
     private let uk = Locale(identifier: "en_GB")
