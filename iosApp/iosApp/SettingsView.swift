@@ -11,6 +11,7 @@ struct SettingsView: View {
     @EnvironmentObject var center: PermissionCenter
     @EnvironmentObject var manualSync: ManualSync
     @EnvironmentObject var toast: ToastCenter
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var expandedCal: String?
     @State private var showPerms = false
     @State private var showLog = false
@@ -514,6 +515,27 @@ struct SettingsView: View {
 
     // MARK: - 鳴動の状態カード (#51 PR3)
 
+    /// 許可の1行。NOTE: 大きい文字で横に並べると、名前の幅が足りず「Notification / s」と単語の途中で割れる。
+    /// その大きさでは状態を名前の下へ置く
+    private func permissionRow(_ p: AppPermission, ok: Bool, needed: Bool) -> some View {
+        let state = Text(ok ? "OK" : (needed ? "足りない" : "未許可"))
+            .font(NightTheme.font(12, weight: .semibold))
+            .foregroundStyle(ok ? NightTheme.statusOk : (needed ? NightTheme.statusWarn : .secondary))
+        let stacked = typeSize.isAccessibilitySize
+        return HStack {
+            Image(systemName: p.icon).frame(width: 22).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(LocalizedStringKey(p.label)).font(NightTheme.font(13))
+                if !ok && !needed {
+                    Text(p.detail).font(NightTheme.font(11)).foregroundStyle(.secondary)
+                }
+                if stacked { state }
+            }
+            Spacer()
+            if !stacked { state }
+        }
+    }
+
     /// 設定の先頭「鳴動の状態」。前の権限カードをここへ移して名前を変えた。
     /// 予定画面と同じ1行の状態、許可の一覧、テストで鳴らす、最近の鳴動3件を1枚に置く。
     /// テストで鳴らすは全部 OK の時も押せる (前は足りない許可がある時しか開けず押せなかった)。
@@ -558,19 +580,7 @@ struct SettingsView: View {
                             // 要らない許可 (通知だけで届く予約が無い時の通知) は、何に使うかを添えて灰色で出す
                             let needed = PermissionPlan.neededForRinging(p, notifyDeliveryAhead: notifyAhead,
                                                                          alarmMirrorsNotify: !engine.usesRealAlarms)
-                            HStack {
-                                Image(systemName: p.icon).frame(width: 22).foregroundStyle(.secondary)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(LocalizedStringKey(p.label)).font(NightTheme.font(13))
-                                    if !ok && !needed {
-                                        Text(p.detail).font(NightTheme.font(11)).foregroundStyle(.secondary)
-                                    }
-                                }
-                                Spacer()
-                                Text(ok ? "OK" : (needed ? "足りない" : "未許可"))
-                                    .font(NightTheme.font(12, weight: .semibold))
-                                    .foregroundStyle(ok ? NightTheme.statusOk : (needed ? NightTheme.statusWarn : .secondary))
-                            }
+                            permissionRow(p, ok: ok, needed: needed)
                         }
                     }
                 }
@@ -582,6 +592,7 @@ struct SettingsView: View {
                     HStack {
                         Image(systemName: "checkmark.shield").frame(width: 22).foregroundStyle(.secondary)
                         Text("権限画面を開く").font(NightTheme.font(13))
+                            .multilineTextAlignment(.leading)
                         Spacer()
                         Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.tertiary)
                     }
@@ -594,6 +605,7 @@ struct SettingsView: View {
                     HStack {
                         Image(systemName: "stethoscope").frame(width: 22).foregroundStyle(.secondary)
                         Text("鳴らない時の診断").font(NightTheme.font(13))
+                            .multilineTextAlignment(.leading)
                         Spacer()
                         Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.tertiary)
                     }
@@ -713,6 +725,7 @@ struct SettingsView: View {
                             ? String(localized: "鳴らさない") : DateText.clock(minuteOfDay: rule.allDayMinutes)
                         Text("\(cal.accountName) · \(minutesLabel) · 終日は\(allDayLabel)")
                             .font(NightTheme.font(11)).foregroundStyle(.tertiary)
+                            .multilineTextAlignment(.leading)
                     }
                     Spacer()
                     Toggle("", isOn: Binding(get: { rule.enabled }, set: { on in
