@@ -19,15 +19,18 @@ enum AccountGrouping {
     }
 }
 
-// NOTE: @SceneStorage は集合を持てないので、畳んだアカウントのキーを改行でつないで1つの文字列にする
+// NOTE: @SceneStorage は集合を持てないので、畳んだアカウントのキーを1つずつ改行で終えて並べ、1つの文字列にする。
+// 名前の無い端末のカレンダーはキーが空なので、「空のキー1つ」と「何も畳んでいない」をこの改行で分ける
 extension AccountGrouping {
     /// 畳んだアカウントのキー。空の文字列は「全部開く」
     static func collapsed(_ raw: String) -> Set<String> {
-        Set(raw.split(separator: "\n").map(String.init))
+        var keys = raw.components(separatedBy: "\n")
+        if keys.last == "" { keys.removeLast() }
+        return Set(keys)
     }
 
     /// account の開閉を反転した後の文字列。同じ集合なら同じ文字列になる
     static func toggled(_ raw: String, account: String) -> String {
-        collapsed(raw).symmetricDifference([account]).sorted().joined(separator: "\n")
+        collapsed(raw).symmetricDifference([account]).sorted().map { $0 + "\n" }.joined()
     }
 }

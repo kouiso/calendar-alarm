@@ -32,11 +32,19 @@ final class AccountGroupingTests: XCTestCase {
         let first = AccountGrouping.toggled("", account: "b")
         XCTAssertEqual(AccountGrouping.collapsed(first), ["b"])
         let second = AccountGrouping.toggled(first, account: "a")
-        XCTAssertEqual(second, "a\nb")
+        XCTAssertEqual(second, "a\nb\n")
         XCTAssertEqual(AccountGrouping.collapsed(second), ["a", "b"])
         let third = AccountGrouping.toggled(second, account: "b")
         XCTAssertEqual(AccountGrouping.collapsed(third), ["a"])
         XCTAssertEqual(AccountGrouping.toggled(third, account: "a"), "")
         XCTAssertEqual(AccountGrouping.collapsed(""), [])
+    }
+
+    func testToggleCollapsedWithEmptyKey() {
+        let folded = AccountGrouping.toggled("", account: "")
+        XCTAssertEqual(AccountGrouping.collapsed(folded), [""])
+        let both = AccountGrouping.toggled(folded, account: "a")
+        XCTAssertEqual(AccountGrouping.collapsed(both), ["", "a"])
+        XCTAssertEqual(AccountGrouping.toggled(folded, account: ""), "")
     }
 }

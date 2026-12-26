@@ -59,6 +59,17 @@ class GoogleLinkCheckTest {
     }
 
     @Test
+    fun `古い鍵を消せない時は、連携切れにしない`() {
+        val result = GoogleCalendarTypes.readWithToken(
+            getToken = { "token${++tokens}" },
+            clearToken = { throw IOException("offline") },
+            read = { throw GoogleCalendarTypes.GoogleAuthRejected() },
+        )
+        assertEquals(GoogleLinkCheck.Failed, result)
+        assertEquals(1, tokens)
+    }
+
+    @Test
     fun `カレンダーの一覧の API を使わず、読めたカレンダーの種類を集める`() {
         val urls = mutableListOf<String>()
         val types = GoogleCalendarTypes.fetchAllTypes(listOf("primary", "secret@group", "team@group"), 0L, 1_000L) { url ->

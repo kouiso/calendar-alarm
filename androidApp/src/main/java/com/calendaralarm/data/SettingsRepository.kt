@@ -387,7 +387,11 @@ class SettingsRepository(private val context: Context) {
         it[KEY_GOOGLE_ACCOUNTS] = next.sorted().joinToString(",")
         it.remove(KEY_GOOGLE_ACCOUNT)
         setGoogleLinkBroken(it, googleLinkBrokenOf(it).without(setOf(email)))
+        it[KEY_GOOGLE_LINK_GENERATION] = (it[KEY_GOOGLE_LINK_GENERATION] ?: 0) + 1
     }
+
+    /** 連携するたびに変わる番号。読み取りの前に控え、[updateGoogleLinkBroken] へ渡す */
+    suspend fun googleLinkGeneration(): Int = context.settingsDataStore.data.first()[KEY_GOOGLE_LINK_GENERATION] ?: 0
 
     /** Googleカレンダー連携を1アカウントだけ外す (端末のアカウントは消さない) */
     suspend fun removeGoogleAccount(email: String) = edit {
@@ -398,7 +402,9 @@ class SettingsRepository(private val context: Context) {
     }
 
     /** [broken] を切れた一覧に足し、[ok] を外す。どちらにも無いアドレスは前のまま */
-    suspend fun updateGoogleLinkBroken(broken: Set<String>, ok: Set<String>) = edit {
+    suspend fun updateGoogleLinkBroken(broken: Set<String>, ok: Set<String>, generation: Int) = edit {
+        // WHY: 読み取りの間に連携し直されると、前の連携の結果で「切れた」に戻してしまう。連携の後は必ず読み直すので捨ててよい
+        if ((it[KEY_GOOGLE_LINK_GENERATION] ?: 0) != generation) return@edit
         // WHY: 読み取りの間に連携を解除されると、もう無い連携が切れた一覧に残る
         val linked = googleAccountsOf(it)
         val added = broken.filter { e -> linked.any { l -> l.equals(e, ignoreCase = true) } }
@@ -565,6 +571,7 @@ class SettingsRepository(private val context: Context) {
         val KEY_GOOGLE_ACCOUNT = stringPreferencesKey("google_account_email")
         val KEY_GOOGLE_ACCOUNTS = stringPreferencesKey("google_account_emails")
         val KEY_GOOGLE_LINK_BROKEN = stringPreferencesKey("google_link_broken_emails")
+        val KEY_GOOGLE_LINK_GENERATION = intPreferencesKey("google_link_generation")
         val KEY_ACCOUNT_SETTINGS = stringPreferencesKey("account_settings")
         private val accountSettingsSerializer = kotlinx.serialization.builtins.MapSerializer(
             kotlinx.serialization.serializer<String>(),

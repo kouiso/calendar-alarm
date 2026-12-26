@@ -122,7 +122,8 @@ object GoogleCalendarTypes {
             if (result.exceptionOrNull() !is GoogleAuthRejected) {
                 return result.getOrNull()?.let { GoogleLinkCheck.Fetched(it) } ?: GoogleLinkCheck.Failed
             }
-            runCatching { clearToken(token) }
+            // WHY: 古い鍵を消せないと、次も同じ鍵が返って401になる。連携が切れた証拠にはならない
+            if (runCatching { clearToken(token) }.isFailure) return GoogleLinkCheck.Failed
         }
         return GoogleLinkCheck.AuthExpired
     }

@@ -148,16 +148,17 @@ class AlarmRepository(
         beginMillis: Long,
         endMillis: Long,
     ): Map<String, String> {
+        val generation = settings.googleLinkGeneration()
         val checks = appSettings.googleAccountEmails.associateWith { fetchEventTypes(it, beginMillis, endMillis) }
-        if (checks.isNotEmpty()) recordGoogleLinks(checks)
+        if (checks.isNotEmpty()) recordGoogleLinks(checks, generation)
         return checks.values.filterIsInstance<GoogleLinkCheck.Fetched>().fold(emptyMap()) { acc, c -> acc + c.types }
     }
 
-    private suspend fun recordGoogleLinks(checks: Map<String, GoogleLinkCheck>) {
+    private suspend fun recordGoogleLinks(checks: Map<String, GoogleLinkCheck>, generation: Int) {
         val broken = checks.filterValues { it is GoogleLinkCheck.AuthExpired || it is GoogleLinkCheck.AccountMissing }.keys
         val ok = checks.filterValues { it is GoogleLinkCheck.Fetched }.keys
         // WHY: 知らせの印を書けないだけで、読めた予定の予約まで止めない
-        runCatching { settings.updateGoogleLinkBroken(broken, ok) }
+        runCatching { settings.updateGoogleLinkBroken(broken, ok, generation) }
             .onFailure { Log.w(TAG, "連携の状態を書けない: ${it.javaClass.simpleName}") }
         currentCoroutineContext().ensureActive()
     }
