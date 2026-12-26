@@ -24,8 +24,9 @@ internal object RingingSlideSpec {
 
     const val CHIP_HEIGHT_DP = 40
     const val CHIP_TEXT_SP = 13
-    // 鳴動画面の札が引く Material の bodyLarge の字間
-    const val CHIP_LETTER_SPACING_SP = 0.5f
+    // 鳴動画面の文字が引く Material の bodyLarge の字間。Button の中だけ labelLarge の字間になる
+    const val TEXT_LETTER_SPACING_SP = 0.5f
+    const val BUTTON_LETTER_SPACING_SP = 0.1f
     const val CHIP_GAP_DP = 6
     const val CHIP_PAD_H_DP = 8
     const val CHIP_CORNER_DP = 14

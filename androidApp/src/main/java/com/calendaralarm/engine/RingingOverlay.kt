@@ -110,25 +110,8 @@ object RingingOverlay {
                 eventStartMillis = eventStartMillis,
                 themeId = themeId,
             )
-            val params = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                // タップを受けるため NOT_FOCUSABLE は付けない。
-                // ロック上にも出せる端末では出る (FSI が拾えない環境への保険)。
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
-                    WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    // FLAG_DISMISS_KEYGUARD は付けない: PIN ロック中に解除要求が出ると
-                    // 鳴動画面の上に PIN 入力が重なり停止ボタンが押せなくなる (PR #54 と同根)
-                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-                android.graphics.PixelFormat.TRANSLUCENT,
-            ).apply {
-                gravity = Gravity.CENTER
-            }
             try {
-                wm.addView(view, params)
+                wm.addView(view, windowParams())
                 overlayView = view
                 audit(app, "OVERLAY_SHOWN", "$instanceId: 停止UIをオーバーレイで表示")
             } catch (e: Exception) {
@@ -137,6 +120,28 @@ object RingingOverlay {
                 audit(app, "OVERLAY_FAIL", "$instanceId: ${e.javaClass.simpleName}: ${e.message}")
             }
         }
+    }
+
+    @VisibleForTesting
+    internal fun windowParams() = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        // タップを受けるため NOT_FOCUSABLE は付けない。
+        // ロック上にも出せる端末では出る (FSI が拾えない環境への保険)。
+        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+            WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+            // FLAG_DISMISS_KEYGUARD は付けない: PIN ロック中に解除要求が出ると
+            // 鳴動画面の上に PIN 入力が重なり停止ボタンが押せなくなる (PR #54 と同根)
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+        android.graphics.PixelFormat.TRANSLUCENT,
+    ).apply {
+        gravity = Gravity.CENTER
+        // WHY: 既定のままだと窓がナビゲーションバーの上で終わり、下の端に別のアプリの画面が帯で見える (#337)。
+        //      中身がバーに潜らないよう避けるのは buildView の余白が受け持つ
+        if (android.os.Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
     }
 
     /**
@@ -196,7 +201,7 @@ object RingingOverlay {
             textSize = (if (largeButtons) RingingSlideSpec.LARGE_BUTTON_TEXT_SP else RingingSlideSpec.SNOOZE_TEXT_SP).toFloat()
             setTextColor(fgColor)
             gravity = Gravity.CENTER
-            setTypeface(semiBold(typeface))
+            matchScreenText(planSemiBold(context) ?: semiBold(typeface))
             background = GradientDrawable().apply {
                 cornerRadius = dp(
                     if (largeButtons) RingingSlideSpec.LARGE_BUTTON_CORNER_DP else RingingSlideSpec.SNOOZE_CORNER_DP,
@@ -236,6 +241,7 @@ object RingingOverlay {
             text = DateTimeText.format(context, DatePattern.MONTH_DAY_WEEKDAY, triggerAtMillis)
             tag = RING_DATE_TAG
             textSize = RingingSlideSpec.DATE_TEXT_SP.toFloat()
+            matchScreenText(planRegular(context) ?: typeface)
             setTextColor(sub)
             gravity = Gravity.CENTER
             setPadding(dp(RingingSlideSpec.DATE_PAD_H_DP), 0, dp(RingingSlideSpec.DATE_PAD_H_DP), 0)
@@ -305,7 +311,7 @@ object RingingOverlay {
             }
             textSize = RingingSlideSpec.STARTS_IN_TEXT_SP.toFloat()
             setTextColor(accent)
-            setTypeface(planSemiBold(context) ?: semiBold(typeface))
+            matchScreenText(planSemiBold(context) ?: semiBold(typeface))
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, dp(RingingSlideSpec.STARTS_IN_HEIGHT_DP),
@@ -325,7 +331,7 @@ object RingingOverlay {
             textSize = (if (largeButtons) RingingSlideSpec.LARGE_TITLE_SP else RingingSlideSpec.TITLE_SP).toFloat()
             setTextColor(fg)
             // 鳴動画面は AppFontFamily (IBM Plex Sans JP) で描く。読めなければ端末の既定の書体のまま
-            setTypeface(planSemiBold(context) ?: semiBold(typeface))
+            matchScreenText(planSemiBold(context) ?: semiBold(typeface))
             gravity = Gravity.CENTER
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
@@ -395,8 +401,7 @@ object RingingOverlay {
                     text = context.getString(R.string.ring_snooze_chip, m)
                     textSize = RingingSlideSpec.CHIP_TEXT_SP.toFloat()
                     // 鳴動画面と同じ書体と字間にする。文字の幅が違うと、同じ分数でも片方だけ札の端まで詰まる
-                    setTypeface(planRegular(context) ?: typeface)
-                    letterSpacing = RingingSlideSpec.CHIP_LETTER_SPACING_SP / RingingSlideSpec.CHIP_TEXT_SP
+                    matchScreenText(planRegular(context) ?: typeface)
                     maxLines = 1
                     setTextColor(buttonFg)
                     gravity = Gravity.CENTER
@@ -414,12 +419,12 @@ object RingingOverlay {
                 )
                 tag = SNOOZE_CHOOSE_TAG
                 text = context.getString(R.string.ring_snooze_choose)
-                setTypeface(planMedium(context) ?: medium(typeface))
                 setPadding(dp(RingingSlideSpec.SNOOZE_CHOOSE_PAD_H_DP), 0, dp(RingingSlideSpec.SNOOZE_CHOOSE_PAD_H_DP), 0)
                 compoundDrawablePadding = dp(RingingSlideSpec.SNOOZE_CHOOSE_ICON_GAP_DP)
                 compoundDrawableTintList = ColorStateList.valueOf(sub)
                 showIcon(open = false)
                 textSize = RingingSlideSpec.SNOOZE_CHOOSE_TEXT_SP.toFloat()
+                matchScreenText(planMedium(context) ?: medium(typeface))
                 setTextColor(sub)
                 gravity = Gravity.CENTER
                 setOnClickListener {
@@ -462,7 +467,7 @@ object RingingOverlay {
                 tag = LARGE_STOP_TAG
                 isAllCaps = false
                 setTextColor(onAccent)
-                setTypeface(semiBold(typeface))
+                matchScreenText(planSemiBold(context) ?: semiBold(typeface), RingingSlideSpec.BUTTON_LETTER_SPACING_SP)
                 background = GradientDrawable().apply {
                     cornerRadius = dp(RingingSlideSpec.LARGE_BUTTON_CORNER_DP).toFloat()
                     setColor(accent)
@@ -482,6 +487,7 @@ object RingingOverlay {
         root.addView(TextView(context).apply {
             text = context.getString(R.string.app_name)
             textSize = RingingSlideSpec.FOOT_TEXT_SP.toFloat()
+            matchScreenText(planRegular(context) ?: typeface)
             setTextColor(RingingSlideSpec.FOOT_TEXT_ARGB)
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(
@@ -492,6 +498,12 @@ object RingingOverlay {
         })
 
         return root
+    }
+
+    /** 書体と字間を鳴動画面とそろえる (#337)。字間は文字の大きさに対する割合なので、textSize を決めた後に呼ぶ */
+    private fun TextView.matchScreenText(font: android.graphics.Typeface?, spacingSp: Float = RingingSlideSpec.TEXT_LETTER_SPACING_SP) {
+        setTypeface(font)
+        letterSpacing = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, spacingSp, resources.displayMetrics) / textSize
     }
 
     private fun boldOf(base: android.graphics.Typeface?): android.graphics.Typeface =
@@ -576,7 +588,7 @@ object RingingOverlay {
             text = context.getString(R.string.ring_slide_to_stop)
             textSize = RingingSlideSpec.SLIDE_LABEL_SP.toFloat()
             setTextColor(fg)
-            setTypeface(planSemiBold(context) ?: semiBold(typeface))
+            matchScreenText(planSemiBold(context) ?: semiBold(typeface))
             gravity = Gravity.CENTER
         }
         // つまみは RTL でも左なので、文字の左の余白も左右を反転させない

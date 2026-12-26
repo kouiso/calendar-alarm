@@ -686,7 +686,7 @@ private fun SnoozeChips(presets: List<Int>, onSnoozeAt: (Int) -> Unit) {
     val labels = presets.map { stringResource(R.string.ring_snooze_chip, it) }
     val style = LocalTextStyle.current.copy(
         fontSize = RingingSlideSpec.CHIP_TEXT_SP.sp,
-        letterSpacing = RingingSlideSpec.CHIP_LETTER_SPACING_SP.sp,
+        letterSpacing = RingingSlideSpec.TEXT_LETTER_SPACING_SP.sp,
         color = Color(RingingSlideSpec.BUTTON_TEXT_ARGB),
     )
     val measurer = rememberTextMeasurer()
