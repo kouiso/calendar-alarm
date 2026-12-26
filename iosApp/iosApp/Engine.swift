@@ -513,8 +513,8 @@ final class Engine: ObservableObject {
             if let aid = rec.instance.standaloneAlarmId { missedAlarmIds.insert(aid) }
         }
         disableConsumedOneShots(missedAlarmIds)
-        let requestIds = await notifications.pendingRequestIds()
-        if calendarsOk { bookImportReminder(importedAtMillis: now, requestIds: requestIds) }
+        // WHY: 取り込みの知らせは予定の通知に場所を譲る。数に入れると、予定の通知を入れ直す空きが無いように見える
+        let requestIds = await notifications.pendingRequestIds().filter { $0 != Self.importReminderId }
         let missingNotifyIds = await notifyIdsMissingFromSystem(requestIds: requestIds, listedAtMillis: clockMillis())
         s = store.state
 
@@ -771,6 +771,10 @@ final class Engine: ObservableObject {
         func bookFutureNotification(_ inst: AlarmInstanceDTO) async {
             await bookNotification(inst, atMillis: inst.triggerAtMillis > clockMillis() ? inst.triggerAtMillis : nil)
         }
+        // WHY: 知らせが入ったまま予定の通知を足すと、64件を超えた分として予定の通知が捨てられることがある
+        if calendarsOk, plan.toSchedule.contains(where: { $0.delivery == EventAction.notify.rawValue }) {
+            notifications.removePending([Self.importReminderId])
+        }
         // 未来分は時刻順 (スヌーズ子を最優先)
         let future = plan.toSchedule
             .filter { !fireNowIds.contains($0.id) && !silenced.contains($0.id) && $0.triggerAtMillis > now }
@@ -893,6 +897,7 @@ final class Engine: ObservableObject {
                 nearerIsWaiting: CapacityWait.isNearerWaiting(reserved: reserved, waiting: waitingMillis)))
         }
 
+        if calendarsOk { await bookImportReminder(importedAtMillis: now) }
         await renewReservationWatch(watch, nowMillis: now)
         store.pruneOldInstances(nowMillis: now)
         // 止めた・見逃したで鳴る予約が無くなった音はここで片付く
@@ -1771,17 +1776,18 @@ final class Engine: ObservableObject {
     static func importReminder(importedAtMillis: Int64) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
         content.title = String(localized: "予定を取り込めていません")
-        content.body = String(localized: "アプリを開くと、カレンダーの新しい予定を取り込みます")
+        content.body = String(localized: "アプリを開いて、カレンダーの予定を取り込めているか確かめてください")
         // NOTE: 音は付けない。前の日にアプリを開いた時刻しだいで、夜中に届く
         return UNNotificationRequest(identifier: importReminderId, content: content,
                                      trigger: trigger(atMillis: importedAtMillis + 86_400_000))
     }
 
-    /// 取り込むたびに24時間先へ予約し直すので、取り込めている間は届かない
-    private func bookImportReminder(importedAtMillis: Int64, requestIds: [String]) {
+    /// 取り込むたびに24時間先へ予約し直すので、取り込めている間は届かない。
+    /// WHY: 予約が上限まで埋まると OS は遠い物を黙って捨てる。予定の通知を全部入れた後の空きにだけ入れる
+    private func bookImportReminder(importedAtMillis: Int64) async {
         notifications.removeDelivered([Self.importReminderId])
-        // WHY: 予約が上限まで埋まると OS は遠い物を黙って捨てる。知らせのために予定の通知を押し出さない
-        guard requestIds.count < Self.systemRequestLimit else {
+        let others = await notifications.pendingRequestIds().filter { $0 != Self.importReminderId }
+        guard others.count < Self.systemRequestLimit else {
             notifications.removePending([Self.importReminderId])
             return
         }

@@ -505,7 +505,7 @@
     <string name="silence_reason_calendar_action_off">カレンダーの鳴らし方が「鳴らさない」</string>
     <!-- 消したタイトルコードの設定の知らせ (#203) -->
     <string name="title_words_removed_title">「タイトルコード」の設定</string>
-    <string name="title_words_removed_ringing">鳴らす言葉: %1$s\nこの言葉で鳴っていた予定は、カレンダーを「鳴らさない」にしていると鳴らなくなります。</string>
+    <string name="title_words_removed_ringing">鳴らす言葉: %1$s\nこの言葉で鳴っていた予定は、カレンダーを「鳴らさない」にしていると鳴らなくなり、「通知のみ」にしていると通知だけになります。</string>
     <string name="title_words_removed_silent">鳴らさない言葉: %1$s\nこの言葉で止めていた予定は、これから鳴ることがあります。</string>
     <string name="title_words_removed_body">この言葉での鳴らし分けは無くなりました。これからはカレンダーごとの設定のとおりに鳴ります。</string>
     <!-- 止めた後の確認と鳴り直し (#483) -->

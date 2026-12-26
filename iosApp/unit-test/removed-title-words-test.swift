@@ -67,7 +67,7 @@ final class RemovedTitleWordsTests: XCTestCase {
     func testMessageListsOnlyTheKindsThatHadWords() {
         XCTAssertEqual(RemovedTitleWords(alwaysCodes: ["面接", "-w"], neverCodes: ["ランチ"]).message, """
             Words that rang: 面接 / -w
-            Events with these words won't ring if their calendar is set to "Don't ring".
+            Events with these words won't ring if their calendar is set to "Don't ring", and only send a notification if it's set to "Notify only".
 
             Words that didn't ring: ランチ
             Events with these words may now ring.

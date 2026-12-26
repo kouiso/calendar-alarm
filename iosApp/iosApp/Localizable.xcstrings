@@ -874,12 +874,12 @@
         }
       }
     },
-    "鳴らす言葉: %@\nこの言葉で鳴っていた予定は、カレンダーを「鳴らさない」にしていると鳴らなくなります。": {
+    "鳴らす言葉: %@\nこの言葉で鳴っていた予定は、カレンダーを「鳴らさない」にしていると鳴らなくなり、「通知のみ」にしていると通知だけになります。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Words that rang: %@\nEvents with these words won't ring if their calendar is set to \"Don't ring\"."
+            "value": "Words that rang: %@\nEvents with these words won't ring if their calendar is set to \"Don't ring\", and only send a notification if it's set to \"Notify only\"."
           }
         }
       }
@@ -894,12 +894,12 @@
         }
       }
     },
-    "アプリを開くと、カレンダーの新しい予定を取り込みます": {
+    "アプリを開いて、カレンダーの予定を取り込めているか確かめてください": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open the app to import new events from your calendar."
+            "value": "Open the app and check that your calendar events are being imported."
           }
         }
       }

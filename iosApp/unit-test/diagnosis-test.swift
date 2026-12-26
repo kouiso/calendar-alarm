@@ -38,7 +38,22 @@ final class FakeNotificationCenter: NotificationCenterPort {
         removed += ids
         pending.removeAll { ids.contains($0) }
     }
-    func add(_ request: UNNotificationRequest) { added.append(request.identifier) }
+    func add(_ request: UNNotificationRequest) {
+        added.append(request.identifier)
+        list(request)
+    }
+    /// 本物の OS と同じく、add も一覧に載せ、64件を超えた分は遠い物から捨てる
+    var keepsNearest64 = false
+    private var dueAt: [String: Date] = [:]
+    private func list(_ request: UNNotificationRequest) {
+        guard keepsNearest64, let due = (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() else { return }
+        pending.removeAll { $0 == request.identifier }
+        pending.append(request.identifier)
+        dueAt[request.identifier] = due
+        if pending.count > 64, let farthest = pending.max(by: { (dueAt[$0] ?? .distantPast) < (dueAt[$1] ?? .distantPast) }) {
+            pending.removeAll { $0 == farthest }
+        }
+    }
     /// 届いた通知を消すように頼まれた識別子
     var removedDelivered: [String] = []
     func removeDelivered(_ ids: [String]) { removedDelivered += ids }
@@ -53,6 +68,7 @@ final class FakeNotificationCenter: NotificationCenterPort {
         defer { afterSubmit?(request) }
         // WHY: 時刻のある依頼は OS の予約の一覧に載り、同じ識別子の前の予約と置き換わる。時刻の無い依頼はその場で届く
         guard request.trigger != nil else { return }
+        guard !keepsNearest64 else { return list(request) }
         pending.removeAll { $0 == request.identifier }
         pending.append(request.identifier)
     }

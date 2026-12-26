@@ -782,7 +782,7 @@ struct RemovedTitleWords: Codable, Hashable {
     /// 知らせの本文
     var message: String {
         var lines: [String] = []
-        if !alwaysCodes.isEmpty { lines.append(String(localized: "鳴らす言葉: \(alwaysCodes.joined(separator: " / "))\nこの言葉で鳴っていた予定は、カレンダーを「鳴らさない」にしていると鳴らなくなります。")) }
+        if !alwaysCodes.isEmpty { lines.append(String(localized: "鳴らす言葉: \(alwaysCodes.joined(separator: " / "))\nこの言葉で鳴っていた予定は、カレンダーを「鳴らさない」にしていると鳴らなくなり、「通知のみ」にしていると通知だけになります。")) }
         if !neverCodes.isEmpty { lines.append(String(localized: "鳴らさない言葉: \(neverCodes.joined(separator: " / "))\nこの言葉で止めていた予定は、これから鳴ることがあります。")) }
         lines.append(String(localized: "この言葉での鳴らし分けは無くなりました。これからはカレンダーごとの設定のとおりに鳴ります。"))
         return lines.joined(separator: "\n\n")

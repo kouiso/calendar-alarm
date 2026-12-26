@@ -274,6 +274,32 @@ class OverrideCarryTest {
     }
 
     @Test
+    fun 範囲の外へ動いた回は元の日を過ぎてから範囲に入っても引き継ぐ() {
+        val x = now - 20 * day
+        val to = now + 5 * day
+        val rest = ev("9", now + day, recurring = true)
+        val before = reconcile(mapOf("1:9:$x" to thirty), listOf(rest))
+        assertEquals(emptySet(), before.dropped)
+        assertEquals(emptyMap(), before.moved)
+        assertEquals(mapOf("1:9:$x" to "1:12:$to"), reconcile(before.overrides, listOf(rest, detached("12", to, x))).moved)
+        // ずっと残すと、終わった回の指定がたまり続ける
+        assertEquals(setOf("1:9:${now - 91 * day}"), reconcile(mapOf("1:9:${now - 91 * day}" to mute), listOf(rest)).dropped)
+    }
+
+    @Test
+    fun 元の回のまま読めた回に残った古い印は消す() {
+        val x = now + day
+        val y = now + 8 * day
+        val events = listOf(ev("9", x, recurring = true), ev("9", y, recurring = true))
+        val r = reconcile(mapOf("1:9:$x" to mute.copy(originKey = "1:9:$y")), events)
+        assertEquals(setOf("1:9:$x"), r.originAdded)
+        assertEquals(mapOf("1:9:$x" to mute), r.overrides)
+        // 印を消さないと、別の回 y が動いた時に x の指定が付いていく
+        val later = reconcile(r.overrides, listOf(ev("9", now + 15 * day, recurring = true), detached("12", y + hour, y)))
+        assertEquals(emptyMap(), later.moved)
+    }
+
+    @Test
     fun 一回だけ動いた回があっても残りの全部の回のずれは引き継ぐ() {
         val x = now + day
         val a = now + 2 * day

@@ -5,7 +5,8 @@ import XCTest
 private final class LastImportFakeCalendar: CalendarReading {
     var authorizationGranted = true
     func calendars() -> [CalendarSource] { [] }
-    func events(from start: Date, to end: Date) -> [CalendarEventDTO] { [] }
+    var eventsToReturn: [CalendarEventDTO] = []
+    func events(from start: Date, to end: Date) -> [CalendarEventDTO] { eventsToReturn }
 }
 
 /// 最後に予定を取り込んだ時刻を残し、画面とウィジェットに出す (#262)
@@ -99,5 +100,51 @@ final class LastImportTests: XCTestCase {
         await engine.resync(reason: "test")
         XCTAssertFalse(center.added.contains(Engine.importReminderId))
         XCTAssertTrue(center.removed.contains(Engine.importReminderId))
+    }
+
+    /// 知らせは24時間後なので、それより遠い予定の通知が先に捨てられる
+    func testReminderNeverPushesOutAnEventNotification() async {
+        let center = FakeNotificationCenter()
+        center.keepsNearest64 = true
+        let calendar = LastImportFakeCalendar()
+        let store = Store(fileURL: storeURL)
+        let engine = Engine(scheduler: FakeScheduler(), store: store, notifications: center, calendar: calendar)
+        await engine.resync(reason: "test")
+        XCTAssertEqual(center.pending, [Engine.importReminderId], "試験の前提: 知らせが先に入っている")
+
+        let first = Engine.nowMillis + 30 * 3_600_000
+        func events(_ count: Int) -> [CalendarEventDTO] {
+            (0..<count).map {
+                let start = first + Int64($0) * 600_000
+                return CalendarEventDTO(id: "e\($0)", calendarId: "c1", title: "会議", startMillis: start, endMillis: start + 600_000, allDay: false)
+            }
+        }
+        for count in [64, 63, 64] {
+            calendar.eventsToReturn = events(count)
+            for event in calendar.eventsToReturn {
+                store.updateOverride(instanceKey: event.instanceKey) { $0.action = EventAction.notify.rawValue }
+            }
+            await engine.resync(reason: "test")
+            XCTAssertEqual(center.pending.filter { $0.hasPrefix("notify-") }.count, count)
+            XCTAssertEqual(center.pending.contains(Engine.importReminderId), count < 64)
+        }
+    }
+
+    /// 捨てられた予定の通知は、知らせが最後の1枠を使っていても入れ直す
+    func testLostNotificationIsBookedAgainWhileTheReminderHoldsTheLastSlot() async {
+        let center = FakeNotificationCenter()
+        center.keepsNearest64 = true
+        let calendar = LastImportFakeCalendar()
+        let store = Store(fileURL: storeURL)
+        let engine = Engine(scheduler: FakeScheduler(), store: store, notifications: center, calendar: calendar)
+        let start = Engine.nowMillis + 30 * 3_600_000
+        let event = CalendarEventDTO(id: "e", calendarId: "c1", title: "会議", startMillis: start, endMillis: start + 600_000, allDay: false)
+        calendar.eventsToReturn = [event]
+        store.updateOverride(instanceKey: event.instanceKey) { $0.action = EventAction.notify.rawValue }
+        await engine.resync(reason: "test")
+        center.pending = (0..<63).map { "other-\($0)" } + [Engine.importReminderId]
+        await engine.resync(reason: "test")
+        XCTAssertTrue(center.pending.contains("notify-ev:\(event.instanceKey):b0"))
+        XCTAssertFalse(center.pending.contains(Engine.importReminderId))
     }
 }

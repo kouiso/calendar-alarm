@@ -23,7 +23,12 @@ import com.calendaralarm.shared.model.EventOverride
  * - 印の一致のほかで付け替えるのは、開始が今回の読み取り範囲 ([fromMillis], [untilMillis]) の中のはぐれた指定だけ。
  *   範囲の外のはぐれた指定は、動いたのではなく範囲から出ただけかもしれない
  *   (設定で読み取り範囲が縮んだ時など)。範囲の外の先の回の指定は、触らずに残す
- * - 開始が [keepPastMillis] より前のはぐれた指定 (終わった回) は、印が一致しなければ付け替えず、消す
+ * - 開始が [keepPastMillis] より前のはぐれた指定 (終わった回) は、印が一致しなければ付け替えず、消す。
+ *   繰り返しが続いている予定だけは [KEEP_MOVED_MILLIS] の間残す。1 回だけ読み取り範囲より先へ動いた回は、
+ *   範囲に入るまで消えた回と見分けられない
+ *
+ * NOTE: 動いた回が、同じ予定の別の回があった時刻へちょうど重なり、id も同じだった時 (iOS) は、
+ * キーが同じなので、その時刻に付いていた指定がそのまま残る
  *
  * WHY: 繰り返しをやめて 1 回だけになった予定では、無くなった回の指定を残った回へ付け替えずに消す。
  * 付け替えると、鳴らさないと決めていない回が鳴らなくなる ([recurringSeries] で前の姿を渡した時だけ分かる)
@@ -38,7 +43,7 @@ object OverrideCarry {
         val moved: Map<String, String>,
         /** 消すキー (終わった回と、繰り返しをやめて無くなった回の指定) */
         val dropped: Set<String>,
-        /** 今の回に付いたまま、印 ([EventOverride.originKey]) を書き足したキー */
+        /** 今の回に付いたまま、印 ([EventOverride.originKey]) を今の値に書き直したキー (印が要らなくなれば null にする) */
         val originAdded: Set<String> = emptySet(),
     )
 
@@ -89,13 +94,17 @@ object OverrideCarry {
             sorted.zip(targets).forEach { (orphan, ev) -> moved[orphan.third] = ev.instanceKey }
         }
         val dropped = orphans
-            .filter { it.third !in moved && (it.second < cutoff || it.third in endedRecurrence) }
+            .filter { (series, start, key) ->
+                val repeats = seriesInstances[series].orEmpty().any { it.recurring }
+                key !in moved && (start < (if (repeats) nowMillis - KEEP_MOVED_MILLIS else cutoff) || key in endedRecurrence)
+            }
             .map { it.third }
             .toSet()
         val marks = events.associate { ev -> ev.instanceKey to ev.occurrenceKey.takeIf { it != ev.instanceKey } }
-        // WHY: 動いた後の回へ直接付けた指定にも印が無いと、その回が次に動いた時に見分けられない
+        // WHY: 動いた後の回へ直接付けた指定にも印が無いと、その回が次に動いた時に見分けられない。
+        // 古い印を残すと、その印の回が後で動いた時に、別の回の指定が付いていく
         val originAdded = overrides.keys
-            .filter { key -> marks[key].let { it != null && it != overrides.getValue(key).originKey } }
+            .filter { key -> key in marks && marks[key] != overrides.getValue(key).originKey }
             .toSet()
         val result = overrides.toMutableMap()
         moved.forEach { (old, new) -> result.remove(old)?.let { result[new] = it.copy(originKey = marks[new]) } }
@@ -103,6 +112,8 @@ object OverrideCarry {
         dropped.forEach { result.remove(it) }
         return Result(result, moved, dropped, originAdded)
     }
+
+    private const val KEEP_MOVED_MILLIS = 90 * 86_400_000L
 
     private fun startOf(key: String): Long? =
         key.substringAfterLast(':', "").toLongOrNull()
