@@ -114,7 +114,7 @@ class AgendaBoardShotTest {
                     ) {
                         NightSegment(listOf("一覧", "3日", "月", "時間軸"), view, {}, Modifier.weight(1f))
                         NightIconButton(Icons.Default.Search, "予定を検索", {})
-                        NightIconButton(Icons.Default.Refresh, "同期", {})
+                        NightIconButton(Icons.Default.Refresh, "予定を取り込み直す", {})
                     }
                 }
                 content()
@@ -139,7 +139,7 @@ class AgendaBoardShotTest {
             ) {
                 NightSheetHandle()
                 EventDetailSheet(
-                    item = item, weatherEnabled = true, onOverride = { _, _, _ -> }, onClearOverride = {},
+                    item = item, weatherEnabled = true, onOverride = {}, onClearOverride = {},
                     weatherLoader = { listOf(forecast) },
                 )
             }

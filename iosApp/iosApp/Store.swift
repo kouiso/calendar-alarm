@@ -460,8 +460,13 @@ final class Store: ObservableObject {
 
     // MARK: - event overrides
 
-    func setOverride(instanceKey: String, action: EventAction, minutes: Int?, extras: [Int]?) {
-        mutate { $0.overrides[instanceKey] = EventOverrideDTO(action: action.rawValue, minutesBefore: minutes, extraOffsets: extras) }
+    /// 今の指定の、触った項目だけを変える。指定が空になれば消す
+    func updateOverride(instanceKey: String, _ change: (inout EventOverrideDTO) -> Void) {
+        mutate { s in
+            var ov = s.overrides[instanceKey] ?? EventOverrideDTO()
+            change(&ov)
+            s.overrides[instanceKey] = ov == EventOverrideDTO() ? nil : ov
+        }
     }
     func removeOverride(instanceKey: String) { mutate { $0.overrides.removeValue(forKey: instanceKey) } }
     /// 予定ごとの個別指定を丸ごと置き換える。nil なら指定ごと消す

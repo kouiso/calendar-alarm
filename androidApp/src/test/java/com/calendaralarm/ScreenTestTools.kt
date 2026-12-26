@@ -1,5 +1,6 @@
 package com.calendaralarm
 
+import android.content.Context
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -8,6 +9,10 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.room.Room
+import com.calendaralarm.data.db.AppDatabase
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /*
  * 画面の試験は createEmptyComposeRule(effectContext = StandardTestDispatcher()) で作り、ここの道具で待つ・送る。
@@ -56,6 +61,24 @@ internal fun ComposeTestRule.scrollIntoView(target: SemanticsMatcher): Semantics
         waitForIdle()
     }
     throw AssertionError("$MAX_SCROLLS 回送っても見えない: ${target.description}")
+}
+
+/**
+ * 画面の試験で使う、メモリの中の DB。画面を閉じ、アプリの scope も止めてから [close] する。
+ * WHY: 画面が集めている Flow の読み取りは、画面を閉じても Room のスレッドで最後まで走る。
+ * その途中で DB を閉じると読み取りが落ちて、関係の無い試験が失敗する
+ */
+internal class ScreenTestDb(context: Context) {
+    // NOTE: 本数は、渡さない時に Room が使うプールと同じ
+    private val readers = Executors.newFixedThreadPool(4)
+    val db: AppDatabase = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).setQueryExecutor(readers).build()
+
+    /** 走っている読み書きが終わるのを待ってから閉じる */
+    fun close() {
+        readers.shutdown()
+        check(readers.awaitTermination(30, TimeUnit.SECONDS)) { "DB の読み書きが終わらない" }
+        db.close()
+    }
 }
 
 private val VERTICAL_SCROLL = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)

@@ -41,6 +41,8 @@ final class ScreenShotTests: XCTestCase {
             .environmentObject(engine)
             .environmentObject(engine.store)
             .environmentObject(PermissionCenter())
+            .environmentObject(ManualSync())
+            .environmentObject(ToastCenter())
             .nightFont()
         // NOTE: 場面 (scene) に属さない窓は iOS 26 では何も描かれない
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -145,6 +147,86 @@ final class ScreenShotTests: XCTestCase {
                     "event-detail-\(language)-\(suffix)",
                     EventDetailSheet(display: display, weather: nil, weatherAt: nil).environment(\.locale, locale).dynamicTypeSize(type),
                     width: 360)
+            }
+        }
+    }
+
+    /// カレンダーの操作の行 (#218)。押す前・取り込み中・終わった後・失敗した時と、設定の画面の中での並び
+    func testCalendarActionRows() async throws {
+        engine.store.setCalendars([CalendarSource(id: "work", name: "仕事", accountName: "work@example.com", color: 0)])
+        let at = Date(timeIntervalSince1970: 1_766_640_000)
+        let states: [(String, ManualSyncStatus)] = [
+            ("idle", ManualSyncStatus()), ("running", ManualSyncStatus(phase: .running, finishedAt: at)),
+            ("done", ManualSyncStatus(phase: .done, finishedAt: at)), ("failed", ManualSyncStatus(phase: .failed, finishedAt: at)),
+            ("no-permission", ManualSyncStatus(phase: .noCalendarPermission, finishedAt: at)),
+            ("refused", ManualSyncStatus(phase: .refused, finishedAt: at)),
+            ("refused-permission", ManualSyncStatus(phase: .refused, finishedAt: at, refusedForPermission: true)),
+            ("done-today", ManualSyncStatus(phase: .done, finishedAt: Date())),
+        ]
+        for language in ["ja", "en"] {
+            let locale = Locale(identifier: language)
+            for (state, status) in states {
+                let rows = Card {
+                    VStack(spacing: 0) {
+                        CalendarActionRows(status: status, onResync: {}, onAbout: {})
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(Color(uiColor: .systemGroupedBackground))
+                .environment(\.locale, locale)
+                // NOTE: 低いと行が押しつぶされ、上下に流せる本物の画面と違う絵になる
+                try await shoot("calendar-actions-\(language)-\(state)-light", rows, width: 320, height: 320)
+                try await shoot("calendar-actions-\(language)-\(state)-dark", rows, width: 320, height: 320, style: .dark)
+                try await shoot(
+                    "calendar-actions-\(language)-\(state)-large-text",
+                    rows.dynamicTypeSize(.accessibility2), width: 320, height: 420)
+            }
+            try await shoot(
+                "settings-calendar-\(language)", SettingsView().environment(\.locale, locale),
+                width: 360, height: 2600, scrolledToEnd: true)
+        }
+    }
+
+    /// 予定の画面の ↻ と下の知らせ (#222)
+    func testManualSyncFeedback() async throws {
+        let messages: [(String, LocalizedStringResource)] = [
+            ("done", "取り込み直しました。アラームを更新しました。"), ("same", "取り込み直しました。変更はありません。"),
+            ("refused", "予約できなかったアラームがあります。"),
+            ("refused-permission", "予約できなかったアラームがあります。許可を確かめてください。"), ("no-permission", "カレンダーの許可が無いので、予定を取り込めません。"),
+            ("slow", "取り込みに時間がかかっています。終わったら知らせます。"),
+            ("test-ring-refused", TestRingButton.refusedMessage), ("test-ring-failed", TestRingButton.failedMessage),
+            ("weather-cleared", "地点を消しました。この地点の天気は出しません。"),
+        ]
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("agenda-sync-idle-\(suffix)", AgendaView(), width: 320, style: style)
+            for (state, message) in messages {
+                let toast = ToastCenter(visible: .seconds(60))
+                toast.show(message)
+                try await shoot("toast-\(state)-\(suffix)", ToastView(center: toast), width: 320, height: 160, style: style)
+                try await shoot(
+                    "toast-\(state)-large-text-\(suffix)",
+                    ToastView(center: toast).dynamicTypeSize(.accessibility2), width: 320, height: 320, style: style)
+            }
+            let overSheet = ToastCenter(visible: .seconds(60))
+            overSheet.show("取り込み直しました。変更はありません。")
+            try await shoot("toast-over-sheet-\(suffix)", TitleCodesSheet().showsToast(overSheet), width: 320, style: style)
+            for (size, type) in [("normal", DynamicTypeSize.large), ("large-text", .accessibility2)] {
+                // NOTE: 高さは、半分の高さで出るシートに合わせる
+                try await shoot(
+                    "toast-over-permission-\(size)-\(suffix)",
+                    PermissionAskSheet(permission: .notify, retry: false, needsSettings: false) { _ in }
+                        .showsToast(overSheet, at: .top).dynamicTypeSize(type),
+                    width: 320, height: 426, style: style)
+                try await shoot(
+                    "toast-over-ready-\(size)-\(suffix)",
+                    ReadySheet(onTest: {}, onClose: {}).showsToast(overSheet, at: .top).dynamicTypeSize(type),
+                    width: 320, height: 426, style: style)
+            }
+            for phase in [ManualSyncStatus.Phase.idle, .running] {
+                try await shoot(
+                    "sync-button-\(phase)-\(suffix)", SyncButton(status: ManualSyncStatus(phase: phase)) {},
+                    width: 120, height: 120, style: style)
             }
         }
     }

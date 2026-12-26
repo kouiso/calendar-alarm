@@ -3,6 +3,7 @@ package com.calendaralarm.ui
 import android.accounts.AccountManager
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import android.content.Intent
 import android.content.res.Resources
 import android.net.Uri
@@ -56,8 +57,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material.icons.filled.Timer
@@ -73,7 +72,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -99,8 +97,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -114,13 +114,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.calendaralarm.R
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.db.CalendarPrefEntity
 import com.calendaralarm.data.db.AuditLogEntity
 import com.calendaralarm.engine.alarmTitle
-import com.calendaralarm.shared.logic.AlarmExpander
 import com.calendaralarm.shared.logic.DefaultTitle
 import com.calendaralarm.shared.logic.NoticeCheck
 import com.calendaralarm.shared.logic.RingRecord
@@ -139,9 +139,11 @@ import com.calendaralarm.ui.theme.NightSwitch
 import com.calendaralarm.ui.theme.StatusColors
 import com.google.android.gms.auth.api.identity.Identity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.time.Clock
 import kotlinx.datetime.isoDayNumber
 
 /**
@@ -157,6 +159,7 @@ fun SettingsScreen(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val snackbar = LocalAppSnackbar.current
     val prefs by settings.flow.collectAsState(initial = null)
 
     var calendars by androidx.compose.runtime.remember {
@@ -169,10 +172,23 @@ fun SettingsScreen(
 
     // 端末の設定でアカウントを足して戻った時も新しいカレンダーが並ぶよう、画面に戻るたびに読み直す
     val resumeTick = rememberResumeTick()
-    androidx.compose.runtime.LaunchedEffect(resumeTick) {
+    suspend fun reloadCalendars() {
         calendars = repository.calendarSources()
         calPrefs = repository.calendarPrefsFlowList().associateBy { it.calendarId }
     }
+    val manualSync by repository.manualSync.collectAsState()
+    // 取り込み直しが終わった時も、増えたカレンダーが並ぶよう読み直す
+    androidx.compose.runtime.LaunchedEffect(resumeTick, manualSync.finishedAtMillis) {
+        try {
+            reloadCalendars()
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            // WHY: 読めずに終わった取り込み直しの後にもここへ来る。投げると画面ごと落ちて、失敗の知らせが見えない
+            Log.w("SettingsScreen", "カレンダーを読み直せない: ${e.javaClass.simpleName}")
+        }
+    }
+    var showAboutImport by rememberSaveable { mutableStateOf(false) }
+    if (showAboutImport) AboutImportDialog { showAboutImport = false }
 
     LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
         // ---- 先頭: 鳴る時刻 (決定8, #121): Google の通知とアプリの時刻の両方で鳴ることを見せる ----
@@ -283,7 +299,18 @@ fun SettingsScreen(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(
-                            onClick = { scope.launch { settings.setWeatherLocation(loc) } },
+                            onClick = {
+                                // WHY: 保存を待つ間も欄は書き替えられる。後で読むと、保存した物と違う言葉を出す
+                                val saved = loc
+                                scope.launch {
+                                    settings.setWeatherLocation(saved)
+                                    snackbar?.showSnackbar(
+                                        context.getString(
+                                            if (saved.isBlank()) R.string.settings_weather_cleared else R.string.settings_weather_saved,
+                                        ),
+                                    )
+                                }
+                            },
                         ) { Text(stringResource(R.string.common_save)) }
                     }
                     // ヘッダー予報。何が変わるかを一行で添える (#482)
@@ -365,6 +392,8 @@ fun SettingsScreen(
         // ---- カレンダー ----
         item { Spacer(Modifier.height(16.dp)) }
         item {
+            // WHY: 一覧が空の時は中身の無いカードだけが残るので出さない
+            if (calendars.isEmpty()) return@item
             Card(
                 Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
@@ -408,9 +437,18 @@ fun SettingsScreen(
                             )
                         } }
                     }
-                    AddGoogleAccountRow()
                 }
             }
+            Spacer(Modifier.height(12.dp))
+        }
+        item {
+            CalendarActionsCard(
+                status = manualSync,
+                nowMillis = remember(resumeTick, manualSync) { System.currentTimeMillis() },
+                onAddAccount = { openAddAccount(context) },
+                onResync = withPressHaptic { repository.requestManualSync() },
+                onAbout = { showAboutImport = true },
+            )
         }
         // ---- 予定ルール: 既定アクション / タイトルコード / 招待フィルタ / リマインダー取込 ----
         item { Spacer(Modifier.height(12.dp)) }
@@ -425,70 +463,6 @@ fun SettingsScreen(
         item {
             prefs?.let { p ->
                 RingingCard(p, settings, scope)
-            }
-        }
-
-        item {
-            var showAccountHelp by remember { mutableStateOf(false) }
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(
-                    onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Settings.ACTION_ADD_ACCOUNT)
-                                    .putExtra(
-                                        Settings.EXTRA_ACCOUNT_TYPES,
-                                        arrayOf(
-                                            "com.microsoft.exchange",
-                                            "com.android.exchange",
-                                            "com.exchange",
-                                            "com.google",
-                                            "com.microsoft.office.outlook.account",
-                                        ),
-                                    ),
-                            )
-                        }
-                    },
-                ) {
-                    Icon(
-                        Icons.Default.PersonAdd,
-                        contentDescription = stringResource(R.string.settings_calendar_add_account),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                IconButton(onClick = { showAccountHelp = true }) {
-                    Icon(
-                        Icons.Default.Info,
-                        contentDescription = stringResource(R.string.settings_calendar_import_help),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = { scope.launch { repository.resync("manual") } }) {
-                    Icon(
-                        Icons.Default.Refresh,
-                        contentDescription = stringResource(R.string.settings_calendar_resync_now),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (showAccountHelp) {
-                androidx.compose.material3.AlertDialog(
-                    onDismissRequest = { showAccountHelp = false },
-                    confirmButton = {
-                        TextButton(onClick = { showAccountHelp = false }) { Text(stringResource(R.string.common_close)) }
-                    },
-                    text = {
-                        Text(
-                            stringResource(R.string.settings_calendar_import_help_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    },
-                )
             }
         }
 
@@ -740,24 +714,14 @@ private fun RingStatusCard(
             ) { Text(stringResource(R.string.settings_health_open_permissions)) }
             // 鳴らない時の最終確認: 実際に10秒後に鳴らして経路全体を確かめる。全部 OK の時も出す
             val testScope = rememberCoroutineScope()
-            val testTitle = stringResource(R.string.ask_test_ring_label)
-            TextButton(
-                onClick = {
-                    testScope.launch {
-                        repository.scheduleAdhoc(
-                            AlarmExpander.timerInstance(
-                                durationMillis = 10_000L,
-                                now = Clock.System.now(),
-                            ).copy(title = testTitle),
-                        )
-                    }
+            val snackbar = LocalAppSnackbar.current
+            val screen = LocalLifecycleOwner.current
+            TestRingButton(
+                onRing = { onRefused ->
+                    testScope.launch { scheduleTestRing(repository, context, snackbar, screen, onRefused) }
                 },
                 modifier = Modifier.padding(horizontal = 6.dp),
-            ) {
-                Icon(Icons.Default.Alarm, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.settings_health_test_ring))
-            }
+            )
             Row(
                 Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1748,6 +1712,46 @@ internal fun ThemeSwatchRow(
     }
 }
 
+internal const val TEST_RING_DELAY_MS = 10_000L
+
+/**
+ * 「テストで鳴らす」。押してから鳴るまでの10秒は押せず、待っている事を言葉で出す (#222)。
+ * [onRing] へ渡す関数は、断られた時に呼ぶ。次の回を押した後で、知らせると紛らわしい時は false を返す
+ */
+@Composable
+internal fun TestRingButton(onRing: (onRefused: () -> Boolean) -> Unit, modifier: Modifier = Modifier) {
+    // WHY: 設定は流せる一覧なので、remember だと行が外れて戻った時に、待っている間でも押せてしまう
+    var ringAtMillis by rememberSaveable { mutableStateOf(0L) }
+    // WHY: 待ち終わった印は 0 に戻るので、それだけでは遅れて断られた回が最後の回か分からない
+    var latestRingAtMillis by rememberSaveable { mutableStateOf(0L) }
+    androidx.compose.runtime.LaunchedEffect(ringAtMillis) {
+        // WHY: 端末の時計を戻された時に、10秒より長く押せないままにしない
+        delay((ringAtMillis - System.currentTimeMillis()).coerceAtMost(TEST_RING_DELAY_MS))
+        ringAtMillis = 0L
+    }
+    val waiting = ringAtMillis != 0L
+    TextButton(
+        onClick = {
+            val mine = System.currentTimeMillis() + TEST_RING_DELAY_MS
+            ringAtMillis = mine
+            latestRingAtMillis = mine
+            // WHY: 予約を断られたまま「10秒後に鳴ります」と出し続けると、鳴らない理由を探せない。
+            // 遅れて断られた前の回は、押し直した後の回の待ちを消さず、失敗したようにも見せない
+            onRing {
+                val latest = latestRingAtMillis == mine
+                if (latest) ringAtMillis = 0L
+                latest
+            }
+        },
+        enabled = !waiting,
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Icon(Icons.Default.Alarm, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(if (waiting) R.string.settings_test_ring_pending else R.string.settings_health_test_ring))
+    }
+}
+
 /** テーマ10種 + カスタム背景画像。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1757,6 +1761,7 @@ private fun AppearanceCard(
     scope: kotlinx.coroutines.CoroutineScope,
     context: Context,
 ) {
+    val snackbar = LocalAppSnackbar.current
     // 画像はアプリ領域にコピーして file:// で保持する (URI権限の寿命問題を避ける)
     val pickImage = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -1772,7 +1777,11 @@ private fun AppearanceCard(
                         } ?: false
                     }.getOrDefault(false)
                 }
-                if (ok) settings.setBackgroundImageUri("file://${dest.absolutePath}")
+                if (ok) {
+                    settings.setBackgroundImageUri("file://${dest.absolutePath}")
+                } else {
+                    snackbar?.showSnackbar(context.getString(R.string.settings_background_failed))
+                }
             }
         }
     }
@@ -2537,22 +2546,6 @@ internal fun AccountHeader(
             }
         }
     }
-}
-
-/** 端末の「アカウントを追加」画面を Google に絞って開く (#74)。 */
-@Composable
-private fun AddGoogleAccountRow() {
-    val context = LocalContext.current
-    TextButton(
-        onClick = {
-            val intent = Intent(Settings.ACTION_ADD_ACCOUNT)
-                .putExtra(Settings.EXTRA_ACCOUNT_TYPES, arrayOf("com.google"))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { context.startActivity(intent) }
-                .onFailure { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        },
-        modifier = Modifier.padding(top = 4.dp),
-    ) { Text(stringResource(R.string.settings_account_add_google)) }
 }
 
 /** オフセットの表示名 (20分前 / 2時間前 / 1日前 など)。競合の D:H:M 表記と同じ粒度 (#143)。 */

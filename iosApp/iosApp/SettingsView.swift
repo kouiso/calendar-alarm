@@ -9,6 +9,8 @@ struct SettingsView: View {
     @EnvironmentObject var engine: Engine
     @EnvironmentObject var store: Store
     @EnvironmentObject var center: PermissionCenter
+    @EnvironmentObject var manualSync: ManualSync
+    @EnvironmentObject var toast: ToastCenter
     @State private var expandedCal: String?
     @State private var showPerms = false
     @State private var showLog = false
@@ -16,7 +18,7 @@ struct SettingsView: View {
     /// 見逃しの24時間の窓を、設定を開いたままでも1分ごとに進める (予定画面と同じ)
     @State private var clockTick = Date()
     private static let minuteTimer = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
-    @State private var showAccountHelp = false
+    @State private var showImportHelp = false
     @State private var showCodes = false
     @State private var photoItem: PhotosPickerItem? = nil
     @State private var weatherLocDraft = ""
@@ -262,6 +264,8 @@ struct SettingsView: View {
                                     .textFieldStyle(.roundedBorder)
                                 Button {
                                     store.setWeatherLocation(weatherLocDraft)
+                                    let cleared = weatherLocDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                    toast.show(cleared ? "地点を消しました。この地点の天気は出しません。" : "地点を保存しました")
                                 } label: {
                                     Text("保存").font(NightTheme.font(13)).foregroundStyle(NightTheme.indigo)
                                 }
@@ -421,6 +425,7 @@ struct SettingsView: View {
                                 ExtraReminderSheet(existing: store.state.extraReminderOffsets) { m in
                                     store.addExtraReminderOffset(m)
                                 }
+                                .showsToast(toast)
                             }
                         }
                     }
@@ -448,23 +453,19 @@ struct SettingsView: View {
                         }
                     }
 
-                    // アカウント行 + 再同期
+                    // カレンダーの操作 (#218)。#205・#206 でカードが分かれても、カレンダーの欄の最後に置く
                     Card {
-                        HStack(spacing: 20) {
-                            IconBtn("person.badge.plus") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
-                                .accessibilityLabel("アカウントを追加")
-                            IconBtn("info.circle") { showAccountHelp = true }
-                                .accessibilityLabel("取り込みの説明")
-                            IconBtn("arrow.clockwise") { resync("manual") }
-                                .accessibilityLabel("今すぐ再同期")
+                        VStack(spacing: 0) {
+                            CalendarActionRows(status: manualSync.status, onResync: {
+                                manualSync.request { await engine.resyncOutcome(reason: "manual") }
+                            }, onAbout: { showImportHelp = true })
                             #if DEBUG
                             // 検証用: デモ予定を端末カレンダーへ投入して即 resync
-                            IconBtn("ladybug") {
+                            ActionRow(icon: "ladybug", title: "見本の予定を入れる（開発用）") {
                                 _ = engine.reader.seedDemoEvents()
-                                resync("debug-seed")
+                                Task { await engine.resync(reason: "debug-seed") }
                             }
                             #endif
-                            Spacer()
                         }
                     }
 
@@ -501,12 +502,12 @@ struct SettingsView: View {
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .sheet(isPresented: $showCodes) {
-                TitleCodesSheet()
+                TitleCodesSheet().showsToast(toast)
             }
-            .alert("カレンダーの取り込み", isPresented: $showAccountHelp) {
+            .alert("取り込みについて", isPresented: $showImportHelp) {
                 Button("OK") {}
             } message: {
-                Text("アプリは端末に登録された全カレンダーを読みます。Microsoft (Outlook/Exchange) の予定は、iPhone の設定 → カレンダー → アカウント から追加すると自動で取り込まれます。")
+                Text("iPhone に登録したアカウントのカレンダーを全部読みます。予定の変更は、アプリを開いた時と開いている間に取り込みます。使っていない間は、iPhone が許した時に裏で取り込みます。すぐ反映したい時は「今すぐ取り込み直す」を押してください。iCloud や Microsoft（Outlook・Exchange）のアカウントは、iPhone の「設定」のカレンダーのアカウントから足します。")
             }
         }
     }
@@ -599,14 +600,10 @@ struct SettingsView: View {
                 }
                 Divider().padding(.vertical, 8)
                 // 鳴らない時の最終確認: 10秒後に実際に鳴らして経路全体を確かめる。全部 OK の時も出す
-                Button {
-                    Task { await engine.scheduleTimer(durationMillis: 10_000, label: "テスト鳴動") }
-                } label: {
-                    HStack {
-                        Image(systemName: "bell.and.waves.left.and.right").frame(width: 22).foregroundStyle(.secondary)
-                        Text("テストで鳴らす（10秒後）").font(NightTheme.font(13))
-                        Spacer()
-                    }
+                TestRingButton {
+                    await engine.bookTimer(durationMillis: TestRingButton.delayMillis, label: "テスト鳴動")
+                } onRefused: {
+                    toast.show($0)
                 }
                 Divider().padding(.vertical, 8)
                 HStack {
@@ -643,6 +640,7 @@ struct SettingsView: View {
                     ToolbarItem(placement: .topBarTrailing) { Button("閉じる") { showRingLog = false } }
                 }
             }
+            .showsToast(toast)
         }
     }
 
@@ -779,8 +777,6 @@ struct SettingsView: View {
             }
         }
     }
-
-    private func resync(_ reason: String) { Task { await engine.resync(reason: reason) } }
 }
 
 /// アラーム音の画面 (#147, デザイン p147 の列2)。「iPhone の標準」→ 同梱の音の順のラジオの一覧と、
@@ -995,14 +991,86 @@ struct IconRow<Content: View>: View {
     }
 }
 
-struct IconBtn: View {
+/// カレンダーの欄の最後の操作 (#218)
+struct CalendarActionRows: View {
+    let status: ManualSyncStatus
+    let onResync: () -> Void
+    let onAbout: () -> Void
+    /// 今日の回かを決める日。開いたまま日付が変わったら替える
+    @State var today = Date()
+    @State private var presses = 0
+
+    /// WHY: 走っている間に前の回の結果が残っていると、もう終わったように見える
+    var note: LocalizedStringKey? {
+        switch status.phase {
+        case .idle, .running: return nil
+        case .noCalendarPermission: return "カレンダーの許可が無いので、予定を取り込めません。"
+        case .refused:
+            return status.refusedForPermission
+                ? "予約できなかったアラームがあります。許可を確かめてください。" : "予約できなかったアラームがあります。"
+        case .failed: return "取り込み直せませんでした。もう一度押してください。"
+        case .done:
+            guard let at = status.finishedAt else { return nil }
+            let time = Date.FormatStyle.dateTime.hour().minute()
+            let sameDay = Calendar.current.isDate(at, inSameDayAs: today)
+            return "取り込み直しました（\(at, format: sameDay ? time : time.month(.defaultDigits).day())）"
+        }
+    }
+
+    var body: some View {
+        ActionRow(icon: "arrow.clockwise", title: status.phase == .running ? "取り込み直しています…" : "今すぐ取り込み直す",
+                  note: note, noteColor: status.phase == .done ? .secondary : NightTheme.statusWarn,
+                  running: status.phase == .running) {
+            presses += 1
+            onResync()
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: presses)
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
+            today = Date()
+        }
+        ActionRow(icon: "info.circle", title: "取り込みについて", action: onAbout)
+    }
+}
+
+/// 印と言葉の1行の操作。running の間は印を回る輪に替え、押せなくする
+struct ActionRow: View {
     let icon: String
+    let title: LocalizedStringKey
+    var note: LocalizedStringKey?
+    var noteColor: Color = .secondary
+    var running = false
     let action: () -> Void
-    init(_ icon: String, action: @escaping () -> Void) { self.icon = icon; self.action = action }
+
     var body: some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 17)).foregroundStyle(NightTheme.indigo)
+            HStack(spacing: 12) {
+                Group {
+                    if running {
+                        ProgressView()
+                    } else {
+                        Image(systemName: icon).font(.system(size: 17)).foregroundStyle(NightTheme.indigo)
+                    }
+                }
+                .frame(width: 22)
+                // NOTE: 隣に同じ意味の言葉があるので、印は読み上げない
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(NightTheme.font(14)).foregroundStyle(.primary)
+                    if let note {
+                        Text(note).font(NightTheme.font(12)).foregroundStyle(noteColor)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            // WHY: 言葉の右の空いた所も押せるようにする
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .disabled(running)
     }
 }
 

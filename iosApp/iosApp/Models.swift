@@ -614,6 +614,9 @@ struct ScheduledRecord: Codable, Hashable {
     /// この予約が OS にあるのを最後に確かめた時の、端末の起動時刻 (ms, #136)。
     /// nil = 旧版の行か、起動時刻を読めなかった行。その行は reservedAtMillis で決める
     var reservedBootMillis: Int64? = nil
+    /// 通知のみに変えて通知は入れたが、取り消したアラームがまだ OS にある。
+    /// WHY: 後から消えた時に、OS が予約を失ったのでも、利用者が止めたのでもないと分かるように残す (#222)
+    var cancelRequested: Bool? = nil
 }
 
 // MARK: - JSON エンコード規約

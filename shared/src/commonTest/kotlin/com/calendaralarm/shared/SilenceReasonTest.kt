@@ -219,13 +219,19 @@ class SilenceReasonTest {
         val overrides = listOf<EventOverride?>(null, EventOverride(action = EventAction.MUTE), EventOverride(action = EventAction.ALARM))
         for (invite in invites) for ((title, codes) in codeSets) for (start in actions) for (reminderAct in actions) {
             for (hasReminder in listOf(false, true)) for (muteAll in listOf(false, true)) {
-                for (override in overrides) for (allDay in listOf(false, true)) for (calendarOff in listOf(false, true)) {
-                    val ev = event.copy(title = title, inviteStatus = invite, allDay = allDay)
-                    val rule = AlarmRule(startAction = start, reminderAction = reminderAct)
+                for (override in overrides) for (allDay in listOf(false, true)) for (calendarOff in listOf(false, true)) for (startRings in listOf(true, false)) {
+                    // 「カレンダーの通知どおり」で通知の付いた予定は、開始の鳴動が無い
+                    if (!startRings && !hasReminder) continue
+                    val ev = event.copy(
+                        title = title, inviteStatus = invite, allDay = allDay,
+                        calendarReminderMinutes = if (startRings) emptyList() else listOf(5),
+                    )
+                    val rule = AlarmRule(startAction = start, reminderAction = reminderAct, followCalendarReminders = !startRings)
                     val filter = InviteFilter()
                     val types = EventTypeFilter()
                     val actual = AlarmExpander.silenceReason(
                         ev, rule, override, codes, filter, types, hasReminder, muteAll, calendarOff = calendarOff, accountOff = false,
+                        hasStartTrigger = startRings,
                     )
                     // 正解は展開 (expandEvents) の結果から出す。判定を試験の側で書き直すと、同じ誤りを二重に書いてしまう。
                     // リマインダー側の動作は、追加のリマインダーが 1 つある時だけ鳴る
@@ -245,7 +251,7 @@ class SilenceReasonTest {
                     assertEquals(
                         expanded.isEmpty(), actual != null,
                         "invite=$invite title=$title start=$start reminder=$reminderAct hasReminder=$hasReminder " +
-                            "muteAll=$muteAll override=${override?.action} allDay=$allDay calendarOff=$calendarOff",
+                            "muteAll=$muteAll override=${override?.action} allDay=$allDay calendarOff=$calendarOff startRings=$startRings",
                     )
                 }
             }

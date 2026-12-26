@@ -140,7 +140,11 @@ object AlarmExpander {
         /** 終日なら鳴動時刻 (allDayMinutes) に倒した開始 */
         val eventStartMillis: Long,
         val rings: List<PlannedRing>,
-    )
+    ) {
+        /** 開始の動作で鳴らす時刻があるか。「カレンダーの通知どおり」で通知の付いた予定には無い */
+        val hasStartTrigger: Boolean
+            get() = rings.any { it.source == RingSource.APP_OFFSET || it.source == RingSource.START_WITHOUT_CALENDAR_REMINDER }
+    }
 
     /**
      * この予定を「カレンダーの通知どおり」で鳴らすか (#482)。
@@ -456,7 +460,8 @@ object AlarmExpander {
      * 全画面のアラームに格上げされてしまう。
      * [hasReminderTriggers] は指定を外した後のリマインダー側の時刻の有無 (追加の何分前・取り込んだカレンダーの通知)。
      * [muteAll] が true の時は、すべてミュートで外れるアラームも鳴らない側に数える (通知は残る)。
-     * 行のスイッチを押せるかの判定に使う: ON で戻る動作がミュートで外れるなら、押しても鳴らないので押せなくする
+     * 行のスイッチを押せるかの判定に使う: ON で戻る動作がミュートで外れるなら、押しても鳴らないので押せなくする。
+     * [hasStartTrigger] は [EventRingPlan.hasStartTrigger]
      */
     fun silencedWithoutOverride(
         event: CalendarEvent,
@@ -466,11 +471,12 @@ object AlarmExpander {
         eventTypeFilter: EventTypeFilter,
         hasReminderTriggers: Boolean,
         muteAll: Boolean = false,
+        hasStartTrigger: Boolean = true,
     ): Boolean {
         if (!passesEventFilters(event, null, inviteFilter, eventTypeFilter)) return true
         val (start, reminder) = resolveActions(event, rule, null, titleCodes)
         fun EventAction.silenced() = this == EventAction.MUTE || (muteAll && this == EventAction.ALARM)
-        return start.silenced() && (reminder.silenced() || !hasReminderTriggers)
+        return (start.silenced() || !hasStartTrigger) && (reminder.silenced() || !hasReminderTriggers)
     }
 
     /**
@@ -490,6 +496,7 @@ object AlarmExpander {
         muteAll: Boolean,
         calendarOff: Boolean,
         accountOff: Boolean,
+        hasStartTrigger: Boolean = true,
     ): SilenceReason? {
         if (calendarOff) return SilenceReason.CALENDAR_OFF
         if (accountOff) return SilenceReason.ACCOUNT_OFF
@@ -501,11 +508,11 @@ object AlarmExpander {
             if (!eventTypeFilter.allows(resolveEventType(event))) return SilenceReason.EVENT_TYPE
             if (event.availability == Availability.FREE && !eventTypeFilter.free) return SilenceReason.FREE_TIME
         }
-        // 何も鳴らないか。リマインダーの動作はリマインダー側の時刻がある時だけ鳴る
+        // 何も鳴らないか。開始とリマインダーの動作は、それぞれの時刻がある時だけ鳴る
         fun silent(codes: TitleCodeSettings, mute: Boolean): Boolean {
             val (start, reminder) = resolveActions(event, rule, override, codes)
             fun EventAction.off() = this == EventAction.MUTE || (mute && this == EventAction.ALARM)
-            return start.off() && (reminder.off() || !hasReminderTriggers)
+            return (start.off() || !hasStartTrigger) && (reminder.off() || !hasReminderTriggers)
         }
         if (!silent(titleCodes, muteAll)) return null
         // すべてミュートだけを外して鳴るなら、原因はすべてミュート

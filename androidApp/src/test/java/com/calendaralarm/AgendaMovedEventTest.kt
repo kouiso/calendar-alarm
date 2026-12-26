@@ -18,12 +18,10 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.datastore.preferences.core.edit
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.calendar.CalendarContractReader
-import com.calendaralarm.data.db.AppDatabase
 import com.calendaralarm.data.settingsDataStore
 import com.calendaralarm.engine.AlarmScheduler
 import com.calendaralarm.shared.model.AlarmState
@@ -33,7 +31,8 @@ import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
@@ -44,6 +43,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 
 /**
@@ -58,9 +58,10 @@ class AgendaMovedEventTest {
     val compose = createEmptyComposeRule(effectContext = StandardTestDispatcher())
 
     private lateinit var context: Context
-    private lateinit var db: AppDatabase
+    private lateinit var testDb: ScreenTestDb
     private lateinit var repository: AlarmRepository
     private lateinit var scope: CoroutineScope
+    private lateinit var controller: ActivityController<ComponentActivity>
     private val start = Clock.System.now().toEpochMilliseconds() + 3 * 3_600_000L
     private val moved = start + 2 * 3_600_000L
 
@@ -115,13 +116,13 @@ class AgendaMovedEventTest {
     fun setup() {
         context = ApplicationProvider.getApplicationContext()
         runBlocking { context.settingsDataStore.edit { it.clear() } }
-        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        testDb = ScreenTestDb(context)
         WeeklyEventProvider.eventStart = start
         WeeklyEventProvider.broken = false
         Robolectric.buildContentProvider(WeeklyEventProvider::class.java).create(CalendarContract.AUTHORITY)
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         repository = AlarmRepository(
-            db = db,
+            db = testDb.db,
             scheduler = AlarmScheduler(context),
             calendarReader = CalendarContractReader(context),
             settings = SettingsRepository(context),
@@ -129,15 +130,16 @@ class AgendaMovedEventTest {
             appScope = scope,
         )
         runBlocking { repository.resync("test") }
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        activity.setContent { CalendarAlarmTheme(darkTheme = false) { AgendaScreen(repository) } }
+        controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        controller.get().setContent { CalendarAlarmTheme(darkTheme = false) { AgendaScreen(repository) } }
         compose.waitUntil(5_000) { count(isToggleable()) == 1 }
     }
 
     @After
     fun tearDown() {
-        scope.cancel()
-        db.close()
+        controller.pause().stop().destroy()
+        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
+        testDb.close()
         runBlocking { context.settingsDataStore.edit { it.clear() } }
     }
 
@@ -168,7 +170,7 @@ class AgendaMovedEventTest {
     }
 
     private fun ringingStarts(): List<Long> = runBlocking {
-        db.scheduledInstances().all().filter { it.state == AlarmState.PENDING.name }.map { it.triggerAtMillis }
+        testDb.db.scheduledInstances().all().filter { it.state == AlarmState.PENDING.name }.map { it.triggerAtMillis }
     }
 
     @Test

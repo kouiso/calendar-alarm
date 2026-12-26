@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -249,10 +251,22 @@ fun NotificationRulesCard(settings: SettingsRepository, prefs: SettingsRepositor
                             else if (aiText != null && aiRequestId == myRequest) { editIndex = null; editDraft = spec; aiText = null }
                         }
                     },
-                ) { Text(stringResource(if (working) R.string.rules_ai_working else R.string.rules_ai_run)) }
+                ) { AiRunLabel(working) }
             },
             dismissButton = { TextButton(onClick = { aiText = null }) { Text(stringResource(R.string.common_back)) } },
         )
+    }
+}
+
+/** 「生成」のボタンの中身。走っている間は言葉の左に輪を出す (#222) */
+@Composable
+internal fun AiRunLabel(working: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (working) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(stringResource(if (working) R.string.rules_ai_working else R.string.rules_ai_run))
     }
 }
 

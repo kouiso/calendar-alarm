@@ -254,14 +254,25 @@ fun TroubleshootingScreen(repository: AlarmRepository, settings: SettingsReposit
     val context = LocalContext.current
     var items by remember { mutableStateOf<List<TroubleshootItem>>(emptyList()) }
     var tick by remember { mutableStateOf(0) }
+    // ↻ で頼んだ点検の番号。知らせ終えたら 0。画面へ戻った時の点検では知らせない
+    var asked by remember { mutableStateOf(0) }
+    val snackbar = LocalAppSnackbar.current
     var showShare by remember { mutableStateOf(false) }
-    LaunchedEffect(tick) {
+    val round = tick
+    LaunchedEffect(round) {
         val st = runCatching { settings.flow.first() }.getOrNull()
         items = TroubleshootChecks.collect(
             context,
             vibrate = st?.vibrateWhileRinging ?: true,
             ignoreDnd = st?.ignoreDnd ?: true,
         )
+        // WHY: 前の点検の途中で押すと、この続きは描き直しで取り消される。先の回が受け取ると、押した回が知らせない
+        val request = asked
+        if (request !in 1..round) return@LaunchedEffect
+        // WHY: 状態が同じだと見た目が何も変わらず、押せたか分からない
+        snackbar?.showSnackbar(context.getString(R.string.trouble_rechecked))
+        // WHY: 出す前に消すと、途中で画面へ戻って取り消された時に、次の回が出し直せない
+        if (asked == request) asked = 0
     }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
@@ -273,7 +284,10 @@ fun TroubleshootingScreen(repository: AlarmRepository, settings: SettingsReposit
         items = items,
         settings = settings,
         onBack = onBack,
-        onRecheck = { tick++ },
+        onRecheck = {
+            tick++
+            asked = tick
+        },
         onFix = { context.openSafely(it.fix) },
         onShare = { showShare = true },
     )

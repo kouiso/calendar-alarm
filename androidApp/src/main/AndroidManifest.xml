@@ -148,4 +148,11 @@
                 android:resource="@xml/next_alarm_widget_info" />
         </receiver>
     </application>
+
+    <!-- WHY: Android 14 以上では、宣言が無いと端末で足せるアカウントの種類が見えない。種類が1つも無い時に端末の設定のトップを開くために数える (#218) -->
+    <queries>
+        <intent>
+            <action android:name="android.accounts.AccountAuthenticator" />
+        </intent>
+    </queries>
 </manifest>

@@ -49,6 +49,17 @@ class OverrideCarryTest {
     }
 
     @Test
+    fun 一日に二回の繰り返しの片方をやめても残った回に鳴らさないは付かない() {
+        // 9時と11時の繰り返しから、鳴らさないにした11時をやめた。残る9時は1回目にだけ指定がある
+        val nine = now + day
+        val gone = nine + 2 * hour
+        val overrides = mapOf("1:9:$gone" to mute, "1:9:${gone + day}" to mute, "1:9:$nine" to thirty)
+        val r = reconcile(overrides, listOf(ev("9", nine, recurring = true), ev("9", nine + day, recurring = true)))
+        assertEquals(emptyMap(), r.moved)
+        assertEquals(overrides, r.overrides)
+    }
+
+    @Test
     fun 繰り返しをやめた予定は無くなった回の指定を残った回へ付け替えずに消す() {
         val gone = "1:9:${now + 7 * day}"
         val events = listOf(ev("9", now + hour))

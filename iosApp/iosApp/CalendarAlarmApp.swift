@@ -181,6 +181,9 @@ struct RootView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var permissions: PermissionCenter
     @StateObject private var asker = PermissionAsker()
+    // WHY: 画面ごとに持つと、タブを替えた時に走っている印と結果が消える
+    @StateObject private var manualSync = ManualSync()
+    @StateObject private var toast = ToastCenter()
     @Environment(\.scenePhase) private var scenePhase
 
     /// 共有拡張経由で届いたメール本文。非nilで確認シートを表示する。
@@ -216,6 +219,16 @@ struct RootView: View {
         ZStack {
             // 初回も専用画面を挟まず予定画面へ直行し、足りない許可は1つずつ頼む (局長決定 2026-10-17 の1)
             mainTabs
+                .environmentObject(manualSync)
+                .environmentObject(toast)
+                .onChange(of: manualSync.status.phase) { _, _ in
+                    if let message = manualSync.status.message { toast.show(message) }
+                }
+                .task(id: manualSync.status.phase) {
+                    guard manualSync.status.phase == .running,
+                          (try? await Task.sleep(for: .seconds(10))) != nil else { return }
+                    toast.show("取り込みに時間がかかっています。終わったら知らせます。")
+                }
             // 鳴動中は最前面にダーク画面
             if !engine.alertingIds.isEmpty {
                 RingingView()
@@ -229,6 +242,7 @@ struct RootView: View {
             PermissionAskSheet(permission: p, retry: asker.isRetry(p), needsSettings: permissions.states[p] == .denied) { action in
                 Task { await asker.handle(action, for: p, center: permissions, engine: engine) }
             }
+            .showsToast(toast, at: .top)
             .presentationDetents([.medium])
         }
         .sheet(isPresented: Binding(
@@ -236,14 +250,15 @@ struct RootView: View {
             set: { asker.showReady = $0 }
         )) {
             ReadySheet {
-                asker.showReady = false
-                Task { await engine.scheduleTimer(durationMillis: 10_000, label: "テスト鳴動") }
+                Task { await asker.ringTest(engine: engine, toast: toast) }
             } onClose: {
                 asker.showReady = false
             }
+            .showsToast(toast, at: .top)
             .presentationDetents([.medium])
         }
         .task { await asker.advance(center: permissions, engine: engine) }
+        .onChange(of: engine.alertingIds.isEmpty, initial: true) { _, idle in toast.covered = !idle }
         .onChange(of: engine.alertingIds.isEmpty) { _, idle in
             if idle { Task { await asker.advance(center: permissions, engine: engine) } }
         }
@@ -258,6 +273,7 @@ struct RootView: View {
         ) {
             if let text = mailImportText {
                 MailImportSheet(rawText: text) { _ in mailImportText = nil }
+                    .showsToast(toast)
             }
         }
     }
@@ -304,6 +320,11 @@ struct RootView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 10)
             }
+            VStack {
+                Spacer()
+                ToastView(center: toast)
+            }
+            .padding(.bottom, 84)
         }
         .tint(AppPalette.byId(store.state.themeId).accent)
     }

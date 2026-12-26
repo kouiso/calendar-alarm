@@ -8,11 +8,9 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.calendar.CalendarContractReader
-import com.calendaralarm.data.db.AppDatabase
 import com.calendaralarm.engine.AlarmScheduler
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.StandaloneAlarm
@@ -66,21 +64,24 @@ class AlarmSavedToastTest {
         val toastsAtDone = mutableListOf<String>()
         var done = 0
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        controller.get().setContent {
-            CalendarAlarmTheme(darkTheme = false) {
-                AlarmEditScreen(repository, app.container.settings, id, onDone = {
-                    if (ShadowToast.shownToastCount() > 0) toastsAtDone += ShadowToast.getTextOfLatestToast()
-                    done++
-                })
+        try {
+            controller.get().setContent {
+                CalendarAlarmTheme(darkTheme = false) {
+                    AlarmEditScreen(repository, app.container.settings, id, onDone = {
+                        if (ShadowToast.shownToastCount() > 0) toastsAtDone += ShadowToast.getTextOfLatestToast()
+                        done++
+                    })
+                }
             }
+            compose.waitUntil(5_000) { compose.onAllNodesWithText("試験").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("保存").performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitUntil(5_000) { done > 0 }
+            assertEquals(1, done)
+            assertEquals("知らせは1回", 1, ShadowToast.shownToastCount())
+        } finally {
+            // WHY: 画面が記録を読んでいる途中で DB を閉じると、その読み取りが落ちる。確かめが落ちた時も先に片付ける
+            controller.pause().stop().destroy()
         }
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("試験").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("保存").performSemanticsAction(SemanticsActions.OnClick)
-        compose.waitUntil(5_000) { done > 0 }
-        assertEquals(1, done)
-        assertEquals("知らせは1回", 1, ShadowToast.shownToastCount())
-        // WHY: 画面が記録を読んでいる途中で DB を閉じると、その読み取りが落ちて、関係の無い試験が失敗する
-        controller.pause().stop().destroy()
         return toastsAtDone
     }
 
@@ -123,10 +124,10 @@ class AlarmSavedToastTest {
     /** 保存は済んでいて鳴る回もあるので、「鳴る日がない」とは言わない */
     @Test
     fun 予約を断られた時はまだ予約できていないと知らせる() {
-        val db = Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).build()
+        val testDb = ScreenTestDb(app)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val denied = AlarmRepository(
-            db = db,
+            db = testDb.db,
             scheduler = object : AlarmScheduler(app) {
                 override fun schedule(instance: AlarmInstance) = false
             },
@@ -142,7 +143,7 @@ class AlarmSavedToastTest {
             )
         } finally {
             runBlocking { scope.coroutineContext.job.cancelAndJoin() }
-            db.close()
+            testDb.close()
         }
     }
 

@@ -74,6 +74,18 @@ final class EngineOverrideCarryTests: XCTestCase {
         engine.store.state.audit.filter { $0.type.hasPrefix("OVERRIDE_CARRY") }.map { "\($0.type) \($0.detail)" }
     }
 
+    /// 触っていない項目まで書くと、続けて選んだ時に前の選択が消える (#222)
+    func testChangingOneItemKeepsTheOthers() {
+        let k = key(now + 2 * hour)
+        engine.store.updateOverride(instanceKey: k) { $0.action = EventAction.mute.rawValue }
+        engine.store.updateOverride(instanceKey: k) { $0.minutesBefore = 30 }
+        XCTAssertEqual(engine.store.state.overrides[k], EventOverrideDTO(action: EventAction.mute.rawValue, minutesBefore: 30))
+        engine.store.updateOverride(instanceKey: k) { $0.action = EventAction.notify.rawValue }
+        XCTAssertEqual(engine.store.state.overrides[k], EventOverrideDTO(action: EventAction.notify.rawValue, minutesBefore: 30))
+        engine.store.updateOverride(instanceKey: k) { $0 = EventOverrideDTO() }
+        XCTAssertNil(engine.store.state.overrides[k])
+    }
+
     func testMovedEventKeepsItsMinutes() async {
         let thirty = EventOverrideDTO(minutesBefore: 30)
         setOverride(now + 2 * hour, thirty)

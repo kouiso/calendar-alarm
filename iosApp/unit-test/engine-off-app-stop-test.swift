@@ -976,6 +976,27 @@ final class EngineOffAppStopTests: XCTestCase {
         XCTAssertEqual(store.state.scheduled[id]?.state, .fired)
     }
 
+    /// アラームだった時の「鳴動中」が残ると、通知のみに変えた回の予約を取り消せなくなる
+    func testRingingMarkIsClearedForARowThatBecameANotification() async throws {
+        let id = "ev:c1:e1:1:b0"
+        engine.store.putScheduled(ScheduledRecord(
+            instance: AlarmInstanceDTO(id: id, triggerAtMillis: Engine.nowMillis - 60_000, title: "会議", kind: "EVENT",
+                                       delivery: EventAction.notify.rawValue),
+            state: .fired))
+        engine.store.flush()
+        var locked = true
+        let store = Store(fileURL: storeURL) { url in
+            if locked { throw CocoaError(.fileReadNoPermission) }
+            return try Data(contentsOf: url)
+        }
+        let waking = Engine(scheduler: fake, store: store)
+        waking.alertingIds = [id]
+        locked = false
+        await waking.resync(reason: "bg")
+        XCTAssertEqual(waking.alertingIds, [])
+        XCTAssertEqual(waking.store.state.scheduled[id]?.state, .fired, "止めたことにしない")
+    }
+
     /// 読めない間に OS の画面で止めたアラームも、読めた時に止めた扱いにする。鳴動中のまま残すと鳴動画面が消えない
     func testRowThatStoppedWhileUnreadIsClosedWhenSavedDataBecomesReadable() async throws {
         let id = placeRungRow(minutesAgo: 1, timer: true)

@@ -5,6 +5,7 @@ import SwiftUI
 struct EventDetailSheet: View {
     @EnvironmentObject var engine: Engine
     @EnvironmentObject var store: Store
+    @EnvironmentObject var toast: ToastCenter
     @Environment(\.dismiss) private var dismiss
 
     let display: DisplayEvent
@@ -27,7 +28,7 @@ struct EventDetailSheet: View {
     private var muted: Bool { action == .mute }
     private var minutes: Int { ov.minutesBefore ?? rule.minutesBefore }
     /// チップに出す追加リマインダー。予定ごとの指定が無ければ、共通リマインダー込みで実際に効く分 (#143)。
-    /// 時刻や動作だけ変える時は ov.extraOffsets (nil = 今のまま) を渡すので、共通リマインダーは焼き付かない
+    /// 時刻や動作だけ変える時は触らないので、共通リマインダーは焼き付かない
     private var extras: [Int] { ov.extraOffsets ?? withCommonReminders(rule, store.state.extraReminderOffsets).extraOffsets }
 
     var body: some View {
@@ -62,7 +63,32 @@ struct EventDetailSheet: View {
                 }
             }
         }
+        .showsToast(toast)
         .presentationDetents([.medium, .large])
+    }
+
+    /// 触った項目だけを保存して再同期する
+    private func save(_ change: (inout EventOverrideDTO) -> Void) {
+        store.updateOverride(instanceKey: ev.instanceKey, change)
+        resync(reason: "override")
+    }
+
+    private func resync(reason: String) {
+        Task {
+            if await !engine.resyncAfterEventChange(ev.instanceKey, reason: reason) { toast.show(eventChangeNotBookedMessage) }
+        }
+    }
+
+    /// 何分前か追加の時刻を保存する。
+    /// WHY: 招待や種類の絞り込みで鳴らない予定は、動作の指定が無いと何分前を選んでも鳴らない。
+    /// 指定が既にある時は足さない (「鳴らさない」が消えて鳴る)
+    private func saveTimes(_ change: (inout EventOverrideDTO) -> Void) {
+        // NOTE: 保存の途中で store を読むと落ちるので、先に読む
+        let ruleAction = rule.startAction
+        save {
+            change(&$0)
+            if $0.action == nil && display.defaultSilenced { $0.action = ruleAction }
+        }
     }
 
     private var header: some View {
@@ -85,11 +111,7 @@ struct EventDetailSheet: View {
             Image(systemName: action == .mute ? "bell.slash" : "bell.fill")
                 .foregroundStyle(action == .mute ? .secondary : NightTheme.indigo)
             EventActionChips(current: action) { a in
-                store.setOverride(
-                    instanceKey: ev.instanceKey, action: a,
-                    minutes: a == .mute ? nil : ov.minutesBefore,
-                    extras: a == .mute ? nil : ov.extraOffsets)
-                Task { await engine.resync(reason: "override") }
+                save { $0.action = a.rawValue }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
@@ -99,9 +121,7 @@ struct EventDetailSheet: View {
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
             ForEach(timingOptions, id: \.1) { label, m in
                 Button {
-                    store.setOverride(instanceKey: ev.instanceKey, action: action,
-                                      minutes: m, extras: ov.extraOffsets)
-                    Task { await engine.resync(reason: "override") }
+                    saveTimes { $0.minutesBefore = m }
                 } label: {
                     Text(label)
                         .font(NightTheme.font(13, weight: .medium))
@@ -123,11 +143,12 @@ struct EventDetailSheet: View {
             ForEach(Array(Set(extraOptions + extras)).sorted(), id: \.self) { m in
                 let on = extras.contains(m)
                 Button {
-                    var e = extras
-                    if on { e.removeAll { $0 == m } } else if e.count < 5 { e.append(m); e.sort() }
-                    store.setOverride(instanceKey: ev.instanceKey, action: action,
-                                      minutes: ov.minutesBefore, extras: e)
-                    Task { await engine.resync(reason: "override") }
+                    let inherited = extras
+                    saveTimes {
+                        var e = $0.extraOffsets ?? inherited
+                        if on { e.removeAll { $0 == m } } else if e.count < 5, !e.contains(m) { e.append(m); e.sort() }
+                        $0.extraOffsets = e
+                    }
                 } label: {
                     Text(extraOptions.contains(m) ? "+\(m)" : "+" + reminderOffsetLabel(m))
                         .font(NightTheme.font(12, weight: .medium))
@@ -191,7 +212,7 @@ struct EventDetailSheet: View {
     private var resetButton: some View {
         Button {
             store.removeOverride(instanceKey: ev.instanceKey)
-            Task { await engine.resync(reason: "override clear") }
+            resync(reason: "override clear")
         } label: {
             Label("既定に戻す", systemImage: "arrow.uturn.backward")
                 .font(NightTheme.font(13))
