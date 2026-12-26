@@ -1,0 +1,2 @@
+    mAttrs={(0,0)(fillxfill) sim={adjust=pan} layoutInDisplayCutoutMode=always ty=APPLICATION_OVERLAY fmt=TRANSLUCENT
+  Window #8 Window{c362117 u0 com.calendaralarm/com.calendaralarm.engine.RingingActivity}:
