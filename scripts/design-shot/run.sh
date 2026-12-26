@@ -465,6 +465,10 @@ phase_288() {
   scroll_to work
   tap work
   shot settings288-emu-en-calendar-row 15 --expect "Default (At start)" --expect "5 min before" --forbid "$japanese"
+  scroll_to "About importing"
+  tap "About importing"
+  shot settings288-emu-en-dialog-help 15 --expect 're:Calendars of the accounts(.|\n)*' --forbid "$japanese"
+  tap Close
   scroll_to Edit
   tap Edit
   shot settings288-emu-en-dialog-codes 15 --expect "Codes that always ring" --expect "Before" --forbid "$japanese"
@@ -473,10 +477,6 @@ phase_288() {
   tap Add --below "Extra reminders for all events"
   shot settings288-emu-en-dialog-extra 15 --expect "Extra reminder" --expect Hours --forbid "$japanese"
   tap Cancel
-  scroll_to "How importing works"
-  tap "How importing works"
-  shot settings288-emu-en-dialog-help 15 --expect 're:Calendars from the accounts(.|\n)*' --forbid "$japanese"
-  tap Close
   ring_times_shot settings313-emu-en-same-time Settings "How early to ring before an event" "5 min before" \
     --expect "8:55 AM (App, Google)" --forbid "$japanese"
   font_scale 2.0
@@ -695,11 +695,11 @@ phase_340() {
     shot "$name-list-$theme" 20 --expect 're:次のアラーム .* 起床' --expect "毎週 月火水木金" --expect 're:次 (明日|\d+/\d+\(.\)) 7:00' \
       --expect "休止 1" --expect 're:次 (明日|\d+/\d+\(.\)) 8:30' --expect 22:30 --expect 1回のみ --expect アラーム追加
     tap 8:30
-    shot "$name-edit-$theme" 20 --expect アラーム編集 --expect ゴミ出し --expect 曜日 --expect 毎月
+    shot "$name-edit-$theme" 20 --expect アラーム編集 --expect ゴミ出し --expect 曜日 --expect 毎月 --forbid タイマー
     # NOTE: 時計の形は板と違い縦に長い (#317) ので、下の面と保存は送ってから撮る
     scroll_to_end
     shot "$name-edit-bottom-$theme" 15 --expect 火 --expect 休止日 --expect 're:\d+/\d+' --expect 10分 \
-      --expect ロック解除まで鳴らさない --expect 保存
+      --expect ロック解除まで鳴らさない --expect 保存 --forbid タイマー
   done
   reset_app
 }
@@ -977,14 +977,20 @@ phase_354() {
     scroll_to_end
     tap トラブルシューティング
     shot "$name-1-top-$theme" 20 --expect 再チェック --expect カレンダー権限あり --expect 通知が有効です \
-      --expect OK --expect 参考 --expect 設定を開く --forbid 要対応
+      --expect OK --expect 参考 --expect 設定を開く --forbid 要対応 --forbid タイマー
     appop USE_FULL_SCREEN_INTENT deny
     tap 再チェック
     scroll_to 全画面アラーム通知が許可されていません
     shot "$name-2-action-$theme" 15 --expect 全画面アラーム通知が許可されていません --expect 要対応 --expect 設定を開く \
       --expect おやすみモード中にアラーム可能
     scroll_to_end
-    shot "$name-2-bottom-$theme" 15 --expect 再チェック --expect フルスクリーン通知を強制する --expect 記録を共有 --above-tab-bar
+    shot "$name-2-bottom-$theme" 15 --expect 再チェック --expect フルスクリーン通知を強制する --expect 記録を共有 --forbid タイマー
+    appop USE_FULL_SCREEN_INTENT allow
+    launch
+    tap 設定
+    scroll_to "権限の一覧を開く（全部許可・項目ごとに切替）"
+    tap "権限の一覧を開く（全部許可・項目ごとに切替）"
+    shot "design409-emu-permissions-$theme" 15 --expect 権限 --expect 正確なアラーム --forbid タイマー
   done
   appop USE_FULL_SCREEN_INTENT allow
 }

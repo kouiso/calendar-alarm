@@ -488,6 +488,16 @@
         }
       }
     },
+    "この予定は鳴らさない": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turned off for this event"
+          }
+        }
+      }
+    },
     "この音声は使えませんでした: %@": {
       "localizations": {
         "en": {
@@ -544,6 +554,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Still off"
+          }
+        }
+      }
+    },
+    "まもなく開始": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting soon"
           }
         }
       }
@@ -744,6 +764,16 @@
         }
       }
     },
+    "カレンダーの鳴らし方が「鳴らさない」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar is set to \"Don't ring\""
+          }
+        }
+      }
+    },
     "カレンダーへの書き込みに失敗しました": {
       "localizations": {
         "en": {
@@ -804,32 +834,12 @@
         }
       }
     },
-    "スヌーズ時間を選ぶ ▴": {
+    "スライドして停止": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose snooze time ▴"
-          }
-        }
-      }
-    },
-    "スヌーズ時間を選ぶ ▾": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose snooze time ▾"
-          }
-        }
-      }
-    },
-    "スライドして停止 ›": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Slide to stop ›"
+            "value": "Slide to stop"
           }
         }
       }
@@ -850,6 +860,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Title codes"
+          }
+        }
+      }
+    },
+    "タイトルコードで鳴らさない": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silenced by a title code"
           }
         }
       }
@@ -954,6 +974,16 @@
         }
       }
     },
+    "ラップ %lld:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lap %lld:"
+          }
+        }
+      }
+    },
     "ラベル": {
       "localizations": {
         "en": {
@@ -1044,6 +1074,16 @@
         }
       }
     },
+    "予定の種類で対象外": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluded by event type"
+          }
+        }
+      }
+    },
     "予定の開始": {
       "localizations": {
         "en": {
@@ -1090,6 +1130,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Import again now"
+          }
+        }
+      }
+    },
+    "今日": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today"
           }
         }
       }
@@ -1324,6 +1374,16 @@
         }
       }
     },
+    "カレンダーが鳴らさない設定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar is set not to ring"
+          }
+        }
+      }
+    },
     "カレンダーの許可が無いので、予定を取り込めません。": {
       "localizations": {
         "en": {
@@ -1410,6 +1470,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Location cleared. Weather for it is hidden."
+          }
+        }
+      }
+    },
+    "原因を見る": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See why"
           }
         }
       }
@@ -1554,6 +1624,16 @@
         }
       }
     },
+    "招待の返事で対象外": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluded by your invite response"
+          }
+        }
+      }
+    },
     "既定": {
       "localizations": {
         "en": {
@@ -1590,6 +1670,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Date (YYYY-MM-DD)"
+          }
+        }
+      }
+    },
+    "明日": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomorrow"
           }
         }
       }
@@ -1704,6 +1794,16 @@
         }
       }
     },
+    "毎週 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weekly %@"
+          }
+        }
+      }
+    },
     "毎日": {
       "localizations": {
         "en": {
@@ -1786,6 +1886,16 @@
         }
       }
     },
+    "終日の予定は鳴らさない設定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All-day events are set not to ring"
+          }
+        }
+      }
+    },
     "編集": {
       "localizations": {
         "en": {
@@ -1842,6 +1952,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Insert sample events (debug)"
+          }
+        }
+      }
+    },
+    "権限": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permissions"
+          }
+        }
+      }
+    },
+    "全部許可する": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow all"
+          }
+        }
+      }
+    },
+    "すべて許可済み": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All allowed"
+          }
+        }
+      }
+    },
+    "オフにする時は iPhone の設定が開きます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning one off opens iPhone Settings."
           }
         }
       }
@@ -2166,6 +2316,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Codes that never ring"
+          }
+        }
+      }
+    },
+    "鳴らせなかったアラームを見る": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See missed alarms"
           }
         }
       }
@@ -2620,6 +2780,16 @@
         }
       }
     },
+    "アカウントが鳴らさない設定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account is set not to ring"
+          }
+        }
+      }
+    },
     "アプリ": {
       "localizations": {
         "en": {
@@ -2666,6 +2836,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "The Google time in the example is for a 5-minute reminder."
+          }
+        }
+      }
+    },
+    "%lld分後に開始": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Starts in %lld minute"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Starts in %lld minutes"
+                }
+              }
+            }
           }
         }
       }
@@ -2762,6 +2954,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "停止"
+          }
+        }
+      }
+    },
+    "スヌーズ時間を選ぶ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose snooze time"
           }
         }
       }
@@ -2962,6 +3164,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "「予定なし」の予定は対象外": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluded because it's marked free"
           }
         }
       }
@@ -3404,6 +3616,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ · forecast at %@"
+          }
+        }
+      }
+    },
+    "10月28日 (水) 終日「出張」なら": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For an all-day “Business trip” on Wed, Oct 28"
+          }
+        }
+      }
+    },
+    "10月28日 %@ に鳴る": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings at %@ on Oct 28"
+          }
+        }
+      }
+    },
+    "最終取り込み %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last import %@"
+          }
+        }
+      }
+    },
+    "まだ予定を取り込んでいません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No events imported yet"
+          }
+        }
+      }
+    },
+    "記録を共有": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share the log"
+          }
+        }
+      }
+    },
+    "鳴動の記録と端末の状態を文字にまとめて送れます。予定の題は伏せます。サーバーには送りません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sends the ring log and device status as text. Event titles are hidden. Nothing goes to a server"
+          }
+        }
+      }
+    },
+    "共有する": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share"
+          }
+        }
+      }
+    },
+    "記録をまとめられませんでした": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not prepare the log"
           }
         }
       }

@@ -270,6 +270,8 @@
     <string name="settings_calendar_resync_done">取り込み直しました（%1$s）</string>
     <string name="settings_calendar_resyncing">取り込み直しています…</string>
     <string name="settings_calendar_row_all_day">終日は%1$s</string>
+    <string name="settings_allday_preview_event">10月28日 (水) 終日「出張」なら</string>
+    <string name="settings_allday_preview_result">10月28日 %1$s に鳴る</string>
     <string name="settings_default_minutes_label">既定（%1$s）</string>
     <string name="settings_event_type_absence">不在</string>
     <string name="settings_event_type_birthday">誕生日</string>

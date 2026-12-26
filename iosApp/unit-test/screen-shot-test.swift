@@ -68,10 +68,57 @@ final class ScreenShotTests: XCTestCase {
             scroll.setContentOffset(CGPoint(x: 0, y: max(bottom, -scroll.adjustedContentInset.top)), animated: false)
             try await Task.sleep(nanoseconds: 500_000_000)
         }
+        try drawWindow(name)
+    }
+
+    /// 今出ている窓を、組み直さずに撮る
+    private func drawWindow(_ name: String) throws {
+        let shown = try XCTUnwrap(window)
         let image = UIGraphicsImageRenderer(bounds: shown.bounds).image { _ in
             XCTAssertTrue(shown.drawHierarchy(in: shown.bounds, afterScreenUpdates: true), name)
         }
         try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: "\(outDir)/\(name).png"))
+    }
+
+    /// WHY: SwiftUI は、読み上げか自動操作が有効な時にしか、画面の部品を読み上げの木に出さない。
+    /// 有効にする公開の口が無いので、試験の中だけ OS の部品を直接呼ぶ
+    private func enableAccessibilityTree() throws {
+        let root = ProcessInfo.processInfo.environment["IPHONE_SIMULATOR_ROOT"] ?? ""
+        let library = try XCTUnwrap(dlopen(root + "/usr/lib/libAccessibility.dylib", RTLD_LAZY),
+                                    "この OS の版に libAccessibility.dylib が無い。部品を探す別の手が要る")
+        let symbol = try XCTUnwrap(dlsym(library, "_AXSSetAutomationEnabled"),
+                                   "この OS の版に _AXSSetAutomationEnabled が無い。部品を探す別の手が要る")
+        unsafeBitCast(symbol, to: (@convention(c) (Int32) -> Void).self)(1)
+    }
+
+    /// 読み上げの部品を名前で探す。SwiftUI のボタンは UIView にならないので、ここから押す
+    private func accessibilityNode(labeled label: String, in node: NSObject) -> NSObject? {
+        accessibilityNode(in: node) { $0.accessibilityLabel == label }
+    }
+
+    private func accessibilityNode(identified id: String, in node: NSObject) -> NSObject? {
+        accessibilityNode(in: node) {
+            $0.responds(to: NSSelectorFromString("accessibilityIdentifier")) && $0.value(forKey: "accessibilityIdentifier") as? String == id
+        }
+    }
+
+    private func accessibilityNode(in node: NSObject, where matches: (NSObject) -> Bool) -> NSObject? {
+        if matches(node) { return node }
+        let count = node.accessibilityElementCount()
+        var children = (node.accessibilityElements ?? []).compactMap { $0 as? NSObject }
+        if children.isEmpty, count > 0, count != NSNotFound {
+            children = (0..<count).compactMap { node.accessibilityElement(at: $0) as? NSObject }
+        }
+        if let view = node as? UIView { children += view.subviews }
+        for child in children {
+            if let found = accessibilityNode(in: child, where: matches) { return found }
+        }
+        return nil
+    }
+
+    private func wheelOffsets(height: CGFloat, in view: UIView) -> [CGFloat] {
+        let own = (view as? UIScrollView).flatMap { abs($0.bounds.height - height) < 0.5 ? $0.contentOffset.y : nil }
+        return [own].compactMap { $0 } + view.subviews.flatMap { wheelOffsets(height: height, in: $0) }
     }
 
     private func scrollView(in view: UIView) -> UIScrollView? {
@@ -210,7 +257,7 @@ final class ScreenShotTests: XCTestCase {
         let wholeDay = CalendarEventDTO(
             id: "引っ越し", calendarId: "work", title: "引っ越し", startMillis: Int64(midnight.timeIntervalSince1970 * 1000),
             endMillis: Int64(nextMidnight.timeIntervalSince1970 * 1000), allDay: false)
-        engine.store.setLastEvents(events + [wholeDay])
+        engine.store.setLastEvents(events + [wholeDay], importedAtMillis: Engine.nowMillis)
         _ = engine.store.upsertAlarm(StandaloneAlarmDTO(hour: 6, minute: 30, label: "起きる", repeatMode: "ONCE"))
         engine.store.addExtraReminderOffset(1530)
         let shown = events.map { DisplayEvent(event: $0, calendarName: "仕事", calendarColor: 0, muted: false, effectiveMinutes: 0) }
@@ -256,7 +303,7 @@ final class ScreenShotTests: XCTestCase {
                             width: 360, height: 300)
             try await shoot("date-missed-\(suffix)", NavigationStack { MissedAlarmsView(records: [log[0]]) }.dynamicTypeSize(type),
                             width: 360, height: 500)
-            try await shoot("settings-reminder-\(suffix)", ExtraReminderSheet(existing: [], onAdd: { _ in }).dynamicTypeSize(type), width: 360)
+            try await shoot("settings-reminder-\(suffix)", ExtraReminderSheet(existing: [], palette: .amber, onAdd: { _ in }).dynamicTypeSize(type), width: 360)
         }
     }
 
@@ -287,12 +334,12 @@ final class ScreenShotTests: XCTestCase {
                 // NOTE: 高さは、半分の高さで出るシートに合わせる
                 try await shoot(
                     "toast-over-permission-\(size)-\(suffix)",
-                    PermissionAskSheet(permission: .notify, retry: false, needsSettings: false) { _ in }
+                    PermissionAskSheet(permission: .notify, retry: false, needsSettings: false, palette: .indigo) { _ in }
                         .showsToast(overSheet, at: .top).dynamicTypeSize(type),
                     width: 320, height: 426, style: style)
                 try await shoot(
                     "toast-over-ready-\(size)-\(suffix)",
-                    ReadySheet(onTest: {}, onClose: {}).showsToast(overSheet, at: .top).dynamicTypeSize(type),
+                    ReadySheet(palette: .indigo, onTest: {}, onClose: {}).showsToast(overSheet, at: .top).dynamicTypeSize(type),
                     width: 320, height: 426, style: style)
             }
             for phase in [ManualSyncStatus.Phase.idle, .running] {
@@ -301,6 +348,168 @@ final class ScreenShotTests: XCTestCase {
                     width: 120, height: 120, style: style)
             }
         }
+    }
+
+    /// タイマーの分の選択とラップ (#415)、狭い幅の「○分前」の札 (#331)、題の無い記録 (#312)
+    func testTimerAndNarrowRows() async throws {
+        let laps: [TimeInterval] = [372.4, 301.25, 243.08, 181.9, 122.33, 61.07]
+        let start = Int64(Date().addingTimeInterval(3600).timeIntervalSince1970 * 1000)
+        let rows = VStack(spacing: 0) {
+            ForEach([("定例ミーティング", "仕事", 10), ("歯科検診", "", 0), ("買い物", "", 15)], id: \.0) { title, calendar, minutes in
+                let event = CalendarEventDTO(id: title, calendarId: "work", title: title, startMillis: start, endMillis: start + 3_600_000, allDay: false)
+                EventRow(ev: DisplayEvent(event: event, calendarName: calendar, calendarColor: 0, muted: false, effectiveMinutes: minutes),
+                         accent: AppPalette.amber.accent) { _ in }
+            }
+        }
+        .background(NightTheme.nightSurface)
+        .frame(maxHeight: .infinity, alignment: .top)
+        let missed = MissedAlarmsView(records: [
+            AuditEntry(id: 1, atMillis: start, type: "MISSED", detail: ""),
+            AuditEntry(id: 2, atMillis: start, type: "MISSED", detail: "", title: "会議"),
+        ])
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("timer-\(suffix)", TimerView(), style: style)
+            // 選んだ「5分」(5番目の行) が、ホイールの真ん中に来ている
+            let row = MinuteWheel.rowHeight
+            XCTAssertEqual(wheelOffsets(height: row * 3, in: try XCTUnwrap(window)), [row * 4], suffix)
+            // 20分が登録済みなので、知らせが出て「追加」を押せない形になる
+            try await shoot("extra-reminder-duplicate-\(suffix)", ExtraReminderSheet(existing: [20], palette: .amber, onAdd: { _ in }), width: 390, height: 400, style: style)
+            try await shoot("extra-reminder-\(suffix)", ExtraReminderSheet(existing: [], palette: .amber, onAdd: { _ in }), width: 390, height: 380, style: style)
+            try await shoot("stopwatch-laps-\(suffix)", StopwatchFace(laps: laps), height: 640, style: style)
+            try await shoot("event-row-narrow-\(suffix)", rows, width: 320, height: 260, style: style)
+            try await shoot("missed-no-title-\(suffix)", NavigationStack { missed }, width: 360, height: 420, style: style)
+        }
+    }
+
+    /// 権限の画面では下タブを隠し、戻ると出す (#409)
+    func testTabBarOnPushedPermissions() async throws {
+        try enableAccessibilityTree()
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            let frame = NightTabFrame(tab: .constant(3), accent: AppPalette.indigo.accent, toast: ToastCenter()) { SettingsView() }
+            try await shoot("tab-bar-root-\(suffix)", frame, width: 360, height: 780, style: style)
+            let root = try XCTUnwrap(window)
+            XCTAssertNotNil(accessibilityNode(identified: "tab.settings", in: root), suffix)
+            let title = String(localized: "権限画面を開く")
+            let link = try XCTUnwrap(accessibilityNode(in: root) { $0.accessibilityLabel?.contains(title) == true }, suffix)
+            XCTAssertTrue(link.accessibilityActivate(), suffix)
+            try await Task.sleep(nanoseconds: 1_500_000_000)
+            XCTAssertNil(accessibilityNode(identified: "tab.settings", in: root), suffix)
+            try drawWindow("tab-bar-pushed-\(suffix)")
+        }
+    }
+
+    /// 端末の外からの試験が部品を探す名前 (#353 #351)
+    func testAccessibilityIdentifiers() async throws {
+        try enableAccessibilityTree()
+        let tabs = NightTabFrame(tab: .constant(1), accent: AppPalette.amber.accent, toast: ToastCenter()) { Color.clear }
+        try await shoot("identifier-tab-bar", tabs)
+        for id in ["tab.agenda", "tab.alarms", "tab.timer", "tab.settings"] {
+            XCTAssertNotNil(accessibilityNode(identified: id, in: try XCTUnwrap(window)), id)
+        }
+        let ask = PermissionAskSheet(permission: .calendar, retry: false, needsSettings: false, palette: .amber) { _ in }
+        try await shoot("identifier-ask", ask, width: 390, height: 426)
+        for id in ["permission.cta", "permission.later"] {
+            XCTAssertNotNil(accessibilityNode(identified: id, in: try XCTUnwrap(window)), id)
+        }
+    }
+
+    /// 権限の画面の操作 (#349)。スイッチは押した許可だけを伝え、全部そろうとボタンを押せない
+    func testPermissionsListActions() async throws {
+        try enableAccessibilityTree()
+        var toggled: [String] = []
+        func list(_ alarm: PermissionState) -> PermissionsList {
+            PermissionsList(states: [.calendar: .granted, .alarm: alarm, .notify: .granted], palette: .amber, onRequestAll: {},
+                            onToggle: { toggled.append("\($0) \($1)") })
+        }
+        try await shoot("permissions-actions", list(.denied), height: 640)
+        let alarm = NSLocalizedString(AppPermission.alarm.label, comment: "")
+        let row = try XCTUnwrap(accessibilityNode(in: try XCTUnwrap(window)) { $0.accessibilityLabel?.hasPrefix(alarm) == true })
+        XCTAssertTrue(row.accessibilityActivate())
+        XCTAssertEqual(toggled, ["alarm true"])
+
+        try await shoot("permissions-actions-granted", list(.granted), height: 640)
+        let done = try XCTUnwrap(accessibilityNode(labeled: String(localized: "すべて許可済み"), in: try XCTUnwrap(window)))
+        XCTAssertTrue(done.accessibilityTraits.contains(.notEnabled))
+    }
+
+    /// 許可を頼むシートと準備完了のシート (#351)。高さは、半分の高さで出るシートに合わせる
+    func testAskSheets() async throws {
+        func ask(_ permission: AppPermission, retry: Bool = false) -> PermissionAskSheet {
+            PermissionAskSheet(permission: permission, retry: retry, needsSettings: false, palette: .amber) { _ in }
+        }
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            for (name, sheet) in [("calendar", ask(.calendar)), ("alarm", ask(.alarm)), ("notify", ask(.notify)), ("retry", ask(.alarm, retry: true))] {
+                try await shoot("ask-\(name)-\(suffix)", sheet, width: 390, height: 426, style: style)
+            }
+            try await shoot("ask-ready-\(suffix)", ReadySheet(palette: .amber, onTest: {}, onClose: {}), width: 390, height: 426, style: style)
+        }
+        try await shoot("ask-large-text-end", ask(.calendar).dynamicTypeSize(.accessibility5), width: 390, height: 426, scrolledToEnd: true)
+    }
+
+    /// 権限の画面 (#349)。1つ足りない形と、全部そろった形
+    func testPermissionsList() async throws {
+        func list(_ alarm: PermissionState) -> some View {
+            NavigationStack {
+                PermissionsList(states: [.calendar: .granted, .alarm: alarm, .notify: .granted], palette: .amber, onRequestAll: {}, onToggle: { _, _ in })
+                    .navigationTitle(Text("権限")).navigationBarTitleDisplayMode(.inline)
+            }
+        }
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("permissions-missing-\(suffix)", list(.denied), height: 640, style: style)
+            try await shoot("permissions-granted-\(suffix)", list(.granted), height: 640, style: style)
+        }
+        try await shoot("permissions-large-text", list(.denied).dynamicTypeSize(.accessibility3), width: 320, height: 1100)
+    }
+
+    /// 鳴らない行の下の段に出る理由 (#334)
+    func testSilenceReasonRows() async throws {
+        let start = Int64(Date().addingTimeInterval(3600).timeIntervalSince1970 * 1000)
+        let rows = VStack(spacing: 0) {
+            ForEach(SilenceReason.allCases, id: \.self) { reason in
+                let event = CalendarEventDTO(id: reason.rawValue, calendarId: "work", title: "定例ミーティング", startMillis: start, endMillis: start + 3_600_000, allDay: false)
+                EventRow(ev: DisplayEvent(event: event, calendarName: "仕事", calendarColor: 0, muted: true, effectiveMinutes: 0, silenceReason: reason),
+                         accent: AppPalette.amber.accent) { _ in }
+            }
+        }
+        .background(NightTheme.nightSurface)
+        .frame(maxHeight: .infinity, alignment: .top)
+        try await shoot("silence-reason-light", rows, width: 360, height: 760)
+        try await shoot("silence-reason-dark", rows, width: 360, height: 760, style: .dark)
+        try await shoot("silence-reason-large-text", rows.dynamicTypeSize(.accessibility2), width: 360, height: 2000)
+    }
+
+    /// 下タブの4つを選んだ形と、いちばん下まで送った中身 (#353)
+    func testTabBarOnEveryTab() async throws {
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            for (index, name) in ["agenda", "alarms", "timer", "settings"].enumerated() {
+                let frame = NightTabFrame(tab: .constant(index), accent: AppPalette.amber.accent, toast: ToastCenter()) {
+                    switch index {
+                    case 0: AgendaView()
+                    case 1: AlarmsView()
+                    case 2: TimerView()
+                    default: SettingsView()
+                    }
+                }
+                try await shoot("tab-\(name)-\(suffix)", frame, style: style, scrolledToEnd: index == 3)
+            }
+        }
+    }
+
+    /// 日付の見出しと、鳴らせなかった知らせから原因の画面へ進む形 (#404)
+    func testDayHeadersAndMissedBanner() async throws {
+        engine.store.setCalendars([CalendarSource(id: "work", name: "仕事", accountName: "work@example.com", color: 0)])
+        engine.store.setShowWeekNumbers(true)
+        let noon = try XCTUnwrap(Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date()))
+        engine.store.setLastEvents([(0, "定例"), (1, "歯科検診"), (3, "買い物")].map { days, title in
+            let start = Int64(noon.addingTimeInterval(TimeInterval(days * 86_400)).timeIntervalSince1970 * 1000)
+            return CalendarEventDTO(id: title, calendarId: "work", title: title, startMillis: start, endMillis: start + 3_600_000, allDay: false)
+        }, importedAtMillis: Engine.nowMillis)
+        engine.store.audit("MISSED", "", atMillis: Engine.nowMillis - 3_600_000)
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("agenda-days-\(suffix)", AgendaView(), width: 360, height: 1000, style: style)
+            try await shoot("diagnostics-missed-\(suffix)", NavigationStack { DiagnosticsView() }, height: 1300, style: style)
+        }
+        try await shoot("agenda-days-large-text", AgendaView().dynamicTypeSize(.accessibility2), width: 320, height: 1300)
     }
 
     func testSettingsThemeMark() async throws {
@@ -352,6 +561,19 @@ final class ScreenShotTests: XCTestCase {
         try await shoot("diagnostics-wait-nearer", NavigationStack { DiagnosticsView() }, height: 1300)
     }
 
+    func testDiagnosticShare() async throws {
+        engine.store.audit("MISSED", "打ち合わせ @10/28 09:00", atMillis: Engine.nowMillis - 3_600_000)
+        let report = SharedDomain.diagnosticReport(DiagnosticShare.collect(
+            state: engine.store.state, items: [DiagnosisItem(id: "calendar", state: .ok, title: "", detail: "", fix: nil)],
+            ringStatus: RingStatusSummary(missingPermissions: 0, recentMissed: 1, hasNextAlarm: false),
+            usesRealAlarms: true, nowMillis: Engine.nowMillis))
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("diagnostic-share-\(suffix)", DiagnosticShareSheet(report: report), style: style)
+        }
+        try await shoot("diagnostic-share-failed", DiagnosticShareSheet(report: nil), height: 400)
+        try await shoot("diagnostic-share-row", NavigationStack { DiagnosticsView() }, height: 1300, scrolledToEnd: true)
+    }
+
     func testMuteAllBannerAndNextRingDay() async throws {
         let calendar = Calendar.current
         let past = calendar.dateComponents([.hour, .minute], from: Date().addingTimeInterval(-2 * 3600))
@@ -384,6 +606,20 @@ final class ScreenShotTests: XCTestCase {
             try await shoot("alarms-muted-\(suffix)", AlarmsView(), style: style)
             try await shoot("agenda-muted-\(suffix)", AgendaView(), style: style)
             try await shoot("settings-muted-\(suffix)", SettingsView(), style: style)
+        }
+        // 帯の「解除」を押すと、設定が戻って帯が消える (#273)
+        try enableAccessibilityTree()
+        for (name, screen) in [("alarms", AnyView(AlarmsView())), ("agenda", AnyView(AgendaView()))] {
+            engine.store.setMuteAll(true)
+            try await shoot("\(name)-before-unmute", screen)
+            let root = try XCTUnwrap(window)
+            let unmute = String(localized: "解除")
+            let button = try XCTUnwrap(accessibilityNode(labeled: unmute, in: root), name)
+            XCTAssertTrue(button.accessibilityActivate(), name)
+            try await Task.sleep(nanoseconds: 1_000_000_000)
+            XCTAssertFalse(engine.store.state.muteAll, name)
+            XCTAssertNil(accessibilityNode(labeled: unmute, in: root), name)
+            try drawWindow("\(name)-after-unmute")
         }
     }
 }

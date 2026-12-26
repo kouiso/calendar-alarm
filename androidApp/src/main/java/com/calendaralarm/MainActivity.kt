@@ -45,7 +45,9 @@ import com.calendaralarm.ui.ManualSyncSnackbarEffect
 import com.calendaralarm.ui.NightTabBar
 import com.calendaralarm.ui.NightTabItem
 import com.calendaralarm.ui.SettingsScreen
+import com.calendaralarm.ui.TAB_ROUTES
 import com.calendaralarm.ui.TimerScreen
+import com.calendaralarm.ui.showsTabBar
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.first
@@ -300,10 +302,10 @@ private fun AppBackground(imageUri: String?, content: @Composable () -> Unit) {
 }
 
 private val tabs = listOf(
-    NightTabItem("agenda", R.string.tab_agenda, Icons.AutoMirrored.Filled.List),
-    NightTabItem("alarms", R.string.tab_alarms, Icons.Default.Alarm),
-    NightTabItem("timer", R.string.tab_timer, Icons.Default.Timer),
-    NightTabItem("settings", R.string.tab_settings, Icons.Default.Settings),
+    NightTabItem(TAB_ROUTES[0], R.string.tab_agenda, Icons.AutoMirrored.Filled.List),
+    NightTabItem(TAB_ROUTES[1], R.string.tab_alarms, Icons.Default.Alarm),
+    NightTabItem(TAB_ROUTES[2], R.string.tab_timer, Icons.Default.Timer),
+    NightTabItem(TAB_ROUTES[3], R.string.tab_settings, Icons.Default.Settings),
 )
 
 @Composable
@@ -323,7 +325,7 @@ internal fun MainScaffold(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            if (current != "alarm_edit") {
+            if (showsTabBar(current)) {
                 // Night UI: 画面の下に付く帯 (板 .tab。高さ 72・上に hair の線)
                 NightTabBar(tabs, current, onSelect = { route ->
                     nav.navigate(route) {

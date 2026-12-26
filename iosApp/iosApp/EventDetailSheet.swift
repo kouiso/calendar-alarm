@@ -173,7 +173,7 @@ struct EventDetailSheet: View {
     /// 予定の日が予報の範囲の外なら天気は出さない。
     /// 取得時に気温が欠けた日は .nan が入っていて、Int(.nan) は落ちるので出さない
     private var eventForecast: WeatherService.Forecast? {
-        let start = Date(timeIntervalSince1970: TimeInterval(ev.startMillis) / 1000)
+        let start = Date(timeIntervalSince1970: TimeInterval(ev.displayStartMillis) / 1000)
         guard let f = WeatherService.forecast(on: start, allDay: ev.allDay, in: weather),
               f.tempMax.isFinite, f.tempMin.isFinite else { return nil }
         return f
@@ -230,7 +230,7 @@ struct EventDetailSheet: View {
 
     static func dateStr(_ ev: CalendarEventDTO) -> String {
         ev.allDay
-            ? "\(DateText.string(.monthDayWeekday, millis: ev.startMillis)) \(String(localized: "終日"))"
+            ? "\(DateText.string(.monthDayWeekday, millis: ev.displayStartMillis)) \(String(localized: "終日"))"
             : DateText.dateTime(.monthDayWeekday, millis: ev.startMillis)
     }
 }

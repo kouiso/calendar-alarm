@@ -77,36 +77,100 @@ extension PermissionAsker {
     }
 }
 
+/// 許可を頼むシートの印の色。頼み直しは注意、全部そろったら完了の色にする
+enum AskTone {
+    case accent, warn, ok
+
+    func icon(_ palette: AppPalette) -> Color {
+        switch self {
+        case .accent: return palette.accent
+        case .warn: return NightTheme.statusWarn
+        case .ok: return NightTheme.statusOk
+        }
+    }
+
+    func ring(_ palette: AppPalette) -> Color {
+        let color = UIColor(icon(palette))
+        let (dark, light): (CGFloat, CGFloat) = self == .accent ? (0.30, 0.26) : (0.32, 0.28)
+        return Color(UIColor { trait in
+            color.resolvedColor(with: trait).withAlphaComponent(trait.userInterfaceStyle == .dark ? dark : light)
+        })
+    }
+}
+
+/// 許可を頼むシートと準備完了のシートの形 (板 d68/ask.dc.html の .sheet、#351)
+struct AskSheetLayout: View {
+    /// 外からの試験が部品を探す名前の頭
+    let id: String
+    let systemImage: String
+    let tone: AskTone
+    let palette: AppPalette
+    let title: Text
+    let message: Text
+    let cta: LocalizedStringKey
+    let later: LocalizedStringKey
+    let onCta: () -> Void
+    let onLater: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NightSheetHandle()
+            // NOTE: 頼むシートは引いて閉じられない。大きい文字でもボタンに届くよう、中身を送れるようにする
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    NightIconRings(systemImage: systemImage, ring: tone.ring(palette), icon: tone.icon(palette))
+                    title.font(NightTheme.font(21, weight: .semibold)).foregroundStyle(NightTheme.onNight)
+                    message.font(NightTheme.font(14)).lineSpacing(3).foregroundStyle(NightTheme.muted)
+                    Button(action: onCta) { Text(cta) }
+                        .buttonStyle(NightButtonStyle(palette: palette))
+                        .accessibilityIdentifier("\(id).cta")
+                        .padding(.top, 4)
+                    Button(action: onLater) {
+                        Text(later)
+                            .font(NightTheme.font(14, weight: .medium))
+                            .foregroundStyle(NightTheme.muted)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("\(id).later")
+                }
+                .padding(.horizontal, 22).padding(.bottom, 26)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(NightTheme.nightSurface.ignoresSafeArea())
+        .presentationDetents([.medium])
+        .presentationCornerRadius(28)
+        .presentationBackground(NightTheme.nightSurface)
+        // OS のつまみは色と大きさを変えられないので、板のつまみを中に描く
+        .presentationDragIndicator(.hidden)
+    }
+}
+
 /// 1つの許可を頼むシート。
 struct PermissionAskSheet: View {
     let permission: AppPermission
     let retry: Bool
     /// 一度断られていて、OS のダイアログでは頼めない (設定アプリで直す) か
     let needsSettings: Bool
+    let palette: AppPalette
     let onAction: (PermissionAsker.Action) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // 頼む文言は AppPermission が日本語の文字列で持つので、その文字列を鍵にして訳を引く
-            Text(retry ? "まだオフのまま" : LocalizedStringKey(permission.askTitle))
-                .font(NightTheme.font(20, weight: .semibold))
-            Text(retry
-                 ? "設定の「\(NSLocalizedString(permission.label, comment: ""))」をオンにすると、\(NSLocalizedString(permission.reason, comment: ""))。"
-                 : LocalizedStringKey(permission.askBody))
-                .font(NightTheme.font(14)).foregroundStyle(.secondary)
-            Spacer(minLength: 8)
-            Button { onAction(.cta) } label: {
-                Text(retry ? "もう一度設定を開く" : (needsSettings ? "設定でオンにする" : "許可する"))
-                    .font(NightTheme.font(16, weight: .semibold))
-                    .frame(maxWidth: .infinity).padding(.vertical, 14)
-                    .background(NightTheme.indigo, in: RoundedRectangle(cornerRadius: 16))
-                    .foregroundStyle(.white)
-            }
-            Button { onAction(.later) } label: {
-                Text("あとで").font(NightTheme.font(14)).frame(maxWidth: .infinity)
-            }
-        }
-        .padding(24)
+        // 頼む文言は AppPermission が日本語の文字列で持つので、その文字列を鍵にして訳を引く
+        AskSheetLayout(
+            id: "permission", systemImage: permission.icon, tone: retry ? .warn : .accent, palette: palette,
+            title: Text(retry ? "まだオフのまま" : LocalizedStringKey(permission.askTitle)),
+            message: Text(retry
+                ? "設定の「\(NSLocalizedString(permission.label, comment: ""))」をオンにすると、\(NSLocalizedString(permission.reason, comment: ""))。"
+                : LocalizedStringKey(permission.askBody)),
+            cta: retry ? "もう一度設定を開く" : (needsSettings ? "設定でオンにする" : "許可する"),
+            later: "あとで",
+            onCta: { onAction(.cta) },
+            onLater: { onAction(.later) }
+        )
         // 選ばずに閉じると「あとで」と区別できないので、どちらかを押してもらう
         .interactiveDismissDisabled(true)
     }
@@ -114,25 +178,16 @@ struct PermissionAskSheet: View {
 
 /// 全部そろった時に、一度鳴らして止まるか確かめてもらうシート。
 struct ReadySheet: View {
+    let palette: AppPalette
     let onTest: () -> Void
     let onClose: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("これで、鳴ってすぐ止められる").font(NightTheme.font(20, weight: .semibold))
-            Text("一度鳴らして、止まるか確かめておくと安心。").font(NightTheme.font(14)).foregroundStyle(.secondary)
-            Spacer(minLength: 8)
-            Button(action: onTest) {
-                Text("10秒後に鳴らしてみる")
-                    .font(NightTheme.font(16, weight: .semibold))
-                    .frame(maxWidth: .infinity).padding(.vertical, 14)
-                    .background(NightTheme.indigo, in: RoundedRectangle(cornerRadius: 16))
-                    .foregroundStyle(.white)
-            }
-            Button(action: onClose) {
-                Text("閉じる").font(NightTheme.font(14)).frame(maxWidth: .infinity)
-            }
-        }
-        .padding(24)
+        AskSheetLayout(
+            id: "ready", systemImage: "checkmark", tone: .ok, palette: palette,
+            title: Text("これで、鳴ってすぐ止められる"),
+            message: Text("一度鳴らして、止まるか確かめておくと安心。"),
+            cta: "10秒後に鳴らしてみる", later: "閉じる", onCta: onTest, onLater: onClose
+        )
     }
 }

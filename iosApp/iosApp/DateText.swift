@@ -39,6 +39,20 @@ enum DateText {
         }
     }
 
+    /// 保存する値や外から来た値を読み書きする、決まった形の日付
+    static func fixed(_ pattern: String, timeZone: TimeZone = .current) -> DateFormatter {
+        let f = DateFormatter()
+        // WHY: 端末の暦が和暦だと年が元号の年になり、12時間表示だと HH:mm を読めない
+        f.locale = Locale(identifier: "en_US_POSIX")
+        // WHY: 暦にも時間帯を持たせる。暦だけ端末の時間帯のままだと、この暦で足し引きした時に日がずれる
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        f.calendar = calendar
+        f.timeZone = timeZone
+        f.dateFormat = pattern
+        return f
+    }
+
     static func string(_ kind: DateKind, _ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
         let f = DateFormatter()
         f.locale = locale
@@ -57,6 +71,16 @@ enum DateText {
     static func dateTime(_ dateKind: DateKind, millis: Int64, time: DateKind = .timePadded,
                          locale: Locale = .current, timeZone: TimeZone = .current) -> String {
         "\(string(dateKind, millis: millis, locale: locale, timeZone: timeZone)) \(string(time, millis: millis, locale: locale, timeZone: timeZone))"
+    }
+
+    /// いつの事かを短く書く。今日の事なら時刻だけにする
+    static func stamp(millis: Int64, nowMillis: Int64, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let (date, now) = (Date(timeIntervalSince1970: TimeInterval(millis) / 1000), Date(timeIntervalSince1970: TimeInterval(nowMillis) / 1000))
+        return calendar.isDate(date, inSameDayAs: now)
+            ? string(.time, date, locale: locale, timeZone: timeZone)
+            : dateTime(.shortDate, millis: millis, time: .time, locale: locale, timeZone: timeZone)
     }
 
     /// 0時からの分を時刻にする。日をまたいだ分は 0:00〜23:59 に収める

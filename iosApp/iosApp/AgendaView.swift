@@ -44,9 +44,10 @@ struct AgendaView: View {
                             }
                         }
                         if ringStatus.showMissedBanner {
-                            // 行き先は件数と同じ鳴動の記録 (24時間分が必ず残る)。件数で消える監査ログには送らない
-                            NavigationLink { MissedAlarmsView(records: recentMissedRecords) } label: {
-                                StatusBanner(message: "直近24時間に鳴らせなかったアラームが\(ringStatus.recentMissed)件あります", action: "見る")
+                            // 行き先は原因の見える診断。鳴らせなかった物の一覧は診断の行から開く (#404)
+                            NavigationLink { DiagnosticsView() } label: {
+                                StatusBanner(message: String(localized: "直近24時間に鳴らせなかったアラームが\(ringStatus.recentMissed)件あります"),
+                                             action: String(localized: "原因を見る"))
                             }
                             .buttonStyle(.plain)
                         }
@@ -73,10 +74,14 @@ struct AgendaView: View {
                                 manualSync.request { await engine.resyncOutcome(reason: "manual") }
                             }
                         }
+                        importedLine
+                            .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .padding(.top, -8)
                         switch viewMode {
                         case .list:
                             ForEach(groupedDays, id: \.0) { day, events in
-                                DayCard(dayLabel: dayLabel(day), weekNumber: weekNumber(day), events: events, calendarColor: calColor, onTap: { ev in selected = ev },
+                                DayCard(header: .make(dayKey: day), accent: accent, weekNumber: weekNumber(day), events: events, calendarColor: calColor, onTap: { ev in selected = ev },
                                         onToggle: { ev, on in toggleRing(ev, on) })
                             }
                             if groupedDays.isEmpty { emptyState }
@@ -132,11 +137,10 @@ struct AgendaView: View {
     }
 
     private var groupedDays: [(String, [DisplayEvent])] {
-        let df = DateFormatter()
-        df.dateFormat = "yyyy-MM-dd"
+        let df = DateText.fixed("yyyy-MM-dd")
         var groups: [(String, [DisplayEvent])] = []
         for ev in filteredEvents {
-            let key = df.string(from: Date(timeIntervalSince1970: TimeInterval(ev.event.startMillis) / 1000))
+            let key = df.string(from: Date(timeIntervalSince1970: TimeInterval(ev.event.displayStartMillis) / 1000))
             if let i = groups.firstIndex(where: { $0.0 == key }) {
                 groups[i].1.append(ev)
             } else {
@@ -151,15 +155,6 @@ struct AgendaView: View {
     }
 
     private func calColor(_ ev: DisplayEvent) -> Color { Color(argb: ev.calendarColor) }
-
-    private func dayLabel(_ key: String) -> String {
-        let df = DateFormatter()
-        df.dateFormat = "yyyy-MM-dd"
-        guard let d = df.date(from: key) else { return key }
-        if Calendar.current.isDateInToday(d) { return "今日" }
-        if Calendar.current.isDateInTomorrow(d) { return "明日" }
-        return DateText.string(.shortDateWeekday, d)
-    }
 
     /// 鳴動の状態 (#51 PR2)。Android と同じ優先順 (shared `RingStatus`)
     private var ringStatus: RingStatusSummary {
@@ -191,11 +186,17 @@ struct AgendaView: View {
         }
     }
 
+    /// 今見えている予定が、いつの取り込みの物か (#262)
+    private var importedLine: Text {
+        _ = clockTick
+        guard let millis = store.state.lastImportedAtMillis else { return Text("まだ予定を取り込んでいません") }
+        return Text("最終取り込み \(DateText.stamp(millis: millis, nowMillis: Engine.nowMillis))")
+    }
+
     /// 週番号を出す設定の時だけ、その日の ISO 週番号を返す (#106)
     private func weekNumber(_ key: String) -> Int? {
         guard store.state.showWeekNumbers else { return nil }
-        let df = DateFormatter()
-        df.dateFormat = "yyyy-MM-dd"
+        let df = DateText.fixed("yyyy-MM-dd")
         guard let d = df.date(from: key) else { return nil }
         return WeekDisplay.isoWeekNumber(d)
     }
@@ -241,9 +242,7 @@ struct AgendaView: View {
 /// 現在気温 + 時間別チップの1行 (Android WeatherHeaderRow と同等)。
 struct WeatherHeaderRow: View {
     let forecast: WeatherService.NowForecast
-    private static let isoFmt: DateFormatter = {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd'T'HH:mm"; return f
-    }()
+    private static let isoFmt = DateText.fixed("yyyy-MM-dd'T'HH:mm")
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -372,7 +371,7 @@ struct MissedAlarmsView: View {
             }
             ForEach(records) { rec in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text((rec.title ?? "").isEmpty ? "(タイトルなし)" : rec.title ?? "")
+                    Text(SharedDomain.displayTitle(rec.title ?? "", kind: "EVENT"))
                     Text(Self.label(rec.triggerAtMillis ?? rec.atMillis))
                         .font(NightTheme.font(12)).foregroundStyle(.secondary)
                 }
@@ -463,8 +462,35 @@ struct NextAlarmBanner: View {
     }
 }
 
+/// 予定の一覧の日付の見出し (#404)。日付は全部の日に出し、今日と明日は右に言葉を続ける
+struct AgendaDayHeader: Equatable {
+    enum Relative { case today, tomorrow }
+    let date: String
+    let relative: Relative?
+
+    var relativeText: String? {
+        switch relative {
+        case .today: return String(localized: "今日")
+        case .tomorrow: return String(localized: "明日")
+        case nil: return nil
+        }
+    }
+
+    /// dayKey は groupedDays のキー ("yyyy-MM-dd")
+    static func make(dayKey: String, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> AgendaDayHeader {
+        guard let day = DateText.fixed("yyyy-MM-dd", timeZone: calendar.timeZone).date(from: dayKey) else {
+            return AgendaDayHeader(date: dayKey, relative: nil)
+        }
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
+        let relative: Relative? = calendar.isDate(day, inSameDayAs: now) ? .today
+            : tomorrow.map { calendar.isDate(day, inSameDayAs: $0) } == true ? .tomorrow : nil
+        return AgendaDayHeader(date: DateText.string(.ringDate, day, locale: locale, timeZone: calendar.timeZone), relative: relative)
+    }
+}
+
 struct DayCard: View {
-    let dayLabel: String
+    let header: AgendaDayHeader
+    let accent: Color
     var weekNumber: Int? = nil
     let events: [DisplayEvent]
     let calendarColor: (DisplayEvent) -> Color
@@ -474,17 +500,24 @@ struct DayCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(dayLabel)
-                    .font(NightTheme.font(13, weight: .medium))
-                    .foregroundStyle(NightTheme.indigo)
+            HStack(spacing: 8) {
+                Text(header.date)
+                    .font(NightTheme.numFont(16, weight: .medium))
+                    .foregroundStyle(NightTheme.onNight)
+                if let relative = header.relativeText {
+                    Text(relative)
+                        .font(NightTheme.font(13, weight: .semibold))
+                        .foregroundStyle(header.relative == .today ? accent : NightTheme.muted)
+                }
                 Spacer()
                 if let weekNumber {
                     Text("第\(weekNumber)週")
-                        .font(NightTheme.font(12))
-                        .foregroundStyle(.secondary)
+                        .font(NightTheme.font(12, weight: .medium))
+                        .foregroundStyle(NightTheme.muted)
                 }
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
             .padding(.bottom, 6)
             VStack(spacing: 0) {
                 ForEach(events) { ev in
@@ -519,19 +552,26 @@ struct EventRow: View {
                     .foregroundStyle(ev.muted ? .secondary : .primary)
                 // 「○分前」の札は予定名の下の段 (カレンダー名の前) に置く (#227)。
                 // 右端に並べると予定名が途中で切れるため (Android の EventRow と同じ並び)
-                HStack(spacing: 6) {
-                    if !ev.muted && ev.effectiveMinutes > 0 {
-                        Text("\(ev.effectiveMinutes)分前")
-                            .font(NightTheme.font(11))
-                            .foregroundStyle(accent)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
-                    }
-                    if !ev.event.location.isEmpty || !ev.calendarName.isEmpty {
-                        Text([ev.calendarName, ev.event.location].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(NightTheme.font(12))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                if let reason = ev.silenceReason?.line {
+                    Text(reason)
+                        .font(NightTheme.font(12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(timeOnTop ? 2 : 1)
+                } else if showsLead || !place.isEmpty {
+                    HStack(spacing: 6) {
+                        if showsLead {
+                            Text("\(ev.effectiveMinutes)分前")
+                                .font(NightTheme.font(11))
+                                .foregroundStyle(accent)
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        if !place.isEmpty {
+                            Text(place)
+                                .font(NightTheme.font(12))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
                     }
                 }
                 // この予定が鳴る時刻と出どころ (#482, Android の RingTimesLine と同じ)
@@ -570,19 +610,28 @@ struct EventRow: View {
         .padding(.vertical, 10)
     }
 
-    /// 書体の幅で一番長くなる時刻 (分)。24時間は 00:00、12時間は 10:00 AM と 10:00 PM
-    private static let widestMinutes: [Int] = [0, 600, 1320]
+    private var showsLead: Bool { !ev.muted && ev.effectiveMinutes > 0 }
+    private var place: String { [ev.calendarName, ev.event.location].filter { !$0.isEmpty }.joined(separator: " · ") }
+
+    /// 書体の幅で一番長くなる時刻 (分)。24時間は 20:00、12時間は 10:00 AM と 10:00 PM
+    private static let widestMinutes: [Int] = [600, 1200, 1320]
     /// 大きい文字では時刻だけで行の半分を使うので、題の上に置く
     private var timeOnTop: Bool { typeSize.isAccessibilitySize }
 
     // WHY: 時刻の幅は数字と文字の大きさで変わる。行で題の左がそろうよう、一番長い時刻の幅を全部の行で取る
     private var timeColumn: some View {
         let size: CGFloat = DateText.is24Hour() ? 20 : 16
-        return ZStack(alignment: .leading) {
+        let label = Self.timeLabel(ev.event)
+        return ZStack(alignment: .topLeading) {
             ForEach(Self.widestMinutes, id: \.self) { minute in
-                Text(DateText.clock(minuteOfDay: minute, .timePadded)).hidden()
+                Text(DateText.clock(minuteOfDay: minute)).hidden()
             }
-            Text(Self.timeStr(ev.event))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(label.start)
+                if let end = label.end {
+                    Text(end).font(NightTheme.numFont(11)).foregroundStyle(NightTheme.muted)
+                }
+            }
         }
         .font(NightTheme.numFont(size, weight: .medium))
         .lineLimit(1)
@@ -590,14 +639,13 @@ struct EventRow: View {
         .frame(minWidth: 52, alignment: .leading)
     }
 
-    static func timeStr(_ ev: CalendarEventDTO) -> String {
-        // 0:00〜0:00 の実質終日は「終日」に統一 (Android と同じ表示規則)
-        let midnightToMidnight = [ev.startMillis, ev.endMillis].allSatisfy { millis in
-            let c = Calendar.current.dateComponents([.hour, .minute], from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000))
-            return c.hour == 0 && c.minute == 0
+    /// 終日と、23時間以上か長さ 0 以下の予定は「終日」とだけ出す (#405)。Android の AgendaScreen と同じ決まり
+    static func timeLabel(_ ev: CalendarEventDTO, locale: Locale = .current, timeZone: TimeZone = .current) -> (start: String, end: String?) {
+        if ev.allDay || ev.endMillis - ev.startMillis >= 23 * 3_600_000 || ev.endMillis <= ev.startMillis {
+            return (String(localized: "終日"), nil)
         }
-        if ev.allDay || midnightToMidnight { return String(localized: "終日") }
-        return DateText.string(.timePadded, millis: ev.startMillis)
+        return (DateText.string(.time, millis: ev.startMillis, locale: locale, timeZone: timeZone),
+                "~" + DateText.string(.time, millis: ev.endMillis, locale: locale, timeZone: timeZone))
     }
 }
 
@@ -610,10 +658,10 @@ extension Store {
         let follow = state.followCalendarReminders
         let appOffsetIds = Store.appOffsetCalendarIds(state)
         let visible = state.lastEvents
-            .filter { $0.endMillis >= now && $0.startMillis < horizon }
+            .filter { $0.displayEndMillis >= now && $0.displayStartMillis < horizon }
             // このアプリで使わないアカウントの予定は出さない (#74)
             .filter { !isHiddenCalendar($0.calendarId) }
-            .sorted { $0.startMillis < $1.startMillis }
+            .sorted { $0.displayStartMillis < $1.displayStartMillis }
         // 各予定が鳴る時刻と出どころ (#482)。予約の展開と同じ入力・同じ規則で shared に並べさせる
         let ringTimes = SharedDomain.ringTimes(ExpandRequest(
             events: visible,
@@ -683,7 +731,11 @@ extension Store {
                                                              importReminders: useReminders,
                                                              muteAll: state.muteAll, follow: followsThis),
                     // 鳴らないアカウントの予定は shared が知らない (effectiveCalendarRules で enabled=false) ので、ここで外す
-                    ringTimes: dropped ? [] : (ringTimes[ev.instanceKey] ?? [])
+                    ringTimes: dropped ? [] : (ringTimes[ev.instanceKey] ?? []),
+                    silenceReason: silenceReason(ev, rule, ov, state.titleCodes,
+                                                 invite: state.inviteFilter, types: state.eventTypeFilter,
+                                                 importReminders: useReminders, muteAll: state.muteAll,
+                                                 accountOff: accountOff, follow: followsThis)
                 )
             }
     }

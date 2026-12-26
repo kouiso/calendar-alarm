@@ -168,7 +168,7 @@ final class SlideToStopLogicTests: XCTestCase {
     }
 }
 
-/// 低い窓では「スヌーズ時間を選ぶ」を出さない。出すと下に固定した操作群が 287pt になり、上の時刻と件名の領域が潰れる。
+/// 低い窓では「スヌーズ時間を選ぶ」を出さない。出すと下に固定した操作群が 約 290pt になり、上の時刻と件名の領域が潰れる。
 /// 停止の丸は隠さなくても窓に収まる (RingingWindowRenderTests で実測)
 final class RingingLayoutTests: XCTestCase {
     func testPresetPickerNeedsEnoughWindowHeight() {

@@ -1,8 +1,29 @@
 import SwiftUI
 import SharedKit
 
-/// 鳴動画面 (Night UI スペック): 日付チップ + アクセントリング2重 + Outfit極細112pt時刻
-/// + 残りラベル + 天気チップ + スヌーズ大ボタン (80h) / 開閉式プリセットチップ / スライド停止 (80h)。常時ダーク基調。
+/// 板 (d68/ring.dc.html) の寸法。Android の RingingSlideSpec と同じ値
+enum RingingMetrics {
+    static let screenTop: CGFloat = 30
+    static let screenBottom: CGFloat = 18
+    static let sidePad: CGFloat = 24
+    static let pillHeight: CGFloat = 36
+    static let dial: CGFloat = 240
+    static let dialInner: CGFloat = 192
+    static let dialTime: CGFloat = 92
+    static let dialToStartsIn: CGFloat = 18
+    static let startsInToTitle: CGFloat = 6
+    static let weatherTop: CGFloat = 8
+    static let actsGap: CGFloat = 10
+    static let snoozeHeight: CGFloat = 64
+    static let presetHeight: CGFloat = 40
+    static let presetGap: CGFloat = 6
+    static let trackHeight: CGFloat = 72
+    static let thumbSize: CGFloat = 60
+    static let thumbPad: CGFloat = 6
+    static let stopIcon: CGFloat = 20
+}
+
+/// 鳴動画面: 日付の札 + 二重の輪と時刻 + 残り + 題 + 天気の札 + スヌーズ / 開閉式の分数 / スライド停止。常に暗い色で出す。
 /// CalendarAlarmApp が alertingIds 非空の間アプリ内全画面オーバーレイとして描画する。
 /// AlarmKit のシステムカード UI は OS 描画であり本 View ではない (小さい窓対策は全画面前提のまま保持)。
 struct RingingView: View {
@@ -13,9 +34,10 @@ struct RingingView: View {
     @State private var showSnoozePresets: Bool
     private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    /// 試験で「チップを開いた状態」から始めるための引数。画面から開く時は既定の false のまま
-    init(startsWithPresetsOpen: Bool = false) {
+    /// 引数は試験の差し替え口。アプリは使わない
+    init(startsWithPresetsOpen: Bool = false, initialWeather: WeatherService.NowForecast? = nil) {
         _showSnoozePresets = State(initialValue: startsWithPresetsOpen)
+        _weather = State(initialValue: initialWeather)
     }
 
     private var accent: Color {
@@ -46,37 +68,37 @@ struct RingingView: View {
                         Text(now, format: .dateTime.month(.defaultDigits).day().weekday(.abbreviated))
                             .font(NightTheme.font(13))
                             .foregroundStyle(NightTheme.muted)
-                            .padding(.horizontal, 18).padding(.vertical, 8)
-                            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14)
-                                    .stroke(Color.white.opacity(0.10), lineWidth: 1)
-                            )
-                            .padding(.top, 12)
+                            .ringingPill()
+                            .padding(.top, RingingMetrics.screenTop)
                         // 時刻はチップ直下の固定位置に置く。Spacer 中央配置だと窓が
                         // 小さい時にリングがスクロール領域外へ沈み時刻が見えなくなる
                         Spacer(minLength: 8).frame(maxHeight: 48)
-                        // アクセントリング + 大時刻 (デザイン正本: 112pt / リング 224・196)
                         // 窓が小さい時だけ高さに応じて縮める (レターボックス等の小窓で隠れない)。
                         ZStack {
-                            Circle().stroke(accent.opacity(0.25), lineWidth: 1.5).frame(width: 224, height: 224)
-                            Circle().stroke(accent.opacity(0.15), lineWidth: 1).frame(width: 196, height: 196)
-                            Text(now, format: .dateTime.hour().minute())
-                                .font(NightTheme.numFont(112, weight: .ultraLight))
+                            Circle().stroke(accent.opacity(0.30), lineWidth: 1.5)
+                                .frame(width: RingingMetrics.dial, height: RingingMetrics.dial)
+                            Circle().stroke(accent.opacity(0.18), lineWidth: 1)
+                                .frame(width: RingingMetrics.dialInner, height: RingingMetrics.dialInner)
+                            Text(DateText.string(.time, now))
+                                .font(NightTheme.numFont(RingingMetrics.dialTime, weight: .ultraLight))
+                                .tracking(-0.035 * RingingMetrics.dialTime)
                                 .foregroundStyle(NightTheme.onNight)
-                                // "1:09 AM" 12h 表記でも1行に収める
+                                // "10:09 AM" のような12時間表記でも、内側の輪の中に1行で収める
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.45)
+                                .minimumScaleFactor(0.3)
+                                .frame(maxWidth: RingingMetrics.dialInner - 12)
+                                // WHY: 輪の大きさは変わらないので、文字だけ大きくすると時刻が「5:1…」と切れる
+                                .dynamicTypeSize(.large)
                                 .onReceive(ticker) { now = $0 }
                         }
                         .scaleEffect(min(1, max(0.55, (geo.size.height - 320) / 420)))
-                        .padding(.bottom, 10)
+                        .padding(.bottom, RingingMetrics.dialToStartsIn)
                         if let inst = current {
                             // 開始までの残り (eventStartMillis は DTO の eventStartMillis 想定)
                             Text(remainingLabel(inst))
                                 .font(NightTheme.font(15, weight: .semibold))
                                 .foregroundStyle(accent)
-                                .padding(.bottom, 8)
+                                .padding(.bottom, RingingMetrics.startsInToTitle)
                             Text(inst.title)
                                 .font(NightTheme.font(32, weight: .semibold))
                                 .foregroundStyle(NightTheme.onNight)
@@ -84,19 +106,16 @@ struct RingingView: View {
                                 .lineLimit(2)
                                 .padding(.horizontal, 24)
                             if let w = weather {
-                                Label(
-                                    "\(Int(w.current.temperature))°",
-                                    systemImage: WeatherService.icon(w.current.weatherCode)
-                                )
-                                .font(NightTheme.font(14))
-                                .foregroundStyle(NightTheme.muted)
-                                .padding(.horizontal, 16).padding(.vertical, 8)
-                                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 14)
-                                        .stroke(Color.white.opacity(0.10), lineWidth: 1)
-                                )
-                                .padding(.top, 14)
+                                HStack(spacing: 6) {
+                                    Image(systemName: WeatherService.icon(w.current.weatherCode))
+                                        .font(NightTheme.font(13))
+                                        .foregroundStyle(NightTheme.muted)
+                                    Text(verbatim: "\(Int(w.current.temperature))°")
+                                        .font(NightTheme.numFont(15, weight: .regular))
+                                        .foregroundStyle(NightTheme.onNight)
+                                }
+                                .ringingPill()
+                                .padding(.top, RingingMetrics.weatherTop)
                             }
                         }
                         Spacer(minLength: 8)
@@ -110,13 +129,15 @@ struct RingingView: View {
                         Text("スヌーズ \(inst.snoozeMinutes)分")
                             .font(NightTheme.font(22, weight: .semibold))
                             .foregroundStyle(NightTheme.onNight)
-                            .frame(maxWidth: .infinity).frame(height: 80)
-                            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 40))
+                            .lineLimit(1).minimumScaleFactor(0.4)
+                            .padding(.horizontal, 16)
+                            .frame(maxWidth: .infinity).frame(height: RingingMetrics.snoozeHeight)
+                            .background(Color.white.opacity(0.08), in: Capsule())
                     }
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, RingingMetrics.sidePad)
                     // 別分数スヌーズは開閉式: 「スヌーズ時間を選ぶ」タップ時のみチップを展開。
                     // 設定で候補を全部外した時は、押しても何も出ない開閉ボタンを出さない。
-                    // 窓が低すぎる時も出さない: チップを開くと固定した操作群が 287pt になり、
+                    // 窓が低すぎる時も出さない: チップを開くと固定した操作群が約 290pt になり、
                     // 上の時刻と件名のスクロール領域が潰れるため (窓 320pt だと 1pt まで)。停止の丸はこの判定に関わらず窓に残る
                     let presets = SnoozePresets.onRingingScreen(store.state.snoozePresets)
                     let canChoose = RingingLayout.showsPresetToggle(presets: presets, windowHeight: geo.size.height)
@@ -124,36 +145,37 @@ struct RingingView: View {
                         Button {
                             withAnimation(.easeInOut(duration: 0.15)) { showSnoozePresets.toggle() }
                         } label: {
-                            // 三項演算子で文字列を渡すと LocalizedStringKey にならず翻訳が効かないため、リテラルを分けて書く
-                            Group {
-                                if showSnoozePresets {
-                                    Text("スヌーズ時間を選ぶ ▴")
-                                } else {
-                                    Text("スヌーズ時間を選ぶ ▾")
-                                }
+                            HStack(spacing: 6) {
+                                Text("スヌーズ時間を選ぶ").font(NightTheme.font(14, weight: .medium))
+                                Image(systemName: showSnoozePresets ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .frame(width: 16, height: 16)
+                                    .accessibilityHidden(true)
                             }
-                            .font(NightTheme.font(14))
                             .foregroundStyle(NightTheme.muted)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 40)
                         }
-                        .padding(.top, 4)
+                        .padding(.top, RingingMetrics.actsGap)
                     }
                     if showSnoozePresets && canChoose {
-                        HStack(spacing: 8) {
+                        HStack(spacing: RingingMetrics.presetGap) {
                             ForEach(presets, id: \.self) { m in
                                 Button { engine.snooze(inst, minutes: m) } label: {
                                     Text("+\(m)分")
-                                        .font(NightTheme.font(14))
+                                        .font(NightTheme.font(13))
                                         .foregroundStyle(NightTheme.onNight)
-                                        .frame(maxWidth: .infinity).frame(height: 40)
+                                        .lineLimit(1).minimumScaleFactor(0.4)
+                                        .padding(.horizontal, 4)
+                                        .frame(maxWidth: .infinity).frame(height: RingingMetrics.presetHeight)
                                         .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
                                 }
                             }
                         }
-                        .padding(.horizontal, 24).padding(.top, 4)
+                        .padding(.horizontal, RingingMetrics.sidePad).padding(.top, RingingMetrics.actsGap)
                     }
                     // 停止はスライド式: 誤タップで止まらないよう左端の丸を右へドラッグ
-                    SlideToStop(accent: accent) {
+                    SlideToStop(accent: accent, onAccent: AppPalette.byId(store.state.themeId).onAccent) {
                         engine.dismiss(inst)
                         // dismiss 失敗時 (silence 拒否) は id が alertingIds に残る。
                         // 画面が残る以上、スライダーの丸を戻して再操作させるため成否を返す
@@ -162,11 +184,11 @@ struct RingingView: View {
                     // 鳴動ごとに丸の状態を分ける: 同時に鳴る別アラームへ切り替わった時に
                     // 前の鳴動の「右端に貼り付いた丸」を引き継がない
                     .id(inst.id)
-                    .padding(.top, 8).padding(.bottom, 8)
+                    .padding(.vertical, RingingMetrics.actsGap)
                     Text("Calendar Alarm")
                         .font(NightTheme.font(12))
-                        .foregroundStyle(NightTheme.onNight.opacity(0.4))
-                        .padding(.bottom, 8)
+                        .foregroundStyle(NightTheme.muted)
+                        .padding(.bottom, RingingMetrics.screenBottom)
                 }
             }
             }
@@ -184,17 +206,27 @@ struct RingingView: View {
     private func remainingLabel(_ inst: AlarmInstanceDTO) -> String {
         if let start = inst.eventStartMillis {
             let remain = Date(timeIntervalSince1970: TimeInterval(start) / 1000).timeIntervalSince(now)
-            if remain > 0 { return "\(Int((remain + 30) / 60))分後に開始" }
+            if remain > 0 { return String(localized: "\(Int((remain + 30) / 60))分後に開始") }
         }
-        return "まもなく開始"
+        return String(localized: "まもなく開始")
+    }
+}
+
+private extension View {
+    /// 日付と天気の札 (板 .pill)
+    func ringingPill() -> some View {
+        padding(.horizontal, 16)
+            .frame(minHeight: RingingMetrics.pillHeight)
+            .background(Color.white.opacity(0.08), in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
     }
 }
 
 /// 鳴動画面の寸法に関する決まり。下に固定した操作群が背伸びして、上の時刻と件名の領域が潰れるのを防ぐ
 enum RingingLayout {
     /// 「スヌーズ時間を選ぶ」を出す窓の最低の高さ (pt)。安全領域を除いた、画面の部品が見る高さで比べる。
-    /// 固定した操作群は、開いたチップ込みで 287pt (RingingWindowRenderTests で実測)。
-    /// これを引いても上のスクロール領域に 233pt 残る高さにしてある。
+    /// 固定した操作群は、開いたチップ込みで約 290pt (RingingWindowRenderTests が測る)。
+    /// これを引いても上のスクロール領域に 220pt 以上残る高さにしてある。
     /// これより低い窓では、既定のスヌーズと停止だけを残す
     static let minHeightForPresetPicker: CGFloat = 520
 
@@ -228,11 +260,12 @@ enum SlideToStopLogic {
 /// accessibilityRepresentation で「停止」ボタンとして公開し、ダブルタップで止まる。
 private struct SlideToStop: View {
     let accent: Color
+    let onAccent: Color
     /// 停止実行。true=停止成功 (画面が閉じる) / false=失敗で鳴動継続 (丸を戻して再操作させる)
     let onStop: () -> Bool
     @State private var progress: CGFloat = 0
-    private let thumbSize: CGFloat = 64
-    private let pad: CGFloat = 8
+    private let thumbSize = RingingMetrics.thumbSize
+    private let pad = RingingMetrics.thumbPad
 
     var body: some View {
         GeometryReader { geo in
@@ -240,28 +273,30 @@ private struct SlideToStop: View {
             // 式を modifier の引数に直接置くと、Xcode 26 で .font が曖昧と判定される
             let labelOpacity = Double(max(0, 1 - progress * 1.2))
             ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 40)
-                    .fill(Color.white.opacity(0.08))
-                RoundedRectangle(cornerRadius: 40)
-                    .stroke(accent.opacity(0.35), lineWidth: 1)
-                Text("スライドして停止 ›")
-                    .font(NightTheme.font(20, weight: .semibold))
+                Capsule().fill(Color.white.opacity(0.08))
+                Capsule().strokeBorder(accent.opacity(0.30), lineWidth: 1)
+                Text("スライドして停止")
+                    .font(NightTheme.font(17, weight: .semibold))
                     .foregroundStyle(NightTheme.onNight)
+                    .lineLimit(1).minimumScaleFactor(0.4)
+                    .padding(.horizontal, 12)
                     .frame(maxWidth: .infinity)
+                    // 溝の全体の中央に置くと、長い文字が丸の下に潜る
+                    .padding(.leading, pad + thumbSize)
                     .opacity(labelOpacity)
                 Circle()
                     .fill(accent)
                     .frame(width: thumbSize, height: thumbSize)
                     // 丸の中は停止の■ (デザイン正本: 矢印ではなく停止アイコン)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(Color.black.opacity(0.75))
-                            .frame(width: 22, height: 22)
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(onAccent)
+                            .frame(width: RingingMetrics.stopIcon, height: RingingMetrics.stopIcon)
                     )
                     .padding(.leading, pad)
                     .offset(x: progress * travel)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 40))
+            .contentShape(Capsule())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
@@ -281,8 +316,8 @@ private struct SlideToStop: View {
                     }
             )
         }
-        .frame(height: 80)
-        .padding(.horizontal, 24)
+        .frame(height: RingingMetrics.trackHeight)
+        .padding(.horizontal, RingingMetrics.sidePad)
         .accessibilityRepresentation {
             Button("停止") { _ = onStop() }
         }

@@ -1958,6 +1958,8 @@ class AlarmRepository(
         val identity = identities?.firstOrNull { it.id == calendarId }
         // 鍵が今の別のカレンダーと重なる時は共有の鍵へ移さず、今の鍵のまま保存する (片方の変更がもう片方に効かないように)
         val key = CalendarPrefBinding.saveKey(calendarId, identities, current)
+        // WHY: 初めて保存する行に決め打ちの「鳴る」を入れると、ほかの項目を触っただけで全体の「鳴らさない」が効かなくなる
+        val defaults = ScheduleSettings.of(settings.flow.first())
         db.withTransaction {
             // 共有の鍵の行から専用の旧形式の鍵へ移す時は、共有の行を他のカレンダーのために残す
             val leavesSharedRow = key == CalendarPrefEntity.legacyKey(calendarId) &&
@@ -1972,9 +1974,9 @@ class AlarmRepository(
                     minutesBefore = minutesBefore,
                     allDayMinutes = allDayMinutes ?: current?.allDayMinutes ?: 540,
                     extraOffsetsCsv = extraOffsets?.toCsv() ?: current?.extraOffsetsCsv ?: "",
-                    startAction = startAction?.name ?: current?.startAction ?: EventAction.ALARM.name,
+                    startAction = startAction?.name ?: current?.startAction ?: defaults.defaultStartAction.name,
                     reminderAction = reminderAction?.name
-                        ?: current?.reminderAction ?: EventAction.ALARM.name,
+                        ?: current?.reminderAction ?: defaults.defaultReminderAction.name,
                     calendarKey = key,
                     accountType = identity?.accountType ?: current?.accountType ?: "",
                     accountName = identity?.accountName ?: current?.accountName ?: "",

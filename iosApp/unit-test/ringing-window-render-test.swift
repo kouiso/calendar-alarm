@@ -14,7 +14,7 @@ final class RingingWindowRenderTests: XCTestCase {
     private var host: UIHostingController<AnyView>!
     private var outDir: String?
     private var log = ""
-    private let width: CGFloat = 700
+    private var width: CGFloat = 700
 
     override func setUp() async throws {
         engine = Engine(
@@ -25,7 +25,8 @@ final class RingingWindowRenderTests: XCTestCase {
             $0.scheduled = [:]
             $0.standaloneAlarms = []
         }
-        outDir = ProcessInfo.processInfo.environment["RING_SHOT_DIR"]
+        let environment = ProcessInfo.processInfo.environment
+        outDir = environment["RING_SHOT_DIR"] ?? environment["IOS_SHOT_DIR"]
         if let d = outDir { try FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true) }
         // 鳴っている 1 件を作る (EngineSnoozeMinutesTests.ringOneShot と同じ手順)
         let at = Date().addingTimeInterval(2 * 3600)
@@ -51,14 +52,16 @@ final class RingingWindowRenderTests: XCTestCase {
     private func note(_ s: String) { log += s + "\n"; print("RINGRENDER " + s) }
 
     /// 実物の RingingView を、幅 700pt 高さ [height] の窓に入れる
-    private func show(height: CGFloat, presetsOpen: Bool = false, textSize: UIContentSizeCategory? = nil) {
-        let root = AnyView(RingingView(startsWithPresetsOpen: presetsOpen).environmentObject(engine).environmentObject(engine.store))
+    private func show(height: CGFloat, presetsOpen: Bool = false, textSize: UIContentSizeCategory? = nil,
+                      weather: WeatherService.NowForecast? = nil, style: UIUserInterfaceStyle = .unspecified) {
+        let root = AnyView(RingingView(startsWithPresetsOpen: presetsOpen, initialWeather: weather).environmentObject(engine).environmentObject(engine.store))
         host = UIHostingController(rootView: root)
         // 場面 (scene) に属さない窓は iOS 26 では何も描かれない。アプリが持っている場面の上に、別の窓を重ねる
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: .zero)
         window.frame = CGRect(x: 0, y: 0, width: width, height: height)
         window.windowLevel = .alert + 1
+        window.overrideUserInterfaceStyle = style
         window.rootViewController = host
         if let t = textSize { host.traitOverrides.preferredContentSizeCategory = t }
         window.makeKeyAndVisible()
@@ -135,7 +138,7 @@ final class RingingWindowRenderTests: XCTestCase {
         return out
     }
 
-    /// 停止の丸 (アクセント色の塗り) の上端と下端。丸は窓の左から 32〜96pt にあるので、その中の列だけを見る
+    /// 停止の丸 (アクセント色の塗り) の上端と下端。丸は窓の左から 30〜90pt にあるので、その中の列だけを見る
     private func thumb(_ s: Snapshot) -> (top: CGFloat, bottom: CGFloat)? {
         var top: Int?, bottom: Int?
         for y in 0..<s.h {
@@ -162,17 +165,17 @@ final class RingingWindowRenderTests: XCTestCase {
 
     private func measure(_ name: String) throws -> Measure {
         let s = try snapshot(name)
-        // 右寄りの列 (窓の幅 - 100pt)。スヌーズの大ボタン (高さ 80)・チップ (高さ 40)・停止の溝 (高さ 80) だけが横切る
+        // 右寄りの列 (窓の幅 - 100pt)。スヌーズの大ボタン・チップ・停止の溝 だけが横切る
         let m = Measure(blocks: runs(s, xPt: width - 100), thumb: thumb(s))
         note("\(name) window=\(Int(width))x\(Int(window.bounds.height)) :: \(m.description)")
         return m
     }
 
-    /// 停止の丸が丸ごと窓の中にある (高さ 64pt)
+    /// 停止の丸が丸ごと窓の中にある
     private func assertStopInside(_ m: Measure, _ tag: String, file: StaticString = #filePath, line: UInt = #line) throws {
         let h = window.bounds.height
         let t = try XCTUnwrap(m.thumb, "\(tag): 停止の丸が窓の中に描かれていない", file: file, line: line)
-        XCTAssertEqual(t.bottom - t.top, 64, accuracy: 2, "\(tag): 停止の丸が欠けている (\(t.top)..\(t.bottom))", file: file, line: line)
+        XCTAssertEqual(t.bottom - t.top, RingingMetrics.thumbSize, accuracy: 2, "\(tag): 停止の丸が欠けている (\(t.top)..\(t.bottom))", file: file, line: line)
         XCTAssertLessThanOrEqual(t.bottom, h, "\(tag): 停止の丸が窓の下へはみ出した", file: file, line: line)
         XCTAssertGreaterThanOrEqual(t.top, 0, file: file, line: line)
     }
@@ -191,10 +194,10 @@ final class RingingWindowRenderTests: XCTestCase {
     /// 保存した分数の一覧を差し替える (鳴動画面は Store の一覧をそのまま読む)
     private func setSavedPresets(_ minutes: [Int]) { engine.store.mutate { $0.snoozePresets = minutes } }
 
-    /// チップ (高さ 40) の行を横に切り、チップの個数を数える。チップの間は 8pt の背景が見える
+    /// チップ (高さ 40) の行を横に切り、チップの個数を数える。チップの間は 6pt の背景が見える
     private func chipCount(_ name: String) throws -> Int {
         let s = try snapshot(name)
-        // チップが 9 個並んでも列がチップの間 (8pt) に落ちないよう、窓の幅の中を 7pt おきに探す
+        // チップが 9 個並んでも列がチップの間 (6pt) に落ちないよう、窓の幅の中を 7pt おきに探す
         let found = stride(from: 40.0, to: width - 40, by: 7.0).lazy
             .compactMap { runs(s, xPt: CGFloat($0)).first { abs(($0.bottom - $0.top) - 40) < 3 } }.first
         let row = try XCTUnwrap(found, "\(name): チップの行が描かれていない")
@@ -305,5 +308,39 @@ final class RingingWindowRenderTests: XCTestCase {
         show(height: 520, presetsOpen: true, textSize: .accessibilityExtraExtraExtraLarge)
         let m = try measure("axxxl-chips-open-h520")
         try assertStopInside(m, "大文字 チップ開 h=520")
+    }
+
+    /// 板の寸法で描かれている (#347): 輪 240、スヌーズ 64、停止の溝 72
+    func testBoardSizes() throws {
+        width = 390
+        show(height: 844)
+        let s = try snapshot("board-sizes")
+        let sides = runs(s, xPt: 60).map { $0.bottom - $0.top }
+        XCTAssertTrue(sides.contains { abs($0 - RingingMetrics.snoozeHeight) < 2 }, "\(sides)")
+        XCTAssertTrue(sides.contains { abs($0 - RingingMetrics.trackHeight) < 2 }, "\(sides)")
+        let center = runs(s, xPt: width / 2 - 118)
+        XCTAssertTrue(center.contains { $0.bottom < 500 }, "外の輪の左端が、窓の中央から 118pt の列に無い")
+        XCTAssertEqual(s.pixel(2, s.h / 2).b, 0x11, accuracy: 3)
+    }
+
+    /// 証跡の絵 (#347)。明るい設定の端末でも暗いまま出る
+    func testBoardShots() throws {
+        width = 390
+        let clear = WeatherService.NowForecast(current: .init(weatherCode: 0, temperature: 18, isDay: true), hourly: [])
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            show(height: 844, style: style)
+            let s = try snapshot("ring-closed-\(suffix)")
+            XCTAssertLessThan(s.pixel(2, s.h / 2).r, 40, suffix)
+            show(height: 844, presetsOpen: true, style: style)
+            _ = try snapshot("ring-open-\(suffix)")
+            show(height: 844, weather: clear, style: style)
+            _ = try snapshot("ring-weather-\(suffix)")
+        }
+        width = 320
+        show(height: 568, presetsOpen: true)
+        _ = try snapshot("ring-small")
+        width = 390
+        show(height: 844, textSize: .accessibilityExtraExtraExtraLarge)
+        _ = try snapshot("ring-large-text")
     }
 }

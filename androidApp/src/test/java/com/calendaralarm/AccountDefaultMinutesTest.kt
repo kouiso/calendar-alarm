@@ -18,6 +18,7 @@ import com.calendaralarm.data.db.AppDatabase
 import com.calendaralarm.data.db.Migration5To6
 import com.calendaralarm.data.settingsDataStore
 import com.calendaralarm.engine.AlarmScheduler
+import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.shared.model.AccountSetting
 import com.calendaralarm.shared.model.AlarmState
 import kotlinx.coroutines.CoroutineScope
@@ -144,6 +145,19 @@ class AccountDefaultMinutesTest {
         settings.setAccountSetting("work@example.com", AccountSetting(minutesBefore = 30))
         repository.resync("account 30")
         assertEquals(setOf(30), pendingOffsets())
+    }
+
+    @Test
+    fun `全体の既定が鳴らさないなら、カレンダーの終日の時刻を変えても鳴らないまま`() = runBlocking {
+        settings.setDefaultStartAction(EventAction.MUTE)
+        settings.setDefaultReminderAction(EventAction.NOTIFY)
+        repository.resync("mute by default")
+        assertEquals(emptySet<Int>(), pendingOffsets())
+
+        repository.setCalendarPref("1", enabled = true, minutesBefore = null, allDayMinutes = 480)
+        assertEquals(emptySet<Int>(), pendingOffsets())
+        val saved = db.calendarPrefs().all().single()
+        assertEquals(listOf("MUTE", "NOTIFY"), listOf(saved.startAction, saved.reminderAction))
     }
 
     @Test

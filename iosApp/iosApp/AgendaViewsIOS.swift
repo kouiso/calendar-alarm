@@ -35,9 +35,7 @@ struct MonthGridView: View {
     var firstWeekday: Int = WeekDisplay.defaultFirstWeekday
 
     private var cal: Calendar { Calendar.current }
-    private static let df: DateFormatter = {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f
-    }()
+    private static let df = DateText.fixed("yyyy-MM-dd")
 
     var body: some View {
         let first = cal.date(from: cal.dateComponents([.year, .month], from: month))!
@@ -127,8 +125,8 @@ struct MonthGridView: View {
 }
 
 private extension DisplayEvent {
-    var startDate: Date { Date(timeIntervalSince1970: TimeInterval(event.startMillis) / 1000) }
-    var endDate: Date { Date(timeIntervalSince1970: TimeInterval(event.endMillis) / 1000) }
+    var startDate: Date { Date(timeIntervalSince1970: TimeInterval(event.displayStartMillis) / 1000) }
+    var endDate: Date { Date(timeIntervalSince1970: TimeInterval(event.displayEndMillis) / 1000) }
 }
 
 // MARK: - 3日表示
@@ -140,9 +138,7 @@ struct ThreeDayColumnsView: View {
     let onSelect: (DisplayEvent) -> Void
 
     private var cal: Calendar { Calendar.current }
-    private static let df: DateFormatter = {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f
-    }()
+    private static let df = DateText.fixed("yyyy-MM-dd")
 
     var body: some View {
         let byDay = Dictionary(grouping: events) { Self.df.string(from: $0.startDate) }

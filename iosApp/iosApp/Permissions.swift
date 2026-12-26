@@ -166,45 +166,64 @@ struct PermissionsView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        List {
-            Section {
-                Button {
-                    Task { await center.requestAll(engine) }
-                } label: {
-                    Text(PermissionPlan.allGranted(center.states) ? "すべて許可済み" : "全部許可する")
-                        .font(NightTheme.font(16, weight: .semibold))
-                        .frame(maxWidth: .infinity).padding(.vertical, 6)
-                }
-                .disabled(PermissionPlan.allGranted(center.states))
-            }
-            Section {
-                ForEach(AppPermission.allCases) { p in
-                    Toggle(isOn: Binding(
-                        get: { center.states[p] == .granted },
-                        set: { on in
-                            Task {
-                                if on { await center.request(p, engine) } else { center.openSettingsApp() }
-                            }
-                        },
-                    )) {
-                        HStack(spacing: 12) {
-                            Image(systemName: p.icon).frame(width: 24).foregroundStyle(NightTheme.indigo)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(LocalizedStringKey(p.label)).font(NightTheme.font(15, weight: .medium))
-                                Text(p.detail).font(NightTheme.font(12)).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId), showsLabel: true))
-                }
-            } footer: {
-                Text("オフにする時は iPhone の設定が開きます。")
+        PermissionsList(states: center.states, palette: AppPalette.byId(store.state.themeId)) {
+            Task { await center.requestAll(engine) }
+        } onToggle: { p, on in
+            Task {
+                if on { await center.request(p, engine) } else { center.openSettingsApp() }
             }
         }
         .navigationTitle("権限")
+        .navigationBarTitleDisplayMode(.inline)
         .task { await center.refresh(engine) }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await center.refresh(engine) } }
         }
+        .hidesNightTabBar()
+    }
+}
+
+/// 権限の画面の中身 (板 d68/perm.dc.html、#349)。状態を受け取って描くだけ
+struct PermissionsList: View {
+    let states: [AppPermission: PermissionState]
+    let palette: AppPalette
+    let onRequestAll: () -> Void
+    let onToggle: (AppPermission, Bool) -> Void
+
+    var body: some View {
+        let allGranted = PermissionPlan.allGranted(states)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Button(action: onRequestAll) { Text(allGranted ? "すべて許可済み" : "全部許可する") }
+                    .buttonStyle(NightButtonStyle(palette: palette))
+                    .disabled(allGranted)
+                    .opacity(allGranted ? 0.45 : 1)
+                NightListCard {
+                    ForEach(AppPermission.allCases) { p in
+                        if p != AppPermission.allCases.first { NightTheme.divider.frame(height: 1) }
+                        row(p)
+                    }
+                }
+                Text("オフにする時は iPhone の設定が開きます。")
+                    .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
+                    .padding(.horizontal, 6)
+            }
+            .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 16)
+        }
+        .background(NightTheme.nightBg.ignoresSafeArea())
+    }
+
+    private func row(_ p: AppPermission) -> some View {
+        Toggle(isOn: Binding(get: { states[p] == .granted }, set: { onToggle(p, $0) })) {
+            HStack(spacing: 12) {
+                Image(systemName: p.icon).font(.system(size: 20)).frame(width: 22).foregroundStyle(NightTheme.muted)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(LocalizedStringKey(p.label)).font(NightTheme.font(15, weight: .medium)).foregroundStyle(NightTheme.onNight)
+                    Text(p.detail).font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
+                }
+            }
+        }
+        .toggleStyle(NightToggleStyle(palette: palette, showsLabel: true))
+        .padding(.vertical, 10)
     }
 }

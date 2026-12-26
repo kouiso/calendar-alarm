@@ -260,6 +260,60 @@ struct CalendarEventDTO: Codable, Identifiable, Hashable {
     var instanceKey: String { "\(calendarId):\(id):\(startMillis)" }
 }
 
+/// 終日の予定の時刻の読み替え (#276)。shared の約束は「その日付の UTC 0時」、EventKit と画面は端末の現地の時刻
+enum AllDay {
+    private static let dayMillis: Int64 = 86_400_000
+
+    private static func gregorian(_ zone: TimeZone) -> Calendar {
+        // WHY: 端末の暦が和暦だと、年が元号の年になる
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar
+    }
+
+    /// millis を from で読んだ年月日の、to での 0:00
+    private static func midnight(_ millis: Int64, from: TimeZone, to: TimeZone) -> Int64 {
+        let day = gregorian(from).dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000))
+        guard let date = gregorian(to).date(from: day) else { return millis }
+        return Int64(date.timeIntervalSince1970 * 1000)
+    }
+
+    /// EventKit の開始を約束の形にする。もう UTC の0時ちょうどなら変えない
+    static func contractStart(fromEventKit millis: Int64, zone: TimeZone) -> Int64 {
+        millis % dayMillis == 0 ? millis : midnight(millis, from: zone, to: .gmt)
+    }
+
+    /// EventKit の終わりを、最後の日の次の日の UTC 0時にする。「最後の日の 23:59:59」と「次の日の0時」のどちらでも同じ結果になる
+    static func contractEnd(fromEventKit millis: Int64, contractStart: Int64, zone: TimeZone) -> Int64 {
+        var end = millis
+        if millis % dayMillis != 0 {
+            end = midnight(millis, from: zone, to: .gmt)
+            if localMidnight(ofContract: end, zone: zone) != millis { end += dayMillis }
+        }
+        return max(end, contractStart + dayMillis)
+    }
+
+    /// 約束の形の時刻を、同じ年月日の端末の現地0時にする
+    static func localMidnight(ofContract millis: Int64, zone: TimeZone) -> Int64 {
+        midnight(millis, from: .gmt, to: zone)
+    }
+}
+
+extension CalendarEventDTO {
+    /// 画面で日付に分ける時の開始。終日は現地0時
+    var displayStartMillis: Int64 { allDay ? AllDay.localMidnight(ofContract: startMillis, zone: .current) : startMillis }
+    /// 画面で使う終わり。終日は最後の日の次の日の現地0時
+    var displayEndMillis: Int64 { allDay ? AllDay.localMidnight(ofContract: endMillis, zone: .current) : endMillis }
+
+    /// 開始が現地0時だった頃 (#276 より前) の instanceKey。今のキーと同じになる時は nil
+    func legacyInstanceKey(zone: TimeZone = .current) -> String? {
+        guard allDay else { return nil }
+        var old = self
+        old.startMillis = AllDay.localMidnight(ofContract: startMillis, zone: zone)
+        return old.instanceKey == instanceKey ? nil : old.instanceKey
+    }
+}
+
 struct AlarmRuleDTO: Codable, Hashable {
     var enabled: Bool = true
     var minutesBefore: Int = 0
@@ -576,6 +630,8 @@ struct DisplayEvent: Identifiable, Hashable {
     var restoreSilenced: Bool = false
     /// この予定が鳴る時刻と出どころ (#482)。予約の展開と同じ規則で shared が並べる。鳴らない予定は空
     var ringTimes: [RingTimeDTO] = []
+    /// 鳴らない理由 (#315)。鳴る行は nil で、muted と必ず一致する
+    var silenceReason: SilenceReason? = nil
 
     /// 行のスイッチを押せなくする (Android の `AgendaItem.switchLocked` と同じ規則)。
     /// ON で戻る先が鳴らない時だけ押せなくする。ON で通知に戻る行は、今 OFF でも入れられるように残す
@@ -781,6 +837,62 @@ func resolvedActionsMuted(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: Ev
         action == EventAction.mute.rawValue || (muteAll && action == EventAction.alarm.rawValue)
     }
     return silenced(actions.start) && (actions.reminder.map(silenced) ?? true)
+}
+
+/// 予定一覧の鳴らない行の理由 (#315)。名前と強さの順は shared の SilenceReason と同じ
+enum SilenceReason: String, CaseIterable, Hashable {
+    case calendarOff = "CALENDAR_OFF"
+    case accountOff = "ACCOUNT_OFF"
+    case allDayOff = "ALL_DAY_OFF"
+    case eventOff = "EVENT_OFF"
+    case invite = "INVITE"
+    case eventType = "EVENT_TYPE"
+    case freeTime = "FREE_TIME"
+    case titleCode = "TITLE_CODE"
+    case calendarActionOff = "CALENDAR_ACTION_OFF"
+    case muteAll = "MUTE_ALL"
+
+    /// 行の下の段に出す文。nil の種類は行に出さない
+    var line: String? {
+        switch self {
+        case .calendarOff: return String(localized: "カレンダーが鳴らさない設定")
+        case .accountOff: return String(localized: "アカウントが鳴らさない設定")
+        case .allDayOff: return String(localized: "終日の予定は鳴らさない設定")
+        case .eventOff: return String(localized: "この予定は鳴らさない")
+        case .invite: return String(localized: "招待の返事で対象外")
+        case .eventType: return String(localized: "予定の種類で対象外")
+        case .freeTime: return String(localized: "「予定なし」の予定は対象外")
+        case .titleCode: return String(localized: "タイトルコードで鳴らさない")
+        case .calendarActionOff: return String(localized: "カレンダーの鳴らし方が「鳴らさない」")
+        // WHY: 画面の上の帯が同じ事を知らせる (#315 の持ち主の決定。Android の silenceReasonLine と同じ)
+        case .muteAll: return nil
+        }
+    }
+}
+
+/// shared `AlarmExpander.silenceReason` と同じ手順。鳴るなら nil
+func silenceReason(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?, _ codes: TitleCodeSettings,
+                   invite: InviteFilter, types: EventTypeFilter, importReminders: Bool, muteAll: Bool,
+                   accountOff: Bool, follow: Bool = false) -> SilenceReason? {
+    if !rule.enabled { return .calendarOff }
+    if accountOff { return .accountOff }
+    if ev.allDay && rule.allDayMinutes < 0 { return .allDayOff }
+    if ov?.action == EventAction.mute.rawValue { return .eventOff }
+    if !passesEventFilters(ev, ov, invite, types) {
+        if !invite.allows(ev.inviteStatus) { return .invite }
+        var free = types
+        free.free = true
+        return free.allows(ev) ? .freeTime : .eventType
+    }
+    func silent(_ codes: TitleCodeSettings, muteAll: Bool) -> Bool {
+        resolvedActionsMuted(ev, rule, ov, codes, importReminders: importReminders, muteAll: muteAll, follow: follow)
+    }
+    if !silent(codes, muteAll: muteAll) { return nil }
+    if !silent(codes, muteAll: false) { return .muteAll }
+    // NOTE: 「鳴らす」の言葉は残す。消すと、鳴る側に上げた予定がカレンダーの既定へ戻り、理由を取り違える
+    var withoutNever = codes
+    withoutNever.neverCodes = []
+    return silent(withoutNever, muteAll: false) ? .calendarActionOff : .titleCode
 }
 
 /// 予定ごとの指定を外した時に、何も鳴らないか (shared `AlarmExpander.silencedWithoutOverride` と同じ)。

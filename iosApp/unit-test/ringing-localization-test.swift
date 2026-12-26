@@ -16,13 +16,31 @@ private func translated(_ key: String, language: String) throws -> String {
 
 /// 鳴動画面の文言が英語でも出ること
 final class RingingLocalizationTests: XCTestCase {
+    /// アラームの一覧の繰り返しの言葉 (#405)
+    @MainActor
+    func testRepeatLabelSaysWeekly() {
+        func label(_ days: Set<String>, _ mode: String = "WEEKLY") -> String {
+            AlarmsView.repeatLabel(StandaloneAlarmDTO(hour: 7, minute: 0, daysOfWeek: days, repeatMode: mode))
+        }
+        XCTAssertEqual(label(["MONDAY", "WEDNESDAY"]), "Weekly Mon Wed")
+        XCTAssertEqual(label([]), "Once")
+        XCTAssertEqual(label(["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]), "Every day")
+    }
+
+    func testDisplayTitleKeepsUserTitle() {
+        XCTAssertEqual(SharedDomain.displayTitle("会議", kind: "EVENT"), "会議")
+        XCTAssertEqual(SharedDomain.displayTitle(" ", kind: "EVENT"), "(No title)")
+    }
+
     func testSnoozePickerLabelsHaveEnglish() throws {
-        XCTAssertEqual(try english("スヌーズ時間を選ぶ ▾"), "Choose snooze time ▾")
-        XCTAssertEqual(try english("スヌーズ時間を選ぶ ▴"), "Choose snooze time ▴")
+        XCTAssertEqual(try english("スヌーズ時間を選ぶ"), "Choose snooze time")
     }
 
     func testSlideToStopLabelHasEnglish() throws {
-        XCTAssertEqual(try english("スライドして停止 ›"), "Slide to stop ›")
+        XCTAssertEqual(try english("スライドして停止"), "Slide to stop")
+        XCTAssertEqual(try english("まもなく開始"), "Starting soon")
+        XCTAssertEqual(String(localized: "\(1)分後に開始"), "Starts in 1 minute")
+        XCTAssertEqual(String(localized: "\(5)分後に開始"), "Starts in 5 minutes")
     }
 
     /// 数を入れる文言は、訳の表では %lld のまま持つ。差し込んだ後の形で確かめる

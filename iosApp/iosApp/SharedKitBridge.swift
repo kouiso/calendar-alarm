@@ -44,6 +44,13 @@ enum SharedDomain {
         return Bridge.decode(CarryResult.self, out)
     }
 
+    /// 診断の記録の共有の文字 (#287)。shared は失敗の時に空文字を返すので nil になる
+    static func diagnosticReport(_ input: DiagnosticReportInput) -> String? {
+        guard let json = Bridge.encode(input) else { return nil }
+        let out = SharedBridge.shared.diagnosticReport(requestJson: json)
+        return out.isEmpty ? nil : out
+    }
+
     static func weatherDescription(_ code: Int) -> String {
         let kind = WeatherApi.companion.kindOf(code: Int32(code))
         return NSLocalizedString("weather-\(kind.name)", comment: "天気の種類の名前")
@@ -88,6 +95,14 @@ enum StopConfirmRuleBridge {
     /// 開始までの残りの分数 (切り上げ)。0 はもう始まっている
     static func minutesUntilStart(_ eventStartMillis: Int64, nowMillis: Int64) -> Int {
         Int(StopConfirmRule.shared.minutesUntilStart(eventStartMillis: eventStartMillis, nowMillis: nowMillis))
+    }
+}
+
+/// 設定の見本の時刻。SharedKit の型はこのファイルの外に出さない
+enum SettingsPreviewBridge {
+    /// 日をまたぐ時は前の日の時刻
+    static func ringMinute(_ eventMinuteOfDay: Int, minutesBefore: Int) -> Int {
+        Int(SettingsPreview.shared.ringMinute(eventMinuteOfDay: Int32(clamping: eventMinuteOfDay), minutesBefore: Int32(clamping: minutesBefore)))
     }
 }
 

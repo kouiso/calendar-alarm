@@ -3,6 +3,16 @@ import XCTest
 
 /// 画面の日付と時刻が端末の地域と12/24時間の設定に従う事 (#294)
 final class DateTextTests: XCTestCase {
+    /// 端末の暦が和暦でも、保存する日付は西暦のまま (#240)
+    func testFixedDatesIgnoreTheDeviceCalendar() throws {
+        let f = DateText.fixed("yyyy-MM-dd'T'HH:mm", timeZone: .gmt)
+        XCTAssertEqual(f.calendar.identifier, .gregorian)
+        XCTAssertEqual(f.locale.identifier, "en_US_POSIX")
+        let date = try XCTUnwrap(f.date(from: "2026-12-26T18:05"))
+        XCTAssertEqual(date.timeIntervalSince1970, 1_798_308_300)
+        XCTAssertEqual(f.string(from: date), "2026-12-26T18:05")
+    }
+
     private let japan = Locale(identifier: "ja_JP")
     private let us = Locale(identifier: "en_US")
     private let uk = Locale(identifier: "en_GB")
@@ -67,14 +77,39 @@ final class DateTextTests: XCTestCase {
         XCTAssertEqual(clock(530, us), "8:50 AM")
     }
 
-    /// 0:00〜0:00 の予定は、12時間表記の端末でも「終日」と出す
-    func testMidnightToMidnightIsAllDay() {
-        let start = Int64(Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_794_787_500)).timeIntervalSince1970 * 1000)
-        func event(from: Int64, to: Int64) -> CalendarEventDTO {
-            CalendarEventDTO(id: "e", calendarId: "c", title: "会議", startMillis: from, endMillis: to, allDay: false)
+    private func label(_ from: String, _ to: String, allDay: Bool = false, _ locale: Locale) throws -> (start: String, end: String?) {
+        let f = DateText.fixed("yyyy-MM-dd HH:mm", timeZone: tokyo)
+        let millis = try [from, to].map { Int64(try XCTUnwrap(f.date(from: "2026-10-\($0)")).timeIntervalSince1970 * 1000) }
+        let event = CalendarEventDTO(id: "e", calendarId: "c", title: "会議", startMillis: millis[0], endMillis: millis[1], allDay: allDay)
+        let label = EventRow.timeLabel(event, locale: locale, timeZone: tokyo)
+        return (label.start, label.end?.replacingOccurrences(of: "\u{00a0}", with: " "))
+    }
+
+    /// 予定の行は、開始の下に終了も出す (#405)
+    func testEventRowShowsStartAndEnd() throws {
+        for (from, to, start, end) in [
+            ("27 09:00", "27 10:00", "9:00", "~10:00"), ("27 07:05", "27 07:30", "7:05", "~7:30"),
+            ("27 09:00", "28 07:59", "9:00", "~7:59"), ("27 23:00", "28 01:00", "23:00", "~1:00"),
+        ] {
+            let shown = try label(from, to, japan)
+            XCTAssertEqual(shown.start, start)
+            XCTAssertEqual(shown.end, end)
         }
+        XCTAssertEqual(try label("27 09:00", "27 10:00", us).end, "~10:00 AM")
+    }
+
+    /// 終日と、23時間以上か長さ 0 の予定は、12時間表記の端末でも「終日」とだけ出す
+    func testEventRowShowsAllDayWithoutEnd() throws {
         let allDay = String(localized: "終日", bundle: Bundle(for: Engine.self))
-        XCTAssertEqual(EventRow.timeStr(event(from: start, to: start + 86_400_000)), allDay)
-        XCTAssertNotEqual(EventRow.timeStr(event(from: start, to: start + 3_600_000)), allDay)
+        for (from, to, flag) in [
+            ("27 00:00", "28 00:00", false), ("27 09:00", "28 09:00", false), ("27 09:00", "28 08:00", false),
+            ("27 13:30", "27 13:30", false), ("27 09:00", "27 10:00", true),
+        ] {
+            for locale in [japan, us] {
+                let shown = try label(from, to, allDay: flag, locale)
+                XCTAssertEqual(shown.start, allDay, from)
+                XCTAssertNil(shown.end, from)
+            }
+        }
     }
 }

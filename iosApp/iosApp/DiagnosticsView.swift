@@ -291,12 +291,22 @@ struct DiagnosticsView: View {
     @State private var items: [DiagnosisItem] = []
     /// nil = まだ押していない、true = 予約できた、false = 予約できなかった
     @State private var testScheduled: Bool? = nil
+    @State private var showShare = false
 
     var body: some View {
         List {
             Section {
                 ForEach(items) { item in
                     row(item)
+                }
+            }
+            // NOTE: 元は予定の画面の帯の件数と同じ鳴動の記録。件数で消える監査ログからは取らない (#404)
+            let missed = RingHistory.recentMissed(store.state.ringHistory, nowMillis: Engine.nowMillis)
+            if !missed.isEmpty {
+                Section {
+                    NavigationLink { MissedAlarmsView(records: missed) } label: {
+                        Text("鳴らせなかったアラームを見る").font(NightTheme.font(14, weight: .medium))
+                    }
                 }
             }
             Section {
@@ -316,7 +326,15 @@ struct DiagnosticsView: View {
                 case nil: Text("実際に鳴らして、予約から鳴動までを確かめます。")
                 }
             }
+            Section {
+                Button { showShare = true } label: {
+                    Label("記録を共有", systemImage: "square.and.arrow.up")
+                }
+            } footer: {
+                Text("鳴動の記録と端末の状態を文字にまとめて送れます。予定の題は伏せます。サーバーには送りません")
+            }
         }
+        .sheet(isPresented: $showShare) { DiagnosticShareSheet(report: SharedDomain.diagnosticReport(shareInput)) }
         .navigationTitle("鳴らない時の診断")
         .task { await reload() }
         // 開いている間に鳴った・予約が変わった時も、項目を作り直す
@@ -325,6 +343,16 @@ struct DiagnosticsView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await reload() } }
         }
+    }
+
+    private var shareInput: DiagnosticReportInput {
+        let now = Engine.nowMillis
+        let missing = PermissionPlan.missingForRinging(center.states,
+                                                       notifyDeliveryAhead: store.displayEvents(nowMillis: now).contains { $0.notifies },
+                                                       alarmMirrorsNotify: !engine.usesRealAlarms)
+        let status = RingStatusSummary(missingPermissions: missing, recentMissed: store.recentMissedCount(nowMillis: now),
+                                       hasNextAlarm: store.state.nextBooked(after: now) != nil, allMuted: store.state.muteAll)
+        return DiagnosticShare.collect(state: store.state, items: items, ringStatus: status, usesRealAlarms: engine.usesRealAlarms, nowMillis: now)
     }
 
     private func row(_ item: DiagnosisItem) -> some View {
