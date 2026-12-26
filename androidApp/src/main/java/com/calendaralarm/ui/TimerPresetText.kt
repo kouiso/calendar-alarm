@@ -2,7 +2,7 @@ package com.calendaralarm.ui
 
 import android.content.res.Resources
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import com.calendaralarm.R
 
 /** タイマーのプリセットの長さ。「5分」「1分30秒」「45秒」 */
@@ -17,4 +17,4 @@ internal fun timerDurationLabel(res: Resources, seconds: Int): String {
 }
 
 @Composable
-internal fun timerDurationLabel(seconds: Int): String = timerDurationLabel(LocalContext.current.resources, seconds)
+internal fun timerDurationLabel(seconds: Int): String = timerDurationLabel(LocalResources.current, seconds)

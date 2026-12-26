@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -49,6 +50,7 @@ fun ExtractedEventDialog(
     note: String? = null,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
 
     var title by remember { mutableStateOf(event.title) }
@@ -71,7 +73,7 @@ fun ExtractedEventDialog(
     // カレンダー書き込み権限は確定時のみ要求する (読み取りとは別権限)
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { granted -> if (granted) insert() else error = context.getString(R.string.extracted_no_write_permission) }
+    ) { granted -> if (granted) insert() else error = resources.getString(R.string.extracted_no_write_permission) }
 
     AlertDialog(
         onDismissRequest = onDismiss,

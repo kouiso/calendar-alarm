@@ -2,7 +2,7 @@ package com.calendaralarm.engine
 
 import android.content.res.Resources
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import com.calendaralarm.R
 import com.calendaralarm.data.db.ScheduledInstanceEntity
 import com.calendaralarm.shared.logic.DefaultTitle
@@ -25,12 +25,12 @@ internal fun alarmTitle(res: Resources, row: ScheduledInstanceEntity): String =
 
 @Composable
 internal fun alarmTitle(title: String?, kind: AlarmKind): String =
-    alarmTitle(LocalContext.current.resources, title, kind)
+    alarmTitle(LocalResources.current, title, kind)
 
 @Composable
 internal fun alarmTitle(instance: AlarmInstance): String =
-    alarmTitle(LocalContext.current.resources, instance)
+    alarmTitle(LocalResources.current, instance)
 
 @Composable
 internal fun alarmTitle(row: ScheduledInstanceEntity): String =
-    alarmTitle(LocalContext.current.resources, row)
+    alarmTitle(LocalResources.current, row)
