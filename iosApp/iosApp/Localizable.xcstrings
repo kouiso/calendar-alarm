@@ -3579,6 +3579,26 @@
           }
         }
       }
+    },
+    "10月28日 (水) 終日「出張」なら": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For an all-day “Business trip” on Wed, Oct 28"
+          }
+        }
+      }
+    },
+    "10月28日 %@ に鳴る": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings at %@ on Oct 28"
+          }
+        }
+      }
     }
   }
 }

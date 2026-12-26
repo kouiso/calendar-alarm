@@ -55,4 +55,11 @@ final class TimerChoicesTests: XCTestCase {
         XCTAssertTrue(ExtraReminderInput.isDuplicate(20, existing: [20, 60]))
         XCTAssertFalse(ExtraReminderInput.isDuplicate(0, existing: [0]))
     }
+
+    /// 終日の見本は、時刻の所だけに色が付く (#410)
+    func testAllDayPreviewHighlightsOnlyTheTime() {
+        let text = AllDayPreview.result(time: "9:00", color: .red)
+        let colored = text.runs.filter { $0.foregroundColor != nil }.map { String(text[$0.range].characters) }
+        XCTAssertEqual(colored, ["9:00"])
+    }
 }

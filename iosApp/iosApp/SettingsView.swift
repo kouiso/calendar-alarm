@@ -762,6 +762,8 @@ struct SettingsView: View {
                             } label: { m in
                                 m < 0 ? EventAction.mute.label : LocalizedStringKey(DateText.clock(minuteOfDay: m))
                             }
+                            AllDayPreview(allDayMinutes: rule.allDayMinutes, palette: AppPalette.byId(store.state.themeId))
+                                .padding(.top, 2)
                         }
                     }
                     // 予定の開始 / 「○分前」の通知それぞれのアクション (Android と同じ3択)。
@@ -1236,6 +1238,35 @@ struct PreviewLine: View {
         }
         .font(NightTheme.font(12))
         .padding(.leading, 34)
+    }
+}
+
+/// 終日の予定がいつ鳴るかの見本 (板 p144.dc.html 列1 の .prev、#410)。鳴らさない時は何も出さない
+struct AllDayPreview: View {
+    let allDayMinutes: Int
+    let palette: AppPalette
+
+    var body: some View {
+        if allDayMinutes >= 0 {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("10月28日 (水) 終日「出張」なら").font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
+                Text(Self.result(time: PreviewClock.clock(allDayMinutes), color: palette.accent))
+                    .font(NightTheme.font(14, weight: .medium)).foregroundStyle(NightTheme.onNight)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 12).padding(.horizontal, 14)
+            .background(NightTheme.raised, in: RoundedRectangle(cornerRadius: 16))
+        }
+    }
+
+    /// 時刻の所だけを、数字の書体とテーマ色にする
+    static func result(time: String, color: Color, bundle: Bundle = .main) -> AttributedString {
+        var text = AttributedString(String(localized: "10月28日 \(time) に鳴る", bundle: bundle))
+        if let range = text.range(of: time) {
+            text[range].font = NightTheme.numFont(17, weight: .medium)
+            text[range].foregroundColor = color
+        }
+        return text
     }
 }
 

@@ -276,6 +276,8 @@
     <string name="settings_calendar_resync_done">Imported again (%1$s)</string>
     <string name="settings_calendar_resyncing">Importing…</string>
     <string name="settings_calendar_row_all_day">All day: %1$s</string>
+    <string name="settings_allday_preview_event">For an all-day “Business trip” on Wed, Oct 28</string>
+    <string name="settings_allday_preview_result">Rings at %1$s on Oct 28</string>
     <string name="settings_default_minutes_label">Default (%1$s)</string>
     <string name="settings_event_type_absence">Out of office</string>
     <string name="settings_event_type_birthday">Birthday</string>

@@ -1028,6 +1028,7 @@ internal fun CalendarRow(
                         )
                     }
                 }
+                AllDayPreview(allDay, Modifier.padding(top = 8.dp))
                 // 開始時 / リマインダーそれぞれの既定アクション。見出しは役割が分かる名前にする (#224)
                 FlowRow(Modifier.padding(top = 4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Text(
