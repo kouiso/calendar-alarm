@@ -506,7 +506,7 @@ struct SettingsView: View {
     private func permissionRow(_ p: AppPermission, ok: Bool, needed: Bool) -> some View {
         let state = Text(ok ? "OK" : (needed ? "足りない" : "未許可"))
             .font(NightTheme.font(12, weight: .semibold))
-            .foregroundStyle(ok ? NightTheme.statusOk : (needed ? NightTheme.statusWarn : .secondary))
+            .foregroundStyle(ok ? NightTheme.statusOk : (needed ? NightTheme.statusWarn : NightTheme.muted))
         let stacked = typeSize.isAccessibilitySize
         return HStack {
             Image(systemName: p.icon).frame(width: 22).foregroundStyle(NightTheme.muted)
@@ -538,7 +538,7 @@ struct SettingsView: View {
             hasNextAlarm: store.state.nextBooked(after: now) != nil,
             allMuted: store.state.muteAll)
         let statusColor: Color = missingCount == 0 && status.recentMissed == 0 && !status.allMuted
-            ? (status.hasNextAlarm ? NightTheme.statusOk : .secondary)
+            ? (status.hasNextAlarm ? NightTheme.statusOk : NightTheme.muted)
             : NightTheme.statusWarn
         let recent = RingHistory.newestFirst(store.state.ringHistory, limit: 3)
         return Card {
@@ -856,7 +856,7 @@ struct AlarmSoundView: View {
                 HStack(spacing: 12) {
                     Image(systemName: selected ? "largecircle.fill.circle" : "circle")
                         .font(.system(size: 20))
-                        .foregroundStyle(selected ? NightTheme.indigo : .secondary)
+                        .foregroundStyle(selected ? NightTheme.indigo : NightTheme.muted)
                     Text(name).font(NightTheme.font(15)).foregroundStyle(.primary).lineLimit(1)
                     Spacer(minLength: 0)
                 }
@@ -957,7 +957,7 @@ struct RingLogRow: View {
             switch entry.type {
             case "DISMISS", "DISMISS_OFFAPP": return ("停止（記録）", NightTheme.statusOk, NightTheme.statusOk.opacity(0.14))
             case "MISSED": return ("鳴らず", NightTheme.statusWarn, NightTheme.statusWarnBackground)
-            default: return ("スヌーズ（記録）", .secondary, NightTheme.surfaceVariant)
+            default: return ("スヌーズ（記録）", NightTheme.muted, NightTheme.surfaceVariant)
             }
         }()
         HStack(spacing: 8) {
@@ -1026,7 +1026,7 @@ struct CalendarActionRows: View {
 
     var body: some View {
         ActionRow(icon: "arrow.clockwise", title: status.phase == .running ? "取り込み直しています…" : "今すぐ取り込み直す",
-                  note: note, noteColor: status.phase == .done ? .secondary : NightTheme.statusWarn,
+                  note: note, noteColor: status.phase == .done ? NightTheme.muted : NightTheme.statusWarn,
                   running: status.phase == .running) {
             presses += 1
             onResync()
@@ -1044,7 +1044,7 @@ struct ActionRow: View {
     let icon: String
     let title: LocalizedStringKey
     var note: LocalizedStringKey?
-    var noteColor: Color = .secondary
+    var noteColor: Color = NightTheme.muted
     var running = false
     let action: () -> Void
 
@@ -1134,7 +1134,7 @@ struct Chips<T: Hashable>: View {
                         .font(NightTheme.font(11, weight: .medium))
                         .padding(.horizontal, 9).padding(.vertical, 6)
                         .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
-                        .foregroundStyle(on ? NightTheme.indigo : .secondary)
+                        .foregroundStyle(on ? NightTheme.indigo : NightTheme.muted)
                 }.buttonStyle(.plain)
             }
         }
@@ -1156,7 +1156,7 @@ struct MultiChips<T: Hashable>: View {
                         .font(NightTheme.font(11, weight: .medium))
                         .padding(.horizontal, 9).padding(.vertical, 6)
                         .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
-                        .foregroundStyle(on ? NightTheme.indigo : .secondary)
+                        .foregroundStyle(on ? NightTheme.indigo : NightTheme.muted)
                 }.buttonStyle(.plain)
             }
         }
@@ -1179,7 +1179,7 @@ struct SnoozePresetSection: View {
                         .font(NightTheme.font(11, weight: .medium))
                         .padding(.horizontal, 9).padding(.vertical, 6)
                         .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
-                        .foregroundStyle(on ? NightTheme.indigo : .secondary)
+                        .foregroundStyle(on ? NightTheme.indigo : NightTheme.muted)
                 }
                 .buttonStyle(SnoozeChipStyle())
                 .disabled(!on && !SnoozePresets.canAdd(selected))
