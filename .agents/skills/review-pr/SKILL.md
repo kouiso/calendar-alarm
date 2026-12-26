@@ -994,6 +994,7 @@ This is round N≥2. Every finding you are about to raise gets one of two labels
 | `round-1-miss` | those lines were already present at the earlier head | a miss, not a discovery |
 
 Get the earlier head from the review's `commit_id`, then `git diff <old-head>..<new-head> -- <path>`.
+Phase 5 で貼り直しただけの review の `commit_id` は、全部読んだ head ではないので使わない。その前に出した、差分を全部読んだ review の `commit_id` を使う。
 
 If any finding is `round-1-miss`, do not post the finding set yet. The presence of one miss means the
 first sweep was incomplete, so re-run Phase 2 across **every** changed file × dimension at the current
@@ -1596,7 +1597,7 @@ After all comments / Approve body are posted:
    ones that no longer land on an existing line and re-post them, and report in one line
    `head が <old>→<new> に動いたので <N> 件を貼り直した`. Stop and report only when the new diff no
    longer contains the file at all.
-   貼り直しの review は、Approve の後でも必ず `event: COMMENT` にし、`commit_id` は動いた後の head にする。新しい差分を全部読み直していない head へ `APPROVE` を付けない。
+   貼り直しの review は、Approve の後でも必ず `event: COMMENT` にし、`commit_id` は動いた後の head にする。新しい差分を全部読み直していない head へ `APPROVE` を付けない。この review の `body` には「head が <old>→<new> に動いたので貼り直した」の1行を書く。
 2. **投稿済み整合**: Phase 3c の処理（残置 / 返信 / 旧 pending の取り込みと削除）が済んでいるか、投稿後に取り直して確かめる
 
 Fix any issues immediately（投稿済みコメントは書き換えず、返信で直す。着地しなかった物だけ消して貼り直す）。
