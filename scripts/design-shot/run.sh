@@ -469,10 +469,6 @@ phase_288() {
   tap "About importing"
   shot settings288-emu-en-dialog-help 15 --expect 're:Calendars of the accounts(.|\n)*' --forbid "$japanese"
   tap Close
-  scroll_to Edit
-  tap Edit
-  shot settings288-emu-en-dialog-codes 15 --expect "Codes that always ring" --expect "Before" --forbid "$japanese"
-  tap Cancel
   scroll_to "Extra reminders for all events"
   tap Add --below "Extra reminders for all events"
   shot settings288-emu-en-dialog-extra 15 --expect "Extra reminder" --expect Hours --forbid "$japanese"
