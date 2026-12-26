@@ -49,28 +49,23 @@ final class EventActionLabelTests: XCTestCase {
             .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
     }
 
-    /// 予定の詳細の3択は、標準の文字では横1列に並べた時と同じ大きさのまま (幅 360pt から余白と印を除いて 284pt)
-    func testDetailChipsStayOnOneRowAtStandardText() {
+    /// 標準の文字では切り替えの形で横1列に出す。幅 360pt から左右の余白を除いて 316pt
+    func testDetailSegmentStaysOnOneRowAtStandardText() {
         for language in ["ja", "en"] {
-            let row = HStack(spacing: 8) {
-                ForEach(EventAction.allCases, id: \.self) { a in
-                    Text(a.label).font(NightTheme.font(12, weight: .medium)).padding(.horizontal, 12).padding(.vertical, 7)
-                }
-            }
-            let expected = size(row, language: language, type: .large, width: 284)
-            let actual = size(EventActionChips(current: .alarm) { _ in }, language: language, type: .large, width: 284)
-            XCTAssertEqual(actual.width, expected.width, accuracy: 1, language)
-            XCTAssertEqual(actual.height, expected.height, accuracy: 1, language)
+            let segment = NightSegment(labels: EventAction.allCases.map { Text($0.label) }, selected: .constant(0))
+            let actual = size(segment, language: language, type: .large, width: 316)
+            XCTAssertEqual(actual.width, 316, accuracy: 1, language)
+            XCTAssertEqual(actual.height, 44, accuracy: 1, language)
         }
     }
 
     /// 大きい文字では札ごと次の行へ送り、幅からはみ出さない
     func testDetailChipsWrapAtLargeText() {
         for language in ["ja", "en"] {
-            let chips = EventActionChips(current: .alarm) { _ in }
-            let large = size(chips, language: language, type: .accessibility2, width: 284)
+            let chips = EventActionChips(current: .alarm, palette: .amber) { _ in }
+            let large = size(chips, language: language, type: .accessibility2, width: 316)
             let oneRow = size(chips, language: language, type: .accessibility2, width: 5000)
-            XCTAssertLessThanOrEqual(large.width, 285, language)
+            XCTAssertLessThanOrEqual(large.width, 317, language)
             XCTAssertGreaterThan(large.height, oneRow.height, language)
         }
     }

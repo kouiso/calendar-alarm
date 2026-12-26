@@ -512,6 +512,64 @@ final class ScreenShotTests: XCTestCase {
         try await shoot("agenda-days-large-text", AgendaView().dynamicTypeSize(.accessibility2), width: 320, height: 1300)
     }
 
+    /// 板の予定の列 (#339)。切り替えの先は AgendaView の中の状態なので、月・3日・時間軸はそれぞれの部品を描く
+    func testAgendaBoardColumns() async throws {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("board-empty-\(suffix)", AgendaView(), width: 360, height: 740, style: style)
+        }
+        engine.store.setCalendars([
+            CalendarSource(id: "work", name: "仕事", accountName: "work@example.com", color: 0xFF8AB4F8),
+            CalendarSource(id: "home", name: "プライベート", accountName: "home@example.com", color: 0xFFF4A3B5),
+        ])
+        func event(_ title: String, _ calendarId: String, day: Int, from: Double, hours: Double, place: String = "") throws -> CalendarEventDTO {
+            let base = try XCTUnwrap(calendar.date(byAdding: .day, value: day, to: today)).addingTimeInterval(from * 3600)
+            let start = Int64(base.timeIntervalSince1970 * 1000)
+            return CalendarEventDTO(id: title, calendarId: calendarId, title: title, location: place,
+                                    startMillis: start, endMillis: start + Int64(hours * 3_600_000), allDay: false)
+        }
+        // NOTE: 終わった予定は一覧に出ないので、流す時刻に左右されないよう明日の予定で並べる
+        let events = try [
+            event("定例ミーティング", "work", day: 1, from: 9, hours: 1, place: "会議室A"),
+            event("歯医者", "home", day: 1, from: 13.5, hours: 0.5),
+            event("ジム", "home", day: 1, from: 18, hours: 1, place: "駅前ジム"),
+            event("出張の準備", "work", day: 2, from: 10, hours: 2, place: "大阪"),
+        ]
+        engine.store.setLastEvents(events, importedAtMillis: Engine.nowMillis)
+        engine.store.replaceOverride(instanceKey: events[2].instanceKey, with: EventOverrideDTO(action: EventAction.mute.rawValue))
+        await engine.resync(reason: "screen shot")
+        let shown = engine.store.displayEvents(nowMillis: Engine.nowMillis)
+        let tomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: today))
+        let color = { (ev: DisplayEvent) in Color(argb: ev.calendarColor) }
+        let detail = try XCTUnwrap(shown.first)
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            func page<V: View>(_ content: V) -> some View {
+                content.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(NightTheme.nightBg)
+            }
+            try await shoot("board-list-\(suffix)", AgendaView(), width: 360, height: 740, style: style)
+            try await shoot("board-month-\(suffix)", page(MonthGridView(
+                month: tomorrow, events: shown, focusDate: .constant(tomorrow), calendarColor: color, onSelect: { _ in })),
+                            width: 360, height: 600, style: style)
+            try await shoot("board-three-day-\(suffix)", page(ThreeDayColumnsView(
+                startDate: today, events: shown, calendarColor: color, onSelect: { _ in })), width: 360, height: 400, style: style)
+            try await shoot("board-timeline-\(suffix)", ScrollViewReader { proxy in
+                ScrollView {
+                    DayTimelineViewIOS(date: tomorrow, events: shown, calendarColor: color, onSelect: { _ in }, pageScroll: proxy).padding(.horizontal, 16)
+                }
+                .background(NightTheme.nightBg)
+            }, width: 360, height: 1200, style: style)
+            try await shoot("board-timeline-now-\(suffix)", ScrollViewReader { proxy in
+                ScrollView {
+                    DayTimelineViewIOS(date: today, events: shown, calendarColor: color, onSelect: { _ in }, pageScroll: proxy).padding(.horizontal, 16)
+                }
+                .background(NightTheme.nightBg)
+            }, width: 360, height: 500, style: style)
+            try await shoot("board-detail-\(suffix)", EventDetailSheet(display: detail, weather: nil, weatherAt: nil)
+                .background(NightTheme.nightSurface), width: 360, height: 600, style: style)
+        }
+    }
+
     func testSettingsThemeMark() async throws {
         for theme in ["default", "indigo"] {
             engine.store.setThemeId(theme)

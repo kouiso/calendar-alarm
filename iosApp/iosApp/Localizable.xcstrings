@@ -238,6 +238,16 @@
         }
       }
     },
+    "3日": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 days"
+          }
+        }
+      }
+    },
     "5分前": {
       "localizations": {
         "en": {
@@ -1024,6 +1034,16 @@
         }
       }
     },
+    "一覧": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List"
+          }
+        }
+      }
+    },
     "両方": {
       "localizations": {
         "en": {
@@ -1100,6 +1120,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reading the event…"
+          }
+        }
+      }
+    },
+    "予定を検索": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search events"
           }
         }
       }
@@ -1704,12 +1734,32 @@
         }
       }
     },
+    "時間軸": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timeline"
+          }
+        }
+      }
+    },
     "曜日": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Weekly"
+          }
+        }
+      }
+    },
+    "月": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Month"
           }
         }
       }
@@ -1830,6 +1880,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Day of month"
+          }
+        }
+      }
+    },
+    "直す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix"
           }
         }
       }
@@ -2041,6 +2101,28 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld permissions are missing. Alarms may not ring"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "許可が%lldつ足りません。鳴らない・止められないことがあります": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld permission is missing. Alarms may not ring or may not stop"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld permissions are missing. Alarms may not ring or may not stop"
                 }
               }
             }

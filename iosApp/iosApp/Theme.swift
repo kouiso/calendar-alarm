@@ -28,7 +28,12 @@ enum NightTheme {
     static let statusWarn = adaptive(dark: 0xFF8A80, light: 0xB3261E)
     static let statusWarnBackground = Color(UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor(red: 1, green: 138 / 255, blue: 128 / 255, alpha: 0.10) : UIColor(Color(hex: 0xFDECEA))
+            ? UIColor(red: 1, green: 138 / 255, blue: 128 / 255, alpha: 0.12) : UIColor(Color(hex: 0xFDECEA))
+    })
+    static let statusOkBackground = Color(UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 111 / 255, green: 214 / 255, blue: 166 / 255, alpha: 0.13)
+            : UIColor(red: 24 / 255, green: 115 / 255, blue: 75 / 255, alpha: 0.10)
     })
     /// 時間軸の今の時刻の線
     static let nowLine = adaptive(dark: 0xFF6B6B, light: 0xD32F2F)
@@ -76,8 +81,18 @@ extension View {
 /// Night UI セグメントコントロール (track r16 / item r12 h40)。
 /// iOS標準Picker(segmented)は見た目が違うためスペック通りに自前実装する。
 struct NightSegment: View {
-    let labels: [String]
+    let labels: [Text]
+    /// どれも選ばない時は -1
     @Binding var selected: Int
+
+    init(labels: [Text], selected: Binding<Int>) {
+        self.labels = labels
+        _selected = selected
+    }
+
+    init(labels: [String], selected: Binding<Int>) {
+        self.init(labels: labels.map { Text($0) }, selected: selected)
+    }
 
     var body: some View {
         HStack(spacing: 2) {
@@ -85,7 +100,7 @@ struct NightSegment: View {
                 Button {
                     selected = i
                 } label: {
-                    Text(labels[i])
+                    labels[i]
                         .font(NightTheme.font(14, weight: selected == i ? .semibold : .medium))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -96,8 +111,10 @@ struct NightSegment: View {
                             in: RoundedRectangle(cornerRadius: 12)
                         )
                         .foregroundStyle(selected == i ? NightTheme.onNight : NightTheme.muted)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selected == i ? .isSelected : [])
             }
         }
         .padding(2)

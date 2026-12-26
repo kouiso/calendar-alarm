@@ -138,3 +138,110 @@ struct NightIconRings: View {
             .accessibilityHidden(true)
     }
 }
+
+/// 行の間の線 (板 --div)
+struct NightDivider: View {
+    var body: some View {
+        Rectangle().fill(NightTheme.divider).frame(height: 1).accessibilityHidden(true)
+    }
+}
+
+/// 板 .hero の右上の二重の輪。位置は欄の右上の角から測る
+struct NightHeroRings: View {
+    struct Ring: Equatable {
+        let fromRight: CGFloat
+        let fromTop: CGFloat
+        let radius: CGFloat
+        let opacity: Double
+    }
+
+    static let rings = [
+        Ring(fromRight: 65, fromTop: 41, radius: 73.5, opacity: 1),
+        Ring(fromRight: 65, fromTop: 41, radius: 51.5, opacity: 0.6),
+    ]
+
+    let color: Color
+
+    var body: some View {
+        Canvas { context, size in
+            for ring in Self.rings {
+                let box = CGRect(x: size.width - ring.fromRight - ring.radius, y: ring.fromTop - ring.radius,
+                                 width: ring.radius * 2, height: ring.radius * 2)
+                context.stroke(Path(ellipseIn: box), with: .color(color.opacity(ring.opacity)), lineWidth: 1)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// 板 .hero の面。テーマ色の薄い塗りと輪を、中身の後ろに敷く
+private struct NightHeroSurface: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    let accent: Color
+
+    func body(content: Content) -> some View {
+        let dark = scheme == .dark
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 18).padding(.vertical, 14)
+            .background {
+                ZStack {
+                    accent.opacity(dark ? 0.15 : 0.10)
+                    NightHeroRings(color: accent.opacity(dark ? 0.30 : 0.26))
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 22))
+            }
+    }
+}
+
+extension View {
+    func nightHero(accent: Color) -> some View { modifier(NightHeroSurface(accent: accent)) }
+}
+
+/// 板 .banner.ng: 足りない事・起きた事を知らせる帯。action は押せる言葉で、押す動きは呼び出し側が付ける
+struct NightBanner<Action: View>: View {
+    let message: Text
+    @ViewBuilder let action: Action
+
+    var body: some View {
+        HStack(spacing: 10) {
+            message
+                .font(NightTheme.font(13, weight: .medium))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            action
+                .font(NightTheme.font(13, weight: .semibold))
+                .padding(.horizontal, 10)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .foregroundStyle(NightTheme.statusWarn)
+        .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 8)
+        .frame(minHeight: 56)
+        .background(NightTheme.statusWarnBackground, in: RoundedRectangle(cornerRadius: 16))
+        .contentShape(RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+/// 板 .live: 鳴動の状態の点と1行
+struct RingStatusLine: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let text: String
+    let warns: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle()
+                .fill(warns ? NightTheme.statusWarn : NightTheme.statusOk)
+                .frame(width: 8, height: 8)
+                .background(Circle().fill(warns ? NightTheme.statusWarnBackground : NightTheme.statusOkBackground).padding(-4))
+                .padding(.leading, 4)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(NightTheme.font(12))
+                .foregroundStyle(NightTheme.muted)
+                // 大きい文字で2行に収めると「鳴らないことがあ…」と警告の終わりが切れる
+                .lineLimit(typeSize >= .xxLarge ? nil : 2)
+                .accessibilityLabel("鳴動の状態: \(text)")
+        }
+    }
+}

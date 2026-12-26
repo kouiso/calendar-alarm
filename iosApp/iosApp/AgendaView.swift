@@ -24,79 +24,82 @@ struct AgendaView: View {
         NavigationStack {
             ScrollViewReader { pageScroll in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 16) {
-                        // Night UI: 日付 H1
-                        Text(Self.todayLabel)
-                            .font(NightTheme.font(30, weight: .semibold))
-                            .padding(.top, 6)
-                        // 次のアラーム欄は小さくし、その下に鳴動の状態を1行出す (#51 PR2)
-                        AgendaNextAlarmCard(instance: nextAlarm, accent: accent, statusLine: ringStatus.line,
-                                            showEvent: store.state.showNextEvent)
-                        if ringStatus.showPermissionBanner {
-                            NavigationLink { PermissionsView() } label: {
-                                StatusBanner(message: "許可が\(ringStatus.missingPermissions)つ足りません。鳴らない・止められないことがあります", action: "直す")
+                    VStack(spacing: 0) {
+                        NightPageTitle(title: Text(Self.todayLabel))
+                        LazyVStack(alignment: .leading, spacing: 12) {
+                            // 次のアラーム欄は小さくし、その下に鳴動の状態を1行出す (#51 PR2)
+                            AgendaNextAlarmCard(instance: nextAlarm, accent: accent, status: ringStatus,
+                                                showEvent: store.state.showNextEvent)
+                            if ringStatus.showPermissionBanner {
+                                NavigationLink { PermissionsView() } label: {
+                                    StatusBanner(message: String(localized: "許可が\(ringStatus.missingPermissions)つ足りません。鳴らない・止められないことがあります"),
+                                                 action: String(localized: "直す"))
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
-                        }
-                        if store.state.muteAll {
-                            MuteAllBanner {
-                                store.setMuteAll(false)
+                            if store.state.muteAll {
+                                MuteAllBanner {
+                                    store.setMuteAll(false)
+                                }
+                            }
+                            if ringStatus.showMissedBanner {
+                                // 行き先は原因の見える診断。鳴らせなかった物の一覧は診断の行から開く (#404)
+                                NavigationLink { DiagnosticsView() } label: {
+                                    StatusBanner(message: String(localized: "直近24時間に鳴らせなかったアラームが\(ringStatus.recentMissed)件あります"),
+                                                 action: String(localized: "原因を見る"))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            // ヘッダー天気 (元アプリ: 現在気温+時間別予報)。地点設定がある時だけ。
+                            if let nf = nowForecast {
+                                WeatherHeaderRow(forecast: nf)
+                            }
+                            // Night UI: 4-way セグメント (一覧/3日/月/タイムライン) + 検索/同期
+                            HStack(spacing: 2) {
+                                NightSegment(labels: modes.map { $0.label }, selected: Binding(
+                                    get: { modes.firstIndex(of: viewMode) ?? 0 },
+                                    set: { i in
+                                        viewMode = modes[i]
+                                        if modes[i] != .list { focusDate = Date() }
+                                    }))
+                                Button {
+                                    searchOpen.toggle()
+                                    if !searchOpen { searchText = "" }
+                                } label: {
+                                    Image(systemName: "magnifyingglass")
+                                        .foregroundStyle(searchOpen ? accent : NightTheme.muted)
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .accessibilityLabel("予定を検索")
+                                SyncButton(status: manualSync.status) {
+                                    manualSync.request { await engine.resyncOutcome(reason: "manual") }
+                                }
+                            }
+                            importedLine
+                                .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                .padding(.top, -6)
+                            switch viewMode {
+                            case .list:
+                                ForEach(groupedDays, id: \.0) { day, events in
+                                    DayCard(header: .make(dayKey: day), accent: accent, weekNumber: weekNumber(day), events: events, calendarColor: calColor, onTap: { ev in selected = ev },
+                                            onToggle: { ev, on in toggleRing(ev, on) })
+                                }
+                                if groupedDays.isEmpty { emptyState }
+                            case .month:
+                                MonthGridView(month: focusDate, events: filteredEvents, focusDate: $focusDate, calendarColor: calColor, onSelect: { selected = $0 }, firstWeekday: store.state.firstWeekday)
+                            case .threeDay:
+                                ThreeDayColumnsView(startDate: focusDate, events: filteredEvents, calendarColor: calColor, onSelect: { selected = $0 })
+                            case .timeline:
+                                DayTimelineViewIOS(date: focusDate, events: filteredEvents, calendarColor: calColor, onSelect: { selected = $0 },
+                                                   pageScroll: pageScroll)
                             }
                         }
-                        if ringStatus.showMissedBanner {
-                            // 行き先は原因の見える診断。鳴らせなかった物の一覧は診断の行から開く (#404)
-                            NavigationLink { DiagnosticsView() } label: {
-                                StatusBanner(message: String(localized: "直近24時間に鳴らせなかったアラームが\(ringStatus.recentMissed)件あります"),
-                                             action: String(localized: "原因を見る"))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        // ヘッダー天気 (元アプリ: 現在気温+時間別予報)。地点設定がある時だけ。
-                        if let nf = nowForecast {
-                            WeatherHeaderRow(forecast: nf)
-                        }
-                        // Night UI: 4-way セグメント (一覧/3日/月/タイムライン) + 検索/同期
-                        HStack(spacing: 10) {
-                            NightSegment(labels: modes.map { $0.label }, selected: Binding(
-                                get: { modes.firstIndex(of: viewMode) ?? 0 },
-                                set: { i in
-                                    viewMode = modes[i]
-                                    if modes[i] != .list { focusDate = Date() }
-                                }))
-                            Button {
-                                searchOpen.toggle()
-                                if !searchOpen { searchText = "" }
-                            } label: {
-                                Image(systemName: "magnifyingglass")
-                                    .foregroundStyle(searchOpen ? accent : .secondary)
-                            }
-                            SyncButton(status: manualSync.status) {
-                                manualSync.request { await engine.resyncOutcome(reason: "manual") }
-                            }
-                        }
-                        importedLine
-                            .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                            .padding(.top, -8)
-                        switch viewMode {
-                        case .list:
-                            ForEach(groupedDays, id: \.0) { day, events in
-                                DayCard(header: .make(dayKey: day), accent: accent, weekNumber: weekNumber(day), events: events, calendarColor: calColor, onTap: { ev in selected = ev },
-                                        onToggle: { ev, on in toggleRing(ev, on) })
-                            }
-                            if groupedDays.isEmpty { emptyState }
-                        case .month:
-                            MonthGridView(month: focusDate, events: filteredEvents, focusDate: $focusDate, calendarColor: calColor, onSelect: { selected = $0 }, firstWeekday: store.state.firstWeekday)
-                        case .threeDay:
-                            ThreeDayColumnsView(startDate: focusDate, events: filteredEvents, calendarColor: calColor, onSelect: { selected = $0 })
-                        case .timeline:
-                            DayTimelineViewIOS(date: focusDate, events: filteredEvents, calendarColor: calColor, onSelect: { selected = $0 },
-                                               pageScroll: pageScroll)
-                        }
+                        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 16)
                     }
-                    .padding()
                 }
-                .background(Color(uiColor: .systemGroupedBackground))
+                .background(NightTheme.nightBg)
                 .onReceive(Self.minuteTimer) { clockTick = $0 }
                 .safeAreaInset(edge: .top) {
                     if searchOpen {
@@ -203,20 +206,19 @@ struct AgendaView: View {
 
     private var emptyState: some View {
         VStack(spacing: 12) {
-            Image(systemName: "calendar.badge.checkmark")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
+            NightIconRings(systemImage: "calendar.badge.checkmark", ring: NightTheme.border, icon: NightTheme.muted)
             Text("この先2週間の予定はありません")
                 .font(NightTheme.font(15, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(NightTheme.onNight)
+                .multilineTextAlignment(.center)
             // 予定が無い時の画面 (#51 PR2): 何をすれば鳴るようになるかを1行で
             Text("カレンダーに予定を入れると、ここに並んで前もって鳴ります")
                 .font(NightTheme.font(12))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(NightTheme.muted)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 80)
+        .padding(.horizontal, 28).padding(.top, 60)
     }
 
     private func refreshWeather() async {
@@ -277,15 +279,15 @@ struct AgendaNextAlarmCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let instance: AlarmInstanceDTO?
     let accent: Color
-    let statusLine: String
+    let status: RingStatusSummary
     /// 「メイン画面に次の予定を出す」OFF の時は予定の欄だけ隠し、鳴動の状態の1行は残す (#151)
     var showEvent: Bool = true
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             if showEvent {
                 // 大きい文字では時刻が幅を取り、題が縦に潰れるので、上下に並べる
                 let layout = typeSize >= .xxLarge
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
                 layout {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("次のアラーム")
@@ -294,7 +296,7 @@ struct AgendaNextAlarmCard: View {
                             .foregroundStyle(accent)
                         Text(instance?.title ?? "なし")
                             .font(NightTheme.font(15))
-                            .foregroundStyle(NightTheme.muted)
+                            .foregroundStyle(instance == nil ? NightTheme.muted : NightTheme.onNight)
                             .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -308,34 +310,18 @@ struct AgendaNextAlarmCard: View {
                     }
                 }
             }
-            Text(statusLine)
-                .font(NightTheme.font(12))
-                .foregroundStyle(.secondary)
-                // 大きい文字で2行に収めると「鳴らないことがあ…」と警告の終わりが切れる
-                .lineLimit(typeSize >= .xxLarge ? nil : 2)
-                .accessibilityLabel("鳴動の状態: \(statusLine)")
+            RingStatusLine(text: status.line, warns: status.isWarning)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 18).padding(.vertical, 12)
-        .background(accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 22))
+        .nightHero(accent: accent)
     }
 }
 
 /// 許可が足りない時・鳴らせなかった時のバナー (#51 PR2)
 struct StatusBanner: View {
     let message: String
-    let action: String?
+    let action: String
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            Text(message).font(NightTheme.font(12)).foregroundStyle(.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let action {
-                Text(action).font(NightTheme.font(12, weight: .semibold)).foregroundStyle(NightTheme.indigo)
-            }
-        }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+        NightBanner(message: Text(message)) { Text(action) }
     }
 }
 
@@ -343,21 +329,13 @@ struct StatusBanner: View {
 struct MuteAllBanner: View {
     let onUnmute: () -> Void
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            Text("すべてのアラームをミュート中です").font(NightTheme.font(12)).foregroundStyle(.primary)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        NightBanner(message: Text("すべてのアラームをミュート中です")) {
             Button(action: onUnmute) {
-                // NOTE: 字だけだと押せる所が狭いので、帯の高さいっぱいを押せるようにする
-                Text("解除").font(NightTheme.font(12, weight: .semibold)).foregroundStyle(NightTheme.indigo)
-                    .padding(.vertical, 10).padding(.horizontal, 14)
-                    .contentShape(Rectangle())
+                // NOTE: 帯の余白は押せないので、押せる大きさは字の側に持たせる
+                Text("解除").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
-        .padding(.leading, 14)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
     }
 }
 
@@ -414,6 +392,14 @@ struct RingStatusSummary {
     var shownRecentMissed: Int { max(0, recentMissed) }
     var showPermissionBanner: Bool { shownMissingPermissions > 0 }
     var showMissedBanner: Bool { shownRecentMissed > 0 }
+
+    /// このままでは鳴らないか、鳴らなかった状態 (#403)。点の色を分ける
+    var isWarning: Bool {
+        switch kind {
+        case .missingPermission, .allMuted, .missedRecently: return true
+        case .noAlarm, .ready: return false
+        }
+    }
 
     var line: String {
         switch kind {
@@ -497,7 +483,7 @@ struct DayCard: View {
     var onToggle: ((DisplayEvent, Bool) -> Void)? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text(header.date)
                     .font(NightTheme.numFont(16, weight: .medium))
@@ -516,14 +502,26 @@ struct DayCard: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            .padding(.bottom, 6)
-            VStack(spacing: 0) {
-                ForEach(events) { ev in
-                    EventRow(ev: ev, accent: calendarColor(ev), onToggle: onToggle.map { t in { on in t(ev, on) } })
-                        .onTapGesture { onTap(ev) }
-                }
+            .padding(.horizontal, 6).padding(.top, 4)
+            EventListCard(events: events) { ev in
+                EventRow(ev: ev, accent: calendarColor(ev), onToggle: onToggle.map { t in { on in t(ev, on) } })
+                    .onTapGesture { onTap(ev) }
             }
-            .background(NightTheme.nightSurface, in: RoundedRectangle(cornerRadius: 22))
+        }
+    }
+}
+
+/// 予定の行を1つの面に並べ、行の間に線を引く
+struct EventListCard<Row: View>: View {
+    let events: [DisplayEvent]
+    @ViewBuilder let row: (DisplayEvent) -> Row
+
+    var body: some View {
+        NightListCard {
+            ForEach(events) { ev in
+                if ev.id != events.first?.id { NightDivider() }
+                row(ev)
+            }
         }
     }
 }
@@ -537,7 +535,7 @@ struct EventRow: View {
     var onToggle: ((Bool) -> Void)? = nil
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             if !timeOnTop { timeColumn }
             Circle()
                 .fill(accent)
@@ -561,7 +559,7 @@ struct EventRow: View {
                             Text("\(ev.effectiveMinutes)分前")
                                 .font(NightTheme.font(11))
                                 .foregroundStyle(accent)
-                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .padding(.horizontal, 7).padding(.vertical, 3)
                                 .background(accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
                         }
                         if !place.isEmpty {
@@ -604,8 +602,10 @@ struct EventRow: View {
                         : "\(ev.event.title)で鳴らす")
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
+        .frame(minHeight: 62)
+        // WHY: 余白は見えない所なので、指定しないと行の空いた所を押しても開かない
+        .contentShape(Rectangle())
     }
 
     private var showsLead: Bool { !ev.muted && ev.effectiveMinutes > 0 }
@@ -634,7 +634,7 @@ struct EventRow: View {
         .font(NightTheme.numFont(size, weight: .medium))
         .lineLimit(1)
         .fixedSize()
-        .frame(minWidth: 52, alignment: .leading)
+        .frame(minWidth: 50, alignment: .leading)
     }
 
     /// 終日と、23時間以上か長さ 0 以下の予定は「終日」とだけ出す (#405)。Android の AgendaScreen と同じ決まり

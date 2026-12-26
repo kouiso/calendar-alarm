@@ -86,11 +86,10 @@ struct SyncButton: View {
                 if running {
                     ProgressView()
                 } else {
-                    Image(systemName: "arrow.clockwise").foregroundStyle(.secondary)
+                    Image(systemName: "arrow.clockwise").foregroundStyle(NightTheme.muted)
                 }
             }
-            // NOTE: 幅を 44 にすると、隣の切り替えの札が狭い画面で縮む
-            .frame(width: 32, height: 44)
+            .frame(width: 44, height: 44)
             .contentShape(Rectangle())
         }
         .disabled(running)
