@@ -38,3 +38,15 @@ final class NightTypeTests: XCTestCase {
         }
     }
 }
+
+/// 時間軸の「今」の線に近い目盛りだけを隠す
+final class TimelineCoveredHourTests: XCTestCase {
+    func testHidesTheTickOnlyWhileTheNowLabelTouchesIt() {
+        XCTAssertEqual(DayTimelineViewIOS.coveredHour(nowMinute: 546), 9)
+        XCTAssertEqual(DayTimelineViewIOS.coveredHour(nowMinute: 525), 9)
+        XCTAssertEqual(DayTimelineViewIOS.coveredHour(nowMinute: 3), 0)
+        // 板の 8:42 は 09:00 の目盛りも見せている
+        XCTAssertNil(DayTimelineViewIOS.coveredHour(nowMinute: 522))
+        XCTAssertNil(DayTimelineViewIOS.coveredHour(nowMinute: 1430))
+    }
+}

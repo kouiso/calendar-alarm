@@ -190,6 +190,8 @@ struct DayTimelineViewIOS: View {
     /// 予定画面全体の縦スクロール。時間軸は自分では縦に送らず、予定画面のスクロールに乗る。
     /// 同じ向きの ScrollView を入れ子にすると外側だけが動き、内側の scrollTo が効かないため (#51 PR3)
     let pageScroll: ScrollViewProxy
+    /// 試験で今の時刻を決める
+    var clock: (Date) -> Date = { $0 }
 
     private let hourH: CGFloat = 48
     /// 「12:00 PM」は24時間表記の幅に入らない
@@ -197,6 +199,13 @@ struct DayTimelineViewIOS: View {
     private var cal: Calendar { Calendar.current }
 
     static func hourID(_ h: Int) -> String { "timeline-hour-\(h)" }
+
+    /// 「今」の文字の下地に一部だけ隠れる時刻の目盛り。
+    /// WHY: 下地は上下8、目盛りの数字は上下4ほどなので、線の間が12 (15分) より近いと数字が切れて見える
+    static func coveredHour(nowMinute: Double) -> Int? {
+        let hour = (nowMinute / 60).rounded()
+        return hour < 24 && abs(nowMinute - hour * 60) <= 15 ? Int(hour) : nil
+    }
 
     var body: some View {
         let dayEvents = events.filter { cal.isDate($0.startDate, inSameDayAs: date) }
@@ -267,9 +276,10 @@ struct DayTimelineViewIOS: View {
                 // テーマ色は「鳴る/オン」専用なので色表の赤で引く
                 // 開いた時刻の秒に合わせると分の境目から次の更新までラベルが1分前のままになるので、分の頭で更新する
                 TimelineView(.everyMinute) { ctx in
+                    let now = clock(ctx.date)
                     // 日付の判定も1分ごとにやり直す (開いたまま日付が変わったら前日の画面から線を消す)
-                    if cal.isDate(date, inSameDayAs: ctx.date) {
-                        let label = String(localized: "今 \(DateText.string(.timePadded, ctx.date))")
+                    if cal.isDate(date, inSameDayAs: now) {
+                        let label = String(localized: "今 \(DateText.string(.timePadded, now))")
                         HStack(spacing: 0) {
                             // 時刻目盛りの文字に重なるので、面の色で下地を敷いて読めるようにする
                             Text(label)
@@ -283,7 +293,13 @@ struct DayTimelineViewIOS: View {
                             Rectangle().fill(NightTheme.nowLine).frame(height: 2)
                         }
                         .frame(height: 16)
-                        .offset(y: hourH * CGFloat(minutesOfDay(ctx.date)) / 60 - 8)
+                        .background(alignment: .topLeading) {
+                            if let hour = Self.coveredHour(nowMinute: minutesOfDay(now)) {
+                                NightTheme.nightBg.frame(width: axisWidth, height: 16)
+                                    .offset(y: hourH * CGFloat(Double(hour) - minutesOfDay(now) / 60))
+                            }
+                        }
+                        .offset(y: hourH * CGFloat(minutesOfDay(now)) / 60 - 8)
                         // 線は表示だけ。重なった予定へのタップを奪わない
                         .allowsHitTesting(false)
                         .accessibilityElement(children: .ignore)

@@ -342,6 +342,8 @@ fun DayTimelineView(
                 maxOf(base, widestText(hourLabels, TextStyle(fontSize = axisTextSize, fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily)))
             }
         }
+        // 線の間が12 (「今」の下地の上8と数字の下4) より近い目盛り
+        val covered = if (isToday) coveredHour(nowMinute, 12f * axisScale / (hourHeight / 60.dp)) else null
         Box(Modifier.fillMaxWidth().height(hourHeight * 24)) {
             // 時間目盛り
             repeat(24) { h ->
@@ -360,7 +362,7 @@ fun DayTimelineView(
                         maxLines = 1,
                         softWrap = false,
                         fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (h == covered) Color.Transparent else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Box(
                         Modifier.weight(1f).height(1.dp)
@@ -438,6 +440,10 @@ fun DayTimelineView(
 }
 
 // ---- 内部ヘルパ ----
+
+/** 「今」の文字の下地に一部だけ隠れる時刻の目盛り。WHY: 字が半分だけ見えると切れた字に見えるので、丸ごと隠す */
+internal fun coveredHour(nowMinute: Int, reachMinutes: Float): Int? =
+    kotlin.math.round(nowMinute / 60f).toInt().takeIf { kotlin.math.abs(nowMinute - it * 60) <= reachMinutes }
 
 private fun minuteOfDay(millis: Long): Int {
     val t = kotlinx.datetime.Instant.fromEpochMilliseconds(millis).toLocalDateTime(viewTz)

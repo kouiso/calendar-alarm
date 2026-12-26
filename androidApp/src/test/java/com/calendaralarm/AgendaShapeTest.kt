@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTextExactly
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -479,6 +480,15 @@ class AgendaShapeTest {
         val midnight = textBounds("00:00").let { (it.top + it.bottom).value / 2 }
         val expected = midnight + 48f * (hour.toInt() * 60 + minute.toInt()) / 60
         assertEquals("線の高さ", expected, now.bounds().let { (it.top + it.bottom).value / 2 }, 1.5f)
+        val nowMinute = hour.toInt() * 60 + minute.toInt()
+        val covered = com.calendaralarm.ui.coveredHour(nowMinute, 15f * layout.layoutInput.density.fontScale)
+        val hidden = (0..23).filter { h ->
+            val tick = mutableListOf<TextLayoutResult>()
+            compose.onNode(hasTextExactly("%02d:00".format(h)), useUnmergedTree = true).fetchSemanticsNode()
+                .config[SemanticsActions.GetTextLayoutResult].action!!.invoke(tick)
+            tick.single().layoutInput.style.color == androidx.compose.ui.graphics.Color.Transparent
+        }
+        assertEquals("「今」の文字に近い目盛りだけを隠す", listOfNotNull(covered).filter { it < 24 }, hidden)
     }
 
     /** 余白を板の 5 のままにすると、短い予定は題の高さが残らない */
