@@ -24,6 +24,15 @@ enum AppPermission: String, CaseIterable, Identifiable {
         }
     }
 
+    /// 許可の行に添える説明。`reason` の英語は文の途中に差し込む形なので、1行で出す物を分ける
+    var detail: String {
+        switch self {
+        case .calendar: return String(localized: "予定を読んで、前もって鳴らす（許可の行）")
+        case .alarm: return String(localized: "マナー中でも時刻ちょうどに鳴らす（許可の行）")
+        case .notify: return String(localized: "鳴らせなかった時に知らせる（許可の行）")
+        }
+    }
+
     var askTitle: String {
         switch self {
         case .calendar: return "予定に合わせて、前もって鳴らすために"
@@ -181,8 +190,8 @@ struct PermissionsView: View {
                         HStack(spacing: 12) {
                             Image(systemName: p.icon).frame(width: 24).foregroundStyle(NightTheme.indigo)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(p.label).font(NightTheme.font(15, weight: .medium))
-                                Text(p.reason).font(NightTheme.font(12)).foregroundStyle(.secondary)
+                                Text(LocalizedStringKey(p.label)).font(NightTheme.font(15, weight: .medium))
+                                Text(p.detail).font(NightTheme.font(12)).foregroundStyle(.secondary)
                             }
                         }
                     }

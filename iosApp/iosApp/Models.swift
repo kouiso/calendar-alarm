@@ -33,12 +33,12 @@ enum EventType: String, Codable, CaseIterable {
     case birthday = "BIRTHDAY", absence = "ABSENCE", workplace = "WORKPLACE", focusTime = "FOCUS_TIME", task = "TASK", event = "EVENT"
     var label: String {
         switch self {
-        case .birthday: return "誕生日"
-        case .absence: return "不在"
-        case .workplace: return "勤務場所"
-        case .focusTime: return "サイレントモード"
-        case .task: return "タスク"
-        case .event: return "予定"
+        case .birthday: return String(localized: "誕生日")
+        case .absence: return String(localized: "不在")
+        case .workplace: return String(localized: "勤務場所")
+        case .focusTime: return String(localized: "サイレントモード")
+        case .task: return String(localized: "タスク")
+        case .event: return String(localized: "予定（種類）")
         }
     }
 }

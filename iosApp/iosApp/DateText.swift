@@ -44,7 +44,8 @@ enum DateText {
         f.calendar = Calendar(identifier: .gregorian)
         f.timeZone = timeZone
         f.dateFormat = pattern(kind, locale: locale, is24Hour: is24Hour(locale: locale))
-        return f.string(from: date)
+        // WHY: 数字の書体 Outfit に U+202F が無く、別の書体の幅で大きく空く。字のある U+00A0 に替えると、間がそろい行も分かれない
+        return f.string(from: date).replacingOccurrences(of: "\u{202f}", with: "\u{00a0}")
     }
 
     static func string(_ kind: DateKind, millis: Int64, locale: Locale = .current, timeZone: TimeZone = .current) -> String {

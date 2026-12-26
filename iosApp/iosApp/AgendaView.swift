@@ -275,6 +275,7 @@ struct WeatherHeaderRow: View {
 /// 予定画面の次のアラーム欄 (#51 PR2 で小さくした): タイトルと時刻を1段に、下に鳴動の状態を1行。
 /// アラーム一覧の大きい欄 (NextAlarmBanner) はそのまま
 struct AgendaNextAlarmCard: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let instance: AlarmInstanceDTO?
     let accent: Color
     let statusLine: String
@@ -283,7 +284,10 @@ struct AgendaNextAlarmCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if showEvent {
-                HStack(alignment: .center) {
+                // 大きい文字では時刻が幅を取り、題が縦に潰れるので、上下に並べる
+                let layout = typeSize >= .xxLarge
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+                layout {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("次のアラーム")
                             .font(NightTheme.font(12, weight: .semibold))
@@ -294,11 +298,13 @@ struct AgendaNextAlarmCard: View {
                             .foregroundStyle(NightTheme.muted)
                             .lineLimit(1)
                     }
-                    Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     if let instance {
                         Text(DateText.string(.time, millis: instance.triggerAtMillis))
                             .font(NightTheme.numFont(36, weight: .light))
-                            .fixedSize()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                            .layoutPriority(1)
                             .foregroundStyle(NightTheme.onNight)
                     }
                 }
@@ -493,20 +499,22 @@ struct DayCard: View {
 /// 予定行: Outfit 時刻列 + カレンダー色ドット + タイトル + ベル + オフセット (Night UI)
 struct EventRow: View {
     @EnvironmentObject var store: Store
+    @Environment(\.dynamicTypeSize) private var typeSize
     let ev: DisplayEvent
     let accent: Color
     var onToggle: ((Bool) -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 12) {
-            timeColumn
+            if !timeOnTop { timeColumn }
             Circle()
                 .fill(accent)
                 .frame(width: 8, height: 8)
             VStack(alignment: .leading, spacing: 2) {
+                if timeOnTop { timeColumn }
                 Text(ev.event.title)
                     .font(NightTheme.font(15))
-                    .lineLimit(1)
+                    .lineLimit(timeOnTop ? 2 : 1)
                     .foregroundStyle(ev.muted ? .secondary : .primary)
                 // 「○分前」の札は予定名の下の段 (カレンダー名の前) に置く (#227)。
                 // 右端に並べると予定名が途中で切れるため (Android の EventRow と同じ並び)
@@ -561,8 +569,10 @@ struct EventRow: View {
         .padding(.vertical, 10)
     }
 
-    /// 午前・午後のそれぞれで、時の桁数が1桁と2桁の時刻 (分)
-    private static let widestMinutes: [Int] = [0, 44, 1244, 1364]
+    /// 書体の幅で一番長くなる時刻 (分)。24時間は 00:00、12時間は 10:00 AM と 10:00 PM
+    private static let widestMinutes: [Int] = [0, 600, 1320]
+    /// 大きい文字では時刻だけで行の半分を使うので、題の上に置く
+    private var timeOnTop: Bool { typeSize.isAccessibilitySize }
 
     // WHY: 時刻の幅は数字と文字の大きさで変わる。行で題の左がそろうよう、一番長い時刻の幅を全部の行で取る
     private var timeColumn: some View {

@@ -11,13 +11,13 @@ final class DateTextTests: XCTestCase {
     private let afternoon: Int64 = 1_794_809_100_000
     private let morning: Int64 = 1_794_787_500_000
 
-    /// NOTE: ICU は時刻と AM/PM の間に、幅の狭い空白 (U+202F) を入れる
+    /// NOTE: 時刻と AM/PM の間は、行の分かれない空白 (U+00A0) が入る
     private func text(_ kind: DateKind, _ millis: Int64, _ locale: Locale) -> String {
-        DateText.string(kind, millis: millis, locale: locale, timeZone: tokyo).replacingOccurrences(of: "\u{202f}", with: " ")
+        DateText.string(kind, millis: millis, locale: locale, timeZone: tokyo).replacingOccurrences(of: "\u{00a0}", with: " ")
     }
 
     private func clock(_ minuteOfDay: Int, _ locale: Locale) -> String {
-        PreviewClock.clock(minuteOfDay, locale: locale).replacingOccurrences(of: "\u{202f}", with: " ")
+        PreviewClock.clock(minuteOfDay, locale: locale).replacingOccurrences(of: "\u{00a0}", with: " ")
     }
 
     func testJapanese24HourKeepsTheOldText() {

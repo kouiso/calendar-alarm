@@ -92,15 +92,16 @@ struct AlarmsView: View {
         let muted = store.state.muteAll && a.enabled
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(DateText.clock(minuteOfDay: a.hour * 60 + a.minute, .timePadded))
-                        .font(NightTheme.numFont(44, weight: .light))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .foregroundStyle(a.enabled && !muted ? .primary : .secondary)
-                    Text(repeatLabel(a))
-                        .font(NightTheme.font(13))
-                        .foregroundStyle(.secondary)
+                // 1行に入らない時は、時刻を切らずに繰り返しの言葉を下へ送る
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        rowTime(a, dimmed: !a.enabled || muted)
+                        rowRepeat(a)
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        rowTime(a, dimmed: !a.enabled || muted)
+                        rowRepeat(a)
+                    }
                 }
                 HStack(spacing: 10) {
                     if !a.label.isEmpty {
@@ -132,6 +133,20 @@ struct AlarmsView: View {
         .padding(16)
         .background(NightTheme.nightSurface, in: RoundedRectangle(cornerRadius: 22))
         .onTapGesture { editing = a; editingNew = false }
+    }
+
+    private func rowTime(_ a: StandaloneAlarmDTO, dimmed: Bool) -> some View {
+        Text(DateText.clock(minuteOfDay: a.hour * 60 + a.minute, .timePadded))
+            .font(NightTheme.numFont(44, weight: .light))
+            .lineLimit(1)
+            .minimumScaleFactor(0.3)
+            .foregroundStyle(dimmed ? .secondary : .primary)
+    }
+
+    private func rowRepeat(_ a: StandaloneAlarmDTO) -> some View {
+        Text(repeatLabel(a))
+            .font(NightTheme.font(13))
+            .foregroundStyle(.secondary)
     }
 
     private func repeatLabel(_ a: StandaloneAlarmDTO) -> String {
@@ -253,6 +268,7 @@ struct AlarmEditView: View {
                                     } label: {
                                         Text(AlarmsView.weekdayShort(wd))
                                             .font(NightTheme.font(13, weight: .medium))
+                                            .padding(4)
                                             .frame(minWidth: 32, minHeight: 32)
                                             .background(on ? NightTheme.indigo : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
                                             .foregroundStyle(on ? .white : .secondary)
@@ -285,13 +301,20 @@ struct AlarmEditView: View {
                     // 休止日
                     iconRow("calendar.badge.minus") {
                         VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Text("休止日").font(NightTheme.font(13)).foregroundStyle(.secondary)
-                                Spacer()
-                                DatePicker("", selection: $newException, displayedComponents: .date).labelsHidden()
-                                Button {
-                                    alarm.exceptions.insert(Self.dateKey(newException))
-                                } label: { Image(systemName: "plus.circle.fill").foregroundStyle(NightTheme.indigo) }
+                            ViewThatFits(in: .horizontal) {
+                                HStack {
+                                    skipLabel
+                                    Spacer()
+                                    skipPicker
+                                    skipAdd
+                                }
+                                VStack(alignment: .leading, spacing: 8) {
+                                    skipLabel
+                                    _FlowLayout(spacing: 8) {
+                                        skipPicker
+                                        skipAdd
+                                    }
+                                }
                             }
                             if !alarm.exceptions.isEmpty {
                                 FlowChips(items: alarm.exceptions.sorted()) { d in
@@ -334,6 +357,20 @@ struct AlarmEditView: View {
                 }
             }
         }
+    }
+
+    private var skipLabel: some View {
+        Text("休止日").font(NightTheme.font(13)).foregroundStyle(.secondary)
+    }
+
+    private var skipPicker: some View {
+        DatePicker("", selection: $newException, displayedComponents: .date).labelsHidden()
+    }
+
+    private var skipAdd: some View {
+        Button {
+            alarm.exceptions.insert(Self.dateKey(newException))
+        } label: { Image(systemName: "plus.circle.fill").foregroundStyle(NightTheme.indigo) }
     }
 
     private func iconRow(_ icon: String, @ViewBuilder content: () -> some View) -> some View {

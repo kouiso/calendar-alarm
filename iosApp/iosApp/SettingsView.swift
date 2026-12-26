@@ -561,9 +561,9 @@ struct SettingsView: View {
                             HStack {
                                 Image(systemName: p.icon).frame(width: 22).foregroundStyle(.secondary)
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(p.label).font(NightTheme.font(13))
+                                    Text(LocalizedStringKey(p.label)).font(NightTheme.font(13))
                                     if !ok && !needed {
-                                        Text(p.reason).font(NightTheme.font(11)).foregroundStyle(.secondary)
+                                        Text(p.detail).font(NightTheme.font(11)).foregroundStyle(.secondary)
                                     }
                                 }
                                 Spacer()
