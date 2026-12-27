@@ -52,6 +52,8 @@ final class SettingsSummaryTests: XCTestCase {
 
     func testSoundSummaryIgnoresAMissingFile() throws {
         XCTAssertEqual(try summary(.sound) { $0.alarmSoundFile = "missing-\(UUID().uuidString).caf" }, "標準の音")
+        // NOTE: 音を置くのは Store。この試験は Store を作らないので、ここで置く
+        XCTAssertEqual(AlarmSoundLibrary.installBundledPresets(), [])
         let preset = try XCTUnwrap(AlarmSoundLibrary.installedPresets.first)
         XCTAssertEqual(try summary(.sound) { $0.alarmSoundFile = preset }, "選んだ音")
     }
