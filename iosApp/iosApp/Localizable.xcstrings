@@ -2482,16 +2482,6 @@
         }
       }
     },
-    "アラームをすべてミュート": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mute all alarms"
-          }
-        }
-      }
-    },
     "止めた後に予定を確認する": {
       "localizations": {
         "en": {
@@ -4838,6 +4828,126 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "全画面で鳴らす": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings full screen"
+          }
+        }
+      }
+    },
+    "通知だけ出す（全画面にはしない）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows a notification only, not full screen"
+          }
+        }
+      }
+    },
+    "何もしない": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Does nothing"
+          }
+        }
+      }
+    },
+    "カレンダーごとに変える": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change per calendar"
+          }
+        }
+      }
+    },
+    "設定の「カレンダー」で、行を開く": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a row in Settings > Calendars"
+          }
+        }
+      }
+    },
+    "予定ごとに変える": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change per event"
+          }
+        }
+      }
+    },
+    "予定画面で、予定を押す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap an event on the agenda"
+          }
+        }
+      }
+    },
+    "いくつでも選べます": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose any number"
+          }
+        }
+      }
+    },
+    "終日の予定を鳴らす時刻": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When all-day events ring"
+          }
+        }
+      }
+    },
+    "選ぶ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose"
+          }
+        }
+      }
+    },
+    "背景: 設定済み": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background: set"
+          }
+        }
+      }
+    },
+    "すべてのアラームをミュート": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mute all alarms"
           }
         }
       }

@@ -259,9 +259,6 @@ private struct RingTimeLine: View {
     let bundle: Bundle
     let locale: Locale
 
-    /// 板 --gg
-    private static let google = NightTheme.adaptive(dark: 0x8AB4F8, light: 0x1A56C4)
-
     var body: some View {
         Group {
             // WHY: 大きい文字を線の上に置くと、隣の時刻と名前が重なって読めない。縦に並べる
@@ -324,6 +321,6 @@ private struct RingTimeLine: View {
 
     private func color(_ point: RingTimePoint) -> Color {
         if point.sources.contains(.event) { return NightTheme.onNight }
-        return point.sources.contains(.app) ? palette.accent : Self.google
+        return point.sources.contains(.app) ? palette.accent : NightTheme.google
     }
 }

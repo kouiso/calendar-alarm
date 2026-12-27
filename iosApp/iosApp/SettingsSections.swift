@@ -178,8 +178,15 @@ private struct RingActionSettings: View {
 
     var body: some View {
         Card {
+            VStack(alignment: .leading, spacing: 16) {
+                choice("予定の開始", saved: store.state.defaultStartAction) { store.setDefaultStartAction($0) }
+                choice("「○分前」の通知", saved: store.state.defaultReminderAction) { store.setDefaultReminderAction($0) }
+            }
+        }
+        legend
+        overrides
+        Card {
             VStack(spacing: 14) {
-                DefaultActionRows()
                 // 止めた後に予定を確認する (#483)。予定のアラームを止めると予定名と残りを出し、
                 // 「確認した」を押すまで2分おきに最大3回鳴り直す。切ると待っている鳴り直しも取り消す
                 IconRow("checkmark.circle.fill") {
@@ -203,6 +210,69 @@ private struct RingActionSettings: View {
             }
         }
     }
+
+    private var palette: AppPalette { AppPalette.byId(store.state.themeId) }
+
+    /// 鳴らし方の3択と、どの時刻に効くかの見出し
+    private func choice(_ title: LocalizedStringKey, saved: String, onSelect: @escaping (EventAction) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            rowTitle(title).accessibilityAddTraits(.isHeader)
+            EventActionPicker(current: EventAction(rawValue: saved) ?? .alarm, palette: palette, onSelect: onSelect)
+        }
+    }
+
+    /// 3つの鳴らし方で何が起きるか (板 ⑤ の列3 の .prev)
+    private var legend: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            legendRow(.alarm, "全画面で鳴らす", palette.accent)
+            legendRow(.notify, "通知だけ出す（全画面にはしない）", NightTheme.google)
+            legendRow(.mute, "何もしない", NightTheme.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 12).padding(.horizontal, 14)
+        .background(NightTheme.raised, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func legendRow(_ action: EventAction, _ result: LocalizedStringKey, _ color: Color) -> some View {
+        _FlowLayout(spacing: 8) {
+            Text(action.label).font(NightTheme.font(13, weight: .semibold)).foregroundStyle(color)
+            Text(result).font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// ここで選んだ鳴らし方を、カレンダーや予定ごとに変える場所の案内
+    private var overrides: some View {
+        NightListCard {
+            NavigationLink(value: SettingsSection.calendars) {
+                HStack(spacing: 8) {
+                    overrideRow("カレンダーごとに変える", "設定の「カレンダー」で、行を開く")
+                    Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(NightTheme.muted)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            NightDivider()
+            overrideRow("予定ごとに変える", "予定画面で、予定を押す")
+        }
+    }
+
+    private func overrideRow(_ title: LocalizedStringKey, _ note: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            rowTitle(title)
+            Text(note).font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
+        }
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func rowTitle(_ key: LocalizedStringKey) -> some View {
+        Text(key).nightType(NightType.rowTitle).foregroundStyle(NightTheme.onNight)
+    }
 }
 
 private struct RingTargetSettings: View {
@@ -210,32 +280,31 @@ private struct RingTargetSettings: View {
 
     var body: some View {
         Card {
-            VStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 14) {
                 // 招待予定フィルタ (複数選択)
-                IconRow("person.2.fill") {
-                    let f = store.state.inviteFilter
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("どの返事の招待を鳴らすか").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
-                        MultiChips(
-                            items: [InviteStatus.accepted, .tentative, .needsAction, .declined],
-                            isOn: { s in
-                                switch s {
-                                case .accepted: return f.accepted
-                                case .tentative: return f.tentative
-                                case .needsAction: return f.needsAction
-                                case .declined: return f.declined
-                                }
-                            },
-                            onToggle: { s in store.toggleInviteStatus(s) },
-                            label: { s in
-                                switch s {
-                                case .accepted: return "出席"
-                                case .tentative: return "未定"
-                                case .needsAction: return "未回答"
-                                case .declined: return "辞退"
-                                }
-                            })
-                    }
+                let f = store.state.inviteFilter
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("どの返事の招待を鳴らすか").font(NightTheme.font(13, weight: .semibold))
+                    Text("いくつでも選べます").font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
+                    MultiChips(
+                        items: [InviteStatus.accepted, .tentative, .needsAction, .declined],
+                        isOn: { s in
+                            switch s {
+                            case .accepted: return f.accepted
+                            case .tentative: return f.tentative
+                            case .needsAction: return f.needsAction
+                            case .declined: return f.declined
+                            }
+                        },
+                        onToggle: { s in store.toggleInviteStatus(s) },
+                        label: { s in
+                            switch s {
+                            case .accepted: return "出席"
+                            case .tentative: return "未定"
+                            case .needsAction: return "未回答"
+                            case .declined: return "辞退"
+                            }
+                        })
                 }
                 // 鳴らす予定の種類と「予定なし」を一か所でまとめて切り替える (#79)
                 VStack(alignment: .leading, spacing: 6) {
@@ -320,7 +389,7 @@ private struct SoundSettings: View {
         Card {
             // 全アラームの一括ミュート (通知・タイマーは止まらない)
             IconRow("bell.slash.fill") {
-                Text("アラームをすべてミュート")
+                Text("すべてのアラームをミュート")
                     .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                 Spacer()
                 Toggle("", isOn: Binding(
@@ -375,15 +444,15 @@ private struct AppearanceSettings: View {
                 }
                 // カスタム背景
                 IconRow("photo.fill") {
-                    Text("背景画像").font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
+                    Text(store.state.hasCustomBackground ? "背景: 設定済み" : "背景画像").font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                     Spacer()
                     PhotosPicker(
                         selection: $photoItem,
                         matching: .images,
                         photoLibrary: .shared()
                     ) {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 16)).foregroundStyle(NightTheme.indigo)
+                        Text("選ぶ").font(NightTheme.font(13, weight: .medium)).foregroundStyle(NightTheme.indigo)
+                            .frame(minWidth: 44, minHeight: 44)
                     }
                     .accessibilityLabel("背景画像を選ぶ")
                     .onChange(of: photoItem) { _, item in
@@ -401,8 +470,8 @@ private struct AppearanceSettings: View {
                     }
                     if store.state.hasCustomBackground {
                         Button { store.setCustomBackground(data: nil) } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 13)).foregroundStyle(NightTheme.muted)
+                            Text("削除").font(NightTheme.font(13, weight: .medium)).foregroundStyle(NightTheme.muted)
+                                .frame(minWidth: 44, minHeight: 44)
                         }
                         .accessibilityLabel("背景画像を削除")
                     }
@@ -480,28 +549,26 @@ struct WeatherSettings: View {
                         Text("保存").font(NightTheme.font(13)).foregroundStyle(NightTheme.indigo)
                     }
                 }
-                if !store.state.weatherLocation.isEmpty {
-                    IconRow("rectangle.topthird.inset.filled") {
-                        // 何が変わるかを一行で添える (#482)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("ヘッダー").font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
-                            Text("予定の画面の上に、今日の天気を出します").font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
-                        }
-                        Spacer()
-                        Toggle("", isOn: Binding(get: { store.state.weatherHeaderEnabled },
-                                                  set: { store.setWeatherHeaderEnabled($0) })).labelsHidden()
-                            .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
+                IconRow("rectangle.topthird.inset.filled") {
+                    // 何が変わるかを一行で添える (#482)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("ヘッダー").font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
+                        Text("予定の画面の上に、今日の天気を出します").font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
                     }
-                    IconRow("alarm.fill") {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("鳴動画面").font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
-                            Text("アラームが鳴っている画面に、天気を出します").font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
-                        }
-                        Spacer()
-                        Toggle("", isOn: Binding(get: { store.state.weatherOnAlarmScreen },
-                                                  set: { store.setWeatherOnAlarmScreen($0) })).labelsHidden()
-                            .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
+                    Spacer()
+                    Toggle("", isOn: Binding(get: { store.state.weatherHeaderEnabled },
+                                              set: { store.setWeatherHeaderEnabled($0) })).labelsHidden()
+                        .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
+                }
+                IconRow("alarm.fill") {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("鳴動画面").font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
+                        Text("アラームが鳴っている画面に、天気を出します").font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
                     }
+                    Spacer()
+                    Toggle("", isOn: Binding(get: { store.state.weatherOnAlarmScreen },
+                                              set: { store.setWeatherOnAlarmScreen($0) })).labelsHidden()
+                        .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
                 }
                 // Open-Meteo の利用条件（CC-BY 4.0）が求める出典の表示。地点が空でも天気を切っていても出す（#448）
                 Text("天気のデータ: Open-Meteo.com")

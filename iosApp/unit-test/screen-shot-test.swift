@@ -249,13 +249,9 @@ final class ScreenShotTests: XCTestCase {
         for language in ["ja", "en"] {
             let locale = Locale(identifier: language)
             for (suffix, type) in [("normal", DynamicTypeSize.large), ("large-text", .accessibility2)] {
-                let defaults = VStack(spacing: 14) { DefaultActionRows() }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .background(NightTheme.nightSurface)
                 try await shoot(
                     "default-action-\(language)-\(suffix)",
-                    defaults.environment(\.locale, locale).dynamicTypeSize(type), width: 360, height: 500)
+                    settingsSection(.ringActions).environment(\.locale, locale).dynamicTypeSize(type), width: 360, height: 1100)
                 try await shoot(
                     "calendar-row-folded-\(language)-\(suffix)",
                     settingsSection(.calendars).environment(\.locale, locale).dynamicTypeSize(type),

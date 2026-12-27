@@ -398,56 +398,47 @@ struct CalendarSettings: View {
             }
             if expanded {
                 VStack(alignment: .leading, spacing: 10) {
-                    IconRow("bell.fill") {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("何分前に鳴らすか").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
-                            // -1 = 既定 (アカウントの既定、無ければアプリの既定)。選んだ時だけカレンダーの値として残す (#74)
-                            Chips(items: [-1] + minutesOptions,
-                                  current: store.isCalendarMinutesChosen(cal.id) ? rule.minutesBefore : -1) { m in
-                                store.setCalendarMinutes(cal.id, m < 0 ? nil : m)
-                            } label: { m in
-                                m < 0 ? "既定（\(inherited == 0 ? String(localized: "開始時") : String(localized: "\(inherited)分前"))）"
-                                    : (m == 0 ? "開始時" : "\(m)分前")
-                            }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("何分前に鳴らすか").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
+                        // -1 = 既定 (アカウントの既定、無ければアプリの既定)。選んだ時だけカレンダーの値として残す (#74)
+                        Chips(items: [-1] + minutesOptions,
+                              current: store.isCalendarMinutesChosen(cal.id) ? rule.minutesBefore : -1) { m in
+                            store.setCalendarMinutes(cal.id, m < 0 ? nil : m)
+                        } label: { m in
+                            m < 0 ? "既定（\(inherited == 0 ? String(localized: "開始時") : String(localized: "\(inherited)分前"))）"
+                                : (m == 0 ? "開始時" : "\(m)分前")
                         }
                     }
-                    IconRow("calendar.badge.clock") {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("終日").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
-                            Chips(items: allDayOptions, current: rule.allDayMinutes) { m in
-                                var r = rule; r.allDayMinutes = m
-                                store.setCalendarRule(cal.id, r)
-                            } label: { m in
-                                m < 0 ? EventAction.mute.label : LocalizedStringKey(DateText.clock(minuteOfDay: m))
-                            }
-                            if rule.startAction != EventAction.mute.rawValue {
-                                AllDayPreview(allDayMinutes: rule.allDayMinutes, minutesBefore: AllDayPreview.lead(cal.id, rule, store.state),
-                                              palette: AppPalette.byId(store.state.themeId))
-                                    .padding(.top, 2)
-                            }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("終日の予定を鳴らす時刻").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
+                        Chips(items: allDayOptions, current: rule.allDayMinutes) { m in
+                            var r = rule; r.allDayMinutes = m
+                            store.setCalendarRule(cal.id, r)
+                        } label: { m in
+                            m < 0 ? EventAction.mute.label : LocalizedStringKey(DateText.clock(minuteOfDay: m))
+                        }
+                        if rule.startAction != EventAction.mute.rawValue {
+                            AllDayPreview(allDayMinutes: rule.allDayMinutes, minutesBefore: AllDayPreview.lead(cal.id, rule, store.state),
+                                          palette: AppPalette.byId(store.state.themeId))
+                                .padding(.top, 2)
                         }
                     }
-                    // 予定の開始 / 「○分前」の通知それぞれのアクション (Android と同じ3択)。
-                    // 何の設定か分かるよう、Android のカレンダー行と同じく見出しを字で出す (#224)
-                    IconRow("alarm.fill") {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("予定の開始").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
-                            Chips(items: EventAction.allCases,
-                                  current: EventAction(rawValue: rule.startAction) ?? .alarm) { a in
-                                var r = rule; r.startAction = a.rawValue
-                                store.setCalendarRule(cal.id, r)
-                            } label: { $0.label }
-                        }
+                    // 予定の開始 / 「○分前」の通知それぞれのアクション (Android と同じ3択)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("予定の開始").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
+                        Chips(items: EventAction.allCases,
+                              current: EventAction(rawValue: rule.startAction) ?? .alarm) { a in
+                            var r = rule; r.startAction = a.rawValue
+                            store.setCalendarRule(cal.id, r)
+                        } label: { $0.label }
                     }
-                    IconRow("bell.badge.fill") {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("「○分前」の通知").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
-                            Chips(items: EventAction.allCases,
-                                  current: EventAction(rawValue: rule.reminderAction) ?? .alarm) { a in
-                                var r = rule; r.reminderAction = a.rawValue
-                                store.setCalendarRule(cal.id, r)
-                            } label: { $0.label }
-                        }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("「○分前」の通知").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
+                        Chips(items: EventAction.allCases,
+                              current: EventAction(rawValue: rule.reminderAction) ?? .alarm) { a in
+                            var r = rule; r.reminderAction = a.rawValue
+                            store.setCalendarRule(cal.id, r)
+                        } label: { $0.label }
                     }
                 }
                 .padding(.bottom, 10)
@@ -804,32 +795,6 @@ struct ActionRow: View {
         }
         .buttonStyle(.plain)
         .disabled(running)
-    }
-}
-
-/// 鳴らし方の既定の2行 (#224)
-struct DefaultActionRows: View {
-    @EnvironmentObject var store: Store
-
-    var body: some View {
-        IconRow("alarm.fill") {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("予定の開始").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
-                Chips(items: EventAction.allCases,
-                      current: EventAction(rawValue: store.state.defaultStartAction) ?? .alarm) { a in
-                    store.setDefaultStartAction(a)
-                } label: { $0.label }
-            }
-        }
-        IconRow("bell.fill") {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("「○分前」の通知").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
-                Chips(items: EventAction.allCases,
-                      current: EventAction(rawValue: store.state.defaultReminderAction) ?? .alarm) { a in
-                    store.setDefaultReminderAction(a)
-                } label: { $0.label }
-            }
-        }
     }
 }
 
