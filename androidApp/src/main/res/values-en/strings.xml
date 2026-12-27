@@ -609,4 +609,24 @@
     <string name="ring_end_noticed_no">not noticed</string>
     <string name="ring_end_noticed_likely_no">maybe not noticed</string>
     <string name="ring_end_sep">" · "</string>
+    <!-- Entries at the top of Settings and their current values (#211) -->
+    <string name="settings_section_ring_actions">How it rings</string>
+    <string name="settings_section_ring_targets">Which events ring</string>
+    <string name="settings_section_calendars">Calendars</string>
+    <string name="settings_section_snooze">Snooze</string>
+    <string name="settings_section_sound">Sound</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_summary_invite_accepted_only">Accepted invitations only</string>
+    <string name="settings_summary_invite_all">All invitations</string>
+    <string name="settings_summary_invite_none">No invitations</string>
+    <string name="settings_summary_invite_some">Some invitations</string>
+    <string name="settings_summary_none">—</string>
+    <string name="settings_summary_sound_default">Default sound</string>
+    <string name="settings_summary_sound_custom">Custom sound</string>
+    <string name="settings_summary_on">On</string>
+    <string name="settings_summary_off">Off</string>
+    <plurals name="settings_summary_accounts">
+        <item quantity="one">%1$d account</item>
+        <item quantity="other">%1$d accounts</item>
+    </plurals>
 </resources>

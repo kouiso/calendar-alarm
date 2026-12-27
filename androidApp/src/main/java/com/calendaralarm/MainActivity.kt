@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -46,6 +47,8 @@ import com.calendaralarm.ui.ManualSyncSnackbarEffect
 import com.calendaralarm.ui.NightTabBar
 import com.calendaralarm.ui.NightTabItem
 import com.calendaralarm.ui.SettingsScreen
+import com.calendaralarm.ui.SettingsSection
+import com.calendaralarm.ui.SettingsSectionScreen
 import com.calendaralarm.ui.TAB_ROUTES
 import com.calendaralarm.ui.TimerScreen
 import com.calendaralarm.ui.showsTabBar
@@ -377,7 +380,17 @@ internal fun MainScaffold(
                         repository, settings,
                         onOpenPermissions = { nav.navigate("permissions") },
                         onOpenTroubleshooting = { nav.navigate("troubleshoot") },
+                        // WHY: 続けて2回押すと同じ画面が重なり、戻るを2回押すことになる
+                        onOpenSection = { nav.navigate(it.route) { launchSingleTop = true } },
                     )
+                }
+                composable(SettingsSection.ROUTE_PATTERN) { entry ->
+                    val section = SettingsSection.fromKey(entry.arguments?.getString("section"))
+                    if (section == null) {
+                        LaunchedEffect(Unit) { nav.popBackStack() }
+                    } else {
+                        SettingsSectionScreen(section, repository, settings, onBack = { nav.popBackStack() })
+                    }
                 }
                 composable("permissions") {
                     val permScope = androidx.compose.runtime.rememberCoroutineScope()

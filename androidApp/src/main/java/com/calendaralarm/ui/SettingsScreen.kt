@@ -21,6 +21,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
@@ -141,8 +142,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.isoDayNumber
 
 /**
- * 設定。既定値・カレンダー選択・権限・監査ログ。
- * 説明文を置かずアイコン+値で分かる設計。読ませるのはデータだけ。
+ * 設定のトップ (板 ⑤ の列1, #211)。鳴る時刻・鳴動の状態・名前の付いた入口・天気・鳴動ログ。
+ * 選ぶ行は [SettingsSectionScreen] の下位画面に置く。
  */
 @Composable
 fun SettingsScreen(
@@ -150,42 +151,92 @@ fun SettingsScreen(
     settings: SettingsRepository,
     onOpenPermissions: () -> Unit = {},
     onOpenTroubleshooting: () -> Unit = {},
+    onOpenSection: (SettingsSection) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val resources = LocalResources.current
-    val snackbar = LocalAppSnackbar.current
     val prefs by settings.flow.collectAsState(initial = null)
+    val calendars = rememberCalendarList(repository, rememberResumeTick())
 
-    var calendars by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf<List<CalendarSource>>(emptyList())
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
+        // ---- 先頭: 鳴る時刻 (決定8, #121)。選ぶのは「鳴らす時刻」の画面で、ここは結果だけ ----
+        item { Spacer(Modifier.height(8.dp)) }
+        item { prefs?.let { p -> RingTimePreviewCard(p) } }
+        // ---- 鳴動の状態 (前の権限カード) と最近の鳴動記録 (#51 PR3)。#121 の完了条件で先頭は鳴る時刻なので、その直下に置く ----
+        item { Spacer(Modifier.height(8.dp)) }
+        item {
+            RingStatusCard(context, repository, onOpenPermissions, onOpenTroubleshooting, muteAll = prefs?.muteAll == true)
+        }
+        // ---- 気づきやすさの点検 (#482): 鳴っても気づきにくい設定がある時だけ出す ----
+        item { prefs?.let { p -> NoticeCard(context, p, settings, scope) } }
+        // ---- 名前の付いた入口と今の値 (板 ⑤ の列1, #211) ----
+        item { Spacer(Modifier.height(12.dp)) }
+        item { SettingsEntriesCard(prefs, accountCount = calendars.accountCount, onOpen = onOpenSection) }
+        item { Spacer(Modifier.height(12.dp)) }
+        item { WeatherCard(prefs, settings, scope) }
+        // ---- 監査ログ ----
+        item { Spacer(Modifier.height(12.dp)) }
+        item { AuditLogCard(repository) }
+        item { Spacer(Modifier.height(32.dp)) }
     }
-    var calPrefs by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf<Map<String, CalendarPrefEntity>>(emptyMap())
-    }
-    val audit by repository.auditFlow(50).collectAsState(initial = emptyList())
+}
 
-    // 端末の設定でアカウントを足して戻った時も新しいカレンダーが並ぶよう、画面に戻るたびに読み直す
-    val resumeTick = rememberResumeTick()
-    suspend fun reloadCalendars() {
-        calendars = repository.calendarSources()
-        calPrefs = repository.calendarPrefsFlowList().associateBy { it.calendarId }
+/** 設定の1枚のカード。行の余白は行が持つ */
+@Composable
+internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), content = content)
     }
+}
+
+/** 端末のカレンダーと、カレンダーごとの設定 */
+internal class CalendarList {
+    var sources by mutableStateOf<List<CalendarSource>>(emptyList())
+        private set
+    var prefs by mutableStateOf<Map<String, CalendarPrefEntity>>(emptyMap())
+        private set
+    val accountCount: Int get() = AccountRules.groupByAccount(sources).size
+
+    suspend fun reload(repository: AlarmRepository) {
+        sources = repository.calendarSources()
+        reloadPrefs(repository)
+    }
+
+    suspend fun reloadPrefs(repository: AlarmRepository) {
+        prefs = repository.calendarPrefsFlowList().associateBy { it.calendarId }
+    }
+}
+
+/** 端末の設定でアカウントを足して戻った時も新しいカレンダーが並ぶよう、[resumeTick] が進むたびに読み直す */
+@Composable
+internal fun rememberCalendarList(repository: AlarmRepository, resumeTick: Int): CalendarList {
+    val list = remember { CalendarList() }
     val manualSync by repository.manualSync.collectAsState()
     // 取り込み直しが終わった時も、増えたカレンダーが並ぶよう読み直す
     androidx.compose.runtime.LaunchedEffect(resumeTick, manualSync.finishedAtMillis) {
         try {
-            reloadCalendars()
+            list.reload(repository)
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
             // WHY: 読めずに終わった取り込み直しの後にもここへ来る。投げると画面ごと落ちて、失敗の知らせが見えない
             Log.w("SettingsScreen", "カレンダーを読み直せない: ${e.javaClass.simpleName}")
         }
     }
-    var showAboutImport by rememberSaveable { mutableStateOf(false) }
-    if (showAboutImport) AboutImportDialog { showAboutImport = false }
+    return list
+}
+
+/** 「鳴らす時刻」の中身 (板 ⑤ の列2, #207) */
+@Composable
+internal fun RingTimesSettings(p: SettingsRepository.Settings, settings: SettingsRepository) {
+    val scope = rememberCoroutineScope()
     var showAddReminder by rememberSaveable { mutableStateOf(false) }
-    prefs?.takeIf { showAddReminder }?.let { p ->
+    if (showAddReminder) {
         ExtraReminderDialog(
             existing = p.extraReminderOffsets,
             onDismiss = { showAddReminder = false },
@@ -195,170 +246,43 @@ fun SettingsScreen(
             },
         )
     }
+    RingTimeSection(
+        // 「カレンダーの通知どおり」の間は、取り込みの保存値に関わらずカレンダーの通知で鳴る
+        followCalendar = p.importEventReminders || p.followCalendarReminders,
+        minutesBefore = p.defaultMinutesBefore,
+        extraOffsets = p.extraReminderOffsets,
+        onFollowCalendarChange = { scope.launch { settings.setUseCalendarNotifications(it) } },
+        onMinutesBeforeChange = { scope.launch { settings.setDefaultMinutesBefore(it) } },
+        onRemoveExtra = { scope.launch { settings.removeExtraReminderOffset(it) } },
+        onAddExtra = { showAddReminder = true },
+        calendarOnly = p.followCalendarReminders,
+        onCalendarOnly = { scope.launch { settings.setFollowCalendarReminders(true) } },
+        startSilenced = ringSilenced(p.defaultStartAction, p.muteAll),
+        reminderSilenced = ringSilenced(p.defaultReminderAction, p.muteAll),
+    )
+}
 
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
-        // ---- 先頭: 鳴らす時刻 (決定8, #121, #207)。#211 が別の画面へ移せるよう、3枚を1つの関数にまとめてある ----
-        item { Spacer(Modifier.height(8.dp)) }
-        item {
-            prefs?.let { p ->
-                RingTimeSection(
-                    // 「カレンダーの通知どおり」の間は、取り込みの保存値に関わらずカレンダーの通知で鳴る
-                    followCalendar = p.importEventReminders || p.followCalendarReminders,
-                    minutesBefore = p.defaultMinutesBefore,
-                    extraOffsets = p.extraReminderOffsets,
-                    onFollowCalendarChange = { scope.launch { settings.setUseCalendarNotifications(it) } },
-                    onMinutesBeforeChange = { scope.launch { settings.setDefaultMinutesBefore(it) } },
-                    onRemoveExtra = { scope.launch { settings.removeExtraReminderOffset(it) } },
-                    onAddExtra = { showAddReminder = true },
-                    calendarOnly = p.followCalendarReminders,
-                    onCalendarOnly = { scope.launch { settings.setFollowCalendarReminders(true) } },
-                    startSilenced = ringSilenced(p.defaultStartAction, p.muteAll),
-                    reminderSilenced = ringSilenced(p.defaultReminderAction, p.muteAll),
-                )
-            }
-        }
-        // ---- 鳴動の状態 (前の権限カード) と最近の鳴動記録 (#51 PR3)。#121 の完了条件で先頭は鳴る時刻なので、その直下に置く ----
-        item { Spacer(Modifier.height(8.dp)) }
-        item { RingStatusCard(context, repository, onOpenPermissions, muteAll = prefs?.muteAll == true) }
-        // ---- 気づきやすさの点検 (#482): 鳴っても気づきにくい設定がある時だけ出す ----
-        item { prefs?.let { p -> NoticeCard(context, p, settings, scope) } }
-        // ---- 既定値: 😴スヌーズ / ☁天気 ----
-        item { Spacer(Modifier.height(12.dp)) }
-        item {
-            Card(
-                Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-            ) {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    DefaultSnoozeBlock(prefs?.defaultSnoozeMinutes ?: 10) { m ->
-                        scope.launch { settings.setDefaultSnoozeMinutes(m) }
-                    }
-                    // 天気。スイッチだけだと何の設定か分からないので名前を付ける (#482)
-                    IconSettingRow(Icons.Default.WbSunny) {
-                        Text(stringResource(R.string.settings_weather_title), style = MaterialTheme.typography.bodyMedium)
-                        Spacer(Modifier.weight(1f))
-                        NightSwitch(
-                            checked = prefs?.weatherEnabled ?: true,
-                            onCheckedChange = { scope.launch { settings.setWeatherEnabled(it) } },
-                            modifier = Modifier.minimumInteractiveComponentSize(),
-                        )
-                    }
-                    // 天気の地点 (空ならヘッダー/鳴動の天気を出さない)
-                    IconSettingRow(Icons.Default.WbSunny) {
-                        var loc by remember(prefs?.weatherLocation) {
-                            mutableStateOf(prefs?.weatherLocation.orEmpty())
-                        }
-                        OutlinedTextField(
-                            value = loc,
-                            onValueChange = { loc = it },
-                            label = { Text(stringResource(R.string.settings_weather_location_title)) },
-                            placeholder = { Text(stringResource(R.string.settings_weather_location_hint)) },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(
-                            onClick = {
-                                // WHY: 保存を待つ間も欄は書き替えられる。後で読むと、保存した物と違う言葉を出す
-                                val saved = loc
-                                scope.launch {
-                                    settings.setWeatherLocation(saved)
-                                    snackbar?.showSnackbar(
-                                        resources.getString(
-                                            if (saved.isBlank()) R.string.settings_weather_cleared else R.string.settings_weather_saved,
-                                        ),
-                                    )
-                                }
-                            },
-                        ) { Text(stringResource(R.string.common_save)) }
-                    }
-                    // ヘッダー予報。何が変わるかを一行で添える (#482)
-                    IconSettingRow(Icons.Default.WbSunny) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.settings_weather_header), style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                stringResource(R.string.settings_weather_header_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        NightSwitch(
-                            checked = prefs?.weatherHeaderEnabled ?: true,
-                            onCheckedChange = { scope.launch { settings.setWeatherHeaderEnabled(it) } },
-                            modifier = Modifier.minimumInteractiveComponentSize(),
-                        )
-                    }
-                    // 鳴動画面の天気
-                    IconSettingRow(Icons.Default.WbSunny) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.settings_weather_ringing_screen), style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                stringResource(R.string.settings_weather_alarm_screen_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        NightSwitch(
-                            checked = prefs?.weatherOnAlarmScreen ?: true,
-                            onCheckedChange = { scope.launch { settings.setWeatherOnAlarmScreen(it) } },
-                            modifier = Modifier.minimumInteractiveComponentSize(),
-                        )
-                    }
-                    // Open-Meteo の利用条件（CC-BY 4.0）が求める出典の表示。天気を切っていても出す（#448）
-                    Text(
-                        stringResource(R.string.weather_attribution),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .padding(top = 4.dp)
-                            .testTag("weather_attribution")
-                            // CC-BY 4.0 の出典は提供元へのリンクを要求するのでタップで開けるようにする
-                            .clickable {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/")),
-                                )
-                            },
-                    )
-                }
-            }
-        }
-
-        // ---- 外観: 大きいボタン (盤 p154 の 4 列目どおり、独立したカードで先頭) ----
-        // 盤の「文字の大きさ」「鳴動画面の背景」の行は仕様に無い項目なので置かない。
-        // 在る行 (大きいボタン → テーマ・背景画像) の並びだけを盤に合わせる
-        item { Spacer(Modifier.height(12.dp)) }
-        item {
-            prefs?.let { p ->
-                LargeButtonsCard(p.largeButtons) { scope.launch { settings.setLargeButtons(it) } }
-            }
-        }
-        // ---- 外観: テーマ10種 + カスタム背景 ----
-        item { Spacer(Modifier.height(12.dp)) }
-        item {
-            prefs?.let { p ->
-                AppearanceCard(p, settings, scope, context)
-            }
-        }
-
-        // ---- 通知アラーム: 他アプリ通知→アラーム (権限誘導+ルール) ----
-        item { Spacer(Modifier.height(12.dp)) }
-        item {
-            prefs?.let { p -> NotificationRulesCard(settings, p) }
-        }
-
-        // ---- カレンダー ----
-        item { Spacer(Modifier.height(16.dp)) }
-        item {
-            // WHY: 一覧が空の時は中身の無いカードだけが残るので出さない
-            if (calendars.isEmpty()) return@item
+/** 「カレンダー」の中身 */
+@Composable
+internal fun CalendarSettings(
+    prefs: SettingsRepository.Settings?,
+    settings: SettingsRepository,
+    repository: AlarmRepository,
+) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val resumeTick = rememberResumeTick()
+    val calendars = rememberCalendarList(repository, resumeTick)
+    val manualSync by repository.manualSync.collectAsState()
+    var showAboutImport by rememberSaveable { mutableStateOf(false) }
+    if (showAboutImport) AboutImportDialog { showAboutImport = false }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // WHY: 一覧が空の時は中身の無いカードだけが残るので出さない
+        if (calendars.sources.isNotEmpty()) {
             AccountCalendarCards(
-                groups = AccountRules.groupByAccount(calendars),
+                groups = AccountRules.groupByAccount(calendars.sources),
                 accountSettings = prefs?.accountSettings.orEmpty(),
-                calPrefs = calPrefs,
+                calPrefs = calendars.prefs,
                 appDefaultMinutes = prefs?.defaultMinutesBefore ?: 0,
                 onAccountChange = { account, next -> scope.launch { settings.setAccountSetting(account, next) } },
                 onCalendarChange = { calendarId, enabled, minutes, allDay, startA, reminderA ->
@@ -369,7 +293,7 @@ fun SettingsScreen(
                             startAction = startA,
                             reminderAction = reminderA,
                         )
-                        calPrefs = repository.calendarPrefsFlowList().associateBy { it.calendarId }
+                        calendars.reloadPrefs(repository)
                     }
                 },
                 googleLinkBroken = prefs?.googleLinkBrokenEmails.orEmpty(),
@@ -377,113 +301,165 @@ fun SettingsScreen(
                 defaultStartAction = prefs?.defaultStartAction ?: EventAction.ALARM,
                 defaultReminderAction = prefs?.defaultReminderAction ?: EventAction.ALARM,
             )
-            Spacer(Modifier.height(12.dp))
         }
-        item {
-            CalendarActionsCard(
-                status = manualSync,
-                nowMillis = remember(resumeTick, manualSync) { System.currentTimeMillis() },
-                onAddAccount = { openAddAccount(context) },
-                onResync = withPressHaptic { repository.requestManualSync() },
-                onAbout = { showAboutImport = true },
+        CalendarActionsCard(
+            status = manualSync,
+            nowMillis = remember(resumeTick, manualSync) { System.currentTimeMillis() },
+            onAddAccount = { openAddAccount(context) },
+            onResync = withPressHaptic { repository.requestManualSync() },
+            onAbout = { showAboutImport = true },
+        )
+    }
+}
+
+/** 天気 (設定のトップに置く。板の入口の一覧に無く、行き先の画面が無い) */
+@Composable
+private fun WeatherCard(
+    prefs: SettingsRepository.Settings?,
+    settings: SettingsRepository,
+    scope: kotlinx.coroutines.CoroutineScope,
+) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val snackbar = LocalAppSnackbar.current
+    SettingsCard {
+        // 天気。スイッチだけだと何の設定か分からないので名前を付ける (#482)
+        IconSettingRow(Icons.Default.WbSunny) {
+            Text(stringResource(R.string.settings_weather_title), style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.weight(1f))
+            NightSwitch(
+                checked = prefs?.weatherEnabled ?: true,
+                onCheckedChange = { scope.launch { settings.setWeatherEnabled(it) } },
+                modifier = Modifier.minimumInteractiveComponentSize(),
             )
         }
-        // ---- 予定ルール: 既定アクション / 招待フィルタ / リマインダー取込 ----
-        item { Spacer(Modifier.height(12.dp)) }
-        item {
-            prefs?.let { p ->
-                EventRulesCard(p, settings, repository, scope)
+        // 天気の地点 (空ならヘッダー/鳴動の天気を出さない)
+        IconSettingRow(Icons.Default.WbSunny) {
+            var loc by remember(prefs?.weatherLocation) {
+                mutableStateOf(prefs?.weatherLocation.orEmpty())
             }
+            OutlinedTextField(
+                value = loc,
+                onValueChange = { loc = it },
+                label = { Text(stringResource(R.string.settings_weather_location_title)) },
+                placeholder = { Text(stringResource(R.string.settings_weather_location_hint)) },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = {
+                    // WHY: 保存を待つ間も欄は書き替えられる。後で読むと、保存した物と違う言葉を出す
+                    val saved = loc
+                    scope.launch {
+                        settings.setWeatherLocation(saved)
+                        snackbar?.showSnackbar(
+                            resources.getString(
+                                if (saved.isBlank()) R.string.settings_weather_cleared else R.string.settings_weather_saved,
+                            ),
+                        )
+                    }
+                },
+            ) { Text(stringResource(R.string.common_save)) }
         }
-
-        // ---- 鳴動: 音量/クレッシェンド/バイブ/一括ミュート ----
-        item { Spacer(Modifier.height(12.dp)) }
-        item {
-            prefs?.let { p ->
-                RingingCard(p, settings, scope)
+        // ヘッダー予報。何が変わるかを一行で添える (#482)
+        IconSettingRow(Icons.Default.WbSunny) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(stringResource(R.string.settings_weather_header), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    stringResource(R.string.settings_weather_header_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
+            NightSwitch(
+                checked = prefs?.weatherHeaderEnabled ?: true,
+                onCheckedChange = { scope.launch { settings.setWeatherHeaderEnabled(it) } },
+                modifier = Modifier.minimumInteractiveComponentSize(),
+            )
         }
+        // 鳴動画面の天気
+        IconSettingRow(Icons.Default.WbSunny) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(stringResource(R.string.settings_weather_ringing_screen), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    stringResource(R.string.settings_weather_alarm_screen_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            NightSwitch(
+                checked = prefs?.weatherOnAlarmScreen ?: true,
+                onCheckedChange = { scope.launch { settings.setWeatherOnAlarmScreen(it) } },
+                modifier = Modifier.minimumInteractiveComponentSize(),
+            )
+        }
+        // Open-Meteo の利用条件（CC-BY 4.0）が求める出典の表示。天気を切っていても出す（#448）
+        Text(
+            stringResource(R.string.weather_attribution),
+            style = MaterialTheme.typography.bodySmall.copy(
+                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .padding(top = 4.dp)
+                .testTag("weather_attribution")
+                // CC-BY 4.0 の出典は提供元へのリンクを要求するのでタップで開けるようにする
+                .clickable {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/")),
+                    )
+                },
+        )
+    }
+}
 
-        // ---- トラブルシューティング (許可と鳴動テストは先頭の「鳴動の状態」へ移した) ----
-        item { Spacer(Modifier.height(16.dp)) }
-        item {
-            Card(
-                Modifier.fillMaxWidth().clickable(onClick = onOpenTroubleshooting),
-                shape = RoundedCornerShape(22.dp),
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
+@Composable
+private fun AuditLogCard(repository: AlarmRepository) {
+    val audit by repository.auditFlow(50).collectAsState(initial = emptyList())
+    var logExpanded by remember { mutableStateOf(false) }
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+    ) {
+        Column {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { logExpanded = !logExpanded }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Default.Info, contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Text(stringResource(R.string.trouble_title), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Icon(
-                        Icons.Default.KeyboardArrowDown, contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.rotate(-90f),
-                    )
+                Icon(
+                    Icons.Default.List,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    stringResource(R.string.settings_ring_log_title),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    if (audit.isEmpty()) "—" else "${audit.size}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Icon(
+                    if (logExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = stringResource(if (logExpanded) R.string.common_collapse else R.string.common_expand),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (logExpanded) {
+                Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp)) {
+                    audit.forEach { log -> AuditRow(log) }
                 }
             }
         }
-
-        // ---- 監査ログ ----
-        item { Spacer(Modifier.height(16.dp)) }
-        item {
-            var logExpanded by remember { mutableStateOf(false) }
-            Card(
-                Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-            ) {
-                Column {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { logExpanded = !logExpanded }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Default.List,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            stringResource(R.string.settings_ring_log_title),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            if (audit.isEmpty()) "—" else "${audit.size}",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Icon(
-                            if (logExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                            contentDescription = stringResource(if (logExpanded) R.string.common_collapse else R.string.common_expand),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (logExpanded) {
-                        Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp)) {
-                            audit.forEach { log -> AuditRow(log) }
-                        }
-                    }
-                }
-            }
-        }
-        item { Spacer(Modifier.height(32.dp)) }
     }
 }
 
@@ -538,6 +514,7 @@ private fun RingStatusCard(
     context: Context,
     repository: AlarmRepository,
     onOpenPermissions: () -> Unit,
+    onOpenTroubleshooting: () -> Unit,
     muteAll: Boolean = false,
 ) {
     val activity = context as? Activity
@@ -650,6 +627,10 @@ private fun RingStatusCard(
                 onClick = onOpenPermissions,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
             ) { Text(stringResource(R.string.settings_health_open_permissions)) }
+            TextButton(
+                onClick = onOpenTroubleshooting,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            ) { Text(stringResource(R.string.trouble_title)) }
             // 鳴らない時の最終確認: 実際に10秒後に鳴らして経路全体を確かめる。全部 OK の時も出す
             val testScope = rememberCoroutineScope()
             val snackbar = LocalAppSnackbar.current
@@ -1027,31 +1008,19 @@ internal fun CalendarRow(
 private fun String?.toActionOr(fallback: EventAction): EventAction =
     this?.let { runCatching { EventAction.valueOf(it) }.getOrNull() } ?: fallback
 
-/**
- * 予定ルールカード: 既定の開始/リマインダーアクション、
- * 招待フィルタ、鳴らす予定の種類、Google 連携をまとめる。
- */
+/** 「鳴らし方」の中身。予定の開始と「○分前」の通知の既定と、止めた後の確認 (#483) */
 @Composable
-private fun EventRulesCard(
-    prefs: SettingsRepository.Settings,
-    settings: SettingsRepository,
-    repository: AlarmRepository,
-    scope: kotlinx.coroutines.CoroutineScope,
-) {
+internal fun RingActionSettings(p: SettingsRepository.Settings, settings: SettingsRepository) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     // 鳴らし方の3択の言葉は予定の詳細と両 OS でそろえる (#224)
     val actionLabels = listOf(
         EventAction.ALARM to stringResource(R.string.action_alarm),
         EventAction.NOTIFY to stringResource(R.string.action_notify),
         EventAction.MUTE to stringResource(R.string.action_mute),
     )
-    Card(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = androidx.compose.material3.CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsCard {
             // 既定アクション (予定の開始 / 「○分前」の通知)。どちらの行か分かる見出しを先頭に置く (#224)
             IconChipRow(Icons.Default.Alarm) {
                 Text(
@@ -1062,7 +1031,7 @@ private fun EventRulesCard(
                 )
                 actionLabels.forEach { (a, label) ->
                     FilterChip(
-                        selected = prefs.defaultStartAction == a,
+                        selected = p.defaultStartAction == a,
                         onClick = { scope.launch { settings.setDefaultStartAction(a) } },
                         label = { Text(label, maxLines = 1) },
                         modifier = Modifier.padding(end = 4.dp),
@@ -1078,18 +1047,49 @@ private fun EventRulesCard(
                 )
                 actionLabels.forEach { (a, label) ->
                     FilterChip(
-                        selected = prefs.defaultReminderAction == a,
+                        selected = p.defaultReminderAction == a,
                         onClick = { scope.launch { settings.setDefaultReminderAction(a) } },
                         label = { Text(label, maxLines = 1) },
                         modifier = Modifier.padding(end = 4.dp),
                     )
                 }
             }
+        }
+        SettingsCard {
+            // 予定のアラームを止めた後の確認と鳴り直し (#483)
+            ConfirmAfterStopRow(
+                checked = p.confirmAfterStop,
+                onChange = { on ->
+                    // 画面を閉じても保存と取り消しが途中で止まらないよう、アプリ寿命のスコープで行う
+                    val container = (context.applicationContext as? com.calendaralarm.CalendarAlarmApp)?.container
+                    (container?.appScope ?: scope).launch {
+                        settings.setConfirmAfterStop(on)
+                        // 切ったら、前に予約した鳴り直しも鳴らさない
+                        if (!on) container?.repository?.cancelStopConfirms()
+                    }
+                },
+            )
+        }
+    }
+}
+
+/** 「鳴らす予定」の中身。招待の返事・予定の種類・Google 連携 */
+@Composable
+internal fun RingTargetSettings(
+    prefs: SettingsRepository.Settings,
+    settings: SettingsRepository,
+    repository: AlarmRepository,
+) {
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsCard {
             // 招待予定フィルタ
             SettingHeading(stringResource(R.string.settings_invite_filter_title))
             InviteFilterRow(prefs.inviteFilter) { s ->
                 scope.launch { settings.toggleInviteStatus(s) }
             }
+        }
+        SettingsCard {
             // 鳴らす予定の種類と「予定なし」を一か所でまとめて切り替える (#79)
             EventTypeRingSwitches(
                 filter = prefs.eventTypeFilter,
@@ -1203,14 +1203,11 @@ internal fun SoundSelectionFailedBanner(visible: Boolean, modifier: Modifier = M
     )
 }
 
-// ---- 鳴動設定: 元アプリの音量系 (独立音量・徐々に音量UP・バイブ・持続時間) + 一括ミュート ----
+/** 「音」の中身。音量・音・徐々に上げる・バイブ・持続時間・おやすみモード・一括ミュート */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RingingCard(
-    p: SettingsRepository.Settings,
-    settings: SettingsRepository,
-    scope: kotlinx.coroutines.CoroutineScope,
-) {
+internal fun SoundSettings(p: SettingsRepository.Settings, settings: SettingsRepository) {
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     // 通知ポリシーへのアクセス許可は設定アプリで変わるので、画面に戻った時に読み直す
     val policyTick = rememberResumeTick()
@@ -1225,14 +1222,8 @@ private fun RingingCard(
             }
         }
     }
-    Card(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = androidx.compose.material3.CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsCard {
             // アラーム音量 (0 = 端末のアラーム音量に従う)
             IconSettingRow(Icons.Default.VolumeUp) {
                 Text(
@@ -1278,9 +1269,6 @@ private fun RingingCard(
                 }
             }
             SoundSelectionFailedBanner(soundSelectionFailed, Modifier.padding(top = 8.dp))
-            SnoozePresetBlock(p.snoozePresets, p.largeButtons) { next ->
-                scope.launch { settings.setSnoozePresets(next) }
-            }
             IconSettingRow(Icons.Default.TrendingUp) {
                 Text(
                     stringResource(R.string.settings_ring_crescendo),
@@ -1338,6 +1326,52 @@ private fun RingingCard(
                 }
                 }
             }
+            // ON は通知チャンネルの bypassDnd。効くには通知ポリシーへのアクセス許可が要る。無い間はスイッチを押せなくして許可への道を下に置く (#149)
+            IgnoreDndRow(
+                checked = p.ignoreDnd,
+                policyGranted = policyGranted,
+                onCheckedChange = { scope.launch { settings.setIgnoreDnd(it) } },
+                onOpenPermission = {
+                    context.openSafely(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                },
+            )
+        }
+        SettingsCard {
+            // 全アラーム一括ミュート (通知・タイマーは止めない)
+            IconSettingRow(Icons.Default.VolumeOff) {
+                Text(
+                    stringResource(R.string.settings_mute_all),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                NightSwitch(
+                    checked = p.muteAll,
+                    onCheckedChange = { scope.launch { settings.setMuteAll(it) } },
+                    modifier = Modifier.minimumInteractiveComponentSize(),
+                )
+            }
+        }
+    }
+}
+
+/** 「スヌーズ」の中身。いつもの分数・鳴動画面の選択肢・放置した時 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SnoozeSettings(p: SettingsRepository.Settings, settings: SettingsRepository) {
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsCard {
+            DefaultSnoozeBlock(p.defaultSnoozeMinutes) { m ->
+                scope.launch { settings.setDefaultSnoozeMinutes(m) }
+            }
+        }
+        SettingsCard {
+            SnoozePresetBlock(p.snoozePresets, p.largeButtons) { next ->
+                scope.launch { settings.setSnoozePresets(next) }
+            }
+        }
+        SettingsCard {
             // 自動スヌーズ (競合の Auto-snooze, #145)。放置で鳴動上限に達した時、
             // ON なら既定分数で鳴り直し、OFF なら従来どおり「鳴らせなかった」扱い
             IconSettingRow(Icons.Default.Snooze) {
@@ -1376,43 +1410,17 @@ private fun RingingCard(
                     }
                 }
             }
-            // ON は通知チャンネルの bypassDnd。効くには通知ポリシーへのアクセス許可が要る。無い間はスイッチを押せなくして許可への道を下に置く (#149)
-            IgnoreDndRow(
-                checked = p.ignoreDnd,
-                policyGranted = policyGranted,
-                onCheckedChange = { scope.launch { settings.setIgnoreDnd(it) } },
-                onOpenPermission = {
-                    context.openSafely(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
-                },
-            )
-            // 予定のアラームを止めた後の確認と鳴り直し (#483)
-            ConfirmAfterStopRow(
-                checked = p.confirmAfterStop,
-                onChange = { on ->
-                    // 画面を閉じても保存と取り消しが途中で止まらないよう、アプリ寿命のスコープで行う
-                    val container = (context.applicationContext as? com.calendaralarm.CalendarAlarmApp)?.container
-                    (container?.appScope ?: scope).launch {
-                        settings.setConfirmAfterStop(on)
-                        // 切ったら、前に予約した鳴り直しも鳴らさない
-                        if (!on) container?.repository?.cancelStopConfirms()
-                    }
-                },
-            )
-            // 全アラーム一括ミュート (通知・タイマーは止めない)
-            IconSettingRow(Icons.Default.VolumeOff) {
-                Text(
-                    stringResource(R.string.settings_mute_all),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                NightSwitch(
-                    checked = p.muteAll,
-                    onCheckedChange = { scope.launch { settings.setMuteAll(it) } },
-                    modifier = Modifier.minimumInteractiveComponentSize(),
-                )
-            }
         }
+    }
+}
+
+/** 「見た目」の中身。大きいボタンは盤 p154 の 4 列目どおり、独立したカードで先頭に置く */
+@Composable
+internal fun AppearanceSettings(p: SettingsRepository.Settings, settings: SettingsRepository) {
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LargeButtonsCard(p.largeButtons) { scope.launch { settings.setLargeButtons(it) } }
+        AppearanceCard(p, settings, scope, LocalContext.current)
     }
 }
 

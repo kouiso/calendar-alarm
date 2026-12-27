@@ -120,6 +120,8 @@ class PressFeedbackTest : MainScaffoldTestBase() {
             }
         }
         compose.onNodeWithText("設定").performClick()
+        waitFor(hasText("見た目"))
+        compose.onNodeWithText("見た目").performClick()
         waitFor(hasText("背景画像"))
         val label = compose.onNodeWithText("背景画像").fetchSemanticsNode().boundsInRoot
         val picks = compose.onAllNodes(hasText("選ぶ") and hasClickAction())

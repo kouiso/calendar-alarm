@@ -147,16 +147,18 @@ abstract class MainScaffoldTestBase {
         open(state = null, dark)
     }
 
-    /** 画面を閉じて、同じプロセスのまま開き直す。[rotated] なら画面の回転と同じく、画面の状態を引き継ぐ */
-    protected fun reopen(rotated: Boolean = false) {
+    /** 画面を閉じて、同じプロセスのまま開き直す。[rotated] なら画面の回転と同じく、画面の状態を引き継ぐ。[sign] は開いた画面の目印 */
+    protected fun reopen(rotated: Boolean = false, sign: SemanticsMatcher = syncNow()) {
         val state = Bundle()
         val shown = checkNotNull(controller)
         if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) shown.pause().stop()
         shown.saveInstanceState(state).destroy()
-        open(state.takeIf { rotated }, dark = false)
+        open(state.takeIf { rotated }, dark = false, sign)
     }
 
-    private fun open(state: Bundle?, dark: Boolean) {
+    private fun syncNow() = hasContentDescription(activity.getString(R.string.sync_now))
+
+    private fun open(state: Bundle?, dark: Boolean, sign: SemanticsMatcher? = null) {
         val shown = Robolectric.buildActivity(ComponentActivity::class.java).let { if (state == null) it.setup() else it.setup(state) }
         controller = shown
         activity = shown.get()
@@ -167,7 +169,7 @@ abstract class MainScaffoldTestBase {
                 if (askPermissions) PermissionAsker(repository, snackbar)
             }
         }
-        waitFor(hasContentDescription(activity.getString(R.string.sync_now)))
+        waitFor(sign ?: syncNow())
     }
 
     /** ホームへ出た時と同じ。画面は壊れずに残る */

@@ -16,6 +16,8 @@ import com.calendaralarm.shared.model.CalendarSource
 import com.calendaralarm.ui.AccountHeader
 import com.calendaralarm.ui.CalendarRow
 import com.calendaralarm.ui.SettingsScreen
+import com.calendaralarm.ui.SettingsSection
+import com.calendaralarm.ui.SettingsSectionScreen
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -42,28 +44,42 @@ class SettingRowNamesTest {
 
     private fun count(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().size
 
-    private fun assertSettingsScreenNames(names: List<String>) {
-        val app = ApplicationProvider.getApplicationContext<CalendarAlarmApp>()
-        show { SettingsScreen(app.container.repository, app.container.settings) }
-        compose.waitUntil(timeoutMillis = 5_000) { count(app.getString(R.string.settings_background_image)) > 0 }
-        assertEquals("名前の無い行", emptyList<String>(), names.filter { count(it) != 1 })
+    private fun assertName(section: SettingsSection?, name: String) {
+        val container = ApplicationProvider.getApplicationContext<CalendarAlarmApp>().container
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        controller.get().setContent {
+            MaterialTheme {
+                if (section == null) {
+                    SettingsScreen(container.repository, container.settings)
+                } else {
+                    SettingsSectionScreen(section, container.repository, container.settings, onBack = {})
+                }
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) { count(name) > 0 }
+        assertEquals("$name が1つでない", 1, count(name))
+        // WHY: 壊さないと次の画面と根が2つになる
+        controller.pause().stop().destroy()
     }
 
     @Test
     fun `テーマ・招待・スヌーズの選択肢・鳴動ログに名前がある`() =
-        assertSettingsScreenNames(
-            listOf("テーマ", "どの返事の招待を鳴らすか", "鳴動画面で選べるスヌーズ", "鳴動ログ"),
-        )
+        listOf(
+            SettingsSection.APPEARANCE to "テーマ",
+            SettingsSection.RING_TARGETS to "どの返事の招待を鳴らすか",
+            SettingsSection.SNOOZE to "鳴動画面で選べるスヌーズ",
+            null to "鳴動ログ",
+        ).forEach { (section, name) -> assertName(section, name) }
 
     @Test
     @Config(qualifiers = "en-w360dp-h6000dp-mdpi")
     fun `英語の端末では名前が英語で出る`() =
-        assertSettingsScreenNames(
-            listOf(
-                "Theme", "Which invitations ring, by your reply",
-                "Snooze choices on the ringing screen", "Alarm log",
-            ),
-        )
+        listOf(
+            SettingsSection.APPEARANCE to "Theme",
+            SettingsSection.RING_TARGETS to "Which invitations ring, by your reply",
+            SettingsSection.SNOOZE to "Snooze choices on the ringing screen",
+            null to "Alarm log",
+        ).forEach { (section, name) -> assertName(section, name) }
 
     @Test
     fun `アカウントの何分前の札に名前がある`() {

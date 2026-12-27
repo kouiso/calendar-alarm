@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.calendaralarm.R
+import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.shared.logic.SettingsPreview
 import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.ui.theme.AppFontFamily
@@ -169,20 +170,10 @@ internal fun RingTimeSection(
     startSilenced: Boolean = false,
     reminderSilenced: Boolean = false,
 ) {
-    val context = LocalContext.current
     Column(
         Modifier.fillMaxWidth().testTag(RING_TIME_SECTION_TAG),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 板の .sec
-        Text(
-            stringResource(R.string.settings_ring_time_title),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.08.em,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 6.dp).semantics { heading() },
-        )
         NightCard(spacing = 6.dp) {
             // 行全体を切り替えの対象にして、読み上げでは見出しとスイッチの状態を1つとして読む
             Row(
@@ -243,29 +234,53 @@ internal fun RingTimeSection(
                 AddChip(onAddExtra)
             }
         }
-        NightCard(spacing = 4.dp) {
-            Text(
-                stringResource(R.string.settings_ring_time_preview),
-                style = NightType.eyebrow,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.semantics { heading() },
-            )
-            val event = stringResource(
-                R.string.settings_ring_time_preview_event,
-                DateTimeText.clock(context, SettingsPreview.SAMPLE_EVENT_MINUTE),
-            )
-            val extra = extraRingTimesText(context, extraOffsets.takeUnless { reminderSilenced }.orEmpty())
-                ?.let { stringResource(R.string.settings_ring_time_preview_extra, it) }
-            CardNote(event + extra.orEmpty())
-            RingTimeLine(
-                ringTimePoints(
-                    minutesBefore.takeUnless { calendarOnly || startSilenced },
-                    followCalendar = followCalendar && !reminderSilenced,
-                ),
-            )
-            if (startSilenced || reminderSilenced) CardNote(stringResource(R.string.settings_ring_time_preview_silenced))
-            CardNote(stringResource(R.string.settings_ring_time_preview_once))
-        }
+        RingTimePreviewCard(followCalendar, minutesBefore, extraOffsets, calendarOnly, startSilenced, reminderSilenced)
+    }
+}
+
+/** 今の設定で鳴る時刻。設定のトップと「鳴らす時刻」の両方に出す (#211) */
+@Composable
+internal fun RingTimePreviewCard(p: SettingsRepository.Settings) = RingTimePreviewCard(
+    followCalendar = p.importEventReminders || p.followCalendarReminders,
+    minutesBefore = p.defaultMinutesBefore,
+    extraOffsets = p.extraReminderOffsets,
+    calendarOnly = p.followCalendarReminders,
+    startSilenced = ringSilenced(p.defaultStartAction, p.muteAll),
+    reminderSilenced = ringSilenced(p.defaultReminderAction, p.muteAll),
+)
+
+@Composable
+private fun RingTimePreviewCard(
+    followCalendar: Boolean,
+    minutesBefore: Int,
+    extraOffsets: List<Int>,
+    calendarOnly: Boolean,
+    startSilenced: Boolean,
+    reminderSilenced: Boolean,
+) {
+    val context = LocalContext.current
+    NightCard(spacing = 4.dp) {
+        Text(
+            stringResource(R.string.settings_ring_time_preview),
+            style = NightType.eyebrow,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.semantics { heading() },
+        )
+        val event = stringResource(
+            R.string.settings_ring_time_preview_event,
+            DateTimeText.clock(context, SettingsPreview.SAMPLE_EVENT_MINUTE),
+        )
+        val extra = extraRingTimesText(context, extraOffsets.takeUnless { reminderSilenced }.orEmpty())
+            ?.let { stringResource(R.string.settings_ring_time_preview_extra, it) }
+        CardNote(event + extra.orEmpty())
+        RingTimeLine(
+            ringTimePoints(
+                minutesBefore.takeUnless { calendarOnly || startSilenced },
+                followCalendar = followCalendar && !reminderSilenced,
+            ),
+        )
+        if (startSilenced || reminderSilenced) CardNote(stringResource(R.string.settings_ring_time_preview_silenced))
+        CardNote(stringResource(R.string.settings_ring_time_preview_once))
     }
 }
 

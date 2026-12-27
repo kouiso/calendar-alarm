@@ -28,7 +28,8 @@ import com.calendaralarm.ui.RingTimeSection
 import com.calendaralarm.ui.RingTimeSource.APP
 import com.calendaralarm.ui.RingTimeSource.EVENT
 import com.calendaralarm.ui.RingTimeSource.GOOGLE
-import com.calendaralarm.ui.SettingsScreen
+import com.calendaralarm.ui.SettingsSection
+import com.calendaralarm.ui.SettingsSectionScreen
 import com.calendaralarm.ui.extraRingTimesText
 import com.calendaralarm.ui.ringSilenced
 import com.calendaralarm.ui.ringTimePoints
@@ -270,7 +271,7 @@ class RingTimeSectionTest {
         settings.setFollowCalendarReminders(true)
         val container = ApplicationProvider.getApplicationContext<CalendarAlarmApp>().container
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        activity.setContent { CalendarAlarmTheme { SettingsScreen(container.repository, settings) } }
+        activity.setContent { CalendarAlarmTheme { SettingsSectionScreen(SettingsSection.RING_TIMES, container.repository, settings, onBack = {}) } }
         val switch = compose.onNodeWithText("カレンダーの通知に従う")
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText("カレンダーの通知に従う").fetchSemanticsNodes().isNotEmpty()

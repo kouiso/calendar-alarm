@@ -41,7 +41,8 @@ import com.calendaralarm.ui.CalendarRow
 import com.calendaralarm.ui.DefaultSnoozeBlock
 import com.calendaralarm.ui.InviteFilterRow
 import com.calendaralarm.ui.RingLogHead
-import com.calendaralarm.ui.SettingsScreen
+import com.calendaralarm.ui.SettingsSection
+import com.calendaralarm.ui.SettingsSectionScreen
 import com.calendaralarm.ui.SnoozePresetBlock
 import com.calendaralarm.ui.leadLabel
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -54,6 +55,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -209,12 +211,21 @@ class SettingRowLayoutTest {
     @Test
     @Config(qualifiers = "en-w360dp-h9000dp-mdpi")
     fun `英語の長い見出しがスイッチに重ならない`() {
-        val app = ApplicationProvider.getApplicationContext<CalendarAlarmApp>()
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        activity.setContent { MaterialTheme { SettingsScreen(app.container.repository, app.container.settings) } }
-        val titles = listOf(
-            "Gradually increase volume", "Vibration", "Snooze automatically if left ringing", "Mute all alarms",
-        )
+        assertSwitchTitles(SettingsSection.SOUND, "Gradually increase volume", "Vibration", "Mute all alarms")
+        assertSwitchTitles(SettingsSection.SNOOZE, "Snooze automatically if left ringing")
+    }
+
+    private fun showSection(section: SettingsSection): ActivityController<ComponentActivity> {
+        val container = ApplicationProvider.getApplicationContext<CalendarAlarmApp>().container
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        controller.get().setContent {
+            MaterialTheme { SettingsSectionScreen(section, container.repository, container.settings, onBack = {}) }
+        }
+        return controller
+    }
+
+    private fun assertSwitchTitles(section: SettingsSection, vararg titles: String) {
+        val controller = showSection(section)
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText(titles.last()).fetchSemanticsNodes().isNotEmpty()
         }
@@ -226,6 +237,8 @@ class SettingRowLayoutTest {
             assertTrue("$title のスイッチの幅が潰れる (${switch.width})", switch.width >= 52f)
             assertTrue("$title のスイッチがカードの余白へ出る (${switch.right})", switch.right <= 330f)
         }
+        // WHY: 壊さないと次の画面と根が2つになる
+        controller.pause().stop().destroy()
     }
 
     /** 12時間表記のために列を伸ばせるようにしても、日本語の24時間表記は一番長い日時まで 88 のまま */
@@ -293,13 +306,17 @@ class SettingRowLayoutTest {
     }
 
     private fun assertEnglishSettingsReadable() {
-        val app = ApplicationProvider.getApplicationContext<CalendarAlarmApp>()
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        activity.setContent { MaterialTheme { SettingsScreen(app.container.repository, app.container.settings) } }
-        val texts = listOf(
+        assertSectionReadable(
+            SettingsSection.RING_TIMES,
             "For an event at 9:00 AM", "8:55 AM", "Google", "9:00 AM", "App, Event", "At start", "15 min before", "Calendar times only",
-            "Rings at 6:30 AM, then snooze", "Again at 6:40 AM", "5 min", "10 min", "15 min",
         )
+        assertSectionReadable(
+            SettingsSection.SNOOZE, "Rings at 6:30 AM, then snooze", "Again at 6:40 AM", "5 min", "10 min", "15 min",
+        )
+    }
+
+    private fun assertSectionReadable(section: SettingsSection, vararg texts: String) {
+        val controller = showSection(section)
         compose.waitUntil(timeoutMillis = 5_000) {
             texts.all { compose.onAllNodesWithText(it, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         }
@@ -307,6 +324,7 @@ class SettingRowLayoutTest {
             val nodes = compose.onAllNodesWithText(text, useUnmergedTree = true)
             repeat(nodes.fetchSemanticsNodes().size) { assertReadable(nodes[it]) }
         }
+        controller.pause().stop().destroy()
     }
 
     @Test

@@ -27,7 +27,8 @@ import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.calendar.CalendarContractReader
 import com.calendaralarm.data.settingsDataStore
 import com.calendaralarm.engine.AlarmScheduler
-import com.calendaralarm.ui.SettingsScreen
+import com.calendaralarm.ui.SettingsSection
+import com.calendaralarm.ui.SettingsSectionScreen
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -138,7 +139,9 @@ class CalendarActionsScreenTest {
         val activity = shown.get()
         activity.setContent {
             CalendarAlarmTheme(darkTheme = dark) {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { SettingsScreen(repository, settings) }
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    SettingsSectionScreen(SettingsSection.CALENDARS, repository, settings, onBack = {})
+                }
             }
         }
         return activity
@@ -150,8 +153,7 @@ class CalendarActionsScreenTest {
     fun `3つの操作はカレンダーの一覧のすぐ下にあり、印だけの操作と重なる入口は無い`() {
         showSettings()
         waitFor("仕事")
-        waitFor("どの返事の招待を鳴らすか")
-        val rows = listOf("仕事", "端末にアカウントを追加", "今すぐ取り込み直す", "取り込みについて", "どの返事の招待を鳴らすか").map(::top)
+        val rows = listOf("仕事", "端末にアカウントを追加", "今すぐ取り込み直す", "取り込みについて").map(::top)
         assertEquals("上からの並び", rows.sorted(), rows)
         assertEquals("Google だけの入口", 0, count("Google アカウントを追加"))
         listOf("アカウントを追加", "取り込みの説明", "今すぐ再同期").forEach {
@@ -214,7 +216,6 @@ class CalendarActionsScreenTest {
         showSettings()
         // WHY: 一覧が後から出ると行が下へずれる。出そろう前に押すと、ずれる前の場所を押してしまう
         waitFor("仕事")
-        waitFor("どの返事の招待を鳴らすか")
         compose.onNodeWithText("取り込みについて").performClick()
         waitFor("「カレンダーと同期」をオン")
         assertTrue(count("閉じる") > 0)

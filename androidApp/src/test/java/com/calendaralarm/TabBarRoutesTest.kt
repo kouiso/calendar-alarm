@@ -1,5 +1,6 @@
 package com.calendaralarm
 
+import com.calendaralarm.ui.SettingsSection
 import com.calendaralarm.ui.TAB_ROUTES
 import com.calendaralarm.ui.showsTabBar
 import org.junit.Assert.assertEquals
@@ -15,7 +16,7 @@ class TabBarRoutesTest {
 
     @Test
     fun `押して出た画面では帯を出さない`() {
-        val pushed = listOf("permissions", "troubleshoot", "alarm_edit?id={id}", "alarm_edit?id=3", "alarm_edit", "")
+        val pushed = listOf("permissions", "troubleshoot", SettingsSection.ROUTE_PATTERN, "alarm_edit?id={id}", "alarm_edit?id=3", "alarm_edit", "")
         assertEquals(emptyList<String>(), pushed.filter(::showsTabBar))
     }
 }
