@@ -43,7 +43,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import com.calendaralarm.ui.SettingsScreen
+import com.calendaralarm.ui.SettingsSection
+import com.calendaralarm.ui.SettingsSectionScreen
 import com.calendaralarm.ui.theme.AppPalette
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import com.calendaralarm.ui.theme.NightSwitch
@@ -204,11 +205,15 @@ class NightSwitchTest {
 
     private fun assertSettingsSwitches(shot: String) {
         val app = ApplicationProvider.getApplicationContext<CalendarAlarmApp>()
-        for (dark in listOf(true, false)) {
-            val controller = show(dark) { SettingsScreen(app.container.repository, app.container.settings) }
-            compose.waitUntil(5_000) { compose.onAllNodes(isToggleable()).fetchSemanticsNodes().size >= 15 }
+        // 画面ごとのスイッチの数。切ったスイッチがある画面だけを見る
+        val sections = listOf(SettingsSection.RING_TARGETS to 7, SettingsSection.SOUND to 4, SettingsSection.APPEARANCE to 3)
+        for (dark in listOf(true, false)) for ((section, count) in sections) {
+            val controller = show(dark) {
+                SettingsSectionScreen(section, app.container.repository, app.container.settings, onBack = {})
+            }
+            compose.waitUntil(5_000) { compose.onAllNodes(isToggleable()).fetchSemanticsNodes().size >= count }
             compose.waitForIdle()
-            BoardShot.save(controller.get(), "$shot-${if (dark) "dark" else "light"}")
+            BoardShot.save(controller.get(), "$shot-${section.key}-${if (dark) "dark" else "light"}")
             val bitmap = controller.bitmap()
             // 行全体が切り替えになる行もあるので、右の端から 52 を見た目の幅とみなす
             val switches: List<Pair<Rect, ToggleableState>> = compose.onAllNodes(isToggleable()).fetchSemanticsNodes()

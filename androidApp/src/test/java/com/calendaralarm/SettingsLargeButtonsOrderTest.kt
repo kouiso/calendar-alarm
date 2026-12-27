@@ -11,7 +11,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
-import com.calendaralarm.ui.SettingsScreen
+import com.calendaralarm.ui.SettingsSection
+import com.calendaralarm.ui.SettingsSectionScreen
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -39,7 +40,7 @@ class SettingsLargeButtonsOrderTest {
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<CalendarAlarmApp>()
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent {
-            MaterialTheme { SettingsScreen(app.container.repository, app.container.settings) }
+            MaterialTheme { SettingsSectionScreen(SettingsSection.APPEARANCE, app.container.repository, app.container.settings, onBack = {}) }
         }
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithTextSafe("背景画像")

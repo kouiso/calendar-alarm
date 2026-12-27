@@ -600,4 +600,23 @@
     <string name="ring_end_noticed_no">気づかれていない</string>
     <string name="ring_end_noticed_likely_no">気づいていないかも</string>
     <string name="ring_end_sep">・</string>
+    <!-- 設定のトップの入口と今の値 (#211) -->
+    <string name="settings_section_ring_actions">鳴らし方</string>
+    <string name="settings_section_ring_targets">鳴らす予定</string>
+    <string name="settings_section_calendars">カレンダー</string>
+    <string name="settings_section_snooze">スヌーズ</string>
+    <string name="settings_section_sound">音</string>
+    <string name="settings_section_appearance">見た目</string>
+    <string name="settings_summary_invite_accepted_only">招待は出席だけ</string>
+    <string name="settings_summary_invite_all">招待は全部</string>
+    <string name="settings_summary_invite_none">招待は鳴らさない</string>
+    <string name="settings_summary_invite_some">招待は一部</string>
+    <string name="settings_summary_none">—</string>
+    <string name="settings_summary_sound_default">標準の音</string>
+    <string name="settings_summary_sound_custom">選んだ音</string>
+    <string name="settings_summary_on">オン</string>
+    <string name="settings_summary_off">オフ</string>
+    <plurals name="settings_summary_accounts">
+        <item quantity="other">%1$dアカウント</item>
+    </plurals>
 </resources>
