@@ -17,7 +17,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,7 +35,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -47,10 +45,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.AddAlert
 import androidx.compose.material.icons.filled.Alarm
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -67,10 +62,8 @@ import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -112,7 +105,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.calendaralarm.R
@@ -192,23 +184,45 @@ fun SettingsScreen(
     }
     var showAboutImport by rememberSaveable { mutableStateOf(false) }
     if (showAboutImport) AboutImportDialog { showAboutImport = false }
+    var showAddReminder by rememberSaveable { mutableStateOf(false) }
+    prefs?.takeIf { showAddReminder }?.let { p ->
+        ExtraReminderDialog(
+            existing = p.extraReminderOffsets,
+            onDismiss = { showAddReminder = false },
+            onAdd = { minutes ->
+                scope.launch { settings.setExtraReminderOffsets(p.extraReminderOffsets + minutes) }
+                showAddReminder = false
+            },
+        )
+    }
 
     LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
-        // ---- 先頭: 鳴る時刻 (決定8, #121): Google の通知とアプリの時刻の両方で鳴ることを見せる ----
+        // ---- 先頭: 鳴らす時刻 (決定8, #121, #207)。#211 が別の画面へ移せるよう、3枚を1つの関数にまとめてある ----
         item { Spacer(Modifier.height(8.dp)) }
         item {
-            RingTimesCard(
-                appMinutesBefore = prefs?.defaultMinutesBefore ?: 0,
-                useCalendarReminders = prefs?.importEventReminders != false,
-                followCalendarReminders = prefs?.followCalendarReminders == true,
-            )
+            prefs?.let { p ->
+                RingTimeSection(
+                    // 「カレンダーの通知どおり」の間は、取り込みの保存値に関わらずカレンダーの通知で鳴る
+                    followCalendar = p.importEventReminders || p.followCalendarReminders,
+                    minutesBefore = p.defaultMinutesBefore,
+                    extraOffsets = p.extraReminderOffsets,
+                    onFollowCalendarChange = { scope.launch { settings.setUseCalendarNotifications(it) } },
+                    onMinutesBeforeChange = { scope.launch { settings.setDefaultMinutesBefore(it) } },
+                    onRemoveExtra = { scope.launch { settings.removeExtraReminderOffset(it) } },
+                    onAddExtra = { showAddReminder = true },
+                    calendarOnly = p.followCalendarReminders,
+                    onCalendarOnly = { scope.launch { settings.setFollowCalendarReminders(true) } },
+                    startSilenced = ringSilenced(p.defaultStartAction, p.muteAll),
+                    reminderSilenced = ringSilenced(p.defaultReminderAction, p.muteAll),
+                )
+            }
         }
         // ---- 鳴動の状態 (前の権限カード) と最近の鳴動記録 (#51 PR3)。#121 の完了条件で先頭は鳴る時刻なので、その直下に置く ----
         item { Spacer(Modifier.height(8.dp)) }
         item { RingStatusCard(context, repository, onOpenPermissions, muteAll = prefs?.muteAll == true) }
         // ---- 気づきやすさの点検 (#482): 鳴っても気づきにくい設定がある時だけ出す ----
         item { prefs?.let { p -> NoticeCard(context, p, settings, scope) } }
-        // ---- 既定値: 🔔通知タイミング / 😴スヌーズ / ☁天気 ----
+        // ---- 既定値: 😴スヌーズ / ☁天気 ----
         item { Spacer(Modifier.height(12.dp)) }
         item {
             Card(
@@ -219,62 +233,6 @@ fun SettingsScreen(
                 ),
             ) {
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    // 通知タイミング。何の設定か分かるよう見出しを付ける (#482)
-                    SettingHeading(stringResource(R.string.settings_ring_timing_title))
-                    val follow = prefs?.followCalendarReminders == true
-                    IconChipRow(Icons.Default.Notifications) {
-                        // 「カレンダーの通知どおり」: アプリの何分前は使わず、各予定のカレンダーの通知の時刻にだけ鳴らす (#482)
-                        FilterChip(
-                            selected = follow,
-                            onClick = { scope.launch { settings.setFollowCalendarReminders(true) } },
-                            label = { Text(stringResource(R.string.settings_ring_timing_follow_calendar), maxLines = 1) },
-                            modifier = Modifier.padding(end = 4.dp).testTag("ring_timing_follow_calendar"),
-                        )
-                        listOf(0, 5, 10, 15).forEach { m ->
-                            FilterChip(
-                                selected = !follow && (prefs?.defaultMinutesBefore ?: 0) == m,
-                                onClick = { scope.launch { settings.setDefaultMinutesBefore(m) } },
-                                label = { Text(leadLabel(m), maxLines = 1) },
-                                modifier = Modifier.padding(end = 4.dp),
-                            )
-                        }
-                    }
-                    if (follow) {
-                        PreviewLine(
-                            stringResource(
-                                R.string.settings_preview_sample_event,
-                                DateTimeText.clock(LocalContext.current, SettingsPreview.SAMPLE_EVENT_MINUTE),
-                            ),
-                            stringResource(
-                                R.string.settings_ring_timing_follow_preview,
-                                DateTimeText.clock(
-                                    LocalContext.current,
-                                    SettingsPreview.ringMinute(
-                                        SettingsPreview.SAMPLE_EVENT_MINUTE, SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES,
-                                    ),
-                                ),
-                            ),
-                            null,
-                        )
-                        SettingHint(stringResource(R.string.settings_ring_timing_follow_hint))
-                    } else {
-                        PreviewLine(
-                            stringResource(
-                                R.string.settings_preview_sample_event,
-                                DateTimeText.clock(LocalContext.current, SettingsPreview.SAMPLE_EVENT_MINUTE),
-                            ),
-                            stringResource(
-                                R.string.settings_preview_rings_at,
-                                DateTimeText.clock(
-                                    LocalContext.current,
-                                    SettingsPreview.ringMinute(SettingsPreview.SAMPLE_EVENT_MINUTE, prefs?.defaultMinutesBefore ?: 0),
-                                ),
-                            ),
-                            // 「カレンダーの通知設定を使う」を切ると通知の時刻では鳴らないので、注記も出さない
-                            stringResource(R.string.settings_preview_plus_calendar)
-                                .takeIf { prefs?.importEventReminders != false },
-                        )
-                    }
                     DefaultSnoozeBlock(prefs?.defaultSnoozeMinutes ?: 10) { m ->
                         scope.launch { settings.setDefaultSnoozeMinutes(m) }
                     }
@@ -1071,7 +1029,7 @@ private fun String?.toActionOr(fallback: EventAction): EventAction =
 
 /**
  * 予定ルールカード: 既定の開始/リマインダーアクション、
- * 招待フィルタ、予定側リマインダー取込をまとめる。
+ * 招待フィルタ、鳴らす予定の種類、Google 連携をまとめる。
  */
 @Composable
 private fun EventRulesCard(
@@ -1200,76 +1158,6 @@ private fun EventRulesCard(
                     // OS の選択画面は毎回アカウントを選ばせるので、別アカウントもここから足せる
                     googleChooserLauncher.launch(com.calendaralarm.data.calendar.GoogleCalendarTypes.accountChooserIntent())
                 }) { Text(stringResource(R.string.settings_google_link)) }
-            }
-            // 予定側リマインダーの取込 (既定ON: 元カレンダー通知の「何分前」で鳴らす)
-            IconSettingRow(Icons.Default.Email) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.settings_import_reminders),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        stringResource(R.string.settings_import_reminders_desc, prefs.defaultMinutesBefore),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                NightSwitch(
-                    checked = prefs.importEventReminders,
-                    onCheckedChange = {
-                        scope.launch { settings.setImportEventReminders(it) }
-                    },
-                    modifier = Modifier.minimumInteractiveComponentSize(),
-                )
-            }
-            // 全イベント共通の追加リマインダー (競合の Default Alarms, #143)。
-            // 日:時:分で登録し、個別予定の設定で上書き可能
-            var showAddReminder by remember { mutableStateOf(false) }
-            IconSettingRow(Icons.Default.AddAlert) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.settings_extra_reminders),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        stringResource(R.string.settings_extra_reminders_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                        prefs.extraReminderOffsets.forEach { minutes ->
-                            InputChip(
-                                selected = false,
-                                onClick = {
-                                    scope.launch {
-                                        settings.setExtraReminderOffsets(prefs.extraReminderOffsets - minutes)
-                                    }
-                                },
-                                label = { Text(reminderOffsetLabel(minutes)) },
-                                trailingIcon = {
-                                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_delete), modifier = Modifier.size(16.dp))
-                                },
-                                modifier = Modifier.padding(end = 6.dp),
-                            )
-                        }
-                        AssistChip(
-                            onClick = { showAddReminder = true },
-                            label = { Text(stringResource(R.string.common_add)) },
-                        )
-                    }
-                }
-            }
-            if (showAddReminder) {
-                ExtraReminderDialog(
-                    existing = prefs.extraReminderOffsets,
-                    onDismiss = { showAddReminder = false },
-                    onAdd = { minutes ->
-                        scope.launch {
-                            settings.setExtraReminderOffsets(prefs.extraReminderOffsets + minutes)
-                        }
-                        showAddReminder = false
-                    },
-                )
             }
         }
     }
@@ -1773,91 +1661,6 @@ private fun WeekDisplaySettings(
 }
 
 /**
- * 設定の先頭カード (決定8, デザイン正本 ⑤)。予定の前に鳴る時刻が2通りあることと、
- * 同じ時刻なら1回だけ鳴ることを、例の予定の時刻で見せる。
- */
-@Composable
-private fun RingTimesCard(appMinutesBefore: Int, useCalendarReminders: Boolean, followCalendarReminders: Boolean = false) {
-    Card(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = androidx.compose.material3.CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(stringResource(R.string.settings_ring_times_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text(
-                if (followCalendarReminders) {
-                    stringResource(R.string.settings_ring_times_follow_desc)
-                } else if (useCalendarReminders) {
-                    stringResource(R.string.settings_ring_times_with_calendar)
-                } else {
-                    stringResource(R.string.settings_ring_times_app_only)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            val example: @Composable () -> Unit = {
-                Text(
-                    stringResource(
-                        R.string.settings_preview_sample_event,
-                        DateTimeText.clock(LocalContext.current, SettingsPreview.SAMPLE_EVENT_MINUTE),
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 6.dp).size(14.dp),
-                    )
-                    Text(
-                        if (followCalendarReminders) {
-                            DateTimeText.clock(
-                                LocalContext.current,
-                                SettingsPreview.ringMinute(
-                                    SettingsPreview.SAMPLE_EVENT_MINUTE, SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES,
-                                ),
-                            )
-                        } else {
-                            ringTimesText(
-                                SettingsPreview.ringTimes(
-                                    SettingsPreview.SAMPLE_EVENT_MINUTE,
-                                    appMinutesBefore,
-                                    SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES.takeIf { useCalendarReminders },
-                                ),
-                            )
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-            val exampleModifier = Modifier.padding(top = 8.dp)
-            // WHY: 12時間表記は長く、大きい文字だと例の時刻が1文字ずつ折れるので、入らない時は次の行へ送る
-            if (DateTimeText.is24Hour(LocalContext.current)) {
-                Row(exampleModifier, verticalAlignment = Alignment.CenterVertically) { example() }
-            } else {
-                FlowRow(exampleModifier, itemVerticalAlignment = Alignment.CenterVertically) { example() }
-            }
-            if (useCalendarReminders || followCalendarReminders) {
-                Text(
-                    stringResource(R.string.settings_ring_times_google_note),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-        }
-    }
-}
-
-/**
  * 「おやすみモード中も鳴らす」の行 (#149、盤 p149)。許可が無い間は、保存値に関係なくスイッチを OFF で押せない表示にし、
  * 見出し・説明・アイコンを薄くして、下に案内 (普通の文字色) と塗りつぶしの「許可を開く」を置く。
  * 許可が無い ON は、鳴動側では OS のおやすみモード設定に任せて鳴らす ([com.calendaralarm.engine.AlarmService.silencedByDnd])。
@@ -2039,8 +1842,6 @@ internal fun DefaultSnoozeBlock(selected: Int, onSelect: (Int) -> Unit) {
                     SettingsPreview.snoozeMinute(SettingsPreview.SAMPLE_ALARM_MINUTE, selected),
                 ),
             ),
-            null,
-            start = 0.dp,
         )
     }
 }
@@ -2052,7 +1853,7 @@ internal fun SnoozePresetBlock(selected: List<Int>, largeButtons: Boolean, onCha
     val max = SnoozePresetChoices.MAX_ON_RINGING_SCREEN
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         SettingHeading(stringResource(R.string.settings_snooze_presets_title))
-        SettingHint(stringResource(R.string.settings_snooze_presets_note, max), start = 0.dp)
+        SettingHint(stringResource(R.string.settings_snooze_presets_note, max))
         FlowRow {
             SnoozePresetChoices.all.forEach { m ->
                 val on = m in selected
@@ -2065,11 +1866,11 @@ internal fun SnoozePresetBlock(selected: List<Int>, largeButtons: Boolean, onCha
                 )
             }
         }
-        if (selected.isEmpty()) SettingHint(stringResource(R.string.settings_snooze_presets_none), start = 0.dp)
+        if (selected.isEmpty()) SettingHint(stringResource(R.string.settings_snooze_presets_none))
         if (SnoozePresetChoices.isOverLimit(selected)) {
-            SettingHint(stringResource(R.string.settings_snooze_presets_over, max), start = 0.dp)
+            SettingHint(stringResource(R.string.settings_snooze_presets_over, max))
         }
-        if (largeButtons) SettingHint(stringResource(R.string.settings_snooze_presets_large), start = 0.dp)
+        if (largeButtons) SettingHint(stringResource(R.string.settings_snooze_presets_large))
     }
 }
 
@@ -2283,21 +2084,21 @@ private fun MinutesBeforeLabel() {
 
 /** 設定の行に添える補足の一行 (#482) */
 @Composable
-private fun SettingHint(text: String, start: Dp = 32.dp) {
+private fun SettingHint(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = start, bottom = 6.dp),
+        modifier = Modifier.padding(bottom = 6.dp),
     )
 }
 
 /** 例の1行。英語や大きい文字で入りきらない時は、文を潰さずに次の行へ折り返す (#288) */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PreviewLine(sample: String, result: String, note: String?, start: Dp = 32.dp) {
+private fun PreviewLine(sample: String, result: String) {
     FlowRow(
-        Modifier.fillMaxWidth().padding(start = start, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
@@ -2315,9 +2116,6 @@ private fun PreviewLine(sample: String, result: String, note: String?, start: Dp
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
             )
-        }
-        note?.let {
-            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

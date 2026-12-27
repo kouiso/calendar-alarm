@@ -4,9 +4,9 @@ import android.content.Context
 import android.provider.Settings
 import androidx.compose.runtime.derivedStateOf
 import androidx.test.core.app.ApplicationProvider
-import com.calendaralarm.shared.logic.SettingsPreview
 import com.calendaralarm.ui.DatePattern
 import com.calendaralarm.ui.DateTimeText
+import com.calendaralarm.ui.ringTimePoints
 import com.calendaralarm.ui.ringTimesText
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -109,8 +109,8 @@ class DateTimeTextTest {
     fun samplesFollow12Hour() {
         use("12")
         assertEquals(
-            "8:30 AM (App) · 8:55 AM (Google)",
-            ringTimesText(context, SettingsPreview.ringTimes(540, 30, 5)),
+            "Rings at 8:30 AM (App) · Rings at 8:55 AM (Google) · Event at 9:00 AM",
+            ringTimesText(context, ringTimePoints(30, followCalendar = true)),
         )
         assertEquals("6:30 AM", DateTimeText.clock(context, 6, 30))
         assertEquals("12:00 AM", DateTimeText.clock(context, 0, 0))

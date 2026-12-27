@@ -114,6 +114,9 @@ enum StopConfirmRuleBridge {
 
 /// 設定の見本の時刻。SharedKit の型はこのファイルの外に出さない
 enum SettingsPreviewBridge {
+    static var sampleEventMinute: Int { Int(SettingsPreview.shared.SAMPLE_EVENT_MINUTE) }
+    static var sampleGoogleReminderMinutes: Int { Int(SettingsPreview.shared.SAMPLE_GOOGLE_REMINDER_MINUTES) }
+
     /// 日をまたぐ時は前の日の時刻
     static func ringMinute(_ eventMinuteOfDay: Int, minutesBefore: Int) -> Int {
         Int(SettingsPreview.shared.ringMinute(eventMinuteOfDay: Int32(clamping: eventMinuteOfDay), minutesBefore: Int32(clamping: minutesBefore)))

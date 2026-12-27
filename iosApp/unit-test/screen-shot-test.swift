@@ -236,8 +236,37 @@ final class ScreenShotTests: XCTestCase {
             for (state, work, collapsed) in states {
                 engine.store.setAccountSetting("src-work", work)
                 let view = SettingsView(collapsedAccounts: collapsed).environment(\.locale, Locale(identifier: language))
+                    .tint(AppPalette.byId(engine.store.state.themeId).accent)
                 try await shoot("account-cards-\(state)-\(language)-light", view, width: 360, height: 2600, scrolledToEnd: true)
                 try await shoot("account-cards-\(state)-\(language)-dark", view, width: 360, height: 2600, style: .dark, scrolledToEnd: true)
+            }
+        }
+    }
+
+    /// 「鳴らす時刻」の3枚のカード (#207)
+    func testRingTimeSection() async throws {
+        let states: [(name: String, follow: Bool, calendarOnly: Bool, minutes: Int, extras: [Int])] = [
+            ("default", true, true, 0, []),
+            ("start-not-following", false, false, 0, []),
+            ("ten-minutes-extras", true, false, 10, [20, 1440, 2880]),
+        ]
+        for language in ["ja", "en"] {
+            let path = try XCTUnwrap(Bundle(for: Engine.self).path(forResource: language, ofType: "lproj"))
+            let bundle = try XCTUnwrap(Bundle(path: path))
+            for state in states {
+                let section = RingTimeSection(
+                    followCalendar: state.follow, calendarOnly: state.calendarOnly, minutesBefore: state.minutes,
+                    extraOffsets: state.extras, palette: .amber,
+                    bundle: bundle, locale: Locale(identifier: language == "ja" ? "ja_JP" : "en_US"),
+                    onFollowCalendarChange: { _ in }, onCalendarOnly: {}, onMinutesBeforeChange: { _ in },
+                    onRemoveExtra: { _ in }, onAddExtra: {})
+                    .padding(16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(NightTheme.nightBg)
+                    .environment(\.locale, Locale(identifier: language))
+                try await shoot("ring-time-\(state.name)-\(language)-light", section, width: 360, height: 900)
+                try await shoot("ring-time-\(state.name)-\(language)-dark", section, width: 360, height: 900, style: .dark)
+                try await shoot("ring-time-\(state.name)-\(language)-large-text", section.dynamicTypeSize(.accessibility2), width: 360, height: 2200)
             }
         }
     }

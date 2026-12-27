@@ -311,12 +311,29 @@ class SettingsRepository(private val context: Context) {
 
     /** アプリの「何分前」を選ぶ。選んだら「カレンダーの通知どおり」は外す (同じ行の選択肢なので, #482) */
     suspend fun setDefaultMinutesBefore(v: Int) = edit {
+        // WHY: 「通知どおり」の間は取り込みが OFF でも通知で鳴り、スイッチも入って見える。外した途端に通知が鳴らなくなるのを防ぐ (#207)
+        if (it[KEY_FOLLOW_CALENDAR] == true) it[KEY_IMPORT_REMINDERS] = true
         it[KEY_MINUTES] = v
         it[KEY_FOLLOW_CALENDAR] = false
     }
 
     /** 「カレンダーの通知どおり」を選ぶ・外す (#482)。保存済みの「何分前」は残す (外した時に戻る) */
-    suspend fun setFollowCalendarReminders(v: Boolean) = edit { it[KEY_FOLLOW_CALENDAR] = v }
+    suspend fun setFollowCalendarReminders(v: Boolean) = edit {
+        it[KEY_FOLLOW_CALENDAR] = v
+        // WHY: 「何分前」を選んだカレンダーは「通知どおり」でも取り込みの値を見る。OFF のまま残すと、スイッチは入って見えるのに通知で鳴らない (#207)
+        if (v) it[KEY_IMPORT_REMINDERS] = true
+    }
+
+    /**
+     * 設定の「カレンダーの通知に従う」(#207)。
+     * WHY: 「カレンダーの通知どおり」は取り込みの保存値を見ないので、残すと切ってもカレンダーの通知で鳴る。
+     * 入れ直しても「通知どおり」には戻さない。切っている間に見えていた「何分前」の札が、黙って外れるため
+     */
+    suspend fun setUseCalendarNotifications(v: Boolean) = edit {
+        it[KEY_IMPORT_REMINDERS] = v
+        if (!v) it[KEY_FOLLOW_CALENDAR] = false
+    }
+
     suspend fun setDefaultSnoozeMinutes(v: Int) = edit { it[KEY_SNOOZE] = v }
     suspend fun setWeatherEnabled(v: Boolean) = edit { it[KEY_WEATHER] = v }
     suspend fun setOnboardingDone(v: Boolean) = edit { it[KEY_ONBOARDED] = v }
@@ -362,6 +379,10 @@ class SettingsRepository(private val context: Context) {
     /** 全イベント共通の追加リマインダー (分リスト, #143)。重複は展開側で弾く。 */
     suspend fun setExtraReminderOffsets(v: List<Int>) = edit {
         it[KEY_COMMON_REMINDERS] = v.sorted().distinct().joinToString(",")
+    }
+    /** WHY: 画面の一覧から引いて保存すると、続けて消した時に先に消した物が戻る。保存してある値から引く */
+    suspend fun removeExtraReminderOffset(minutes: Int) = edit {
+        it[KEY_COMMON_REMINDERS] = (it[KEY_COMMON_REMINDERS].toCsvIntList() - minutes).joinToString(",")
     }
     suspend fun setSnoozePresets(v: List<Int>) = edit { it[KEY_SNOOZE_PRESETS] = v.joinToString(",") }
     suspend fun setAlarmVolumePercent(v: Int) = edit { it[KEY_ALARM_VOLUME] = v }

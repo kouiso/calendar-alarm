@@ -297,8 +297,8 @@ class SettingRowLayoutTest {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent { MaterialTheme { SettingsScreen(app.container.repository, app.container.settings) } }
         val texts = listOf(
-            "Event at 9:00 AM", "Rings at 9:00 AM", "+ calendar reminders (once if they overlap)",
-            "Rings at 6:30 AM, then snooze", "Again at 6:40 AM", "8:55 AM (Google) · 9:00 AM (App)", "5 min", "10 min", "15 min",
+            "For an event at 9:00 AM", "8:55 AM", "Google", "9:00 AM", "App, Event", "At start", "15 min before", "Calendar times only",
+            "Rings at 6:30 AM, then snooze", "Again at 6:40 AM", "5 min", "10 min", "15 min",
         )
         compose.waitUntil(timeoutMillis = 5_000) {
             texts.all { compose.onAllNodesWithText(it, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }

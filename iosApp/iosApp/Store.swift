@@ -263,12 +263,21 @@ final class Store: ObservableObject {
 
     /// 「何分前」を選んだら「カレンダーの通知どおり」は外す (Android の setDefaultMinutesBefore と同じ, #482)
     func setDefaultMinutes(_ v: Int) {
-        mutate { $0.defaultMinutesBefore = v; $0.followCalendarReminders = false }
+        mutate {
+            // WHY: 「通知どおり」の間は取り込みが OFF でも通知で鳴り、スイッチも入って見える。外した途端に通知が鳴らなくなるのを防ぐ
+            if $0.followCalendarReminders { $0.importEventReminders = true }
+            $0.defaultMinutesBefore = v
+            $0.followCalendarReminders = false
+        }
         scheduleSettingsChanged("default")
     }
     /// 「カレンダーの通知どおり」を選ぶ・外す (#482)。保存済みの「何分前」は残す (外した時に戻る)
     func setFollowCalendarReminders(_ v: Bool) {
-        mutate { $0.followCalendarReminders = v }
+        mutate {
+            $0.followCalendarReminders = v
+            // WHY: 「何分前」を選んだカレンダーは「通知どおり」でも取り込みの値を見る。OFF のまま残すと、スイッチは入って見えるのに通知で鳴らない (#207)
+            if v { $0.importEventReminders = true }
+        }
         scheduleSettingsChanged("follow calendar")
     }
     /// 新しく作るアラームの初期値。スヌーズは「いつものスヌーズ」から始める (#217)
@@ -332,8 +341,15 @@ final class Store: ObservableObject {
         }
         scheduleSettingsChanged("invite filter")
     }
+    /// カレンダーの通知で鳴らすか。「カレンダーの通知どおり」は取り込みの設定に関わらず通知を使う (#482)
+    var usesCalendarReminders: Bool { state.importEventReminders || state.followCalendarReminders }
+    /// WHY: 「通知どおり」のまま取り込みだけ切っても、通知の時刻で鳴り続ける。切る時は一緒に外し、アプリの「何分前」に戻す (#207)。
+    /// 入れ直しても「通知どおり」には戻さない。切っている間に見えていた「何分前」の札が、黙って外れるため
     func setImportEventReminders(_ v: Bool) {
-        mutate { $0.importEventReminders = v }
+        mutate {
+            $0.importEventReminders = v
+            if !v { $0.followCalendarReminders = false }
+        }
         scheduleSettingsChanged("import reminders")
     }
     /// 全イベント共通の追加リマインダー (分リスト, #143)。重複は展開側で弾く

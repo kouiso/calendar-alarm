@@ -1,7 +1,5 @@
 package com.calendaralarm.shared
 
-import com.calendaralarm.shared.logic.RingSource
-import com.calendaralarm.shared.logic.RingTime
 import com.calendaralarm.shared.logic.SettingsPreview
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -23,39 +21,6 @@ class SettingsPreviewTest {
     @Test
     fun `スヌーズを選ぶと例のアラームの再鳴動時刻を返す`() {
         assertEquals("6:40", SettingsPreview.snoozeClock(SettingsPreview.SAMPLE_ALARM_MINUTE, 10))
-    }
-
-    @Test
-    fun `鳴る時刻のカードはアプリと Google の時刻を早い順に並べる`() {
-        assertEquals(
-            listOf(RingTime(8 * 60 + 30, listOf(RingSource.APP)), RingTime(8 * 60 + 55, listOf(RingSource.GOOGLE))),
-            SettingsPreview.ringTimes(SettingsPreview.SAMPLE_EVENT_MINUTE, 30, SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES),
-        )
-        assertEquals(
-            listOf(RingTime(8 * 60 + 55, listOf(RingSource.GOOGLE)), RingTime(9 * 60, listOf(RingSource.APP))),
-            SettingsPreview.ringTimes(9 * 60, 0, 5),
-        )
-    }
-
-    @Test
-    fun `同じ時刻は1つにまとめる`() {
-        assertEquals(
-            listOf(RingTime(8 * 60 + 55, listOf(RingSource.APP, RingSource.GOOGLE))),
-            SettingsPreview.ringTimes(9 * 60, 5, 5),
-        )
-    }
-
-    @Test
-    fun `カレンダーの通知を使わない時はアプリの時刻だけ`() {
-        assertEquals(listOf(RingTime(8 * 60 + 50, listOf(RingSource.APP))), SettingsPreview.ringTimes(9 * 60, 10, null))
-    }
-
-    @Test
-    fun `日をまたぐ時刻は前日の時刻に直し、早い順は直す前の分で決める`() {
-        assertEquals(
-            listOf(RingTime(23 * 60 + 30, listOf(RingSource.APP)), RingTime(25, listOf(RingSource.GOOGLE))),
-            SettingsPreview.ringTimes(30, 60, 5),
-        )
     }
 
     @Test
