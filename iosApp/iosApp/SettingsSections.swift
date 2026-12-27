@@ -138,6 +138,7 @@ struct SettingsSectionView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle(section.title())
         .navigationBarTitleDisplayMode(.inline)
+        .hidesNightTabBar()
     }
 }
 

@@ -10,9 +10,6 @@ struct SettingsView: View {
     @EnvironmentObject var center: PermissionCenter
     @EnvironmentObject var toast: ToastCenter
     @Environment(\.dynamicTypeSize) private var typeSize
-    // NOTE: 下タブの外 (試験) に置いた時は nil
-    @Environment(TabBarVisibility.self) private var tabBar: TabBarVisibility?
-    @State private var path: [SettingsSection] = []
     @State private var showPerms = false
     @State private var showLog = false
     @State private var showRingLog = false
@@ -21,7 +18,7 @@ struct SettingsView: View {
     private static let minuteTimer = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
                     // 選ぶのは「鳴らす時刻」の画面で、ここは結果だけ
@@ -65,8 +62,6 @@ struct SettingsView: View {
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationDestination(for: SettingsSection.self) { SettingsSectionView(section: $0) }
         }
-        // 下位画面で「設定」のタブを押したら、トップへ戻る
-        .onChange(of: tabBar?.reselectCount) { path = [] }
     }
 
     // MARK: - 鳴動の状態カード (#51 PR3)
@@ -542,6 +537,7 @@ struct AlarmSoundView: View {
         }
         .navigationTitle("アラーム音")
         .navigationBarTitleDisplayMode(.inline)
+        .hidesNightTabBar()
         .fileImporter(isPresented: $showSoundPicker, allowedContentTypes: [.audio]) { result in
             switch result {
             case .success(let url):

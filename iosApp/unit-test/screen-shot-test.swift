@@ -171,25 +171,20 @@ final class ScreenShotTests: XCTestCase {
         }
     }
 
-    /// 入口を押すとその画面が開き、選んである「設定」のタブを押すとトップへ戻る (#211)
-    func testSettingsTabReturnsToTheTop() async throws {
+    /// 入口を押すとその画面が開き、下タブを隠す (#211)
+    func testSettingsEntryOpensItsSection() async throws {
         try enableAccessibilityTree()
         let frame = NightTabFrame(tab: .constant(3), accent: AppPalette.amber.accent, toast: ToastCenter()) { SettingsView() }
-        try await shoot("settings-return-before", frame, width: 360, height: 1500)
+        try await shoot("settings-entry-before", frame, width: 360, height: 1500)
         let root = try XCTUnwrap(window)
         let inside = String(localized: "いつものスヌーズ")
         XCTAssertNil(accessibilityNode(labeled: inside, in: root))
         let entry = try XCTUnwrap(accessibilityNode(identified: "settings.entry.snooze", in: root))
         XCTAssertTrue(entry.accessibilityActivate())
         try await Task.sleep(nanoseconds: 1_500_000_000)
-        try drawWindow("settings-return-opened")
+        try drawWindow("settings-entry-opened")
         XCTAssertNotNil(accessibilityNode(labeled: inside, in: root))
-        let tab = try XCTUnwrap(accessibilityNode(identified: "tab.settings", in: root))
-        XCTAssertTrue(tab.accessibilityActivate())
-        try await Task.sleep(nanoseconds: 1_500_000_000)
-        try drawWindow("settings-return-after")
-        XCTAssertNil(accessibilityNode(labeled: inside, in: root))
-        XCTAssertNotNil(accessibilityNode(identified: "settings.entry.snooze", in: root))
+        XCTAssertNil(accessibilityNode(identified: "tab.settings", in: root))
     }
 
     /// 選ぶ札が狭い幅と大きい文字で折り返す事の証跡 (#204)。320pt は、画面表示を拡大した iPhone の幅
