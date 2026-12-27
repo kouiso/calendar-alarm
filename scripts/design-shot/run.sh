@@ -1514,7 +1514,7 @@ reserved_at() {
 }
 
 phase_205() {
-  local name=accounts205-emu a=taro@example.com b=hanako@example.com mode now work family
+  local name=accounts205-emu a=taro@example.com b=hanako@example.com mode now rang work family auto_rotate
   night no
   reset_app
   drop_account "$a"
@@ -1537,11 +1537,16 @@ phase_205() {
   open_section 設定 カレンダー
   tap "$a"
   shot "$name-collapsed" 15 --expect "$a" --expect "$b" --expect family --forbid work --forbid private
+  auto_rotate=$(sh_ settings get system accelerometer_rotation)
   sh_ settings put system accelerometer_rotation 0 >/dev/null
   sh_ settings put system user_rotation 1 >/dev/null
   sleep 4
-  shot "$name-collapsed-rotated" 15 --expect "$a" --forbid work --forbid private
+  # WHY: 横向きは2つ目のアカウントが画面の下に隠れる。次のカードまで送り、間にカレンダーの行が無い事を見る
+  sh_ input swipe 1110 900 1110 350 2500 >/dev/null
+  shot "$name-collapsed-rotated" 15 --expect "$a" --expect 端末にアカウントを追加 --forbid work --forbid private
+  sh_ input swipe 1110 350 1110 900 2500 >/dev/null
   sh_ settings put system user_rotation 0 >/dev/null
+  sh_ settings put system accelerometer_rotation "$auto_rotate" >/dev/null
   sleep 4
   tap "$a"
 
@@ -1564,8 +1569,9 @@ phase_205() {
   tap 予定を取り込み直す
   reserved_at "$name-ring-reservation" "$(((now + 130) * 1000))"
   if wait_fire 180; then
+    rang=$(($(sh_ date +%s) - now))
+    record "$name-ring-at" "$([ "$rang" -ge 130 ] && echo PASS || echo FAIL)" "rang at +${rang}s"
     sleep 5
-    record "$name-ring-at" "$([ "$(sh_ date +%s)" -ge $((now + 130)) ] && echo PASS || echo FAIL)" "rang at +$(($(sh_ date +%s) - now - 5))s"
     shot "$name-ringing" 20 --expect 鳴る側 --forbid 止めた側
     harness DISMISS >/dev/null
     sleep 3
@@ -1583,7 +1589,7 @@ phase_205() {
 # record_video <name> <押す所の関数>  画面を録画しながら関数を動かす。押した所には印が出る
 record_video() {
   local name=$1 action=$2 pid
-  adb shell screenrecord --time-limit 60 --bit-rate 8000000 /sdcard/rec.mp4 >/dev/null 2>&1 &
+  sh_ screenrecord --time-limit 60 --bit-rate 8000000 /sdcard/rec.mp4 >/dev/null &
   pid=$!
   sleep 2
   "$action"
@@ -1605,7 +1611,8 @@ find_press() {
   wait_for "$1" 20 && PRESS=$("${SHOT[@]}" center "$OUT/.wait.xml" "$1")
 }
 
-press() { sh_ "input tap $PRESS" >/dev/null; }
+# WHY: input tap は押す時間が0なので、押した所の印が録画に写らない
+press() { sh_ "input swipe $PRESS $PRESS 100" >/dev/null; }
 
 sync_once() { press; sleep 7; }
 
