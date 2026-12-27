@@ -381,7 +381,12 @@ class SettingRowLayoutTest {
     @Test
     @Config(qualifiers = "en-w360dp-h2000dp-mdpi", fontScale = 2f)
     fun `英語のアカウントの何分前の札は幅360の200パーセントでも切れない`() {
-        val (res, right) = showInCard { AccountHeader("a@example.com", AccountSetting(), appDefaultMinutes = 10, onChange = {}) }
+        val (res, right) = showInCard {
+            AccountHeader(
+                "a@example.com", AccountSetting(), appDefaultMinutes = 10, calendarCount = 1, ringingCount = 1,
+                expanded = true, onToggleExpanded = {}, onChange = {},
+            )
+        }
         assertAllShown(listOf(res.getString(R.string.settings_default_minutes_label, leadLabel(res, 10))), right)
     }
 }

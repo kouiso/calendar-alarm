@@ -6,6 +6,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import com.calendaralarm.data.calendar.CalendarContractReader
+import com.calendaralarm.data.calendar.GoogleLinkCheck
 import com.calendaralarm.data.calendar.CalendarIdentity
 import com.calendaralarm.data.calendar.CalendarPrefBinding
 import com.calendaralarm.data.db.AppDatabase
@@ -146,15 +147,27 @@ class AlarmRepository(
         appSettings: ScheduleSettings,
         beginMillis: Long,
         endMillis: Long,
-    ): Map<String, String> = appSettings.googleAccountEmails
-        .mapNotNull { fetchEventTypes(it, beginMillis, endMillis) }
-        .fold(emptyMap()) { acc, m -> acc + m }
+    ): Map<String, String> {
+        val generation = settings.googleLinkGeneration()
+        val checks = appSettings.googleAccountEmails.associateWith { fetchEventTypes(it, beginMillis, endMillis) }
+        if (checks.isNotEmpty()) recordGoogleLinks(checks, generation)
+        return checks.values.filterIsInstance<GoogleLinkCheck.Fetched>().fold(emptyMap()) { acc, c -> acc + c.types }
+    }
+
+    private suspend fun recordGoogleLinks(checks: Map<String, GoogleLinkCheck>, generation: Int) {
+        val broken = checks.filterValues { it is GoogleLinkCheck.AuthExpired || it is GoogleLinkCheck.AccountMissing }.keys
+        val ok = checks.filterValues { it is GoogleLinkCheck.Fetched }.keys
+        // WHY: 知らせの印を書けないだけで、読めた予定の予約まで止めない
+        runCatching { settings.updateGoogleLinkBroken(broken, ok, generation) }
+            .onFailure { Log.w(TAG, "連携の状態を書けない: ${it.javaClass.simpleName}") }
+        currentCoroutineContext().ensureActive()
+    }
 
     private fun List<CalendarEvent>.withGoogleTypes(types: Map<String, String>): List<CalendarEvent> =
         if (types.isEmpty()) this else map { ev -> types[ev.iCalUID]?.let { ev.copy(googleEventType = it) } ?: ev }
 
     /** Calendar API の読み取り (アカウント・開始・終わり)。試験で通信を置き換えるための差込口 */
-    internal var fetchEventTypes: suspend (String, Long, Long) -> Map<String, String>? = { email, begin, end ->
+    internal var fetchEventTypes: suspend (String, Long, Long) -> GoogleLinkCheck = { email, begin, end ->
         com.calendaralarm.data.calendar.GoogleCalendarTypes
             .fetchEventTypes(calendarReader.appContext(), email, begin, end)
     }

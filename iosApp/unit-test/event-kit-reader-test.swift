@@ -29,6 +29,17 @@ final class EventKitReaderTests: XCTestCase {
         XCTAssertEqual(single.startMillis, 1_800_000_000_000)
     }
 
+    /// 開始時の通知は取り込み、日時で指定した通知と開始より後の通知は取り込まない (#207)
+    func testZeroOffsetAlarmIsImported() {
+        let ev = EKEvent(eventStore: store)
+        ev.startDate = Date(timeIntervalSince1970: 1_800_000_000)
+        ev.endDate = Date(timeIntervalSince1970: 1_800_003_600)
+        for alarm in [EKAlarm(relativeOffset: 0), EKAlarm(relativeOffset: -600), EKAlarm(relativeOffset: 600), EKAlarm(absoluteDate: ev.startDate)] {
+            ev.addAlarm(alarm)
+        }
+        XCTAssertEqual(EventKitReader.reminderMinutes(of: ev).sorted(), [0, 10])
+    }
+
     func testInstanceThatIsNotDetachedHasNoOrigin() {
         let weekly = dto(EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: nil))
         XCTAssertNil(weekly.seriesId)

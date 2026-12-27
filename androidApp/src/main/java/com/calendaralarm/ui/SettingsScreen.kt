@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -95,9 +96,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -118,12 +121,14 @@ import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.db.CalendarPrefEntity
 import com.calendaralarm.data.db.AuditLogEntity
 import com.calendaralarm.engine.alarmTitle
+import com.calendaralarm.shared.logic.AccountRules
 import com.calendaralarm.shared.logic.DefaultTitle
 import com.calendaralarm.shared.logic.NoticeCheck
 import com.calendaralarm.shared.logic.RingRecord
 import com.calendaralarm.shared.logic.SettingsPreview
 import com.calendaralarm.shared.logic.SnoozePresetChoices
 import com.calendaralarm.shared.logic.WeekCalendar
+import com.calendaralarm.shared.model.AccountSetting
 import com.calendaralarm.shared.model.CalendarSource
 import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.shared.model.EventType
@@ -392,54 +397,28 @@ fun SettingsScreen(
         item {
             // WHY: 一覧が空の時は中身の無いカードだけが残るので出さない
             if (calendars.isEmpty()) return@item
-            Card(
-                Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-            ) {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                    // アカウントごとにまとめる (局長決定6, #74)。使わないアカウントは見出しだけ残す
-                    com.calendaralarm.shared.logic.AccountRules.groupByAccount(calendars).forEach { (account, cals) ->
-                        val accountSetting = prefs?.accountSettings?.get(account)
-                            ?: com.calendaralarm.shared.model.AccountSetting()
-                        AccountHeader(
-                            accountName = account,
-                            setting = accountSetting,
-                            appDefaultMinutes = prefs?.defaultMinutesBefore ?: 0,
-                            onChange = { next ->
-                                scope.launch {
-                                    settings.setAccountSetting(account, next)
-                                }
-                            },
+            AccountCalendarCards(
+                groups = AccountRules.groupByAccount(calendars),
+                accountSettings = prefs?.accountSettings.orEmpty(),
+                calPrefs = calPrefs,
+                appDefaultMinutes = prefs?.defaultMinutesBefore ?: 0,
+                onAccountChange = { account, next -> scope.launch { settings.setAccountSetting(account, next) } },
+                onCalendarChange = { calendarId, enabled, minutes, allDay, startA, reminderA ->
+                    scope.launch {
+                        repository.setCalendarPref(
+                            calendarId, enabled, minutes,
+                            allDayMinutes = allDay,
+                            startAction = startA,
+                            reminderAction = reminderA,
                         )
-                        // 行の開閉状態は位置でなくカレンダーに結び付ける。アカウントの「使う」で行の数が変わると、
-                        // 位置のままでは別のカレンダーが開いた状態を引き継ぎ、別アカウントの設定を触れてしまう
-                        if (accountSetting.use) cals.forEach { cal -> key(cal.id) {
-                            CalendarRow(
-                                cal = cal,
-                                pref = calPrefs[cal.id],
-                                defaultMinutes = accountSetting.minutesBefore ?: prefs?.defaultMinutesBefore ?: 0,
-                                defaultFollowsCalendar = prefs?.followCalendarReminders == true && accountSetting.minutesBefore == null,
-                                defaultStartAction = prefs?.defaultStartAction ?: EventAction.ALARM,
-                                defaultReminderAction = prefs?.defaultReminderAction ?: EventAction.ALARM,
-                                onChange = { enabled, minutes, allDay, startA, reminderA ->
-                                    scope.launch {
-                                        repository.setCalendarPref(
-                                            cal.id, enabled, minutes,
-                                            allDayMinutes = allDay,
-                                            startAction = startA,
-                                            reminderAction = reminderA,
-                                        )
-                                        calPrefs = repository.calendarPrefsFlowList().associateBy { it.calendarId }
-                                    }
-                                },
-                            )
-                        } }
+                        calPrefs = repository.calendarPrefsFlowList().associateBy { it.calendarId }
                     }
-                }
-            }
+                },
+                googleLinkBroken = prefs?.googleLinkBrokenEmails.orEmpty(),
+                followCalendarReminders = prefs?.followCalendarReminders == true,
+                defaultStartAction = prefs?.defaultStartAction ?: EventAction.ALARM,
+                defaultReminderAction = prefs?.defaultReminderAction ?: EventAction.ALARM,
+            )
             Spacer(Modifier.height(12.dp))
         }
         item {
@@ -935,8 +914,10 @@ internal fun CalendarRow(
     /** このカレンダーで選んでいない時に効く、アプリ全体の鳴らし方 */
     defaultStartAction: EventAction = EventAction.ALARM,
     defaultReminderAction: EventAction = EventAction.ALARM,
+    /** アカウントごと止めている間は、保存した状態を見せるだけで変えさせない */
+    accountStopped: Boolean = false,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     val enabled = pref?.enabled ?: true
     // 鳴らし方の3択の言葉は予定の詳細と両 OS でそろえる (#224)
     val actionLabels = listOf(
@@ -955,15 +936,17 @@ internal fun CalendarRow(
 
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(
-            Modifier.fillMaxWidth().clickable { expanded = !expanded },
+            if (accountStopped) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().clickable { expanded = !expanded },
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // NOTE: スイッチは押せない時に自分で薄くなる。行ごと薄くすると二重に掛かり、ON か OFF かが見えなくなる
+            val dim = if (accountStopped) 0.5f else 1f
             Box(
-                Modifier.size(10.dp)
+                Modifier.size(10.dp).alpha(dim)
                     .background(Color(cal.color), CircleShape),
             )
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).padding(end = 8.dp).alpha(dim)) {
                 Text(cal.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                 Text(
                     buildString {
@@ -987,15 +970,23 @@ internal fun CalendarRow(
             NightSwitch(
                 checked = enabled,
                 onCheckedChange = { onChange(it, chosenMinutes, null, null, null) },
-                modifier = Modifier.minimumInteractiveComponentSize(),
+                modifier = if (accountStopped) {
+                    val stoppedLabel = stringResource(R.string.settings_calendar_switch_stopped, cal.name)
+                    Modifier.minimumInteractiveComponentSize().semantics { contentDescription = stoppedLabel }
+                } else {
+                    Modifier.minimumInteractiveComponentSize()
+                },
+                enabled = !accountStopped,
             )
-            Icon(
-                if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                contentDescription = stringResource(if (expanded) R.string.common_collapse else R.string.common_expand),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (!accountStopped) {
+                Icon(
+                    if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = stringResource(if (expanded) R.string.common_collapse else R.string.common_expand),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        AnimatedVisibility(enabled && expanded) {
+        AnimatedVisibility(enabled && expanded && !accountStopped) {
             Column(Modifier.padding(start = 20.dp, top = 6.dp)) {
                 FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically) {
                     MinutesBeforeLabel()
@@ -1190,16 +1181,14 @@ private fun EventRulesCard(
             }
             // 連携は複数アカウント持てる (#74)。アカウントごとに解除できる
             prefs.googleAccountEmails.sorted().forEach { email ->
-                IconSettingRow(Icons.Default.AccountCircle) {
-                    Text(
-                        stringResource(R.string.settings_google_linked, email),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = {
-                        scope.launch { settings.removeGoogleAccount(email) }
-                    }) { Text(stringResource(R.string.settings_google_unlink)) }
-                }
+                GoogleLinkRow(
+                    email = email,
+                    broken = email.isIn(prefs.googleLinkBrokenEmails),
+                    onRelink = {
+                        googleChooserLauncher.launch(com.calendaralarm.data.calendar.GoogleCalendarTypes.accountChooserIntent())
+                    },
+                    onUnlink = { scope.launch { settings.removeGoogleAccount(email) } },
+                )
             }
             IconSettingRow(Icons.Default.AccountCircle) {
                 Text(
@@ -2364,49 +2353,180 @@ private fun ThemePreview() {
     }
 }
 
-/** アカウントの見出し行: 使う / 鳴らす / 何分前 (アカウントの既定) (局長決定6, #74)。 */
+/** 連携したアカウント1つの行。切れている時は、その事と連携し直すボタンを出す */
+@Composable
+internal fun GoogleLinkRow(email: String, broken: Boolean, onRelink: () -> Unit, onUnlink: () -> Unit) {
+    IconSettingRow(Icons.Default.AccountCircle) {
+        if (broken) {
+            Column(Modifier.fillMaxWidth()) {
+                Text(
+                    stringResource(R.string.settings_google_link_broken, email),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                // WHY: 端末から消したアカウントは連携し直せないので、解除も残す。横に3つ並べると幅 360 でアドレスが潰れる
+                FlowRow {
+                    TextButton(onClick = onRelink) { Text(stringResource(R.string.settings_google_relink)) }
+                    TextButton(onClick = onUnlink) { Text(stringResource(R.string.settings_google_unlink)) }
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.settings_google_linked, email),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onUnlink) { Text(stringResource(R.string.settings_google_unlink)) }
+            }
+        }
+    }
+}
+
+private fun String.isIn(emails: Set<String>): Boolean = emails.any { it.equals(this, ignoreCase = true) }
+
+/** アカウントごとに1枚のカードにまとめたカレンダーの一覧。[groups] は [AccountRules.groupByAccount] の戻り値 */
+@Composable
+internal fun AccountCalendarCards(
+    groups: List<Pair<String, List<CalendarSource>>>,
+    accountSettings: Map<String, AccountSetting>,
+    calPrefs: Map<String, CalendarPrefEntity>,
+    appDefaultMinutes: Int,
+    onAccountChange: (account: String, next: AccountSetting) -> Unit,
+    onCalendarChange: (calendarId: String, enabled: Boolean, minutesBefore: Int?, allDayMinutes: Int?,
+                       startAction: EventAction?, reminderAction: EventAction?) -> Unit,
+    googleLinkBroken: Set<String> = emptySet(),
+    followCalendarReminders: Boolean = false,
+    defaultStartAction: EventAction = EventAction.ALARM,
+    defaultReminderAction: EventAction = EventAction.ALARM,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        groups.forEach { (account, cals) -> key(account) {
+            val setting = accountSettings[account] ?: AccountSetting()
+            var expanded by rememberSaveable { mutableStateOf(true) }
+            Card(
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+            ) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                    AccountHeader(
+                        accountName = account,
+                        setting = setting,
+                        appDefaultMinutes = appDefaultMinutes,
+                        calendarCount = cals.size,
+                        ringingCount = cals.count { calPrefs[it.id]?.enabled ?: true },
+                        expanded = expanded,
+                        onToggleExpanded = { expanded = !expanded },
+                        onChange = { onAccountChange(account, it) },
+                        linkBroken = account.isIn(googleLinkBroken),
+                    )
+                    if (!expanded) return@Column
+                    // 行の開閉状態は位置でなくカレンダーに結び付ける。アカウントの「使う」で行の数が変わると、
+                    // 位置のままでは別のカレンダーが開いた状態を引き継ぎ、別アカウントの設定を触れてしまう
+                    if (setting.use) cals.forEach { cal -> key(cal.id) {
+                        CalendarRow(
+                            cal = cal,
+                            pref = calPrefs[cal.id],
+                            defaultMinutes = setting.minutesBefore ?: appDefaultMinutes,
+                            defaultFollowsCalendar = followCalendarReminders && setting.minutesBefore == null,
+                            defaultStartAction = defaultStartAction,
+                            defaultReminderAction = defaultReminderAction,
+                            onChange = { enabled, minutes, allDay, startA, reminderA ->
+                                onCalendarChange(cal.id, enabled, minutes, allDay, startA, reminderA)
+                            },
+                            accountStopped = !setting.ring,
+                        )
+                    } }
+                    if (setting.use && !setting.ring) {
+                        Text(
+                            stringResource(R.string.settings_account_stopped_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 6.dp),
+                        )
+                    }
+                    AccountUseRow(setting.use) { onAccountChange(account, setting.copy(use = it)) }
+                }
+            }
+        } }
+    }
+}
+
+/** アカウントの見出し: 頭文字・名前・状態・開閉・鳴らすスイッチと、アカウントの既定の「何分前」 (局長決定6, #74)。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AccountHeader(
     accountName: String,
-    setting: com.calendaralarm.shared.model.AccountSetting,
+    setting: AccountSetting,
     appDefaultMinutes: Int,
-    onChange: (com.calendaralarm.shared.model.AccountSetting) -> Unit,
+    calendarCount: Int,
+    ringingCount: Int,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onChange: (AccountSetting) -> Unit,
+    linkBroken: Boolean = false,
 ) {
-    Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp)) {
+    val title = accountName.ifEmpty { stringResource(R.string.settings_account_device) }
+    val stopped = setting.use && !setting.ring
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                accountName.ifEmpty { stringResource(R.string.settings_account_device) },
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
-            )
-            Text(stringResource(R.string.settings_account_use), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AccountAvatar(title)
+            Spacer(Modifier.width(10.dp))
+            val expandedLabel = stringResource(if (expanded) R.string.settings_account_expanded else R.string.settings_account_collapsed)
+            Row(
+                Modifier
+                    .weight(1f)
+                    .clickable(
+                        onClickLabel = stringResource(R.string.settings_account_toggle),
+                        role = Role.Button,
+                        onClick = onToggleExpanded,
+                    )
+                    .semantics { stateDescription = expandedLabel }
+                    .heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    // WHY: アドレスは後ろまで見えないと、似た名前のアカウントを見分けられない。1行に止めずに折り返す
+                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        when {
+                            !setting.use -> stringResource(R.string.settings_account_unused)
+                            stopped -> stringResource(R.string.settings_account_stopped)
+                            else -> stringResource(R.string.settings_account_ring_count, calendarCount, ringingCount)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (stopped) StatusColors.warn else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            val switchLabel = stringResource(R.string.settings_account_ring_switch, title)
             NightSwitch(
-                checked = setting.use,
-                onCheckedChange = { onChange(setting.copy(use = it)) },
-                modifier = Modifier.padding(start = 4.dp).minimumInteractiveComponentSize(),
+                checked = setting.ring,
+                onCheckedChange = { onChange(setting.copy(ring = it)) },
+                modifier = Modifier
+                    .padding(start = 4.dp)
+                    .minimumInteractiveComponentSize()
+                    .semantics { contentDescription = switchLabel },
+                enabled = setting.use,
             )
         }
-        if (!setting.use) {
+        if (linkBroken) {
             Text(
-                stringResource(R.string.settings_account_unused),
+                stringResource(R.string.settings_account_google_link_broken),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(vertical = 4.dp),
             )
-            return@Column
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.settings_account_ring),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            NightSwitch(checked = setting.ring, onCheckedChange = { onChange(setting.copy(ring = it)) }, modifier = Modifier.minimumInteractiveComponentSize())
-        }
-        if (setting.ring) {
+        if (setting.use && setting.ring) {
             FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically) {
                 MinutesBeforeLabel()
                 val choices = listOf<Int?>(null, 0, 5, 10, 15, 30)
@@ -2427,6 +2547,42 @@ internal fun AccountHeader(
                 }
             }
         }
+    }
+}
+
+/** 頭文字の丸。隣に名前があるので読み上げない */
+@Composable
+private fun AccountAvatar(title: String) {
+    Box(
+        Modifier
+            .size(32.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+            .clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(title.take(1).uppercase(), style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+/** アカウントのカードの一番下の行。行全体を切り替えの対象にして、読み上げでは見出しと状態を1つとして読む */
+@Composable
+private fun AccountUseRow(use: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = use, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.settings_account_use_title), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(R.string.settings_account_use_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        NightSwitch(checked = use, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp).minimumInteractiveComponentSize())
     }
 }
 

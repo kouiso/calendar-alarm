@@ -217,6 +217,31 @@ final class ScreenShotTests: XCTestCase {
         }
     }
 
+    /// アカウントごとのカード (#205 #206)。全部開いた形、片方を止めた形、もう片方を畳んだ形、使わない形
+    func testAccountCards() async throws {
+        engine.store.setCalendars([
+            CalendarSource(id: "work", name: "仕事", accountName: "work@example.com", color: 0xFF8AB4F8, isPrimary: true, accountId: "src-work"),
+            CalendarSource(id: "team", name: "チーム共有", accountName: "work@example.com", color: 0xFF81C995, accountId: "src-work"),
+            CalendarSource(id: "home", name: "プライベート", accountName: "private.family.schedule@example.com", color: 0xFFF28B82, accountId: "src-me"),
+        ])
+        var team = engine.store.rule(for: "team")
+        team.enabled = false
+        engine.store.setCalendarRule("team", team)
+        let states: [(String, AccountSettingDTO, String)] = [
+            ("open", AccountSettingDTO(), ""),
+            ("stopped-collapsed", AccountSettingDTO(ring: false), "src-me"),
+            ("unused", AccountSettingDTO(use: false), ""),
+        ]
+        for language in ["ja", "en"] {
+            for (state, work, collapsed) in states {
+                engine.store.setAccountSetting("src-work", work)
+                let view = SettingsView(collapsedAccounts: collapsed).environment(\.locale, Locale(identifier: language))
+                try await shoot("account-cards-\(state)-\(language)-light", view, width: 360, height: 2600, scrolledToEnd: true)
+                try await shoot("account-cards-\(state)-\(language)-dark", view, width: 360, height: 2600, style: .dark, scrolledToEnd: true)
+            }
+        }
+    }
+
     /// カレンダーの操作の行 (#218)。押す前・取り込み中・終わった後・失敗した時と、設定の画面の中での並び
     func testCalendarActionRows() async throws {
         engine.store.setCalendars([CalendarSource(id: "work", name: "仕事", accountName: "work@example.com", color: 0)])

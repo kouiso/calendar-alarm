@@ -178,13 +178,12 @@ final class EventKitReader {
     }
 
     /// カレンダー側アラーム → 開始N分前の分数一覧。
-    private static func reminderMinutes(of ev: EKEvent) -> [Int] {
+    static func reminderMinutes(of ev: EKEvent) -> [Int] {
         (ev.alarms ?? []).compactMap { alarm in
+            // WHY: 日時で指定した通知の relativeOffset は 0 になり得て、開始時の通知と見分けられない
+            guard alarm.absoluteDate == nil else { return nil }
             let seconds = alarm.relativeOffset
-            // relativeOffset は開始前が負値。絶対時刻指定のアラームは拾わない
-            // (absoluteDate 形式を minutes に倒すとイベント開始との差が必要で
-            //  読み取り時に毎回計算するより、近似は残すなら正確に残すべき)。
-            guard seconds < 0 else { return nil }
+            guard seconds <= 0 else { return nil }
             return Int(-seconds / 60)
         }
     }

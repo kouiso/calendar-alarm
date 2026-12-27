@@ -365,14 +365,18 @@ final class Store: ObservableObject {
             .appendingPathComponent("CalendarAlarm/background.jpg")
     }
 
-    /// 背景画像を固定パスに保存 (PhotosPicker からの Data をそのまま書く)。
-    func setCustomBackground(data: Data?) {
+    /// 背景画像を固定パスに保存 (PhotosPicker からの Data をそのまま書く)。nil なら消す。書けなければ何も変えずに false を返す。
+    /// [target] は試験の差し替え口。アプリは渡さない
+    @discardableResult
+    func setCustomBackground(data: Data?, to target: URL? = nil) -> Bool {
+        let url = target ?? Store.backgroundImageURL
         if let data {
-            try? data.write(to: Store.backgroundImageURL, options: .atomic)
+            do { try data.write(to: url, options: .atomic) } catch { return false }
         } else {
-            try? FileManager.default.removeItem(at: Store.backgroundImageURL)
+            try? FileManager.default.removeItem(at: url)
         }
         mutate { $0.hasCustomBackground = (data != nil) }
+        return true
     }
 
     // MARK: - calendar prefs

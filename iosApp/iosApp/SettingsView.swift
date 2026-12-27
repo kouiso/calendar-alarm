@@ -24,9 +24,13 @@ struct SettingsView: View {
     @State private var weatherLocDraft = ""
     @State private var showExtraReminderSheet = false
 
-    /// WHY: 開いたカレンダーの行は押さないと出ない。撮影の試験 (screen-shot-test) が開いた形を描けるよう、始めの状態を渡せるようにする
-    init(startsWithExpandedCalendar id: String? = nil) {
+    /// 畳んだアカウント。形は AccountGrouping.collapsed が読む
+    @SceneStorage("settings.collapsedAccounts") private var collapsedAccountsRaw = ""
+
+    /// WHY: 開いたカレンダーの行と畳んだアカウントは押さないと出ない。撮影の試験 (screen-shot-test) がその形を描けるよう、始めの状態を渡せるようにする
+    init(startsWithExpandedCalendar id: String? = nil, collapsedAccounts: String = "") {
         _expandedCal = State(initialValue: id)
+        _collapsedAccountsRaw = SceneStorage(wrappedValue: collapsedAccounts, "settings.collapsedAccounts")
     }
 
     private let minutesOptions = [0, 5, 10, 15, 30]
@@ -205,10 +209,16 @@ struct SettingsView: View {
                                 }
                                 .accessibilityLabel("背景画像を選ぶ")
                                 .onChange(of: photoItem) { _, item in
+                                    guard let item else { return }
                                     Task {
-                                        if let data = try? await item?.loadTransferable(type: Data.self) {
-                                            store.setCustomBackground(data: data)
-                                        }
+                                        let message = await BackgroundPick.failure(
+                                            load: { try await item.loadTransferable(type: Data.self) },
+                                            isCurrent: { photoItem == item },
+                                            save: { store.setCustomBackground(data: $0) }
+                                        )
+                                        // WHY: 選んだままだと、同じ写真を選び直しても値が変わらず、やり直せない
+                                        if photoItem == item { photoItem = nil }
+                                        if let message { toast.show(message) }
                                     }
                                 }
                                 if store.state.hasCustomBackground {
@@ -420,28 +430,7 @@ struct SettingsView: View {
                         }
                     }
 
-                    // カレンダー一覧カード
-                    Card {
-                        VStack(spacing: 0) {
-                            // アカウントごとにまとめる (局長決定6, #74)。使わないアカウントは見出しだけ残す
-                            ForEach(accountGroups.map { $0.0 }, id: \.self) { account in
-                                let cals = accountGroups.first { $0.0 == account }?.1 ?? []
-                                accountHeader(account)
-                                if (store.state.accountSettings[account] ?? AccountSettingDTO()).use {
-                                    ForEach(cals) { cal in
-                                        calendarRow(cal)
-                                        if cal.id != cals.last?.id { Divider().padding(.leading, 40) }
-                                    }
-                                }
-                            }
-                            if store.state.calendars.isEmpty {
-                                IconRow("calendar") {
-                                    Text(store.state.calendars.isEmpty ? "カレンダー権限が必要" : "")
-                                        .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
-                                }
-                            }
-                        }
-                    }
+                    accountCards
 
                     // カレンダーの操作 (#218)。#205・#206 でカードが分かれても、カレンダーの欄の最後に置く
                     Card {
@@ -644,84 +633,144 @@ struct SettingsView: View {
 
     // MARK: - カレンダー行
 
-    /// アカウント名の順、同じアカウントは主カレンダーを先に (Android の `AccountRules.groupByAccount` と同じ並び)。
-    /// キー (accountKey) は EventKit の識別子で名前順にならないので、表示名で並べ、同名の時だけキーで決める
-    private var accountGroups: [(String, [CalendarSource])] {
-        Dictionary(grouping: store.state.calendars, by: \.accountKey)
-            .map { ($0.key, $0.value.sorted { ($0.isPrimary ? 0 : 1, $0.name) < ($1.isPrimary ? 0 : 1, $1.name) }) }
-            .sorted { a, b in
-                let an = a.1.first?.accountName ?? "", bn = b.1.first?.accountName ?? ""
-                return (an.isEmpty ? 1 : 0, an.lowercased(), a.0) < (bn.isEmpty ? 1 : 0, bn.lowercased(), b.0)
+    /// アカウントごとに1枚のカード (#205)
+    private var accountCards: some View {
+        VStack(spacing: 10) {
+            ForEach(AccountGrouping.groups(store.state.calendars), id: \.key) { group in
+                accountCard(group.key, group.calendars)
             }
-    }
-
-    /// アカウントの見出し: 使う / 鳴らす / 何分前 (アカウントの既定)
-    private func accountHeader(_ account: String) -> some View {
-        let s = store.state.accountSettings[account] ?? AccountSettingDTO()
-        let set: (AccountSettingDTO) -> Void = { store.setAccountSetting(account, $0) }
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                // キーは識別子なので、見出しには表示名を出す
-                let title = store.state.calendars.first { $0.accountKey == account }?.accountName ?? account
-                Text(title.isEmpty ? "端末のカレンダー" : title)
-                    .font(NightTheme.font(14, weight: .semibold)).lineLimit(1)
-                Spacer()
-                Text("使う").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
-                Toggle("", isOn: Binding(get: { s.use }, set: { var n = s; n.use = $0; set(n) })).labelsHidden()
-                    .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
-            }
-            if !s.use {
-                Text("このアプリでは使っていません（iPhone からは消していません）")
-                    .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
-            } else {
-                HStack {
-                    Text("このアカウントの予定で鳴らす").font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
-                    Spacer()
-                    Toggle("", isOn: Binding(get: { s.ring }, set: { var n = s; n.ring = $0; set(n) })).labelsHidden()
-                        .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
-                }
-                if s.ring {
-                    Text("何分前に鳴らすか").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
-                    Chips(items: [-1] + minutesOptions, current: s.minutesBefore ?? -1) { m in
-                        var n = s; n.minutesBefore = m < 0 ? nil : m; set(n)
-                    } label: { m in
-                        m < 0 ? "既定" : (m == 0 ? "開始時" : "\(m)分前")
+            if store.state.calendars.isEmpty {
+                Card {
+                    IconRow("calendar") {
+                        Text("カレンダー権限が必要")
+                            .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                     }
                 }
             }
         }
-        .padding(.top, 10).padding(.bottom, 4)
     }
 
-    private func calendarRow(_ cal: CalendarSource) -> some View {
+    private func accountCard(_ account: String, _ cals: [CalendarSource]) -> some View {
+        let s = store.state.accountSettings[account] ?? AccountSettingDTO()
+        let collapsed = AccountGrouping.collapsed(collapsedAccountsRaw).contains(account)
+        return Card {
+            VStack(alignment: .leading, spacing: 0) {
+                accountHeader(account, cals, setting: s, collapsed: collapsed)
+                if !collapsed {
+                    // 使わないアカウントは見出しと「使う」の行だけ残す (#74)
+                    if s.use {
+                        ForEach(cals) { cal in
+                            calendarRow(cal, accountStopped: !s.ring)
+                            if cal.id != cals.last?.id { Divider().padding(.leading, 40) }
+                        }
+                        if !s.ring {
+                            Text("戻すと、カレンダーごとの設定は前のまま戻ります。iCloud や Google 側の通知やメールは変えません。")
+                                .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.vertical, 8)
+                        }
+                    }
+                    Divider()
+                    accountUseRow(account, setting: s)
+                }
+            }
+        }
+    }
+
+    /// アカウントの見出し: 名前と開閉 / 鳴らす / 何分前 (アカウントの既定)
+    private func accountHeader(_ account: String, _ cals: [CalendarSource], setting s: AccountSettingDTO, collapsed: Bool) -> some View {
+        // キーは識別子なので、見出しには表示名を出す
+        let name = cals.first?.accountName ?? ""
+        let title = name.isEmpty ? String(localized: "端末のカレンダー") : name
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Button { collapsedAccountsRaw = AccountGrouping.toggled(collapsedAccountsRaw, account: account) } label: {
+                    HStack(spacing: 10) {
+                        accountAvatar(title)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(title).font(NightTheme.font(14, weight: .semibold))
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                            accountStatus(cals, setting: s)
+                                .font(NightTheme.font(11))
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: collapsed ? "chevron.down" : "chevron.up")
+                            .font(.system(size: 11)).foregroundStyle(NightTheme.muted)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(Text(collapsed ? "畳んでいます" : "開いています"))
+                .accessibilityHint(Text("カレンダーの一覧を開閉する"))
+                Toggle("\(title) の予定で鳴らす", isOn: Binding(get: { s.ring }, set: { var n = s; n.ring = $0; store.setAccountSetting(account, n) }))
+                    .labelsHidden()
+                    .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
+                    .disabled(!s.use)
+            }
+            if s.use && s.ring {
+                Text("何分前に鳴らすか").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
+                Chips(items: [-1] + minutesOptions, current: s.minutesBefore ?? -1) { m in
+                    var n = s; n.minutesBefore = m < 0 ? nil : m; store.setAccountSetting(account, n)
+                } label: { m in
+                    m < 0 ? "既定" : (m == 0 ? "開始時" : "\(m)分前")
+                }
+            }
+        }
+        .padding(.bottom, 4)
+    }
+
+    /// 見出しの2行目。鳴らさない間に数を出すと、鳴ると読めてしまうので、数は鳴らす時だけ出す
+    private func accountStatus(_ cals: [CalendarSource], setting s: AccountSettingDTO) -> Text {
+        if !s.use {
+            return Text("このアプリでは使っていません（iPhone からは消していません）").foregroundStyle(NightTheme.muted)
+        }
+        if !s.ring {
+            return Text("このアカウントは止めています").foregroundStyle(NightTheme.statusWarn)
+        }
+        let count = AccountGrouping.ringCount(cals) { store.rule(for: $0).enabled }
+        return Text("\(count.total)つのうち\(count.ringing)つで鳴らす").foregroundStyle(NightTheme.muted)
+    }
+
+    private func accountAvatar(_ title: String) -> some View {
+        Text(title.prefix(1).uppercased())
+            .font(NightTheme.font(14, weight: .semibold))
+            .lineLimit(1).minimumScaleFactor(0.5)
+            .frame(width: 32, height: 32)
+            .background(Color(uiColor: .tertiarySystemGroupedBackground), in: Circle())
+            // NOTE: 隣に名前があるので、頭文字は読み上げない
+            .accessibilityHidden(true)
+    }
+
+    private func accountUseRow(_ account: String, setting s: AccountSettingDTO) -> some View {
+        Toggle(isOn: Binding(get: { s.use }, set: { var n = s; n.use = $0; store.setAccountSetting(account, n) })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("このアカウントを使う").font(NightTheme.font(14))
+                Text("オフにすると、このアカウントの予定を予定画面にも出しません。iPhone からは消しません。")
+                    .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId), showsLabel: true))
+        .padding(.top, 10)
+    }
+
+    private func calendarRow(_ cal: CalendarSource, accountStopped: Bool) -> some View {
         let rule = store.rule(for: cal.id)
         // 「既定」を選んだ時の分数 (アカウントの既定、無ければアプリの既定)
         let inherited = store.accountSetting(forCalendar: cal.id).minutesBefore ?? store.state.defaultMinutesBefore
-        let expanded = expandedCal == cal.id
+        let expanded = !accountStopped && expandedCal == cal.id
         return VStack(spacing: 0) {
-            Button { expandedCal = expanded ? nil : cal.id } label: {
-                HStack(spacing: 10) {
-                    Circle().fill(Color(argb: cal.color)).frame(width: 10, height: 10)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(cal.name).font(NightTheme.font(14, weight: .medium)).lineLimit(1)
-                        // 差し込む言葉は String(localized:) で先に訳す (そのまま差し込むと翻訳が効かない)
-                        let minutesLabel = rule.minutesBefore == 0
-                            ? String(localized: "開始時") : String(localized: "\(rule.minutesBefore)分前")
-                        let allDayLabel = rule.allDayMinutes < 0
-                            ? String(localized: "鳴らさない") : DateText.clock(minuteOfDay: rule.allDayMinutes)
-                        Text("\(cal.accountName) · \(minutesLabel) · 終日は\(allDayLabel)")
-                            .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
-                            .multilineTextAlignment(.leading)
-                    }
-                    Spacer()
-                    Toggle("", isOn: Binding(get: { rule.enabled }, set: { on in
-                        var r = rule; r.enabled = on
-                        store.setCalendarRule(cal.id, r)
-                    })).labelsHidden()
-                        .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
-                    Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 11)).foregroundStyle(NightTheme.muted)
+            if accountStopped {
+                calendarRowHead(cal, rule, expanded: false, accountStopped: true)
+            } else {
+                Button { expandedCal = expanded ? nil : cal.id } label: {
+                    calendarRowHead(cal, rule, expanded: expanded, accountStopped: false)
                 }
-                .padding(.vertical, 10)
             }
             if expanded {
                 VStack(alignment: .leading, spacing: 10) {
@@ -780,6 +829,59 @@ struct SettingsView: View {
                 .padding(.bottom, 10)
             }
         }
+    }
+
+    /// カレンダーの行の、いつも見えている所
+    private func calendarRowHead(_ cal: CalendarSource, _ rule: AlarmRuleDTO, expanded: Bool, accountStopped: Bool) -> some View {
+        let switchLabel: LocalizedStringKey = accountStopped ? "\(cal.name) で鳴らす（アカウントを止めている）" : ""
+        return HStack(spacing: 10) {
+            HStack(spacing: 10) {
+                Circle().fill(Color(argb: cal.color)).frame(width: 10, height: 10)
+                VStack(alignment: .leading, spacing: 2) {
+                    // WHY: 行ごと押せるので、色を決めないとテーマの色が付き、名前がリンクに見える
+                    Text(cal.name).font(NightTheme.font(14, weight: .medium)).foregroundStyle(NightTheme.onNight).lineLimit(1)
+                    // 差し込む言葉は String(localized:) で先に訳す (そのまま差し込むと翻訳が効かない)
+                    let minutesLabel = rule.minutesBefore == 0
+                        ? String(localized: "開始時") : String(localized: "\(rule.minutesBefore)分前")
+                    let allDayLabel = rule.allDayMinutes < 0
+                        ? String(localized: "鳴らさない") : DateText.clock(minuteOfDay: rule.allDayMinutes)
+                    Text("\(cal.accountName) · \(minutesLabel) · 終日は\(allDayLabel)")
+                        .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
+                        .multilineTextAlignment(.leading)
+                }
+            }
+            // WHY: 押せないスイッチは自分で薄くなる。行ごと薄くすると二重に薄くなり、保存した ON と OFF が見分けられない
+            .opacity(accountStopped ? 0.5 : 1)
+            Spacer()
+            Toggle(switchLabel, isOn: Binding(get: { rule.enabled }, set: { on in
+                var r = rule; r.enabled = on
+                store.setCalendarRule(cal.id, r)
+            })).labelsHidden()
+                .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
+                .disabled(accountStopped)
+            if !accountStopped {
+                Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 11)).foregroundStyle(NightTheme.muted)
+            }
+        }
+        .padding(.vertical, 10)
+    }
+}
+
+/// 背景画像を選んだ後の動き
+enum BackgroundPick {
+    static let failedMessage: LocalizedStringResource = "画像を読み込めませんでした"
+
+    /// 読んで保存する。できなかった時に出す言葉を返し、できた時と、読む間に別の写真を選び直した時は nil
+    @MainActor
+    static func failure(
+        load: () async throws -> Data?,
+        isCurrent: () -> Bool,
+        save: (Data) -> Bool
+    ) async -> LocalizedStringResource? {
+        let data = try? await load()
+        guard isCurrent() else { return nil }
+        guard let data, save(data) else { return failedMessage }
+        return nil
     }
 }
 

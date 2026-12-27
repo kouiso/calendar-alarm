@@ -67,7 +67,7 @@ class SettingRowNamesTest {
 
     @Test
     fun `アカウントの何分前の札に名前がある`() {
-        show { Column { AccountHeader("a@example.com", AccountSetting(), appDefaultMinutes = 0, onChange = {}) } }
+        show { Column { AccountHeader("a@example.com", AccountSetting(), appDefaultMinutes = 0, calendarCount = 1, ringingCount = 1, expanded = true, onToggleExpanded = {}, onChange = {}) } }
         compose.waitForIdle()
         assertEquals(1, count("何分前に鳴らすか"))
     }

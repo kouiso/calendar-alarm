@@ -2802,16 +2802,6 @@
         }
       }
     },
-    "使う": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use"
-          }
-        }
-      }
-    },
     "このアプリでは使っていません（iPhone からは消していません）": {
       "localizations": {
         "en": {
@@ -2822,12 +2812,112 @@
         }
       }
     },
-    "このアカウントの予定で鳴らす": {
+    "%lldつのうち%lldつで鳴らす": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ring for this account's events"
+            "value": "Rings for %2$lld of %1$lld calendars"
+          }
+        }
+      }
+    },
+    "このアカウントは止めています": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account is paused"
+          }
+        }
+      }
+    },
+    "戻すと、カレンダーごとの設定は前のまま戻ります。iCloud や Google 側の通知やメールは変えません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning it back on restores each calendar's settings. iCloud's and Google's own notifications and emails are not changed."
+          }
+        }
+      }
+    },
+    "%@ の予定で鳴らす": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ring for events in %@"
+          }
+        }
+      }
+    },
+    "%@ で鳴らす（アカウントを止めている）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ring for %@ (account is paused)"
+          }
+        }
+      }
+    },
+    "このアカウントを使う": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use this account"
+          }
+        }
+      }
+    },
+    "オフにすると、このアカウントの予定を予定画面にも出しません。iPhone からは消しません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When off, this account's events are also hidden from the agenda. Nothing is removed from your iPhone."
+          }
+        }
+      }
+    },
+    "開いています": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expanded"
+          }
+        }
+      }
+    },
+    "畳んでいます": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapsed"
+          }
+        }
+      }
+    },
+    "カレンダーの一覧を開閉する": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show or hide calendars"
+          }
+        }
+      }
+    },
+    "画像を読み込めませんでした": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not load the image"
           }
         }
       }
