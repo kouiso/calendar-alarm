@@ -497,8 +497,8 @@ phase_288() {
   night no
   launch
   tap 設定
+  # NOTE: 入口の先は日本語をダーク、英語をライトで撮る。両方の組み合わせを撮ると35分の打ち切りに当たる
   settings_pages settings288-emu-ja 鳴る時刻 --expect 設定
-  section_pages settings211-emu-ja 設定 戻る "${SECTIONS_JA[@]}"
   ring_times_shot settings313-emu-ja-at-start 設定 鳴らす時刻 予定ごとに1つ 開始時 \
     --expect "8:55 に鳴る（Google）・9:00 に鳴る（アプリ・予定）"
 
