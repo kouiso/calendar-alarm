@@ -21,7 +21,10 @@ test("出典の鍵に英語の訳がある (#448)", () => {
 });
 
 test("設定の行の名前と説明は、画面の文字と同じ鍵で英語の訳がある (#482)", () => {
-  const swift = readFileSync(join(root, "iosApp", "iosApp", "SettingsView.swift"), "utf8");
+  // NOTE: 「鳴らす時刻」の欄は別のファイルにある (#207)
+  const swift = ["SettingsView.swift", "RingTimeSection.swift"]
+    .map((name) => readFileSync(join(root, "iosApp", "iosApp", name), "utf8"))
+    .join("\n");
   const keys = [
     "テーマ",
     "背景画像",
@@ -31,7 +34,8 @@ test("設定の行の名前と説明は、画面の文字と同じ鍵で英語�
     "どの返事の招待を鳴らすか",
     "何分前に鳴らすか",
     "終日",
-    "予定の何分前に鳴らすか",
+    "このアプリで足す時刻",
+    "予定ごとに1つ",
     "カレンダーの通知どおり",
     "いつものスヌーズ",
     "鳴動画面で選べるスヌーズ",
@@ -46,7 +50,7 @@ test("設定の行の名前と説明は、画面の文字と同じ鍵で英語�
   // WHY: 同じ名前が2か所にある行は、有無だけを見ると片方が消えても気づけない
   const places = { "予定の開始": 2, "「○分前」の通知": 2, "何分前に鳴らすか": 2 };
   const missing = keys.filter((key) => swift.split(`"${key}"`).length - 1 < (places[key] ?? 1));
-  assert.deepEqual(missing, [], "SettingsView.swift に足りない名前");
+  assert.deepEqual(missing, [], "設定の画面に足りない名前");
   const untranslated = keys.filter((key) => {
     const en = xcstrings.strings[key]?.localizations?.en?.stringUnit;
     return en?.state !== "translated" || !en.value;

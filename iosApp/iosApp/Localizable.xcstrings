@@ -22,26 +22,6 @@
         }
       }
     },
-    "%@ に鳴る": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rings at %@"
-          }
-        }
-      }
-    },
-    "%@ に鳴る（5分前の通知の場合）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rings at %@ (with a 5-minute notification)"
-          }
-        }
-      }
-    },
     "%@（%@）": {
       "localizations": {
         "en": {
@@ -769,17 +749,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Follow calendar notifications"
-          }
-        }
-      }
-    },
-    "カレンダーの通知の時刻にだけ鳴ります。通知の無い予定は開始時刻に鳴ります。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rings only at your calendar notification times. Events with no notification ring at the start time."
+            "value": "Calendar times only"
           }
         }
       }
@@ -1090,16 +1060,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add event"
-          }
-        }
-      }
-    },
-    "予定の何分前に鳴らすか": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "How early to ring before an event"
           }
         }
       }
@@ -2492,16 +2452,6 @@
         }
       }
     },
-    "＋ カレンダーの通知（重なれば1回）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "+ calendar notifications (once if they overlap)"
-          }
-        }
-      }
-    },
     "%@ の予定": {
       "localizations": {
         "en": {
@@ -2618,56 +2568,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Events marked “Free”"
-          }
-        }
-      }
-    },
-    "カレンダーの通知設定を使う": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use calendar reminders"
-          }
-        }
-      }
-    },
-    "開始時刻の鳴動に加えて、予定の「○分前」通知時刻でも鳴らします。取得できない既定通知は既定値（%lld分前）として扱います": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rings at each event's reminder times as well as at the start. Default reminders that can't be read are treated as the default (%lld min before)"
-          }
-        }
-      }
-    },
-    "全イベントへの追加リマインダー": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra reminders for all events"
-          }
-        }
-      }
-    },
-    "全ての予定に共通で鳴らす時刻。同じ時刻は1回だけ鳴ります": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Times that ring for every event. The same time rings only once"
-          }
-        }
-      }
-    },
-    "＋ 追加": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "+ Add"
           }
         }
       }
@@ -2957,37 +2857,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ring times"
-          }
-        }
-      }
-    },
-    "Google カレンダーの通知の時刻に鳴ります。アプリで選ぶと、その時刻にも足して鳴ります。同じ時刻なら1回だけです。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rings at your Google Calendar reminder times. Times you choose in the app ring too. The same time rings only once."
-          }
-        }
-      }
-    },
-    "アプリで選んだ時刻に鳴ります。「カレンダーの通知設定を使う」がオフなので、Google カレンダーの通知では鳴りません。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rings at the times you choose in the app. “Use calendar reminders” is off, so Google Calendar reminders don't ring."
-          }
-        }
-      }
-    },
-    "例の Google の時刻は「5分前」の通知の場合です。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The Google time in the example is for a 5-minute reminder."
+            "value": "When it rings"
           }
         }
       }
@@ -4654,6 +4524,182 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "鳴らす時刻": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ring times"
+          }
+        }
+      }
+    },
+    "カレンダーの通知に従う": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow calendar notifications"
+          }
+        }
+      }
+    },
+    "予定に付いている「○分前」の通知の時刻で鳴ります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings at the times of the notifications set on each event."
+          }
+        }
+      }
+    },
+    "このアプリで足す時刻": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Times added by this app"
+          }
+        }
+      }
+    },
+    "カレンダーの通知とは別に、この時刻でも鳴ります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also rings at these times, separately from calendar notifications."
+          }
+        }
+      }
+    },
+    "予定ごとに1つ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One per event"
+          }
+        }
+      }
+    },
+    "全部の予定に足す（いくつでも）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to every event (any number)"
+          }
+        }
+      }
+    },
+    "%@ の予定なら": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For an event at %@"
+          }
+        }
+      }
+    },
+    "（%@ にも鳴る）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (also rings at %@)"
+          }
+        }
+      }
+    },
+    "「鳴らさない」の設定やミュートで鳴らない時刻は、ここに出しません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Times that are set not to ring or are muted are not shown here."
+          }
+        }
+      }
+    },
+    "同じ時刻なら1回だけ鳴ります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings once when two times are the same."
+          }
+        }
+      }
+    },
+    "Google": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google"
+          }
+        }
+      }
+    },
+    "前日 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ the day before"
+          }
+        }
+      }
+    },
+    "%lld日前 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@, %1$lld days before"
+          }
+        }
+      }
+    },
+    "%@ に鳴る（%@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings at %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "%@ を消す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@"
+          }
+        }
+      }
+    },
+    "予定（出どころ）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予定"
           }
         }
       }

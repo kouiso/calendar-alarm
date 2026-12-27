@@ -298,8 +298,6 @@
     <string name="settings_extra_reminder_out_of_range">0〜30日・0〜23時間・0〜59分で指定してください</string>
     <string name="settings_extra_reminder_prompt">予定の開始の何日前・何時間前・何分前に鳴らすかを入力してください</string>
     <string name="settings_extra_reminder_title">追加リマインダー</string>
-    <string name="settings_extra_reminders">全イベントへの追加リマインダー</string>
-    <string name="settings_extra_reminders_desc">予定ごとの指定とは別に、全ての予定に共通で鳴らす時刻を登録します。同じ時刻は1回だけ鳴ります</string>
     <string name="settings_first_weekday">週の始まり</string>
     <string name="settings_google_link">連携</string>
     <string name="settings_google_link_another">別のアカウントも連携する</string>
@@ -326,8 +324,6 @@
     <string name="settings_ignore_dnd_policy_missing">使うには「おやすみモードの例外」の許可が要ります。</string>
     <string name="settings_ignore_dnd_open_permission">許可を開く</string>
     <string name="settings_ignore_dnd_title">おやすみモード中も鳴らす</string>
-    <string name="settings_import_reminders">カレンダーの通知設定を使う</string>
-    <string name="settings_import_reminders_desc">開始時刻の鳴動に加えて、予定に設定された「○分前」通知の時刻でも鳴らします。端末から実値を取得できない既定通知は設定の既定値（%1$d分前）として扱います</string>
     <string name="settings_invite_accepted">出席</string>
     <string name="settings_invite_declined">辞退</string>
     <string name="settings_invite_needs_action">未回答</string>
@@ -337,14 +333,9 @@
     <string name="settings_next_alarm_sample_event">チーム朝会 · %1$s 開始</string>
     <string name="settings_next_alarm_sample_label">次のアラーム</string>
     <string name="settings_preview_again_at">%1$s にもう一度</string>
-    <string name="settings_preview_plus_calendar">＋ カレンダーの通知（重なれば1回）</string>
-    <string name="settings_preview_rings_at">%1$s に鳴る</string>
     <string name="settings_preview_sample_snooze">%1$s に鳴ってスヌーズ</string>
-    <string name="settings_preview_source_app">アプリ</string>
-    <string name="settings_preview_source_google">Google</string>
     <string name="settings_preview_source_separator">・</string>
     <string name="settings_preview_time_separator">・</string>
-    <string name="settings_preview_time_with_sources">%1$s（%2$s）</string>
     <string name="settings_ring_crescendo">音量を徐々に上げる</string>
     <string name="settings_ring_duration">鳴動持続時間</string>
     <string name="settings_ring_duration_seconds">%1$d秒</string>
@@ -356,10 +347,6 @@
     <string name="settings_ring_log_recent">最近の鳴動</string>
     <string name="settings_ring_log_see_all">すべて見る</string>
     <string name="settings_ring_log_snoozed">スヌーズ</string>
-    <string name="settings_ring_times_app_only">アプリで選んだ時刻に鳴ります。「カレンダーの通知設定を使う」がオフなので、Google カレンダーの通知では鳴りません。</string>
-    <string name="settings_ring_times_google_note">例の Google の時刻は「5分前」の通知の場合です。</string>
-    <string name="settings_ring_times_title">鳴る時刻</string>
-    <string name="settings_ring_times_with_calendar">Google カレンダーの通知の時刻に鳴ります。アプリで選ぶと、その時刻にも足して鳴ります。同じ時刻なら1回だけです。</string>
     <string name="settings_ring_vibrate">バイブレーション</string>
     <string name="settings_show_next_alarm">メイン画面に次のアラームを出す</string>
     <string name="settings_show_week_numbers">予定一覧に週番号を出す</string>
@@ -533,11 +520,32 @@
     <string name="settings_confirm_after_stop_title">止めた後に予定を確認する</string>
     <string name="settings_confirm_after_stop_hint">予定のアラームを止めると予定名と開始までの残りを出し、「確認した」を押すまで2分おきに最大3回鳴り直します。目覚ましのアラームは変わりません</string>
     <!-- 設定の見出しと説明 (#482) -->
-    <string name="settings_ring_timing_title">予定の何分前に鳴らすか</string>
+    <!-- 設定の「鳴らす時刻」(#207) -->
+    <string name="settings_ring_time_title">鳴らす時刻</string>
+    <string name="settings_ring_time_follow">カレンダーの通知に従う</string>
+    <string name="settings_ring_time_follow_desc">予定に付いている「○分前」の通知の時刻で鳴ります。</string>
+    <string name="settings_ring_time_follow_default_note">分数を読めない通知は、下の「予定ごとに1つ」の時刻で鳴ります。</string>
+    <string name="settings_ring_time_follow_default_note_saved">分数を読めない通知は、「%1$s」として鳴ります。</string>
+    <string name="settings_ring_time_app">このアプリで足す時刻</string>
+    <string name="settings_ring_time_app_desc">カレンダーの通知とは別に、この時刻でも鳴ります。</string>
+    <string name="settings_ring_time_per_event">予定ごとに1つ</string>
+    <string name="settings_ring_time_all_events">全部の予定に足す（いくつでも）</string>
+    <string name="settings_ring_time_preview">鳴る時刻</string>
+    <string name="settings_ring_time_preview_event">%1$s の予定なら</string>
+    <string name="settings_ring_time_preview_extra">（%1$s にも鳴る）</string>
+    <string name="settings_ring_time_preview_once">同じ時刻なら1回だけ鳴ります。</string>
+    <string name="settings_ring_time_preview_silenced">「鳴らさない」の設定やミュートで鳴らない時刻は、ここに出しません。</string>
+    <string name="settings_ring_time_spoken_ring">%1$s に鳴る（%2$s）</string>
+    <string name="settings_ring_time_spoken_event">%1$s の予定</string>
+    <string name="settings_ring_time_source_app">アプリ</string>
+    <string name="settings_ring_time_source_google">Google</string>
+    <string name="settings_ring_time_source_event">予定</string>
+    <string name="settings_ring_time_day_before">前日 %1$s</string>
+    <plurals name="settings_ring_time_days_before">
+        <item quantity="other">%1$d日前 %2$s</item>
+    </plurals>
     <string name="settings_ring_timing_follow_calendar">カレンダーの通知どおり</string>
-    <string name="settings_ring_timing_follow_preview">%1$s に鳴る（5分前の通知の場合）</string>
     <string name="settings_ring_timing_follow_hint">各予定のカレンダーの通知の時刻にだけ鳴ります。通知の無い予定は開始時刻に鳴ります。カレンダーや予定ごとに「何分前」を選んだ物は、その時刻で鳴ります</string>
-    <string name="settings_ring_times_follow_desc">カレンダーの通知の時刻にだけ鳴ります。通知の無い予定は開始時刻に鳴ります。</string>
     <string name="settings_snooze_title">いつものスヌーズ</string>
     <string name="settings_snooze_presets_title">鳴動画面で選べるスヌーズ</string>
     <string name="settings_snooze_presets_note">鳴った時に、あと何分後にもう一度鳴らすかを選べます（%1$dつまで）。</string>
@@ -562,7 +570,6 @@
     <string name="agenda_ring_source_start">開始時（通知なし）</string>
     <string name="agenda_ring_time_item">%1$s（%2$s）</string>
     <string name="agenda_ring_time_sep">・</string>
-    <string name="settings_preview_sample_event">%1$s の予定</string>
     <!-- 気づきやすさの点検 (#482) -->
     <string name="notice_card_title">鳴っても気づきにくい設定があります</string>
     <string name="notice_card_lead">寝ている時や離れている時に、鳴ったことに気づきにくくなります</string>

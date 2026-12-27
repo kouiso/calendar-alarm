@@ -304,8 +304,6 @@
     <string name="settings_extra_reminder_out_of_range">Use 0–30 days, 0–23 hours and 0–59 minutes</string>
     <string name="settings_extra_reminder_prompt">Enter how many days, hours and minutes before the event start to ring</string>
     <string name="settings_extra_reminder_title">Extra reminder</string>
-    <string name="settings_extra_reminders">Extra reminders for all events</string>
-    <string name="settings_extra_reminders_desc">Add times that ring for every event, apart from per-event settings. The same time rings only once</string>
     <string name="settings_first_weekday">Week starts on</string>
     <string name="settings_google_link">Link</string>
     <string name="settings_google_link_another">Link another account</string>
@@ -332,8 +330,6 @@
     <string name="settings_ignore_dnd_policy_missing">This needs the “Do Not Disturb exception” permission.</string>
     <string name="settings_ignore_dnd_open_permission">Open permission</string>
     <string name="settings_ignore_dnd_title">Ring during Do Not Disturb</string>
-    <string name="settings_import_reminders">Use calendar reminders</string>
-    <string name="settings_import_reminders_desc">Rings at each event\'s reminder times as well as at the start. Default reminders the device can\'t read are treated as the default here (%1$d min before)</string>
     <string name="settings_invite_accepted">Yes</string>
     <string name="settings_invite_declined">No</string>
     <string name="settings_invite_needs_action">Not answered</string>
@@ -343,14 +339,9 @@
     <string name="settings_next_alarm_sample_event">Team standup · starts %1$s</string>
     <string name="settings_next_alarm_sample_label">Next alarm</string>
     <string name="settings_preview_again_at">Again at %1$s</string>
-    <string name="settings_preview_plus_calendar">+ calendar reminders (once if they overlap)</string>
-    <string name="settings_preview_rings_at">Rings at %1$s</string>
     <string name="settings_preview_sample_snooze">Rings at %1$s, then snooze</string>
-    <string name="settings_preview_source_app">App</string>
-    <string name="settings_preview_source_google">Google</string>
     <string name="settings_preview_source_separator">", "</string>
     <string name="settings_preview_time_separator">" · "</string>
-    <string name="settings_preview_time_with_sources">%1$s (%2$s)</string>
     <string name="settings_ring_crescendo">Gradually increase volume</string>
     <string name="settings_ring_duration">Ring duration</string>
     <string name="settings_ring_duration_seconds">%1$d s</string>
@@ -362,10 +353,6 @@
     <string name="settings_ring_log_recent">Recent alarms</string>
     <string name="settings_ring_log_see_all">See all</string>
     <string name="settings_ring_log_snoozed">Snoozed</string>
-    <string name="settings_ring_times_app_only">Rings at the times you choose in the app. “Use calendar reminders” is off, so Google Calendar reminders don\'t ring.</string>
-    <string name="settings_ring_times_google_note">The Google time in the example is for a 5-minute reminder.</string>
-    <string name="settings_ring_times_title">Ring times</string>
-    <string name="settings_ring_times_with_calendar">Rings at your Google Calendar reminder times. Times you choose in the app ring too. The same time rings only once.</string>
     <string name="settings_ring_vibrate">Vibration</string>
     <string name="settings_show_next_alarm">Show the next alarm on the main screen</string>
     <string name="settings_show_week_numbers">Show week numbers in the agenda</string>
@@ -541,11 +528,33 @@
     <string name="settings_confirm_after_stop_title">Confirm the event after stopping</string>
     <string name="settings_confirm_after_stop_hint">When you stop an event alarm, it shows the event and the time left, and rings again every 2 minutes, up to 3 times, until you tap “Got it”. Wake-up alarms don’t change</string>
     <!-- Setting headings and hints (#482) -->
-    <string name="settings_ring_timing_title">How early to ring before an event</string>
-    <string name="settings_ring_timing_follow_calendar">Follow calendar notifications</string>
-    <string name="settings_ring_timing_follow_preview">Rings at %1$s (with a 5-minute notification)</string>
+    <!-- "Ring times" in Settings (#207) -->
+    <string name="settings_ring_time_title">Ring times</string>
+    <string name="settings_ring_time_follow">Follow calendar notifications</string>
+    <string name="settings_ring_time_follow_desc">Rings at the times of the notifications set on each event.</string>
+    <string name="settings_ring_time_follow_default_note">Notifications without a readable time ring at the “One per event” time below.</string>
+    <string name="settings_ring_time_follow_default_note_saved">Notifications without a readable time ring as “%1$s”.</string>
+    <string name="settings_ring_time_app">Times added by this app</string>
+    <string name="settings_ring_time_app_desc">Also rings at these times, separately from calendar notifications.</string>
+    <string name="settings_ring_time_per_event">One per event</string>
+    <string name="settings_ring_time_all_events">Add to every event (any number)</string>
+    <string name="settings_ring_time_preview">When it rings</string>
+    <string name="settings_ring_time_preview_event">For an event at %1$s</string>
+    <string name="settings_ring_time_preview_extra">" (also rings at %1$s)"</string>
+    <string name="settings_ring_time_preview_once">Rings once when two times are the same.</string>
+    <string name="settings_ring_time_preview_silenced">Times that are set not to ring or are muted are not shown here.</string>
+    <string name="settings_ring_time_spoken_ring">Rings at %1$s (%2$s)</string>
+    <string name="settings_ring_time_spoken_event">Event at %1$s</string>
+    <string name="settings_ring_time_source_app">App</string>
+    <string name="settings_ring_time_source_google">Google</string>
+    <string name="settings_ring_time_source_event">Event</string>
+    <string name="settings_ring_time_day_before">%1$s the day before</string>
+    <plurals name="settings_ring_time_days_before">
+        <item quantity="one">%2$s, %1$d day before</item>
+        <item quantity="other">%2$s, %1$d days before</item>
+    </plurals>
+    <string name="settings_ring_timing_follow_calendar">Calendar times only</string>
     <string name="settings_ring_timing_follow_hint">Each event rings only at its calendar notification times. Events with no notification ring at the start time. Calendars or events where you chose a time ring at that time</string>
-    <string name="settings_ring_times_follow_desc">Rings only at your calendar notification times. Events with no notification ring at the start time.</string>
     <string name="settings_snooze_title">Usual snooze</string>
     <string name="settings_snooze_presets_title">Snooze choices on the ringing screen</string>
     <string name="settings_snooze_presets_note">When an alarm rings, you can choose how many minutes until it rings again (up to %1$d).</string>
@@ -570,7 +579,6 @@
     <string name="agenda_ring_source_start">start, no notification</string>
     <string name="agenda_ring_time_item">%1$s (%2$s)</string>
     <string name="agenda_ring_time_sep">", "</string>
-    <string name="settings_preview_sample_event">Event at %1$s</string>
     <!-- Noticeability check (#482) -->
     <string name="notice_card_title">Some settings make alarms easy to miss</string>
     <string name="notice_card_lead">You may not notice the alarm while asleep or away from the phone</string>

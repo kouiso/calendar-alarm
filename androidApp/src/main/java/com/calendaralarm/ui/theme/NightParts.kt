@@ -85,6 +85,10 @@ object NightTokens {
     val segOn: Color
         @Composable get() = if (isNightDark()) Color(0xFF262C38) else Color(0xFFFFFFFF)
 
+    /** --gg: Google から来た物 */
+    val google: Color
+        @Composable get() = if (isNightDark()) Color(0xFF8AB4F8) else Color(0xFF1A56C4)
+
     /** --scrim */
     val scrim: Color
         @Composable get() = if (isNightDark()) Color(0xA3030407) else Color(0x7514171F)
@@ -229,7 +233,8 @@ fun NightOutlineButton(
 
 /**
  * .c: 高さ 40 (既定)・角は丸ごと・左右 15・背景 --raised と内側 1dp の --hair・文字 13 Medium --tx。
- * 選択中は背景 --ac・文字 --onac・SemiBold・線なし。押せない時は濃さ .45
+ * 選択中は背景 --ac・文字 --onac・SemiBold・線なし。押せない時は濃さ .45。
+ * [wrap] は、長い札が狭い画面と大きい文字で切れないよう、入らない時に折り返す
  */
 @Composable
 fun NightChip(
@@ -239,6 +244,7 @@ fun NightChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     height: Dp = 40.dp,
+    wrap: Boolean = false,
 ) {
     Box(
         modifier
@@ -251,7 +257,7 @@ fun NightChip(
             .padding(horizontal = 15.dp),
         contentAlignment = Alignment.Center,
     ) {
-        NightChoiceText(label, selected)
+        NightChoiceText(label, selected, wrap)
     }
 }
 
@@ -277,14 +283,14 @@ fun NightDayCircle(
 }
 
 @Composable
-private fun NightChoiceText(label: String, selected: Boolean) {
+private fun NightChoiceText(label: String, selected: Boolean, wrap: Boolean = false) {
     Text(
         label,
         color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
         fontSize = 13.sp,
         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-        maxLines = 1,
-        softWrap = false,
+        maxLines = if (wrap) Int.MAX_VALUE else 1,
+        softWrap = wrap,
     )
 }
 
