@@ -2,7 +2,7 @@
 # 360x740dp の emulator で画面を撮る。design_shot.yml から呼ばれる。
 #
 #   run.sh <apk> <out_dir> <phase>...
-#     272 280 288 290 293 333 338 340 342 350 352 354 407 408 416 367 337 : API 35 で撮る (293・367・337 は鳴らすので最後に置く)
+#     205 222 272 280 288 290 293 333 338 340 342 350 352 354 407 408 416 367 337 : API 35 で撮る (205・222・293・367・337 は鳴らすので最後に置く)
 #     350-api32               : 正確なアラームの許可が欠ける列 (API 32 だけで起きる)
 #     352-api32               : 3ボタンの後ろの帯をアプリが塗る版 (API 34 以下)
 #   環境変数 PHASES_ONLY (空白区切り) があれば、その中の phase だけを撮る。
@@ -22,7 +22,7 @@ shift 2
 read -r -d '' -a ONLY <<< "${PHASES_ONLY:-}"
 for phase in "$@" ${ONLY[@]+"${ONLY[@]}"}; do
   case "$phase" in
-    272 | 280 | 288 | 290 | 293 | 333 | 338 | 340 | 342 | 350 | 350-api32 | 352 | 352-api32 | 354 | 367 | 407 | 408 | 416 | 337) ;;
+    205 | 222 | 272 | 280 | 288 | 290 | 293 | 333 | 338 | 340 | 342 | 350 | 350-api32 | 352 | 352-api32 | 354 | 367 | 407 | 408 | 416 | 337) ;;
     *) echo "unknown phase: $phase" >&2; exit 2 ;;
   esac
 done
@@ -239,8 +239,12 @@ appop() {
 reset_app() {
   sh_ am force-stop "$PKG" >/dev/null
   sh_ pm clear "$PKG" >/dev/null
-  sh_ content delete --uri "'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=design&account_type=LOCAL'" \
-    --where "\"account_name='design'\"" >/dev/null
+  drop_account design
+}
+
+drop_account() {
+  sh_ content delete --uri "'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=$1&account_type=LOCAL'" \
+    --where "\"account_name='$1'\"" >/dev/null
 }
 
 grant() { sh_ pm grant "$PKG" "android.permission.$1" >/dev/null; }
@@ -271,12 +275,12 @@ launch() {
   sleep 3
 }
 
-# new_calendar [名前] [色]  CALENDAR_ID に入れる
+# new_calendar [名前] [色] [アカウント]  CALENDAR_ID に入れる
 new_calendar() {
-  local name=${1:-design} color=${2:--7686920}
-  sh_ "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=design&account_type=LOCAL' \
-    --bind account_name:s:design --bind account_type:s:LOCAL --bind name:s:$name --bind calendar_displayName:s:$name \
-    --bind calendar_color:i:$color --bind calendar_access_level:i:700 --bind ownerAccount:s:design --bind visible:i:1 --bind sync_events:i:1"
+  local name=${1:-design} color=${2:--7686920} account=${3:-design}
+  sh_ "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=$account&account_type=LOCAL' \
+    --bind account_name:s:$account --bind account_type:s:LOCAL --bind name:s:$name --bind calendar_displayName:s:$name \
+    --bind calendar_color:i:$color --bind calendar_access_level:i:700 --bind ownerAccount:s:$account --bind visible:i:1 --bind sync_events:i:1"
   CALENDAR_ID=$(sh_ content query --uri content://com.android.calendar/calendars --projection _id:name |
     sed -n 's/.*_id=\([0-9]*\), name='"$name"'$/\1/p' | tail -1)
   [ -n "$CALENDAR_ID" ] || log "calendar was not created"
@@ -1489,6 +1493,180 @@ phase_293() {
   # WHY: 後の phase は端末の既定 (言語どおり) の書式で確かめる
   sh_ settings delete system time_12_24 >/dev/null
   set_locale ja-JP || exit 1
+  reset_app
+}
+
+# ---------- #205・#206 アカウントごとのカレンダー ----------
+
+# reserved_at <name> <時刻ms>  次に鳴る予約がその時刻になるのを待つ
+reserved_at() {
+  local at="" deadline=$((SECONDS + 30))
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    at=$(alarm_clock)
+    if [ "$at" = "$2" ]; then
+      record "$1" PASS "reserved at $at"
+      return 0
+    fi
+    sleep 2
+  done
+  fail_shot "$1" "reserved at '$at', expected $2"
+  return 1
+}
+
+phase_205() {
+  local name=accounts205-emu a=taro@example.com b=hanako@example.com mode now work family
+  night no
+  reset_app
+  drop_account "$a"
+  drop_account "$b"
+  grant_all
+  new_calendar private -7686920 "$a"
+  new_calendar work -13408615 "$a"
+  work=$CALENDAR_ID
+  event 会議 "$D1_0900" "$D1_1000"
+  new_calendar family -765666 "$b"
+  family=$CALENDAR_ID
+  event 送迎 "$D1_1000" "$((D1_1000 + 3600000))"
+  for mode in yes no; do
+    night "$mode"
+    open_section 設定 カレンダー
+    settings_pages "$name-$(theme_name "$mode")" "$a" --expect カレンダー
+  done
+  reserved_at "$name-before-stop" "$D1_0900"
+
+  open_section 設定 カレンダー
+  tap "$a"
+  shot "$name-collapsed" 15 --expect "$a" --expect "$b" --expect family --forbid work --forbid private
+  sh_ settings put system accelerometer_rotation 0 >/dev/null
+  sh_ settings put system user_rotation 1 >/dev/null
+  sleep 4
+  shot "$name-collapsed-rotated" 15 --expect "$a" --forbid work --forbid private
+  sh_ settings put system user_rotation 0 >/dev/null
+  sleep 4
+  tap "$a"
+
+  tap "$a の予定で鳴らす"
+  shot "$name-stopped" 15 --expect "$a" --expect このアカウントは止めています --expect "$b"
+  reserved_at "$name-stopped-reservation" "$D1_1000"
+  tap "$a の予定で鳴らす"
+  shot "$name-restored" 15 --expect "$a" --forbid このアカウントは止めています
+  reserved_at "$name-restored-reservation" "$D1_0900"
+
+  # 止めた側の予定を先に置く。最初に鳴るのが止めていない側なら、止めた側は鳴っていない
+  wait_media_scan
+  tap "$a の予定で鳴らす"
+  now=$(sh_ date +%s)
+  CALENDAR_ID=$work
+  event 止めた側 "$(((now + 90) * 1000))" "$(((now + 3600) * 1000))"
+  CALENDAR_ID=$family
+  event 鳴る側 "$(((now + 130) * 1000))" "$(((now + 3600) * 1000))"
+  launch
+  tap 予定を取り込み直す
+  reserved_at "$name-ring-reservation" "$(((now + 130) * 1000))"
+  if wait_fire 180; then
+    sleep 5
+    record "$name-ring-at" "$([ "$(sh_ date +%s)" -ge $((now + 130)) ] && echo PASS || echo FAIL)" "rang at +$(($(sh_ date +%s) - now - 5))s"
+    shot "$name-ringing" 20 --expect 鳴る側 --forbid 止めた側
+    harness DISMISS >/dev/null
+    sleep 3
+  else
+    fail_shot "$name-ringing" "the other account did not ring"
+  fi
+  sh_ am force-stop "$PKG" >/dev/null
+  drop_account "$a"
+  drop_account "$b"
+  reset_app
+}
+
+# ---------- #222 押した手応え ----------
+
+# record_video <name> <押す所の関数>  画面を録画しながら関数を動かす。押した所には印が出る
+record_video() {
+  local name=$1 action=$2 pid
+  adb shell screenrecord --time-limit 60 --bit-rate 8000000 /sdcard/rec.mp4 >/dev/null 2>&1 &
+  pid=$!
+  sleep 2
+  "$action"
+  # WHY: 途中で切ると動画の終わりが書かれず開けないので、終わりの合図を送って待つ
+  sh_ pkill -INT screenrecord >/dev/null
+  wait "$pid"
+  sleep 1
+  if adb pull /sdcard/rec.mp4 "$OUT/$name.mp4" >/dev/null 2>&1 && [ -s "$OUT/$name.mp4" ]; then
+    record "$name" PASS "video"
+  else
+    record "$name" FAIL "the video was not saved"
+  fi
+  sh_ rm -f /sdcard/rec.mp4 >/dev/null
+}
+
+# 録画の間は画面の中身を読む暇が無いので、押す場所は先に読む
+PRESS=""
+find_press() {
+  wait_for "$1" 20 && PRESS=$("${SHOT[@]}" center "$OUT/.wait.xml" "$1")
+}
+
+press() { sh_ "input tap $PRESS" >/dev/null; }
+
+sync_once() { press; sleep 7; }
+
+# 予定を1つ足してから3回続けて押す
+sync_after_change() {
+  event 追加 "$D1_1000" "$((D1_1000 + 3600000))"
+  sh_ "input tap $PRESS; input tap $PRESS; input tap $PRESS" >/dev/null
+  sleep 9
+}
+
+switch_twice() { press; sleep 4; press; sleep 4; }
+
+ring_test() {
+  press
+  shot feedback222-emu-test-ring 8 --expect 10秒後に鳴ります
+  wait_fire 20 || fail_shot feedback222-emu-test-ring-fired "the test did not ring"
+  sleep 3
+  harness DISMISS >/dev/null
+  sleep 3
+}
+
+phase_222() {
+  local name=feedback222-emu
+  night no
+  reset_app
+  grant_all
+  new_calendar
+  event 定例 "$D1_0900" "$D1_1000"
+  wait_media_scan
+  sh_ settings put system show_touches 1 >/dev/null
+  launch
+  if find_press 予定を取り込み直す; then
+    record_video "$name-sync" sync_once
+    record_video "$name-sync-three-taps" sync_after_change
+  else
+    fail_shot "$name-sync" "the button was not found"
+  fi
+  if find_press 定例で鳴らす; then
+    record_video "$name-row-switch" switch_twice
+  else
+    fail_shot "$name-row-switch" "the switch was not found"
+  fi
+  tap 設定
+  scroll_to "テストで鳴らす（10秒後）"
+  if find_press "テストで鳴らす（10秒後）"; then
+    record_video "$name-test-ring-video" ring_test
+  else
+    fail_shot "$name-test-ring" "the button was not found"
+  fi
+  sh_ settings put system show_touches 0 >/dev/null
+
+  sh_ pm revoke "$PKG" android.permission.READ_CALENDAR >/dev/null
+  sh_ pm revoke "$PKG" android.permission.WRITE_CALENDAR >/dev/null
+  launch
+  tap あとで
+  tap 予定を取り込み直す
+  shot "$name-no-permission" 9 --expect カレンダーの許可が無いので、予定を取り込めません。 --expect 直す
+  sleep 10
+  tap 予定を取り込み直す
+  tap 直す
+  shot "$name-no-permission-fix" 15 --expect 権限 --expect カレンダー --expect 未許可
   reset_app
 }
 
