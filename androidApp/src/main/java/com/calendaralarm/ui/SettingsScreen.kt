@@ -1,5 +1,6 @@
 package com.calendaralarm.ui
 
+import androidx.annotation.StringRes
 import android.accounts.AccountManager
 import android.app.Activity
 import android.content.Context
@@ -25,7 +26,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,9 +45,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Alarm
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -92,6 +92,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -100,6 +101,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.sp
@@ -129,7 +131,11 @@ import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.InviteStatus
 import com.calendaralarm.ui.theme.AppPalette
 import com.calendaralarm.ui.theme.NightBanner
+import com.calendaralarm.ui.theme.NightDivider
+import com.calendaralarm.ui.theme.NightListCard
+import com.calendaralarm.ui.theme.NightShapes
 import com.calendaralarm.ui.theme.NightSwitch
+import com.calendaralarm.ui.theme.NightTokens
 import com.calendaralarm.ui.theme.NightType
 import com.calendaralarm.ui.theme.StatusColors
 import com.google.android.gms.auth.api.identity.Identity
@@ -445,7 +451,11 @@ private fun AuditLogCard(repository: AlarmRepository) {
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    if (audit.isEmpty()) "—" else "${audit.size}",
+                    if (audit.isEmpty()) {
+                        stringResource(R.string.settings_summary_none)
+                    } else {
+                        pluralStringResource(R.plurals.settings_ring_log_count, audit.size, audit.size)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Icon(
@@ -479,28 +489,6 @@ internal fun IconSettingRow(icon: ImageVector, content: @Composable () -> Unit) 
         )
         Spacer(Modifier.width(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) { content() }
-    }
-}
-
-/**
- * [IconSettingRow] のチップ用。入りきらない時は次の行へ折り返す (#204)。
- * 1 行の Row だと、狭い画面や大きい文字で右端のチップが幅 0 に潰れて押せなかった。
- * 見出しとスイッチの行 (Spacer の weight で右へ寄せる行) には使わない
- */
-@Composable
-internal fun IconChipRow(icon: ImageVector, content: @Composable FlowRowScope.() -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(12.dp))
-        FlowRow(Modifier.weight(1f), itemVerticalAlignment = Alignment.CenterVertically) { content() }
     }
 }
 
@@ -950,7 +938,7 @@ internal fun CalendarRow(
                 }
                 FlowRow(Modifier.padding(top = 4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        stringResource(R.string.agenda_all_day),
+                        stringResource(R.string.settings_calendar_all_day_title),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(end = 8.dp),
@@ -1010,7 +998,11 @@ private fun String?.toActionOr(fallback: EventAction): EventAction =
 
 /** 「鳴らし方」の中身。予定の開始と「○分前」の通知の既定と、止めた後の確認 (#483) */
 @Composable
-internal fun RingActionSettings(p: SettingsRepository.Settings, settings: SettingsRepository) {
+internal fun RingActionSettings(
+    p: SettingsRepository.Settings,
+    settings: SettingsRepository,
+    onOpenCalendars: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     // 鳴らし方の3択の言葉は予定の詳細と両 OS でそろえる (#224)
@@ -1021,40 +1013,27 @@ internal fun RingActionSettings(p: SettingsRepository.Settings, settings: Settin
     )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsCard {
-            // 既定アクション (予定の開始 / 「○分前」の通知)。どちらの行か分かる見出しを先頭に置く (#224)
-            IconChipRow(Icons.Default.Alarm) {
-                Text(
-                    stringResource(R.string.action_label_start),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(end = 8.dp),
+            Column(
+                Modifier.padding(horizontal = 2.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ActionChoice(
+                    title = stringResource(R.string.action_label_start),
+                    actions = actionLabels,
+                    selected = p.defaultStartAction,
+                    onSelect = { scope.launch { settings.setDefaultStartAction(it) } },
                 )
-                actionLabels.forEach { (a, label) ->
-                    FilterChip(
-                        selected = p.defaultStartAction == a,
-                        onClick = { scope.launch { settings.setDefaultStartAction(a) } },
-                        label = { Text(label, maxLines = 1) },
-                        modifier = Modifier.padding(end = 4.dp),
-                    )
-                }
-            }
-            IconChipRow(Icons.Default.Notifications) {
-                Text(
-                    stringResource(R.string.action_label_reminder),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(end = 8.dp),
+                ActionChoice(
+                    title = stringResource(R.string.action_label_reminder),
+                    actions = actionLabels,
+                    selected = p.defaultReminderAction,
+                    onSelect = { scope.launch { settings.setDefaultReminderAction(it) } },
+                    modifier = Modifier.padding(top = 6.dp),
                 )
-                actionLabels.forEach { (a, label) ->
-                    FilterChip(
-                        selected = p.defaultReminderAction == a,
-                        onClick = { scope.launch { settings.setDefaultReminderAction(a) } },
-                        label = { Text(label, maxLines = 1) },
-                        modifier = Modifier.padding(end = 4.dp),
-                    )
-                }
             }
         }
+        ActionLegend()
+        ActionOverrideCard(onOpenCalendars)
         SettingsCard {
             // 予定のアラームを止めた後の確認と鳴り直し (#483)
             ConfirmAfterStopRow(
@@ -1073,6 +1052,103 @@ internal fun RingActionSettings(p: SettingsRepository.Settings, settings: Settin
     }
 }
 
+/** 鳴らし方の3択と、どの時刻に効くかの見出し */
+@Composable
+private fun ActionChoice(
+    title: String,
+    actions: List<Pair<EventAction, String>>,
+    selected: EventAction,
+    onSelect: (EventAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            title,
+            style = NightType.rowTitle,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.semantics { heading() },
+        )
+        NightSegment(
+            labels = actions.map { it.second },
+            selected = actions.indexOfFirst { it.first == selected },
+            onSelect = { onSelect(actions[it].first) },
+            modifier = Modifier.fillMaxWidth(),
+            stackWhenTight = true,
+        )
+    }
+}
+
+/** 3つの鳴らし方で何が起きるか (板 ⑤ の列3 の .prev) */
+@Composable
+private fun ActionLegend() {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(NightShapes.banner)
+            .background(NightTokens.raised)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        LegendRow(R.string.action_alarm, R.string.settings_actions_legend_alarm, scheme.primary)
+        LegendRow(R.string.action_notify, R.string.settings_actions_legend_notify, NightTokens.google)
+        LegendRow(R.string.action_mute, R.string.settings_actions_legend_mute, scheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun LegendRow(@StringRes name: Int, @StringRes result: Int, color: Color) {
+    FlowRow(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(name), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = color)
+        Text(stringResource(result), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** ここで選んだ鳴らし方を、カレンダーや予定ごとに変える場所の案内 */
+@Composable
+private fun ActionOverrideCard(onOpenCalendars: () -> Unit) {
+    NightListCard {
+        OverrideRow(
+            R.string.settings_actions_per_calendar_title,
+            R.string.settings_actions_per_calendar_note,
+            Modifier.clickable(role = Role.Button, onClick = onOpenCalendars),
+        ) {
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        NightDivider()
+        OverrideRow(R.string.settings_actions_per_event_title, R.string.settings_actions_per_event_note)
+    }
+}
+
+@Composable
+private fun OverrideRow(
+    @StringRes title: Int,
+    @StringRes note: Int,
+    modifier: Modifier = Modifier,
+    trailing: @Composable () -> Unit = {},
+) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(title), style = NightType.rowTitle, color = MaterialTheme.colorScheme.onSurface)
+            Text(stringResource(note), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        trailing()
+    }
+}
+
 /** 「鳴らす予定」の中身。招待の返事・予定の種類・Google 連携 */
 @Composable
 internal fun RingTargetSettings(
@@ -1085,6 +1161,7 @@ internal fun RingTargetSettings(
         SettingsCard {
             // 招待予定フィルタ
             SettingHeading(stringResource(R.string.settings_invite_filter_title))
+            SettingHint(stringResource(R.string.settings_invite_filter_hint))
             InviteFilterRow(prefs.inviteFilter) { s ->
                 scope.launch { settings.toggleInviteStatus(s) }
             }
@@ -1898,7 +1975,7 @@ internal fun ConfirmAfterStopRow(checked: Boolean, onChange: (Boolean) -> Unit) 
             .testTag(CONFIRM_AFTER_STOP_ROW_TAG),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
             Text(
                 stringResource(R.string.settings_confirm_after_stop_title),
                 style = MaterialTheme.typography.bodyMedium,
@@ -1919,7 +1996,7 @@ internal fun ConfirmAfterStopRow(checked: Boolean, onChange: (Boolean) -> Unit) 
 /** 招待予定のどの返事を鳴らすか。4 枚のチップ (出席・未定・未回答・辞退) を並べる */
 @Composable
 internal fun InviteFilterRow(filter: InviteFilter, onToggle: (InviteStatus) -> Unit) {
-    IconChipRow(Icons.Default.FilterList) {
+    FlowRow(Modifier.fillMaxWidth().padding(bottom = 6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         listOf(
             InviteStatus.ACCEPTED to stringResource(R.string.settings_invite_accepted),
             InviteStatus.TENTATIVE to stringResource(R.string.settings_invite_tentative),

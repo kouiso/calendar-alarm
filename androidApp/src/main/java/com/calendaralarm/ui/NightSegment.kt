@@ -23,13 +23,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.calendaralarm.ui.theme.NightTokens
 
-/** .seg: 外の角 16・外の余白 2・ボタンの間 2。ボタンは高さ 40 以上・角 12・文字 14 (選択中 SemiBold、ほか Medium)。selected が -1 ならどれも選ばない */
+/** .seg: 外の角 16・外の余白 2・ボタンの間 2。ボタンは高さ 40 以上・角 12・文字 14 (選択中 SemiBold、ほか Medium)。selected が -1 ならどれも選ばない。[stackWhenTight] は、大きい文字で語が途中で折れる時に縦へ積む */
 @Composable
 fun NightSegment(
     labels: List<String>,
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    stackWhenTight: Boolean = false,
 ) {
     Layout(
         modifier = modifier
@@ -71,6 +72,16 @@ fun NightSegment(
             oneLine.map { it + pad }
         } else {
             buttons.map { it.minIntrinsicWidth(Constraints.Infinity) }
+        }
+        if (stackWhenTight && constraints.hasBoundedWidth && needed.sum() > total) {
+            val rows = buttons.map { it.measure(Constraints(minWidth = constraints.maxWidth, maxWidth = constraints.maxWidth)) }
+            return@Layout layout(constraints.maxWidth, rows.sumOf { it.height } + gaps) {
+                var y = 0
+                rows.forEach {
+                    it.placeRelative(0, y)
+                    y += it.height + gap
+                }
+            }
         }
         val widths = segmentWidths(needed, total)
         val height = buttons.zip(widths).maxOfOrNull { (b, w) -> b.minIntrinsicHeight(w) } ?: 0

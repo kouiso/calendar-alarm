@@ -619,4 +619,16 @@
     <plurals name="settings_summary_accounts">
         <item quantity="other">%1$dアカウント</item>
     </plurals>
+    <string name="settings_actions_legend_alarm">全画面で鳴らす</string>
+    <string name="settings_actions_legend_notify">通知だけ出す（全画面にはしない）</string>
+    <string name="settings_actions_legend_mute">何もしない</string>
+    <string name="settings_actions_per_calendar_title">カレンダーごとに変える</string>
+    <string name="settings_actions_per_calendar_note">設定の「カレンダー」で、行を開く</string>
+    <string name="settings_actions_per_event_title">予定ごとに変える</string>
+    <string name="settings_actions_per_event_note">予定画面で、予定を押す</string>
+    <string name="settings_invite_filter_hint">いくつでも選べます</string>
+    <string name="settings_calendar_all_day_title">終日の予定を鳴らす時刻</string>
+    <plurals name="settings_ring_log_count">
+        <item quantity="other">直近 %1$d 件</item>
+    </plurals>
 </resources>

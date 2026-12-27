@@ -858,6 +858,7 @@ internal fun EventDetailSheet(
                 action = a
                 onOverride(EventOverride(action = a))
             },
+            stackWhenTight = true,
         )
         if (action != EventAction.MUTE) {
             val options = listOf(0, 5, 10, 15, 30, 60).map { it to leadLabel(it) }

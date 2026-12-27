@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.shared.model.EventAction
@@ -77,9 +78,9 @@ class SettingsEntriesTest {
         check = check,
     )
 
-    private fun showSection(section: SettingsSection, sign: String, onBack: () -> Unit = {}, check: () -> Unit) = show(
+    private fun showSection(section: SettingsSection, sign: String, onBack: () -> Unit = {}, onOpenSection: (SettingsSection) -> Unit = {}, check: () -> Unit) = show(
         ready = { count(sign) > 0 },
-        content = { SettingsSectionScreen(section, container.repository, container.settings, onBack) },
+        content = { SettingsSectionScreen(section, container.repository, container.settings, onBack, onOpenSection) },
         check = check,
     )
 
@@ -159,6 +160,54 @@ class SettingsEntriesTest {
     }
 
     @Test
+    fun `鳴らし方の2つの3択に見出しと結果の説明が付く`() = showSection(SettingsSection.RING_ACTIONS, "止めた後に予定を確認する") {
+        val expected = listOf(
+            "予定の開始", "「○分前」の通知",
+            "全画面で鳴らす", "通知だけ出す（全画面にはしない）", "何もしない",
+            "カレンダーごとに変える", "予定ごとに変える",
+        )
+        assertEquals("出ていない言葉", emptyList<String>(), expected.filter { count(it) != 1 })
+    }
+
+    @Test
+    fun `鳴らし方の3択は、押した側だけが変わる`() {
+        showSection(SettingsSection.RING_ACTIONS, "止めた後に予定を確認する") {
+            compose.onAllNodes(hasClickAction() and hasText("通知のみ"))[0].performClick()
+            compose.onAllNodes(hasClickAction() and hasText("鳴らさない"))[1].performClick()
+            fun saved() = runBlocking { container.settings.flow.first() }.let { it.defaultStartAction to it.defaultReminderAction }
+            compose.waitUntil(timeoutMillis = 5_000) { saved() == EventAction.NOTIFY to EventAction.MUTE }
+        }
+    }
+
+    private fun actionTops(): List<Float> {
+        val tops = mutableListOf<Float>()
+        val title = ApplicationProvider.getApplicationContext<CalendarAlarmApp>().getString(R.string.settings_actions_per_event_title)
+        showSection(SettingsSection.RING_ACTIONS, title) {
+            listOf("Alarm", "Notify only", "Don't ring").mapTo(tops) {
+                compose.onAllNodes(hasClickAction() and hasText(it))[0].fetchSemanticsNode().boundsInRoot.top
+            }
+        }
+        return tops
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h4000dp-xhdpi")
+    fun `鳴らし方の3択は、入る時は横に並ぶ`() = assertEquals(1, actionTops().distinct().size)
+
+    @Test
+    @Config(qualifiers = "en-w320dp-h4000dp-xhdpi", fontScale = 2f)
+    fun `鳴らし方の3択は、語が折れるほど大きい文字では縦に積む`() = assertEquals(3, actionTops().distinct().size)
+
+    @Test
+    fun `カレンダーごとに変えるを押すとカレンダーへ行く`() {
+        val opened = mutableListOf<SettingsSection>()
+        showSection(SettingsSection.RING_ACTIONS, "カレンダーごとに変える", onOpenSection = { opened += it }) {
+            compose.onNodeWithText("カレンダーごとに変える").performClick()
+        }
+        assertEquals(listOf(SettingsSection.CALENDARS), opened)
+    }
+
+    @Test
     fun `戻るの印で戻る`() {
         var back = 0
         showSection(SettingsSection.SNOOZE, "いつものスヌーズ", onBack = { back++ }) {
@@ -169,12 +218,17 @@ class SettingsEntriesTest {
 
     /** 証跡の画像。BOARD_SHOT_DIR がある時だけ書き出す */
     private fun shots(tag: String) {
+        // WHY: 保存した設定は同じクラスのほかの試験から残るので、選択の見た目を既定に戻して撮る
+        runBlocking {
+            container.settings.setDefaultStartAction(EventAction.ALARM)
+            container.settings.setDefaultReminderAction(EventAction.ALARM)
+        }
         val res = ApplicationProvider.getApplicationContext<CalendarAlarmApp>()
         fun has(id: Int) = count(res.getString(id)) > 0
         // WHY: 題は設定を読む前から出る。中身の行が出るのを待たないと、空の画面が写る
         val signs = mapOf(
             SettingsSection.RING_TIMES to R.string.settings_ring_time_app,
-            SettingsSection.RING_ACTIONS to R.string.settings_confirm_after_stop_title,
+            SettingsSection.RING_ACTIONS to R.string.settings_actions_per_event_title,
             SettingsSection.RING_TARGETS to R.string.settings_invite_filter_title,
             SettingsSection.CALENDARS to R.string.settings_calendar_about,
             SettingsSection.SNOOZE to R.string.settings_snooze_title,

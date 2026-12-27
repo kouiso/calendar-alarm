@@ -389,7 +389,13 @@ internal fun MainScaffold(
                     if (section == null) {
                         LaunchedEffect(Unit) { nav.popBackStack() }
                     } else {
-                        SettingsSectionScreen(section, repository, settings, onBack = { nav.popBackStack() })
+                        SettingsSectionScreen(
+                            section,
+                            repository,
+                            settings,
+                            onBack = { nav.popBackStack() },
+                            onOpenSection = { nav.navigate(it.route) },
+                        )
                     }
                 }
                 composable("permissions") {
