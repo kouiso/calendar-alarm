@@ -1,0 +1,19 @@
+strings290-emu-ja-search	PASS	
+strings290-emu-en-empty	PASS	
+strings290-emu-en-search	PASS	
+strings290-emu-en-list	PASS	
+strings290-emu-en-detail	PASS	
+strings290-emu-en-detail-override	PASS	
+strings290-emu-en-three-days	PASS	
+strings290-emu-en-month	PASS	
+strings290-emu-en-day	PASS	
+strings290-emu-en-banners	PASS	
+strings367-emu-ja-header	PASS	
+strings367-emu-ja-detail	PASS	
+strings367-emu-ja-timer	PASS	
+strings367-emu-ja-ringing	PASS	 top=activity overlay_windows=0 ringing_activity_resumed=yes
+strings367-emu-en-header	PASS	
+strings367-emu-en-detail	PASS	
+strings367-emu-en-timer	PASS	
+strings367-emu-en-ringing	PASS	 top=activity overlay_windows=0 ringing_activity_resumed=yes
+strings367-emu-en-notification	PASS	
