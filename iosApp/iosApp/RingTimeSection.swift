@@ -94,7 +94,7 @@ enum RingTimePreview {
 }
 
 /// 設定の「鳴らす時刻」(板 d68/settings.dc.html の列2, #207)。
-/// カード3枚: カレンダーの通知に従う / このアプリで足す時刻 / 鳴る時刻。#211 が別の画面へ移せるよう1つにまとめる
+/// カード3枚: カレンダーの通知に従う / このアプリで足す時刻 / 鳴る時刻
 struct RingTimeSection: View {
     let followCalendar: Bool
     /// 「カレンダーの通知どおり」(#482)。アプリの何分前では鳴らさない
@@ -116,15 +116,11 @@ struct RingTimeSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // 板 .sec
-            Text("鳴らす時刻")
-                .font(NightTheme.font(12, weight: .semibold)).tracking(0.96)
-                .foregroundStyle(NightTheme.muted)
-                .padding(.horizontal, 6)
-                .accessibilityAddTraits(.isHeader)
             followCard
             appCard
-            previewCard
+            RingTimePreviewCard(
+                followCalendar: followCalendar, calendarOnly: calendarOnly, minutesBefore: minutesBefore, extraOffsets: extraOffsets,
+                palette: palette, startSilenced: startSilenced, reminderSilenced: reminderSilenced, bundle: bundle, locale: locale)
         }
     }
 
@@ -168,38 +164,10 @@ struct RingTimeSection: View {
         }
     }
 
-    private var previewCard: some View {
-        NightCard {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("鳴る時刻")
-                    .nightType(NightType.eyebrow)
-                    .foregroundStyle(palette.accent)
-                    .accessibilityAddTraits(.isHeader)
-                Text(verbatim: RingTimePreview.sampleText(extraOffsets: reminderSilenced ? [] : extraOffsets, bundle: bundle, locale: locale))
-                    .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                RingTimeLine(
-                    points: RingTimePreview.points(minutesBefore: calendarOnly || startSilenced ? nil : minutesBefore,
-                                                   followCalendar: followCalendar && !reminderSilenced),
-                    palette: palette, bundle: bundle, locale: locale)
-                if startSilenced || reminderSilenced {
-                    note("「鳴らさない」の設定やミュートで鳴らない時刻は、ここに出しません。")
-                }
-                note("同じ時刻なら1回だけ鳴ります。")
-            }
-        }
-    }
-
     private func title(_ key: LocalizedStringKey) -> some View {
         Text(key)
             .nightType(NightType.rowTitle)
             .foregroundStyle(NightTheme.onNight)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func note(_ key: LocalizedStringKey) -> some View {
-        Text(key)
-            .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -225,6 +193,62 @@ struct RingTimeSection: View {
         // WHY: × の印は読み上げに出ない。押すと消える事を言葉で伝える
         .accessibilityLabel(Text(verbatim: String(localized: "\(label) を消す", bundle: bundle)))
     }
+}
+
+/// 今の設定で鳴る時刻。設定のトップと「鳴らす時刻」の両方に出す (#211)
+struct RingTimePreviewCard: View {
+    let followCalendar: Bool
+    let calendarOnly: Bool
+    let minutesBefore: Int
+    let extraOffsets: [Int]
+    let palette: AppPalette
+    var startSilenced = false
+    var reminderSilenced = false
+    var bundle: Bundle = .main
+    var locale: Locale = .current
+
+    var body: some View {
+        NightCard {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("鳴る時刻")
+                    .nightType(NightType.eyebrow)
+                    .foregroundStyle(palette.accent)
+                    .accessibilityAddTraits(.isHeader)
+                Text(verbatim: RingTimePreview.sampleText(extraOffsets: reminderSilenced ? [] : extraOffsets, bundle: bundle, locale: locale))
+                    .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                RingTimeLine(
+                    points: RingTimePreview.points(minutesBefore: calendarOnly || startSilenced ? nil : minutesBefore,
+                                                   followCalendar: followCalendar && !reminderSilenced),
+                    palette: palette, bundle: bundle, locale: locale)
+                if startSilenced || reminderSilenced {
+                    note("「鳴らさない」の設定やミュートで鳴らない時刻は、ここに出しません。")
+                }
+                note("同じ時刻なら1回だけ鳴ります。")
+            }
+        }
+    }
+}
+
+extension RingTimePreviewCard {
+    init(state: Store.Persisted) {
+        self.init(
+            followCalendar: state.importEventReminders || state.followCalendarReminders,
+            calendarOnly: state.followCalendarReminders,
+            minutesBefore: state.defaultMinutesBefore,
+            extraOffsets: state.extraReminderOffsets,
+            palette: AppPalette.byId(state.themeId),
+            startSilenced: RingTimePreview.silenced(action: state.defaultStartAction, muteAll: state.muteAll),
+            reminderSilenced: RingTimePreview.silenced(action: state.defaultReminderAction, muteAll: state.muteAll))
+    }
+}
+
+/// 板 .m
+@MainActor
+private func note(_ key: LocalizedStringKey) -> some View {
+    Text(key)
+        .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
+        .fixedSize(horizontal: false, vertical: true)
 }
 
 /// 板 .tl: 例の予定で鳴る時刻を並べた線

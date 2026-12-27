@@ -137,6 +137,61 @@ final class ScreenShotTests: XCTestCase {
         return view.subviews.lazy.compactMap { self.scrollView(in: $0) }.first
     }
 
+    /// 入口を押した先の画面。題が出るよう、アプリと同じく NavigationStack に入れる
+    private func settingsSection(_ section: SettingsSection, expandedCalendar: String? = nil, collapsedAccounts: String = "") -> some View {
+        NavigationStack {
+            SettingsSectionView(section: section, startsWithExpandedCalendar: expandedCalendar, collapsedAccounts: collapsedAccounts)
+        }
+    }
+
+    /// 設定のトップの入口と、押した先の7つの画面 (#211)
+    func testSettingsEntriesAndSections() async throws {
+        engine.store.setCalendars([
+            CalendarSource(id: "work", name: "仕事", accountName: "work@example.com", color: 0xFF8AB4F8, accountId: "src-work"),
+            CalendarSource(id: "home", name: "家", accountName: "home@example.com", color: 0xFFF28B82, accountId: "src-home"),
+        ])
+        for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            try await shoot("settings-entries-top-\(suffix)", SettingsView(), width: 360, height: 1500, style: style)
+            for section in SettingsSection.allCases {
+                try await shoot("settings-section-\(section.rawValue)-\(suffix)", settingsSection(section), width: 360, height: 1100, style: style)
+            }
+        }
+        for language in ["ja", "en"] {
+            let path = try XCTUnwrap(Bundle(for: Engine.self).path(forResource: language, ofType: "lproj"))
+            let bundle = try XCTUnwrap(Bundle(path: path))
+            for (suffix, type) in [("normal", DynamicTypeSize.large), ("large-text", .accessibility3)] {
+                let card = NavigationStack {
+                    SettingsEntriesCard(state: engine.store.state, accountCount: 2, bundle: bundle)
+                        .padding(16)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .background(Color(uiColor: .systemGroupedBackground))
+                }
+                try await shoot("settings-entries-\(language)-\(suffix)", card.dynamicTypeSize(type), width: 320, height: suffix == "normal" ? 560 : 1000)
+            }
+        }
+    }
+
+    /// 入口を押すとその画面が開き、選んである「設定」のタブを押すとトップへ戻る (#211)
+    func testSettingsTabReturnsToTheTop() async throws {
+        try enableAccessibilityTree()
+        let frame = NightTabFrame(tab: .constant(3), accent: AppPalette.amber.accent, toast: ToastCenter()) { SettingsView() }
+        try await shoot("settings-return-before", frame, width: 360, height: 1500)
+        let root = try XCTUnwrap(window)
+        let inside = String(localized: "いつものスヌーズ")
+        XCTAssertNil(accessibilityNode(labeled: inside, in: root))
+        let entry = try XCTUnwrap(accessibilityNode(identified: "settings.entry.snooze", in: root))
+        XCTAssertTrue(entry.accessibilityActivate())
+        try await Task.sleep(nanoseconds: 1_500_000_000)
+        try drawWindow("settings-return-opened")
+        XCTAssertNotNil(accessibilityNode(labeled: inside, in: root))
+        let tab = try XCTUnwrap(accessibilityNode(identified: "tab.settings", in: root))
+        XCTAssertTrue(tab.accessibilityActivate())
+        try await Task.sleep(nanoseconds: 1_500_000_000)
+        try drawWindow("settings-return-after")
+        XCTAssertNil(accessibilityNode(labeled: inside, in: root))
+        XCTAssertNotNil(accessibilityNode(identified: "settings.entry.snooze", in: root))
+    }
+
     /// 選ぶ札が狭い幅と大きい文字で折り返す事の証跡 (#204)。320pt は、画面表示を拡大した iPhone の幅
     func testSettingsChipsOnNarrowScreen() async throws {
         engine.store.setCalendars([
@@ -145,12 +200,12 @@ final class ScreenShotTests: XCTestCase {
         ])
         for language in ["ja", "en"] {
             for (suffix, type) in [("normal", DynamicTypeSize.large), ("large-text", .accessibility2)] {
-                let view = SettingsView()
-                    .environment(\.locale, Locale(identifier: language))
-                    .dynamicTypeSize(type)
-                try await shoot("settings-narrow-\(language)-\(suffix)-top", view, width: 320, height: 2600)
-                // NOTE: カレンダーごとの札は画面の下の方にあり、上から撮った画像には入らない
-                try await shoot("settings-narrow-\(language)-\(suffix)-end", view, width: 320, height: 2600, scrolledToEnd: true)
+                for section in [SettingsSection.ringTimes, .ringActions, .ringTargets, .calendars, .snooze] {
+                    let view = settingsSection(section)
+                        .environment(\.locale, Locale(identifier: language))
+                        .dynamicTypeSize(type)
+                    try await shoot("settings-narrow-\(language)-\(suffix)-\(section.rawValue)", view, width: 320, height: 2000)
+                }
             }
         }
     }
@@ -203,12 +258,12 @@ final class ScreenShotTests: XCTestCase {
                     defaults.environment(\.locale, locale).dynamicTypeSize(type), width: 360, height: 500)
                 try await shoot(
                     "calendar-row-folded-\(language)-\(suffix)",
-                    SettingsView().environment(\.locale, locale).dynamicTypeSize(type),
-                    width: 360, height: 2600, scrolledToEnd: true)
+                    settingsSection(.calendars).environment(\.locale, locale).dynamicTypeSize(type),
+                    width: 360, height: 1600)
                 try await shoot(
                     "calendar-row-\(language)-\(suffix)",
-                    SettingsView(startsWithExpandedCalendar: "work").environment(\.locale, locale).dynamicTypeSize(type),
-                    width: 360, height: 2600, scrolledToEnd: true)
+                    settingsSection(.calendars, expandedCalendar: "work").environment(\.locale, locale).dynamicTypeSize(type),
+                    width: 360, height: 1600)
                 try await shoot(
                     "event-detail-\(language)-\(suffix)",
                     EventDetailSheet(display: display, weather: nil, weatherAt: nil).environment(\.locale, locale).dynamicTypeSize(type),
@@ -235,10 +290,10 @@ final class ScreenShotTests: XCTestCase {
         for language in ["ja", "en"] {
             for (state, work, collapsed) in states {
                 engine.store.setAccountSetting("src-work", work)
-                let view = SettingsView(collapsedAccounts: collapsed).environment(\.locale, Locale(identifier: language))
+                let view = settingsSection(.calendars, collapsedAccounts: collapsed).environment(\.locale, Locale(identifier: language))
                     .tint(AppPalette.byId(engine.store.state.themeId).accent)
-                try await shoot("account-cards-\(state)-\(language)-light", view, width: 360, height: 2600, scrolledToEnd: true)
-                try await shoot("account-cards-\(state)-\(language)-dark", view, width: 360, height: 2600, style: .dark, scrolledToEnd: true)
+                try await shoot("account-cards-\(state)-\(language)-light", view, width: 360, height: 1600)
+                try await shoot("account-cards-\(state)-\(language)-dark", view, width: 360, height: 1600, style: .dark)
             }
         }
     }
@@ -303,8 +358,8 @@ final class ScreenShotTests: XCTestCase {
                     rows.dynamicTypeSize(.accessibility2), width: 320, height: 420)
             }
             try await shoot(
-                "settings-calendar-\(language)", SettingsView().environment(\.locale, locale),
-                width: 360, height: 2600, scrolledToEnd: true)
+                "settings-calendar-\(language)", settingsSection(.calendars).environment(\.locale, locale),
+                width: 360, height: 1600)
         }
     }
 
@@ -354,8 +409,8 @@ final class ScreenShotTests: XCTestCase {
                 "date-three-day-\(suffix)",
                 ThreeDayColumnsView(startDate: Date(), events: shown, calendarColor: { _ in .blue }, onSelect: { _ in }).dynamicTypeSize(type),
                 width: 360, height: 400)
-            try await shoot("settings-top-\(suffix)", SettingsView().dynamicTypeSize(type), width: 360, height: 2600)
-            try await shoot("settings-end-\(suffix)", SettingsView().dynamicTypeSize(type), width: 360, height: 2600, scrolledToEnd: true)
+            try await shoot("settings-top-\(suffix)", SettingsView().dynamicTypeSize(type), width: 360, height: 2000)
+            try await shoot("settings-calendars-\(suffix)", settingsSection(.calendars).dynamicTypeSize(type), width: 360, height: 2000)
             for mode in ["WEEKLY", "INTERVAL_DAYS"] {
                 let alarm = StandaloneAlarmDTO(hour: 6, minute: 30, daysOfWeek: ["MONDAY"], label: "起きる", repeatMode: mode)
                 // 320pt は、画面表示を拡大した iPhone の幅 (#204)
@@ -679,7 +734,7 @@ final class ScreenShotTests: XCTestCase {
         for theme in ["default", "indigo"] {
             engine.store.setThemeId(theme)
             for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
-                try await shoot("settings-theme-\(theme)-\(suffix)", SettingsView(), height: 2600, style: style)
+                try await shoot("settings-theme-\(theme)-\(suffix)", settingsSection(.appearance), style: style)
             }
         }
     }

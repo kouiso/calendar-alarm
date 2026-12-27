@@ -410,7 +410,10 @@ struct NightTabFrame<Content: View>: View {
             if !tabBar.isHidden {
                 VStack(spacing: 0) {
                     Spacer()
-                    NightTabBar(selected: $tab, accent: accent)
+                    NightTabBar(selected: Binding(get: { tab }, set: { next in
+                        if next == tab { tabBar.reselect() }
+                        tab = next
+                    }), accent: accent)
                 }
             }
             VStack {

@@ -129,18 +129,20 @@ struct NightSegment: View {
 enum AppPalette: String, CaseIterable {
     case indigo, amber, forest, ocean, rose, violet, mono, sky, orange, sakura
 
-    var label: String {
+    var label: String { name() }
+
+    func name(bundle: Bundle = .main) -> String {
         switch self {
-        case .indigo: return String(localized: "インディゴ")
-        case .amber: return String(localized: "琥珀")
-        case .forest: return String(localized: "森")
-        case .ocean: return String(localized: "海")
-        case .rose: return String(localized: "薔薇")
-        case .violet: return String(localized: "紫")
-        case .mono: return String(localized: "墨")
-        case .sky: return String(localized: "空")
-        case .orange: return String(localized: "橙")
-        case .sakura: return String(localized: "桜")
+        case .indigo: return String(localized: "インディゴ", bundle: bundle)
+        case .amber: return String(localized: "琥珀", bundle: bundle)
+        case .forest: return String(localized: "森", bundle: bundle)
+        case .ocean: return String(localized: "海", bundle: bundle)
+        case .rose: return String(localized: "薔薇", bundle: bundle)
+        case .violet: return String(localized: "紫", bundle: bundle)
+        case .mono: return String(localized: "墨", bundle: bundle)
+        case .sky: return String(localized: "空", bundle: bundle)
+        case .orange: return String(localized: "橙", bundle: bundle)
+        case .sakura: return String(localized: "桜", bundle: bundle)
         }
     }
 

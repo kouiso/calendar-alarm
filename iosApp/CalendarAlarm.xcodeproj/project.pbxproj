@@ -54,6 +54,7 @@
 		527FA63B36E6904F7443EAAA /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 4F470A49A1B03919D9490580 /* PrivacyInfo.xcprivacy */; };
 		54E5C67790C94D5298C69492 /* CalendarAlarmWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 218C782FC3E24320A8442DC3 /* CalendarAlarmWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		56C929D3E057A4F1B62C284A /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70278C1DA89E0C3594F39E2A /* SettingsView.swift */; };
+		DA8DC60026516DEAE27EE420 /* SettingsSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = D06E2A47EF99C7460335C4C1 /* SettingsSections.swift */; };
 		5A07798B1780DD37A04D83F4 /* ringing-window-render-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF88FE737D7DF6DAF9D183AD /* ringing-window-render-test.swift */; };
 		5D99C358A61DC29A7E4BB564 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 6D6BF153DA3AEE3B1A413B7E /* Localizable.xcstrings */; };
 		60F95E5171F583E80686583F /* Permissions.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBC7C20D6CC306ED12728299 /* Permissions.swift */; };
@@ -118,6 +119,7 @@
 		FD5F5F9529EEDE44FE18F446 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C4B1C1CFBE436D31467257B /* Models.swift */; };
 		FF30D6737C2B689164562259 /* repeat-anchor-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6464B22E89509B51558CFD5 /* repeat-anchor-test.swift */; };
 		C29C113139B9FECAC271906F /* ring-time-section-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4933168BCAED5B76786E3546 /* ring-time-section-test.swift */; };
+		244DB1F2A7B645E76AACCE9E /* settings-summary-test.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E0A154BB937DD23AF441282 /* settings-summary-test.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -210,6 +212,7 @@
 		DDCCE143F1EF23B904CA07C0 /* manual-sync-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "manual-sync-test.swift"; sourceTree = "<group>"; };
 		6D6BF153DA3AEE3B1A413B7E /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		70278C1DA89E0C3594F39E2A /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		D06E2A47EF99C7460335C4C1 /* SettingsSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSections.swift; sourceTree = "<group>"; };
 		718CE6D806B5B18E35707156 /* AlarmStopIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmStopIntent.swift; sourceTree = "<group>"; };
 		7384BC516B1FE4FB2F672E67 /* WeatherService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherService.swift; sourceTree = "<group>"; };
 		83912759CB85B62143B2AAB1 /* engine-override-carry-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "engine-override-carry-test.swift"; sourceTree = "<group>"; };
@@ -254,6 +257,7 @@
 		D3F45D75F6AE1E5BF6EAB69B /* background-resync-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "background-resync-test.swift"; sourceTree = "<group>"; };
 		D6464B22E89509B51558CFD5 /* repeat-anchor-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "repeat-anchor-test.swift"; sourceTree = "<group>"; };
 		4933168BCAED5B76786E3546 /* ring-time-section-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ring-time-section-test.swift"; sourceTree = "<group>"; };
+		2E0A154BB937DD23AF441282 /* settings-summary-test.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "settings-summary-test.swift"; sourceTree = "<group>"; };
 		D8EB8DEF9DAD9CCF3FED35DE /* AlarmSoundLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmSoundLibrary.swift; sourceTree = "<group>"; };
 		D910DFCFDA9A98A380AC51E6 /* ring-history.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ring-history.swift"; sourceTree = "<group>"; };
 		7AE45D659F6D88F50CA95959 /* diagnostic-share.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "diagnostic-share.swift"; sourceTree = "<group>"; };
@@ -333,6 +337,7 @@
 				F68A82880BE8BF6719CAC855 /* night-toggle-style-test.swift */,
 				D6464B22E89509B51558CFD5 /* repeat-anchor-test.swift */,
 				4933168BCAED5B76786E3546 /* ring-time-section-test.swift */,
+				2E0A154BB937DD23AF441282 /* settings-summary-test.swift */,
 				8AB501A24631D260182EFEC1 /* ring-status-summary-test.swift */,
 				AECCA8E3197BA59E900D5152 /* ringing-localization-test.swift */,
 				FF88FE737D7DF6DAF9D183AD /* ringing-window-render-test.swift */,
@@ -428,6 +433,7 @@
 				8688F25F9579677C2080FB0E /* RingingView.swift */,
 				32DB63F7A2E31B10D786AC9B /* RingTimeSection.swift */,
 				70278C1DA89E0C3594F39E2A /* SettingsView.swift */,
+				D06E2A47EF99C7460335C4C1 /* SettingsSections.swift */,
 				F5CB9C72F79CDC56058DD028 /* SharedKitBridge.swift */,
 				F4F8642EDA4CA9194F126132 /* Store.swift */,
 				C59894E1200D6FB530B33BED /* Theme.swift */,
@@ -720,6 +726,7 @@
 				40A5AD81BB21004E044AE5EB /* night-toggle-style-test.swift in Sources */,
 				FF30D6737C2B689164562259 /* repeat-anchor-test.swift in Sources */,
 				C29C113139B9FECAC271906F /* ring-time-section-test.swift in Sources */,
+				244DB1F2A7B645E76AACCE9E /* settings-summary-test.swift in Sources */,
 				0813B860C22B08164B3EB633 /* ring-status-summary-test.swift in Sources */,
 				8BC62EA88163A9C19DEA60E3 /* ringing-localization-test.swift in Sources */,
 				5A07798B1780DD37A04D83F4 /* ringing-window-render-test.swift in Sources */,
@@ -786,6 +793,7 @@
 				2E6FBB230347EBF9423F1C52 /* RingingView.swift in Sources */,
 				B0B4155E6027387415617322 /* RingTimeSection.swift in Sources */,
 				56C929D3E057A4F1B62C284A /* SettingsView.swift in Sources */,
+				DA8DC60026516DEAE27EE420 /* SettingsSections.swift in Sources */,
 				84CB7D0E16454D83E7DD74BE /* SharedKitBridge.swift in Sources */,
 				A793851C3CD7E4B1FDBE5794 /* Store.swift in Sources */,
 				70C15B080DE1D75F672A4741 /* Theme.swift in Sources */,
