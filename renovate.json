@@ -4,6 +4,7 @@
   "timezone": "Asia/Tokyo",
   "schedule": ["before 9am on monday"],
   "prConcurrentLimit": 5,
+  "github-actions": { "enabled": false },
   "packageRules": [
     {
       "description": "それ以外の minor・patch は1本にまとめる。major は group に入れず1件ずつ。後ろの規則が前の groupName を上書きするので、この規則は Kotlin 系の規則より前に置く",
@@ -17,10 +18,6 @@
       "matchUpdateTypes": ["minor", "patch"],
       "matchPackageNames": ["org.jetbrains.kotlin{/,}**", "org.jetbrains.kotlinx{/,}**", "com.google.devtools.ksp{/,}**", "io.ktor{/,}**"],
       "groupName": "kotlin-toolchain"
-    },
-    {
-      "matchManagers": ["github-actions"],
-      "groupName": "actions-all"
     }
   ]
 }

@@ -1,0 +1,13 @@
+# なぜ: Renovate は GITHUB_TOKEN では workflow のファイルを直せないので、Actions の部品だけ Dependabot に残す。
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      actions-all:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci(deps)"
