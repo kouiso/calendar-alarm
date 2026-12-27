@@ -952,7 +952,8 @@ phase_352() {
     from="D${day}_0900" to="D${day}_1000"
     event 定例 "${!from}" "${!to}"
   done
-  for i in 0 1 2 3 4 5; do
+  # WHY: 端末は8時台なので、7:30 は保存した直後に鳴り、鳴動の画面が下タブを隠す (60分以内の過去は今すぐ鳴る)
+  for i in 0 2 3 4 5 6; do
     harness ALARM --ei hour $((6 + i)) --ei minute 30 --es label "朝$i" >/dev/null
   done
   sh_ cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural >/dev/null
@@ -1442,7 +1443,7 @@ datetime_setup() {
   new_calendar work
   event standup "$D1_0900" "$D1_1000"
   event gym "$((D0_0900 + 46800000))" "$((D0_0900 + 50400000))"
-  harness ALARM --ei hour 7 --ei minute 5 --es label wakeup >/dev/null
+  harness ALARM --ei hour 6 --ei minute 5 --es label wakeup >/dev/null
   launch
 }
 
@@ -1464,9 +1465,9 @@ phase_293() {
     shot "$name-agenda" 30 --expect "re:$week, [A-Z][a-z]+ \d+" --expect "re:$week, \d+/\d+" --expect "9:00 AM" \
       --expect "10:00 PM" --forbid "$japanese"
     tap Alarms
-    shot "$name-alarms" 20 --expect "re:Next alarm $week, \d+/\d+ 7:05 AM wakeup" --expect "7:05 AM" \
-      --expect "Next tomorrow 7:05 AM" --forbid "$japanese"
-    tap "7:05 AM"
+    shot "$name-alarms" 20 --expect "re:Next alarm $week, \d+/\d+ 6:05 AM wakeup" --expect "6:05 AM" \
+      --expect "Next tomorrow 6:05 AM" --forbid "$japanese"
+    tap "6:05 AM"
     shot "$name-alarm-edit" 20 --expect "Edit alarm" --expect wakeup --expect AM --expect PM --forbid "$japanese"
     launch
     tap Settings
