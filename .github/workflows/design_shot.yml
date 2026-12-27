@@ -97,7 +97,10 @@ jobs:
             phases: 338 340 342 354 280 293
           - api: 35
             part: -3
-            phases: 288 290 367
+            phases: 288
+          - api: 35
+            part: -4
+            phases: 290 367
           - api: 32
             phases: 350-api32 352-api32
     steps:

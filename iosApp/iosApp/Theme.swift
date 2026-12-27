@@ -11,6 +11,8 @@ enum NightTheme {
     static let nightSurface = adaptive(dark: 0x12151C, light: 0xFFFFFF)
     static let nightSurfaceHigh = adaptive(dark: 0x161A23, light: 0xFFFFFF)
     static let raised = adaptive(dark: 0x1A1F2A, light: 0xEDEFF4)
+    /// 板 --gg
+    static let google = adaptive(dark: 0x8AB4F8, light: 0x1A56C4)
     static let onNight = adaptive(dark: 0xECEEF3, light: 0x14171F)
     static let muted = adaptive(dark: 0x9AA3B2, light: 0x5B6372)
     static let divider = adaptive(dark: 0x1F2430, light: 0xE6E8EE)
@@ -129,18 +131,20 @@ struct NightSegment: View {
 enum AppPalette: String, CaseIterable {
     case indigo, amber, forest, ocean, rose, violet, mono, sky, orange, sakura
 
-    var label: String {
+    var label: String { name() }
+
+    func name(bundle: Bundle = .main) -> String {
         switch self {
-        case .indigo: return String(localized: "インディゴ")
-        case .amber: return String(localized: "琥珀")
-        case .forest: return String(localized: "森")
-        case .ocean: return String(localized: "海")
-        case .rose: return String(localized: "薔薇")
-        case .violet: return String(localized: "紫")
-        case .mono: return String(localized: "墨")
-        case .sky: return String(localized: "空")
-        case .orange: return String(localized: "橙")
-        case .sakura: return String(localized: "桜")
+        case .indigo: return String(localized: "インディゴ", bundle: bundle)
+        case .amber: return String(localized: "琥珀", bundle: bundle)
+        case .forest: return String(localized: "森", bundle: bundle)
+        case .ocean: return String(localized: "海", bundle: bundle)
+        case .rose: return String(localized: "薔薇", bundle: bundle)
+        case .violet: return String(localized: "紫", bundle: bundle)
+        case .mono: return String(localized: "墨", bundle: bundle)
+        case .sky: return String(localized: "空", bundle: bundle)
+        case .orange: return String(localized: "橙", bundle: bundle)
+        case .sakura: return String(localized: "桜", bundle: bundle)
         }
     }
 

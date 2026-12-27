@@ -21,8 +21,8 @@ test("出典の鍵に英語の訳がある (#448)", () => {
 });
 
 test("設定の行の名前と説明は、画面の文字と同じ鍵で英語の訳がある (#482)", () => {
-  // NOTE: 「鳴らす時刻」の欄は別のファイルにある (#207)
-  const swift = ["SettingsView.swift", "RingTimeSection.swift"]
+  // NOTE: 「鳴らす時刻」の欄 (#207) と、入口の先の画面 (#211) は別のファイルにある
+  const swift = ["SettingsView.swift", "SettingsSections.swift", "RingTimeSection.swift"]
     .map((name) => readFileSync(join(root, "iosApp", "iosApp", name), "utf8"))
     .join("\n");
   const keys = [
@@ -31,9 +31,15 @@ test("設定の行の名前と説明は、画面の文字と同じ鍵で英語�
     "鳴動ログ",
     "予定の開始",
     "「○分前」の通知",
+    "全画面で鳴らす",
+    "通知だけ出す（全画面にはしない）",
+    "何もしない",
+    "カレンダーごとに変える",
+    "予定ごとに変える",
     "どの返事の招待を鳴らすか",
+    "いくつでも選べます",
     "何分前に鳴らすか",
-    "終日",
+    "終日の予定を鳴らす時刻",
     "このアプリで足す時刻",
     "予定ごとに1つ",
     "カレンダーの通知どおり",

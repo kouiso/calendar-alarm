@@ -629,4 +629,17 @@
         <item quantity="one">%1$d account</item>
         <item quantity="other">%1$d accounts</item>
     </plurals>
+    <string name="settings_actions_legend_alarm">Rings full screen</string>
+    <string name="settings_actions_legend_notify">Shows a notification only, not full screen</string>
+    <string name="settings_actions_legend_mute">Does nothing</string>
+    <string name="settings_actions_per_calendar_title">Change per calendar</string>
+    <string name="settings_actions_per_calendar_note">Open a row in Settings &gt; Calendars</string>
+    <string name="settings_actions_per_event_title">Change per event</string>
+    <string name="settings_actions_per_event_note">Tap an event on the agenda</string>
+    <string name="settings_invite_filter_hint">Choose any number</string>
+    <string name="settings_calendar_all_day_title">When all-day events ring</string>
+    <plurals name="settings_ring_log_count">
+        <item quantity="one">Last %1$d</item>
+        <item quantity="other">Last %1$d</item>
+    </plurals>
 </resources>

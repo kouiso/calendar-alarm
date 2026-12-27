@@ -183,6 +183,7 @@ internal fun SettingsSectionScreen(
     repository: AlarmRepository,
     settings: SettingsRepository,
     onBack: () -> Unit,
+    onOpenSection: (SettingsSection) -> Unit = {},
 ) {
     val prefs by settings.flow.collectAsState(initial = null)
     Column(Modifier.fillMaxSize()) {
@@ -200,7 +201,7 @@ internal fun SettingsSectionScreen(
                 val p = prefs ?: return@item
                 when (section) {
                     SettingsSection.RING_TIMES -> RingTimesSettings(p, settings)
-                    SettingsSection.RING_ACTIONS -> RingActionSettings(p, settings)
+                    SettingsSection.RING_ACTIONS -> RingActionSettings(p, settings) { onOpenSection(SettingsSection.CALENDARS) }
                     SettingsSection.RING_TARGETS -> RingTargetSettings(p, settings, repository)
                     SettingsSection.CALENDARS -> Unit
                     SettingsSection.SNOOZE -> SnoozeSettings(p, settings)

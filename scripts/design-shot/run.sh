@@ -171,10 +171,13 @@ scroll_to_end() {
 
 # 文字が画面の上から6割に入るまで送る (その下に出る物も下タブに隠れないように)
 scroll_to() {
-  local xy i
+  local xy i prev="" now
   for i in $(seq 1 25); do
-    if ui_dump "$OUT/.scroll.xml" && xy=$("${SHOT[@]}" center "$OUT/.scroll.xml" "$1") && [ "${xy#* }" -le 1300 ]; then
-      return 0
+    if ui_dump "$OUT/.scroll.xml" && xy=$("${SHOT[@]}" center "$OUT/.scroll.xml" "$1"); then
+      now=$("${SHOT[@]}" signature "$OUT/.scroll.xml")
+      # 短い画面では、下の端まで送っても上から6割に入らない
+      if [ "${xy#* }" -le 1300 ] || [ "$now" = "$prev" ]; then return 0; fi
+      prev=$now
     fi
     # はじいて行き過ぎないよう、ゆっくり送る
     sh_ input swipe 540 1500 540 900 1200 >/dev/null
@@ -397,33 +400,83 @@ phase_280() {
 
 # ---------- #288 設定の画面の日本語と英語 ----------
 
-# settings_pages <言語> <先頭のカードの文字> <shot の引数>...  設定を上から下まで1画面ずつ撮る。送っても変わらなくなったら終わり
+# open_section <設定のタブ> <入口>  設定のトップの入口を押し、その画面を開く (#211)
+open_section() {
+  local first=鳴らす時刻
+  [ "$1" = Settings ] && first="Ring times"
+  launch
+  tap "$1"
+  # WHY: 「カレンダー」は上の点検の行にも出る。入口の並びまで送ってから探す
+  scroll_to "$first"
+  scroll_to "$2"
+  tap "$2"
+}
+
+# settings_pages <名前> <最初に出る文字> <shot の引数>...  開いている画面を上から下まで1画面ずつ撮る。送っても変わらなくなったら終わり
 settings_pages() {
-  local lang=$1 first=$2 page prev="" now
+  local name=$1 first=$2 page prev="" now
   shift 2
   if ! wait_for "$first" 15; then
-    fail_shot "settings288-emu-$lang-01" "the settings screen did not open"
+    fail_shot "$name-01" "'$first' was not found"
     return 1
   fi
   for page in $(seq -w 1 20); do
-    shot "settings288-emu-$lang-$page" 15 "$@" || return 1
+    # 1画面に収まる時に同じ絵を2枚撮らないよう、送る前の中身も覚える
+    ui_dump "$OUT/.scroll.xml" && prev=$("${SHOT[@]}" signature "$OUT/.scroll.xml")
+    shot "$name-$page" 15 "$@" || return 1
     # WHY: はじいて行き過ぎないよう、ゆっくり送る
     sh_ input swipe 540 1750 540 450 1500 >/dev/null
     sleep 1
     ui_dump "$OUT/.scroll.xml" || continue
     now=$("${SHOT[@]}" signature "$OUT/.scroll.xml")
     [ "$now" = "$prev" ] && return 0
-    prev=$now
   done
-  fail_shot "settings288-emu-$lang-end" "the end of the settings screen was not reached in $page pages"
+  fail_shot "$name-end" "the end of the screen was not reached in $page pages"
 }
 
-# ring_times_shot <name> <設定のタブ> <見出し> <押す札> <shot の引数>...  札を押し、先頭の「鳴る時刻」のカードの例を撮る (#313)
+# section_pages <名前の頭> <設定のタブ> <戻るの読み上げ> <鍵|入口|中の文字>... [-- <shot の引数>...]  入口の先の画面を全部撮る
+section_pages() {
+  local prefix=$1 tab=$2 back=$3 entry key title inside
+  local entries=()
+  shift 3
+  while [ $# -gt 0 ] && [ "$1" != -- ]; do
+    entries+=("$1")
+    shift
+  done
+  [ $# -gt 0 ] && shift
+  for entry in "${entries[@]}"; do
+    IFS='|' read -r key title inside <<< "$entry"
+    open_section "$tab" "$title"
+    settings_pages "$prefix-$key" "$inside" --expect "$title" --expect "$back" "$@"
+  done
+}
+
+SECTIONS_JA=(
+  "ring-times|鳴らす時刻|このアプリで足す時刻"
+  "ring-actions|鳴らし方|予定の開始"
+  "ring-targets|鳴らす予定|どの返事の招待を鳴らすか"
+  "calendars|カレンダー|今すぐ取り込み直す"
+  "snooze|スヌーズ|いつものスヌーズ"
+  "sound|音|アラーム音: 標準"
+  "appearance|見た目|背景画像"
+  "notification-alarm|通知アラーム|＋ルール"
+)
+SECTIONS_EN=(
+  "ring-times|Ring times|Times added by this app"
+  "ring-actions|How it rings|Event start"
+  "ring-targets|Which events ring|Which invitations ring, by your reply"
+  "calendars|Calendars|Import again now"
+  "snooze|Snooze|Usual snooze"
+  "sound|Sound|Alarm sound: default"
+  "appearance|Appearance|Background image"
+  "notification-alarm|Notification alarms|+ Rule"
+)
+
+# ring_times_shot <name> <設定のタブ> <入口> <見出し> <押す札> <shot の引数>...  「鳴らす時刻」で札を押し、設定の先頭に出る例を撮る (#313)
 ring_times_shot() {
-  local name=$1 tab=$2 heading=$3 chip=$4
-  shift 4
-  launch
-  tap "$tab"
+  local name=$1 tab=$2 entry=$3 heading=$4 chip=$5
+  shift 5
+  open_section "$tab" "$entry"
   scroll_to "$heading"
   tap "$chip" --below "$heading"
   launch
@@ -433,27 +486,36 @@ ring_times_shot() {
 
 phase_288() {
   local japanese='re:(?s).*[ぁ-んァ-ヶ一-龠].*'
-  night no
   reset_app
   grant_all
   new_calendar work
+  night yes
   launch
   tap 設定
-  settings_pages ja 鳴る時刻 --expect 設定
-  ring_times_shot settings313-emu-ja-at-start 設定 予定の何分前に鳴らすか 開始時 --expect "8:55（Google）・9:00（アプリ）"
+  settings_pages settings288-emu-ja-dark-top 鳴る時刻 --expect 設定
+  section_pages settings211-emu-ja-dark 設定 戻る "${SECTIONS_JA[@]}"
+  night no
+  launch
+  tap 設定
+  # NOTE: 入口の先は日本語をダーク、英語をライトで撮る。両方の組み合わせを撮ると35分の打ち切りに当たる
+  settings_pages settings288-emu-ja 鳴る時刻 --expect 設定
+  ring_times_shot settings313-emu-ja-at-start 設定 鳴らす時刻 予定ごとに1つ 開始時 \
+    --expect "8:55 に鳴る（Google）・9:00 に鳴る（アプリ・予定）"
 
   set_locale en-US || return
   launch
   tap Settings
-  settings_pages en "Ring times" --expect Settings --forbid "$japanese"
-  ring_times_shot settings313-emu-en-at-start Settings "How early to ring before an event" "At start" \
-    --expect "8:55 AM (Google) · 9:00 AM (App)" --forbid "$japanese"
+  settings_pages settings288-emu-en "When it rings" --expect Settings --forbid "$japanese"
+  section_pages settings211-emu-en Settings Back "${SECTIONS_EN[@]}" -- --forbid "$japanese"
+  ring_times_shot settings313-emu-en-at-start Settings "Ring times" "One per event" "At start" \
+    --expect "Rings at 8:55 AM (Google) · Rings at 9:00 AM (App, Event)" --forbid "$japanese"
   launch
   tap Settings
   scroll_to "See all"
   tap "See all"
   shot settings288-emu-en-dialog-history 15 --expect "Ring history" --expect "No records yet" --expect Close --forbid "$japanese"
   tap Close
+  open_section Settings Calendars
   scroll_to work
   tap work
   shot settings288-emu-en-calendar-row 15 --expect "Default (At start)" --expect "5 min before" --forbid "$japanese"
@@ -461,15 +523,20 @@ phase_288() {
   tap "About importing"
   shot settings288-emu-en-dialog-help 15 --expect 're:Calendars of the accounts(.|\n)*' --forbid "$japanese"
   tap Close
-  scroll_to "Extra reminders for all events"
-  tap Add --below "Extra reminders for all events"
+  open_section Settings "Ring times"
+  scroll_to "Add to every event (any number)"
+  tap Add --below "Add to every event (any number)"
   shot settings288-emu-en-dialog-extra 15 --expect "Extra reminder" --expect Hours --forbid "$japanese"
   tap Cancel
-  ring_times_shot settings313-emu-en-same-time Settings "How early to ring before an event" "5 min before" \
-    --expect "8:55 AM (App, Google)" --forbid "$japanese"
+  ring_times_shot settings313-emu-en-same-time Settings "Ring times" "One per event" "5 min before" \
+    --expect "Rings at 8:55 AM (App, Google) · Event at 9:00 AM" --forbid "$japanese"
   font_scale 2.0
   launch
   tap Settings
+  shot settings288-emu-en-large-top 15 --expect "When it rings" --forbid "$japanese"
+  scroll_to Snooze
+  shot settings288-emu-en-large-entries 15 --expect Snooze --forbid "$japanese"
+  tap Snooze
   scroll_to "Again at 6:40 AM"
   shot settings288-emu-en-large 15 --expect "Rings at 6:30 AM, then snooze" --expect "Again at 6:40 AM" --forbid "$japanese"
   font_scale 1.0
@@ -885,7 +952,8 @@ phase_352() {
     from="D${day}_0900" to="D${day}_1000"
     event 定例 "${!from}" "${!to}"
   done
-  for i in 0 1 2 3 4 5; do
+  # WHY: 端末は8時台なので、7:30 は保存した直後に鳴り、鳴動の画面が下タブを隠す (60分以内の過去は今すぐ鳴る)
+  for i in 0 2 3 4 5 6; do
     harness ALARM --ei hour $((6 + i)) --ei minute 30 --es label "朝$i" >/dev/null
   done
   sh_ cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural >/dev/null
@@ -961,8 +1029,7 @@ phase_354() {
     night "$mode"
     launch
     tap 設定
-    # NOTE: 入口は設定の下の端の近くにある
-    scroll_to_end
+    scroll_to トラブルシューティング
     tap トラブルシューティング
     shot "$name-1-top-$theme" 20 --expect 再チェック --expect カレンダー権限あり --expect 通知が有効です \
       --expect OK --expect 参考 --expect 設定を開く --forbid 要対応 --forbid タイマー
@@ -1098,8 +1165,7 @@ phase_416() {
       continue
     fi
     night "$mode"
-    launch
-    tap 設定
+    open_section 設定 音
     scroll_to "アラーム音: 標準"
     tap 選ぶ --below "アラーム音: 標準"
     shot "design416-emu-sound-failed-$theme" 15 --expect "$banner" --expect "アラーム音: 標準" --forbid 標準に戻す
@@ -1377,7 +1443,7 @@ datetime_setup() {
   new_calendar work
   event standup "$D1_0900" "$D1_1000"
   event gym "$((D0_0900 + 46800000))" "$((D0_0900 + 50400000))"
-  harness ALARM --ei hour 7 --ei minute 5 --es label wakeup >/dev/null
+  harness ALARM --ei hour 6 --ei minute 5 --es label wakeup >/dev/null
   launch
 }
 
@@ -1399,13 +1465,14 @@ phase_293() {
     shot "$name-agenda" 30 --expect "re:$week, [A-Z][a-z]+ \d+" --expect "re:$week, \d+/\d+" --expect "9:00 AM" \
       --expect "10:00 PM" --forbid "$japanese"
     tap Alarms
-    shot "$name-alarms" 20 --expect "re:Next alarm $week, \d+/\d+ 7:05 AM wakeup" --expect "7:05 AM" \
-      --expect "Next tomorrow 7:05 AM" --forbid "$japanese"
-    tap "7:05 AM"
+    shot "$name-alarms" 20 --expect "re:Next alarm $week, \d+/\d+ 6:05 AM wakeup" --expect "6:05 AM" \
+      --expect "Next tomorrow 6:05 AM" --forbid "$japanese"
+    tap "6:05 AM"
     shot "$name-alarm-edit" 20 --expect "Edit alarm" --expect wakeup --expect AM --expect PM --forbid "$japanese"
     launch
     tap Settings
-    shot "$name-settings" 15 --expect "Event at 9:00 AM" --expect "8:55 AM" --forbid "$japanese"
+    shot "$name-settings" 15 --expect "For an event at 9:00 AM" --expect "8:55 AM" --forbid "$japanese"
+    open_section Settings "Notification alarms"
     scroll_to "+ Rule"
     tap "+ Rule"
     tap "Start All day"

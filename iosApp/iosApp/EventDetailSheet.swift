@@ -117,16 +117,8 @@ struct EventDetailSheet: View {
     }
 
     /// アクション3択: アラーム鳴動 / 通知のみ / 鳴らさない (Android版と同じ)
-    @ViewBuilder private var actionPicker: some View {
-        let choose = { (a: EventAction) in save { $0.action = a.rawValue } }
-        // WHY: 大きい文字では3つが横1列に入らず、言葉が切れる
-        if typeSize.isAccessibilitySize {
-            EventActionChips(current: action, palette: palette, onSelect: choose)
-        } else {
-            NightSegment(labels: EventAction.allCases.map { Text($0.label) }, selected: Binding(
-                get: { EventAction.allCases.firstIndex(of: action) ?? -1 },
-                set: { choose(EventAction.allCases[$0]) }))
-        }
+    private var actionPicker: some View {
+        EventActionPicker(current: action, palette: palette) { a in save { $0.action = a.rawValue } }
     }
 
     @ViewBuilder private var timingPicker: some View {
@@ -245,6 +237,25 @@ struct EventDetailSheet: View {
         ev.allDay
             ? "\(DateText.string(.monthDayWeekday, millis: ev.displayStartMillis)) \(String(localized: "終日"))"
             : DateText.dateTime(.monthDayWeekday, millis: ev.startMillis)
+    }
+}
+
+/// 鳴らし方の3択。設定と予定の詳細で同じ形にする
+struct EventActionPicker: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let current: EventAction
+    let palette: AppPalette
+    let onSelect: (EventAction) -> Void
+
+    var body: some View {
+        // WHY: 大きい文字では3つが横1列に入らず、言葉が切れる
+        if typeSize.isAccessibilitySize {
+            EventActionChips(current: current, palette: palette, onSelect: onSelect)
+        } else {
+            NightSegment(labels: EventAction.allCases.map { Text($0.label) }, selected: Binding(
+                get: { EventAction.allCases.firstIndex(of: current) ?? -1 },
+                set: { onSelect(EventAction.allCases[$0]) }))
+        }
     }
 }
 

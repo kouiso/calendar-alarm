@@ -371,7 +371,7 @@ class SettingRowLayoutTest {
         compose.onNodeWithText("Work").performClick()
         compose.waitForIdle()
         val texts = listOf(
-            R.string.settings_minutes_before_title, R.string.agenda_all_day, R.string.action_label_start,
+            R.string.settings_minutes_before_title, R.string.settings_calendar_all_day_title, R.string.action_label_start,
             R.string.action_label_reminder, R.string.action_alarm, R.string.action_notify, R.string.action_mute,
         ).map { res.getString(it) } + listOf(0, 5, 10, 15, 30).map { leadLabel(res, it) } +
             res.getString(R.string.settings_default_minutes_label, leadLabel(res, 10))
