@@ -129,7 +129,6 @@ class SettingsRepository(private val context: Context) {
          *  新しく入れた人には [FollowCalendarDefaultMigration] が true を書く */
         val followCalendarReminders: Boolean = false,
         val defaultSnoozeMinutes: Int = 10,
-        val weatherEnabled: Boolean = true,
         val onboardingDone: Boolean = false,
         /** 既定の開始時アクション。 */
         val defaultStartAction: EventAction = EventAction.ALARM,
@@ -192,12 +191,6 @@ class SettingsRepository(private val context: Context) {
         val largeButtons: Boolean = false,
         /** カスタム背景画像 URI (鳴動画面/テーマ)。 */
         val backgroundImageUri: String? = null,
-        /** 鳴動画面に天気を表示するか。 */
-        val weatherOnAlarmScreen: Boolean = true,
-        /** 予定一覧ヘッダーに現在の天気を出すか。 */
-        val weatherHeaderEnabled: Boolean = true,
-        /** 天気の地点 (地名)。空なら非表示にする (権限不要にするため現在地は取らない)。 */
-        val weatherLocation: String = "",
         /** 停止後に次のアラームを表示するか。 */
         val showNextAlarmAfterDismiss: Boolean = false,
         /** タイマープリセット。 */
@@ -213,7 +206,6 @@ class SettingsRepository(private val context: Context) {
             defaultMinutesBefore = p[KEY_MINUTES] ?: 0,
             followCalendarReminders = p[KEY_FOLLOW_CALENDAR] ?: false,
             defaultSnoozeMinutes = p[KEY_SNOOZE] ?: 10,
-            weatherEnabled = p[KEY_WEATHER] ?: true,
             onboardingDone = p[KEY_ONBOARDED] ?: false,
             defaultStartAction = p[KEY_DEF_START_ACTION]
                 ?.let { runCatching { EventAction.valueOf(it) }.getOrNull() } ?: EventAction.ALARM,
@@ -256,9 +248,6 @@ class SettingsRepository(private val context: Context) {
             themeId = p[KEY_THEME_ID] ?: "default",
             largeButtons = p[KEY_LARGE_BUTTONS] ?: false,
             backgroundImageUri = p[KEY_BG_IMAGE_URI],
-            weatherOnAlarmScreen = p[KEY_WEATHER_ALARM] ?: true,
-            weatherHeaderEnabled = p[KEY_WEATHER_HEADER] ?: true,
-            weatherLocation = p[KEY_WEATHER_LOCATION] ?: "",
             showNextAlarmAfterDismiss = p[KEY_NEXT_ALARM_MSG] ?: false,
             timerPresets = (p[KEY_TIMER_PRESETS]
                 ?: defaultTimerPresets(context).joinToString(";") { "${it.label}|sec:${it.seconds}" })
@@ -335,7 +324,6 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setDefaultSnoozeMinutes(v: Int) = edit { it[KEY_SNOOZE] = v }
-    suspend fun setWeatherEnabled(v: Boolean) = edit { it[KEY_WEATHER] = v }
     suspend fun setOnboardingDone(v: Boolean) = edit { it[KEY_ONBOARDED] = v }
     suspend fun setDefaultStartAction(v: EventAction) = edit { it[KEY_DEF_START_ACTION] = v.name }
     suspend fun setDefaultReminderAction(v: EventAction) = edit { it[KEY_DEF_REM_ACTION] = v.name }
@@ -473,9 +461,6 @@ class SettingsRepository(private val context: Context) {
     suspend fun setBackgroundImageUri(v: String?) = edit {
         if (v == null) it.remove(KEY_BG_IMAGE_URI) else it[KEY_BG_IMAGE_URI] = v
     }
-    suspend fun setWeatherOnAlarmScreen(v: Boolean) = edit { it[KEY_WEATHER_ALARM] = v }
-    suspend fun setWeatherHeaderEnabled(v: Boolean) = edit { it[KEY_WEATHER_HEADER] = v }
-    suspend fun setWeatherLocation(v: String) = edit { it[KEY_WEATHER_LOCATION] = v.trim() }
     suspend fun setShowNextAlarmAfterDismiss(v: Boolean) = edit { it[KEY_NEXT_ALARM_MSG] = v }
     suspend fun setTimerPresets(v: List<TimerPreset>) = edit {
         // 旧版と同じキーで秒を保持。読み取り側は `sec:` 接頭辞で新形式と判別する
@@ -533,7 +518,6 @@ class SettingsRepository(private val context: Context) {
         val KEY_FOLLOW_CALENDAR = booleanPreferencesKey("follow_calendar_reminders")
         val KEY_FOLLOW_CALENDAR_MIGRATED = booleanPreferencesKey("follow_calendar_default_migrated")
         val KEY_SNOOZE = intPreferencesKey("default_snooze_minutes")
-        val KEY_WEATHER = booleanPreferencesKey("weather_enabled")
         val KEY_ONBOARDED = booleanPreferencesKey("onboarding_done")
         val KEY_DEF_START_ACTION = stringPreferencesKey("default_start_action")
         val KEY_DEF_REM_ACTION = stringPreferencesKey("default_reminder_action")
@@ -618,9 +602,6 @@ class SettingsRepository(private val context: Context) {
         val KEY_THEME_ID = stringPreferencesKey("theme_id")
         val KEY_LARGE_BUTTONS = booleanPreferencesKey("large_buttons")
         val KEY_BG_IMAGE_URI = stringPreferencesKey("background_image_uri")
-        val KEY_WEATHER_ALARM = booleanPreferencesKey("weather_on_alarm_screen")
-        val KEY_WEATHER_HEADER = booleanPreferencesKey("weather_header_enabled")
-        val KEY_WEATHER_LOCATION = stringPreferencesKey("weather_location")
         val KEY_NEXT_ALARM_MSG = booleanPreferencesKey("show_next_alarm_after_dismiss")
         val KEY_TIMER_PRESETS = stringPreferencesKey("timer_presets")
         val KEY_OPENROUTER_KEY = stringPreferencesKey("openrouter_api_key")

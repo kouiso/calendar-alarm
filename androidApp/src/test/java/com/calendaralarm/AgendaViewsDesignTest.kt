@@ -18,10 +18,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.shared.model.CalendarEvent
-import com.calendaralarm.shared.model.DailyForecast
 import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.ui.DayTimelineView
-import com.calendaralarm.ui.EventWeatherCard
 import com.calendaralarm.ui.MonthView
 import com.calendaralarm.ui.ThreeDayView
 import com.calendaralarm.ui.coveredHour
@@ -43,7 +41,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * #407: 月・3日・時間軸・予定の詳細の天気カードの色と文字を、デザインの板 (views.dc.html / home.dc.html) の値にそろえる。
+ * #407: 月・3日・時間軸・予定の詳細の色と文字を、デザインの板 (views.dc.html / home.dc.html) の値にそろえる。
  * 色は TextLayoutResult の文字スタイルと、描いた画素で確かめる。ダーク/ライトは端末の設定とテーマの両方をそろえる。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -117,10 +115,6 @@ class AgendaViewsDesignTest {
             hasOverride = false,
         )
     }
-
-    private fun forecast() = DailyForecast(
-        date = LocalDate(2030, 6, 3), weatherCode = 0, tempMax = 24.0, tempMin = 18.0, precipitationProbability = 10,
-    )
 
     @Test
     fun monthWeekendHeaderUsesBoardColorsDark() {
@@ -207,28 +201,6 @@ class AgendaViewsDesignTest {
         assertEquals(OutfitFontFamily, range.fontFamily)
     }
 
-    /** 天気カードの左の余白 (カードの中) の画素。 */
-    private fun weatherCardPixel(activity: ComponentActivity): Int {
-        val bounds = compose.onNodeWithTag("event-weather-card", useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInWindow
-        val decor = activity.window.decorView
-        val bitmap = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
-        decor.draw(Canvas(bitmap))
-        return bitmap.getPixel((bounds.left + 4f).toInt(), bounds.center.y.toInt())
-    }
-
-    @Test
-    fun weatherCardUsesRaisedSurfaceDark() {
-        val activity = show(dark = true) { EventWeatherCard(forecast(), "東京", 0L) }
-        assertEquals(Color(0xFF1A1F2A).rgb(), rgb(weatherCardPixel(activity)))
-    }
-
-    @Test
-    fun weatherCardUsesRaisedSurfaceLight() {
-        val activity = show(dark = false) { EventWeatherCard(forecast(), "東京", 0L) }
-        assertEquals(Color(0xFFEDEFF4).rgb(), rgb(weatherCardPixel(activity)))
-    }
-
     /** BOARD_SHOT_DIR がある時だけ、板の列と並べるための 8 枚を書く。無い時は例外が出ないことだけ見る。 */
     @Test
     fun `板の列の画像`() {
@@ -257,10 +229,6 @@ class AgendaViewsDesignTest {
                     DayTimelineView(date = LocalDate(2030, 6, 3), items = items, onSelectEvent = {})
                 },
                 "design407-views-3-$suffix",
-            )
-            BoardShot.save(
-                show(dark) { EventWeatherCard(forecast(), "東京", 0L) },
-                "design407-home-4-weather-$suffix",
             )
         }
     }

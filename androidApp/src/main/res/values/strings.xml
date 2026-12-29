@@ -15,7 +15,6 @@
     <string name="agenda_banner_see_cause">原因を見る</string>
     <string name="agenda_empty_hint">カレンダーに予定を入れると、ここに並んで前もって鳴ります</string>
     <string name="agenda_empty_two_weeks">この先2週間の予定はありません</string>
-    <string name="agenda_forecast_at">%1$s・%2$s の予報</string>
     <string name="agenda_location">場所</string>
     <string name="agenda_next_alarm">次のアラーム</string>
     <string name="agenda_next_alarm_none">なし</string>
@@ -357,9 +356,6 @@
     <string name="settings_sound_volume_percent">音量: %1$d%%</string>
     <string name="settings_sound_volume_system">音量: 端末設定</string>
     <string name="settings_theme_selected">選択中</string>
-    <string name="settings_weather_header">ヘッダー</string>
-    <string name="settings_weather_location_hint">地点 (例: 東京)</string>
-    <string name="settings_weather_ringing_screen">鳴動画面</string>
     <string name="share_import_ai_unavailable">このビルドでは AI の読み取りを使えません。日時を入れて追加してください</string>
     <string name="share_import_cancel">やめる</string>
     <string name="share_import_no_event">本文から予定を見つけられませんでした。日時を入れて追加してください</string>
@@ -461,25 +457,6 @@
     <string name="trouble_title">トラブルシューティング</string>
     <string name="unit_minutes_short">分</string>
     <string name="unit_minutes_value">%1$d分</string>
-    <string name="weather_attribution">天気のデータ: Open-Meteo.com</string>
-    <string name="weather_clear">快晴</string>
-    <string name="weather_daily_summary">%1$s %2$d°/%3$d°</string>
-    <string name="weather_drizzle">霧雨</string>
-    <string name="weather_fog">霧</string>
-    <string name="weather_freezing_drizzle">着氷霧雨</string>
-    <string name="weather_freezing_rain">着氷雨</string>
-    <string name="weather_mainly_clear">晴れ</string>
-    <string name="weather_overcast">曇り</string>
-    <string name="weather_partly_cloudy">一部曇り</string>
-    <string name="weather_precip_chance">降水%1$d%%</string>
-    <string name="weather_rain">雨</string>
-    <string name="weather_rain_showers">にわか雨</string>
-    <string name="weather_snow">雪</string>
-    <string name="weather_snow_grains">雪粒</string>
-    <string name="weather_snow_showers">にわか雪</string>
-    <string name="weather_thunderstorm">雷雨</string>
-    <string name="weather_thunderstorm_hail">雹伴う雷雨</string>
-    <string name="weather_unknown">不明</string>
     <string name="weekday_separator"></string>
     <string name="weekday_short_friday">金</string>
     <string name="weekday_short_monday">月</string>
@@ -556,12 +533,6 @@
     <string name="settings_invite_filter_title">どの返事の招待を鳴らすか</string>
     <string name="settings_minutes_before_title">何分前に鳴らすか</string>
     <string name="settings_ring_log_title">鳴動ログ</string>
-    <string name="settings_weather_title">天気を出す</string>
-    <string name="settings_weather_location_title">天気の地点</string>
-    <string name="settings_weather_saved">地点を保存しました</string>
-    <string name="settings_weather_cleared">地点を消しました。この地点の天気は出しません。</string>
-    <string name="settings_weather_header_hint">予定の画面の上に、今日の天気を出します</string>
-    <string name="settings_weather_alarm_screen_hint">アラームが鳴っている画面に、天気を出します</string>
     <!-- 予定ごとの鳴る時刻と出どころ (#482) -->
     <string name="agenda_ring_times">鳴る: %1$s</string>
     <string name="agenda_ring_source_app">アプリの設定</string>

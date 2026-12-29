@@ -64,15 +64,6 @@ enum SharedDomain {
         let out = SharedBridge.shared.diagnosticReport(requestJson: json)
         return out.isEmpty ? nil : out
     }
-
-    static func weatherDescription(_ code: Int) -> String {
-        let kind = WeatherApi.companion.kindOf(code: Int32(code))
-        return NSLocalizedString("weather-\(kind.name)", comment: "天気の種類の名前")
-    }
-
-    static func geocodeCandidates(_ query: String) -> [String] {
-        WeatherApi.companion.geocodeCandidates(query: query)
-    }
 }
 
 /// 止めた後の確認と鳴り直し (#483) の数と窓。Android と同じ shared の StopConfirmRule を読む。

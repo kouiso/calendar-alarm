@@ -21,7 +21,6 @@ import com.calendaralarm.engine.SLIDE_TRACK_TAG
 import com.calendaralarm.engine.SNOOZE_CHOOSE_TAG
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmKind
-import com.calendaralarm.shared.model.CurrentWeather
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -121,30 +120,6 @@ class RingingBoardShotTest(private val lang: String, private val night: String) 
         prepare()
         launchActivity(large = true)
         saveActivity("large")
-    }
-
-    @Test
-    fun `天気あり`() {
-        prepare()
-        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        controller.get().setContent {
-            CalendarAlarmTheme(themeId = "default", darkTheme = true) {
-                RingingScreen(
-                    title = title,
-                    triggerAtMillis = triggerAt,
-                    eventStartMillis = eventStart(),
-                    snoozeMinutes = 5,
-                    snoozePresets = PRESETS,
-                    weather = CurrentWeather(weatherCode = 1, temperature = 18.0, isDay = true),
-                    onDismiss = {},
-                    onSnooze = {},
-                    onSnoozeAt = {},
-                )
-            }
-        }
-        compose.waitForIdle()
-        BoardShot.save(controller.get(), name("weather"))
-        controller.pause().stop().destroy()
     }
 
     @Test

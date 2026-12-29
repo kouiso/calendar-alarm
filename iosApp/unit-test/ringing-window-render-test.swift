@@ -5,7 +5,7 @@ import SwiftUI
 /// 鳴動画面を実物の View のまま低い窓に入れて描き、画像の画素から、停止の丸が窓の中に残ることと、
 /// 時刻と件名の領域が潰れないことを確かめる (#52)。
 /// 窓の高さの判定 (RingingLayout) だけでは、下に固定した操作群が実際に窓へどう収まるかは分からない。
-/// 窓の幅は 700pt。時刻の下の天気は出さない (背景が一色になり、部品の縁を画素で拾える)。
+/// 窓の幅は 700pt。背景が一色なので、部品の縁を画素で拾える。
 /// RING_SHOT_DIR を渡すと、描いた画像と測った値を書き出す
 @MainActor
 final class RingingWindowRenderTests: XCTestCase {
@@ -53,8 +53,8 @@ final class RingingWindowRenderTests: XCTestCase {
 
     /// 実物の RingingView を、幅 700pt 高さ [height] の窓に入れる
     private func show(height: CGFloat, presetsOpen: Bool = false, textSize: UIContentSizeCategory? = nil,
-                      weather: WeatherService.NowForecast? = nil, style: UIUserInterfaceStyle = .unspecified) {
-        let root = AnyView(RingingView(startsWithPresetsOpen: presetsOpen, initialWeather: weather).environmentObject(engine).environmentObject(engine.store))
+                      style: UIUserInterfaceStyle = .unspecified) {
+        let root = AnyView(RingingView(startsWithPresetsOpen: presetsOpen).environmentObject(engine).environmentObject(engine.store))
         host = UIHostingController(rootView: root)
         // 場面 (scene) に属さない窓は iOS 26 では何も描かれない。アプリが持っている場面の上に、別の窓を重ねる
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
@@ -326,15 +326,12 @@ final class RingingWindowRenderTests: XCTestCase {
     /// 証跡の絵 (#347)。明るい設定の端末でも暗いまま出る
     func testBoardShots() throws {
         width = 390
-        let clear = WeatherService.NowForecast(current: .init(weatherCode: 0, temperature: 18, isDay: true), hourly: [])
         for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
             show(height: 844, style: style)
             let s = try snapshot("ring-closed-\(suffix)")
             XCTAssertLessThan(s.pixel(2, s.h / 2).r, 40, suffix)
             show(height: 844, presetsOpen: true, style: style)
             _ = try snapshot("ring-open-\(suffix)")
-            show(height: 844, weather: clear, style: style)
-            _ = try snapshot("ring-weather-\(suffix)")
         }
         width = 320
         show(height: 568, presetsOpen: true)

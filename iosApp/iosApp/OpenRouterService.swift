@@ -2,7 +2,7 @@ import Foundation
 
 /// OpenRouter の chat/completions 呼び出し。
 /// Kotlin shared の OpenRouterApi/MailEventExtractor と同じ仕様の Swift 版。
-/// (KMP suspend を直接呼ぶより URLSession で書く方が iOS 側は素直 — WeatherService と同方針)
+/// (KMP suspend を直接呼ぶより URLSession で書く方が iOS 側は素直)
 struct OpenRouterService {
 
     struct ExtractedMailEvent: Decodable {

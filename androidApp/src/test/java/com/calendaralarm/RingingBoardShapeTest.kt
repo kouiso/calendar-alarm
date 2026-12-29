@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.test.core.app.ApplicationProvider
-import com.calendaralarm.engine.RINGING_WEATHER_TAG
 import com.calendaralarm.engine.RING_DATE_TAG
 import com.calendaralarm.engine.RING_DIAL_TAG
 import com.calendaralarm.engine.RingingOverlay
@@ -50,8 +49,6 @@ import com.calendaralarm.engine.SNOOZE_BUTTON_TAG
 import com.calendaralarm.engine.SNOOZE_CHOOSE_CLOSED_ICON_TAG
 import com.calendaralarm.engine.SNOOZE_CHOOSE_OPEN_ICON_TAG
 import com.calendaralarm.engine.SNOOZE_CHOOSE_TAG
-import com.calendaralarm.shared.model.CurrentWeather
-import com.calendaralarm.ui.baseGradientStops
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import com.calendaralarm.ui.theme.OutfitFontFamily
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -100,7 +97,7 @@ class RingingBoardShapeTest {
         RuntimeEnvironment.setFontScale(1f)
     }
 
-    private fun showScreen(weather: CurrentWeather? = null) {
+    private fun showScreen() {
         activity.setContent {
             CalendarAlarmTheme(themeId = "default", darkTheme = true) {
                 RingingScreen(
@@ -109,7 +106,6 @@ class RingingBoardShapeTest {
                     eventStartMillis = null,
                     snoozeMinutes = 5,
                     snoozePresets = PRESETS,
-                    weather = weather,
                     onDismiss = {},
                     onSnooze = {},
                     onSnoozeAt = {},
@@ -287,10 +283,10 @@ class RingingBoardShapeTest {
     @Test
     fun `文字を2倍にしても札の文字の高さが切られない`() {
         RuntimeEnvironment.setFontScale(2f)
-        showScreen(CurrentWeather(weatherCode = 1, temperature = 18.0, isDay = true))
-        for (tag in listOf(RING_DATE_TAG, RINGING_WEATHER_TAG)) {
-            val layout = pillLayout(tag)
-            assertFalse("$tag の文字が札の高さで切れる", layout.didOverflowHeight)
+        showScreen()
+        run {
+            val layout = pillLayout(RING_DATE_TAG)
+            assertFalse("日付の文字が札の高さで切れる", layout.didOverflowHeight)
         }
     }
 
@@ -299,26 +295,6 @@ class RingingBoardShapeTest {
         compose.onNode(hasAnyAncestor(hasTestTag(tag)) and hasText("", substring = true), useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         return layouts.single()
-    }
-
-    /** 下地は上端がいちばん明るいので、札がどこにあっても上端の色との差より小さくならない */
-    @Test
-    fun `日付と天気の札の文字は、どの天気の下地でも読める明るさの差がある`() {
-        showScreen()
-        assertEquals("天気なしは板の色", Color(RingingSlideSpec.SUB_TEXT_ARGB), pillLayout(RING_DATE_TAG).layoutInput.style.color)
-
-        val low = mutableListOf<String>()
-        // 晴れ・曇り・霧・雨・にわか雨・雪・雷雨・知らない番号
-        for (code in listOf(0, 1, 2, 3, 45, 61, 80, 71, 95, 999)) for (isDay in listOf(true, false)) {
-            showScreen(CurrentWeather(weatherCode = code, temperature = 18.0, isDay = isDay))
-            val face = baseGradientStops(code, isDay).map { it.second }.maxBy { it.luminance() }
-                .let { Color(RingingSlideSpec.DATE_FILL_ARGB).compositeOver(it) }
-            for (tag in listOf(RING_DATE_TAG, RINGING_WEATHER_TAG)) {
-                val ratio = contrast(pillLayout(tag).layoutInput.style.color, face)
-                if (ratio < 4.5f) low += "$tag code=$code day=$isDay: $ratio"
-            }
-        }
-        assertEquals(emptyList<String>(), low)
     }
 
     @Test
@@ -383,21 +359,6 @@ class RingingBoardShapeTest {
 
         val track = overlay().findViewWithTag<ViewGroup>(SLIDE_TRACK_TAG)
         assertTrue("重ねて出す停止画面", track.getChildAt(0).left >= track.findViewWithTag<View>(SLIDE_THUMB_TAG).right)
-    }
-
-    @Test
-    fun `天気の札は日付の札と同じ形で数字だけ大きい`() {
-        showScreen(CurrentWeather(weatherCode = 1, temperature = 18.0, isDay = true))
-        val pill = bounds(hasTestTag(RINGING_WEATHER_TAG))
-        assertEquals("高さ", 36f, pill.height, 0f)
-        assertEquals("左右の余白", 16f, bounds(hasText("晴れ 18°")).left - pill.left, 0f)
-
-        val text = textLayout("晴れ 18°").layoutInput
-        assertEquals("言葉", 13.sp, text.style.fontSize)
-        val number = text.text.spanStyles.single()
-        assertEquals("18°", text.text.text.substring(number.start, number.end))
-        assertEquals("数字", 15.sp, number.item.fontSize)
-        assertEquals(OutfitFontFamily, number.item.fontFamily)
     }
 
     @Test

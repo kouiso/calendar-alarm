@@ -12,7 +12,6 @@ enum RingingMetrics {
     static let dialTime: CGFloat = 92
     static let dialToStartsIn: CGFloat = 18
     static let startsInToTitle: CGFloat = 6
-    static let weatherTop: CGFloat = 8
     static let actsGap: CGFloat = 10
     static let snoozeHeight: CGFloat = 64
     static let presetHeight: CGFloat = 40
@@ -23,21 +22,19 @@ enum RingingMetrics {
     static let stopIcon: CGFloat = 20
 }
 
-/// 鳴動画面: 日付の札 + 二重の輪と時刻 + 残り + 題 + 天気の札 + スヌーズ / 開閉式の分数 / スライド停止。常に暗い色で出す。
+/// 鳴動画面: 日付の札 + 二重の輪と時刻 + 残り + 題 + スヌーズ / 開閉式の分数 / スライド停止。常に暗い色で出す。
 /// CalendarAlarmApp が alertingIds 非空の間アプリ内全画面オーバーレイとして描画する。
 /// AlarmKit のシステムカード UI は OS 描画であり本 View ではない (小さい窓対策は全画面前提のまま保持)。
 struct RingingView: View {
     @EnvironmentObject var engine: Engine
     @EnvironmentObject var store: Store
     @State private var now = Date()
-    @State private var weather: WeatherService.NowForecast? = nil
     @State private var showSnoozePresets: Bool
     private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     /// 引数は試験の差し替え口。アプリは使わない
-    init(startsWithPresetsOpen: Bool = false, initialWeather: WeatherService.NowForecast? = nil) {
+    init(startsWithPresetsOpen: Bool = false) {
         _showSnoozePresets = State(initialValue: startsWithPresetsOpen)
-        _weather = State(initialValue: initialWeather)
     }
 
     private var accent: Color {
@@ -53,11 +50,7 @@ struct RingingView: View {
 
     var body: some View {
         ZStack {
-            if let w = weather {
-                WeatherBackdropView(code: w.current.weatherCode, isDay: w.current.isDay)
-            } else {
-                NightTheme.nightBg.ignoresSafeArea()
-            }
+            NightTheme.nightBg.ignoresSafeArea()
             // 上部(日付/時刻/件名)は窓に応じてスクロール、下部の操作群(スヌーズ/スライド停止)は
             // 常時到達できるようピン留め — 止め方が画面外に逃げるのを防ぐための構造。
             GeometryReader { geo in
@@ -105,18 +98,6 @@ struct RingingView: View {
                                 .multilineTextAlignment(.center)
                                 .lineLimit(2)
                                 .padding(.horizontal, 24)
-                            if let w = weather {
-                                HStack(spacing: 6) {
-                                    Image(systemName: WeatherService.icon(w.current.weatherCode))
-                                        .font(NightTheme.font(13))
-                                        .foregroundStyle(NightTheme.muted)
-                                    Text(verbatim: "\(Int(w.current.temperature))°")
-                                        .font(NightTheme.numFont(15, weight: .regular))
-                                        .foregroundStyle(NightTheme.onNight)
-                                }
-                                .ringingPill()
-                                .padding(.top, RingingMetrics.weatherTop)
-                            }
                         }
                         Spacer(minLength: 8)
                     }
@@ -193,11 +174,6 @@ struct RingingView: View {
             }
             }
         }
-        .task {
-            let loc = store.state.weatherLocation
-            guard store.state.weatherOnAlarmScreen, !loc.isEmpty else { return }
-            weather = await WeatherService.retrying { await WeatherService().now(for: loc, hours: 1) }
-        }
         // 鳴動画面は端末設定に依らず常時ダーク固定 (半睡状態で眩しくしないため)。
         // NightTheme.adaptive は userInterfaceStyle を見るので階層ごと dark に倒す。
         .environment(\.colorScheme, .dark)
@@ -213,7 +189,7 @@ struct RingingView: View {
 }
 
 private extension View {
-    /// 日付と天気の札 (板 .pill)
+    /// 日付の札 (板 .pill)
     func ringingPill() -> some View {
         padding(.horizontal, 16)
             .frame(minHeight: RingingMetrics.pillHeight)

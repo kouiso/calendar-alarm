@@ -1061,17 +1061,16 @@ phase_354() {
   appop USE_FULL_SCREEN_INTENT allow
 }
 
-# ---------- #407 3日・月・時間軸・天気カード ----------
+# ---------- #407 3日・月・時間軸 ----------
 
 phase_407() {
-  local mode theme failed="" forecast='re:東京・\d\d:\d\d の予報'
+  local mode theme
   reset_app
   grant_all
   new_calendar
   # 「東京」は地点検索がそのままでは0件なので、「東京都」で探し直す所 (#500) も通る
   event 定例 "$D0_0900" "$D0_1000" 東京
   allday 出張 "$D0_ALLDAY" "$D0_ALLDAY_END"
-  harness WEATHER --es location 東京 >/dev/null
   for mode in yes no; do
     theme=$(theme_name "$mode")
     night "$mode"
@@ -1085,37 +1084,6 @@ phase_407() {
     tap 時間軸
     # 今日の時間軸は今の時刻の近くまで送られて開くので、終日の「出張」は上に隠れる
     shot "design407-emu-views-3-$theme" 20 --expect 定例 --expect 09:00
-    open_weather_event "$forecast"
-    shot "design407-emu-home-4-weather-$theme" 10 --expect 定例 --expect 東京 --expect "$forecast" || failed=yes
-    NOTE=""
-  done
-  [ -z "$failed" ] || diagnose_weather
-}
-
-# open_weather_event <天気のカードに出る文字>  予定「定例」の詳細を開き、天気が出るまで待つ
-open_weather_event() {
-  local try=0 left deadline=$((SECONDS + 120))
-  launch
-  tap 定例
-  # 天気は面を開いた時に1回だけ取りに行くので、出なければアプリを開き直して取り直す (4回まで、合わせて2分以内)
-  until wait_for "$1" 15; do
-    left=$((deadline - SECONDS))
-    if [ "$try" -ge 4 ] || [ "$left" -le 25 ]; then
-      NOTE="weather card did not load after $try retries (needs network)"
-      return
-    fi
-    try=$((try + 1))
-    launch
-    tap 定例
-  done
-}
-
-# 天気が出ない原因の切り分け。ログに書くだけで結果は変えない (天気は本物を取りに行く)
-diagnose_weather() {
-  local host
-  for host in geocoding-api.open-meteo.com api.open-meteo.com; do
-    # 0 か 124 (つながった後、相手が黙っていて timeout) なら届いている
-    log "weather diagnosis: nc $host:443 rc=$(sh_ "timeout 8 nc -w 5 $host 443 </dev/null >/dev/null 2>&1; echo \$?")"
   done
 }
 
@@ -1367,52 +1335,35 @@ close_ringing() {
   sleep 3
 }
 
-# ---------- #367 天気の言葉とタイマーの長さの日本語と英語 ----------
+# ---------- #367 タイマーの長さと鳴動画面の日本語と英語 ----------
 
-# weather_shots <言語> <天気の言葉> <降水> <タイマーのタブ> <ゆで卵の札> <紅茶の札>
-weather_shots() {
-  local lang=$1 word=$2 rain=$3 tab=$4 egg=$5 tea=$6 name=strings367-emu summary failed="" hour=() ring=() try started
-  summary="re:$word -?\d+°/-?\d+°( $rain\d+%)?"
-  # WHY: 画面は開いた時に1回だけ天気を取りに行く。出なければ開き直して取り直す (鳴る画面も同じ)
-  # WHY: 天気のサーバーへ1〜2分つながらない事がある。3回続けて出なければ間を空けて待つ
-  for try in 1 2 3 4 5; do
-    [ "$try" -le 3 ] || sleep 20
-    launch
-    wait_for "re:$word" 15 && break
-    log "$name-$lang-header: weather did not load (try $try)"
-  done
-  [ "$lang" = en ] && hour=(--expect 're:\d{1,2} [AP]M .*' --forbid 're:\d+時 .*')
-  shot "$name-$lang-header" 40 --expect 定例 --expect "re:$word" ${hour[@]+"${hour[@]}"} || failed=yes
-  open_weather_event "$summary"
-  shot "$name-$lang-detail" 10 --expect 東京 --expect "$summary" || failed=yes
-  NOTE=""
+# string_shots <言語> <タイマーのタブ> <ゆで卵の札> <紅茶の札>
+string_shots() {
+  local lang=$1 tab=$2 egg=$3 tea=$4 name=strings367-emu ring=() started
+  launch
+  # 英語のヘッダーは英語の文言が出る事を見る (時刻の書式は datetime 系の相で撮る)
+  [ "$lang" = en ] && hour=(--expect "Next alarm" --forbid 're:\d+時 .*') || hour=()
+  shot "$name-$lang-header" 40 --expect 定例 ${hour[@]+"${hour[@]}"}
   launch
   tap "$tab"
   shot "$name-$lang-timer" 20 --expect "$egg" --expect "$tea"
 
-  for try in 1 2 3; do
-    [ "$try" = 1 ] || close_ringing
-    started=""
-    open_ringing "$name-$lang-ringing" weather || break
-    started=yes
-    wait_for "re:$word -?\d+°" 20 && break
-    log "$name-$lang-ringing: weather did not load (try $try)"
-  done
+  started=""
+  open_ringing "$name-$lang-ringing" ringtest && started=yes
   if [ -n "$started" ]; then
     [ "$lang" = en ] && ring=(--expect "Slide to stop" --expect 're:Snooze \d+ min' --expect "Choose snooze time"
       --expect 're:(Sun|Mon|Tue|Wed|Thu|Fri|Sat), [A-Z][a-z]+ \d+' --expect 're:\d{1,2}:\d\d [AP]M'
       --forbid 're:(?s).*[ぁ-んァ-ヶ一-龠].*')
-    shot "$name-$lang-ringing" 40 --expect weather --expect "re:$word -?\d+°" "${ring[@]}" || failed=yes
+    shot "$name-$lang-ringing" 40 --expect ringtest "${ring[@]}"
     PRECHECK=""
     if [ "$lang" = en ]; then
       sh_ input keyevent KEYCODE_HOME >/dev/null
       sh_ cmd statusbar expand-notifications >/dev/null
-      shot "$name-$lang-notification" 20 --expect weather --expect "Tap “Stop” to stop it right here" --expect Stop
+      shot "$name-$lang-notification" 20 --expect ringtest --expect "Tap “Stop” to stop it right here" --expect Stop
       sh_ cmd statusbar collapse >/dev/null
     fi
   fi
   close_ringing
-  [ -z "$failed" ] || diagnose_weather
 }
 
 phase_367() {
@@ -1421,14 +1372,11 @@ phase_367() {
   grant_all
   new_calendar
   event 定例 "$D0_0900" "$D0_1000" 東京
-  harness WEATHER --es location 東京 >/dev/null
   launch
   wait_media_scan
-  weather_shots ja '(快晴|晴れ|一部曇り|曇り|霧|霧雨|雨|にわか雨|着氷霧雨|着氷雨|雪|雪粒|にわか雪|雷雨|雹伴う雷雨)' 降水 タイマー "ゆで卵 5分" "紅茶 4分"
+  string_shots ja タイマー "ゆで卵 5分" "紅茶 4分"
   set_locale en-US || return
-  weather_shots en \
-    '(Clear|Mostly clear|Partly cloudy|Overcast|Fog|Drizzle|Rain( showers)?|Freezing (drizzle|rain)|Snow( grains| showers)?|Thunderstorm( with hail)?)' \
-    'Precip\. ' Timer "Boiled egg 5 min" "Tea 4 min"
+  string_shots en Timer "Boiled egg 5 min" "Tea 4 min"
   set_locale ja-JP || exit 1
   reset_app
 }

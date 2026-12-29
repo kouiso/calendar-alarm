@@ -65,7 +65,6 @@ class DesignShotReceiver : BroadcastReceiver() {
                 ),
             )
             "THEME" -> container.settings.setThemeId(string("id"))
-            "WEATHER" -> container.settings.setWeatherLocation(string("location"))
             "SOUND" -> container.settings.setDefaultSoundUri(string("uri"))
             "ALARM" -> container.repository.upsertStandaloneAlarm(
                 StandaloneAlarm(

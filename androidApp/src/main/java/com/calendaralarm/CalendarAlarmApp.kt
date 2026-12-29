@@ -23,7 +23,6 @@ import com.calendaralarm.data.calendar.CalendarContractReader
 import com.calendaralarm.data.db.AppDatabase
 import com.calendaralarm.data.sync.SyncWorker
 import com.calendaralarm.engine.AlarmScheduler
-import com.calendaralarm.shared.weather.WeatherApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,7 +78,6 @@ class AppContainer(val app: Application) {
 
     val calendarReader: CalendarContractReader by lazy { CalendarContractReader(app) }
 
-    val weather: WeatherApi by lazy { WeatherApi() }
 
     val repository: AlarmRepository by lazy {
         AlarmRepository(

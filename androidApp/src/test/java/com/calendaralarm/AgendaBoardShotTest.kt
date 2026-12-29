@@ -26,7 +26,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.unit.dp
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.shared.logic.RingStatus
-import com.calendaralarm.shared.model.DailyForecast
 import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.ui.AgendaEmptyState
 import com.calendaralarm.ui.AgendaList
@@ -131,9 +130,6 @@ class AgendaBoardShotTest {
 
     @Composable
     private fun Sheet(item: AlarmRepository.AgendaItem) {
-        val forecast = DailyForecast(
-            date = AgendaBoardItems.DAY, weatherCode = 0, tempMax = 18.0, tempMin = 9.0, precipitationProbability = 20,
-        )
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
             Column(
                 Modifier.fillMaxWidth()
@@ -142,8 +138,7 @@ class AgendaBoardShotTest {
             ) {
                 NightSheetHandle()
                 EventDetailSheet(
-                    item = item, weatherEnabled = true, onOverride = {}, onClearOverride = {},
-                    weatherLoader = { listOf(forecast) },
+                    item = item, onOverride = {}, onClearOverride = {},
                 )
             }
         }
@@ -162,7 +157,7 @@ class AgendaBoardShotTest {
         shoot(dark, "agenda-home-3", "この先2週間の予定はありません") {
             Frame(next = null, status = "予約中のアラームはありません", kind = RingStatus.Kind.NO_ALARM) { AgendaEmptyState(searching = false) }
         }
-        shoot(dark, "agenda-home-4", "会議室A・") {
+        shoot(dark, "agenda-home-4", "会議室A") {
             Sheet(AgendaBoardItems.meeting.let { it.copy(event = it.event.copy(location = "会議室A")) })
         }
         shoot(dark, "agenda-views-1", "30(水)") {

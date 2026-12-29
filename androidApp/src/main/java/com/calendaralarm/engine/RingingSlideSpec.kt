@@ -49,13 +49,11 @@ internal object RingingSlideSpec {
     const val SCREEN_PAD_TOP_DP = 30
     const val SCREEN_PAD_BOTTOM_DP = 18
 
-    // 日付と天気の札 (板の .pill)
+    // 日付の札 (板の .pill)
     const val DATE_TEXT_SP = 13
     const val DATE_HEIGHT_DP = 36
     const val DATE_PAD_H_DP = 16
     const val DATE_CORNER_DP = 18
-    const val WEATHER_TOP_GAP_DP = 8
-    const val WEATHER_NUM_SP = 15
 
     // 二重の輪
     const val DIAL_DP = 240

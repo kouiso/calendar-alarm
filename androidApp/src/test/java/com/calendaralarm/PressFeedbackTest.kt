@@ -52,52 +52,15 @@ import org.robolectric.annotation.GraphicsMode
 // NOTE: 設定は LazyColumn なので、下の欄まで描かれるよう画面を高くする
 @Config(sdk = [34], qualifiers = "ja-w360dp-h6000dp-mdpi")
 class PressFeedbackTest : MainScaffoldTestBase() {
-    private val location = hasText("天気の地点") and hasSetTextAction()
+    private val health = hasText("鳴動の状態")
 
     private fun openSettings() {
         gate.complete(Unit)
         show()
         compose.onNodeWithText("設定").performClick()
-        waitFor(location)
+        waitFor(health)
     }
 
-    private fun saveLocation(text: String) {
-        compose.onNode(location).performTextReplacement(text)
-        compose.onNode(hasText("保存") and hasClickAction()).performClick()
-    }
-
-    @Test
-    fun `天気の地点を保存すると知らせ、空にすると天気を出さない事を知らせる`() {
-        openSettings()
-        saveLocation("東京")
-        waitFor(hasText("地点を保存しました"))
-        assertEquals("東京", runBlocking { settings.flow.first().weatherLocation })
-        compose.mainClock.advanceTimeBy(6_000)
-        saveLocation(" ")
-        waitFor(hasText("地点を消しました。この地点の天気は出しません。"))
-    }
-
-    @Test
-    fun `天気の地点を保存している間に欄を書き替えても、押した時の地点を保存して知らせる`() {
-        openSettings()
-        val hold = CompletableDeferred<Unit>()
-        val holding = CompletableDeferred<Unit>()
-        // NOTE: 設定の書き込みは1つずつ進む。先の書き込みを止めて、保存を待たせる
-        scope.launch {
-            context.settingsDataStore.edit {
-                holding.complete(Unit)
-                hold.await()
-            }
-        }
-        compose.waitUntil(5_000) { holding.isCompleted }
-        saveLocation("東京")
-        compose.waitForIdle()
-        compose.onNode(location).performTextReplacement("")
-        compose.waitForIdle()
-        hold.complete(Unit)
-        waitFor(hasText("地点を保存しました"))
-        assertEquals("東京", runBlocking { settings.flow.first().weatherLocation })
-    }
 
     @Test
     fun `背景の画像を読めない時は知らせる`() {

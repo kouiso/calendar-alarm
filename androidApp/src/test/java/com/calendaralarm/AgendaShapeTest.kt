@@ -514,8 +514,7 @@ class AgendaShapeTest {
     ) = show {
         Column {
             EventDetailSheet(
-                item = item, weatherEnabled = false, onOverride = onOverride, onClearOverride = {},
-                weatherLoader = { null },
+                item = item, onOverride = onOverride, onClearOverride = {},
             )
         }
     }

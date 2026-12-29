@@ -9,10 +9,8 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.calendaralarm.data.AlarmRepository
-import com.calendaralarm.shared.model.DailyForecast
 import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.ui.AgendaList
-import com.calendaralarm.ui.EventWeatherCard
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
@@ -23,7 +21,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** 行のスイッチの読み上げが理由ごとに正しい文になり、天気カードに予報の場所と時刻が入る (#290) */
+/** 行のスイッチの読み上げが理由ごとに正しい文になる (#290) */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "ja-w360dp-h740dp-notnight-mdpi")
 class AgendaSwitchDescriptionTest {
@@ -79,20 +77,4 @@ class AgendaSwitchDescriptionTest {
         descriptions(),
     )
 
-    private fun showWeather() = show {
-        EventWeatherCard(DailyForecast(AgendaBoardItems.DAY, 3, 20.0, 12.0, 40), "東京", AgendaBoardItems.at(8, 5))
-    }
-
-    @Test
-    fun 天気カードに場所と予報の時刻が入る() {
-        showWeather()
-        compose.onNodeWithText("東京・08:05 の予報").assertExists()
-    }
-
-    @Test
-    @Config(qualifiers = "en-w360dp-h740dp-notnight-mdpi")
-    fun 英語の天気カードに場所と予報の時刻が入る() {
-        showWeather()
-        compose.onNodeWithText("東京 · forecast at 8:05 AM").assertExists()
-    }
 }

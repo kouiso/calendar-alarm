@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 予定詳細シート: ベルトグル + タイミング選択 + 追加リマインダーチップ + 場所/天気。
+/// 予定詳細シート: ベルトグル + タイミング選択 + 追加リマインダーチップ + 場所。
 /// Android EventDetailSheet と同じ構成 (アイコン主導・説明文なし)。
 struct EventDetailSheet: View {
     @EnvironmentObject var engine: Engine
@@ -10,8 +10,6 @@ struct EventDetailSheet: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     let display: DisplayEvent
-    let weather: [WeatherService.Forecast]?
-    let weatherAt: Date?
 
     private var palette: AppPalette { AppPalette.byId(store.state.themeId) }
 
@@ -49,9 +47,7 @@ struct EventDetailSheet: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    // タイトルを主役にして一番上に置く。天気はその下の小さいカード (#51 PR3)
                     header
-                    if let f = eventForecast { weatherCard(f) }
                     actionPicker
                     if !muted { timingPicker }
                     // この予定が鳴る時刻と出どころ (#482)。予定一覧より長く、4行まで出す
@@ -170,54 +166,6 @@ struct EventDetailSheet: View {
             Image(systemName: "mappin").foregroundStyle(.secondary)
             Text(ev.location).font(NightTheme.font(13)).foregroundStyle(.secondary).lineLimit(2)
         }
-    }
-
-    /// 予定の日の予報。予報は今日から3日分あり、先頭 (今日) ではなく予定の日の分を使う。
-    /// 予定の日が予報の範囲の外なら天気は出さない。
-    /// 取得時に気温が欠けた日は .nan が入っていて、Int(.nan) は落ちるので出さない
-    private var eventForecast: WeatherService.Forecast? {
-        let start = Date(timeIntervalSince1970: TimeInterval(ev.displayStartMillis) / 1000)
-        guard let f = WeatherService.forecast(on: start, allDay: ev.allDay, in: weather),
-              f.tempMax.isFinite, f.tempMin.isFinite else { return nil }
-        return f
-    }
-
-    /// 小さい天気カード: アイコン40 + 気温34 + 天気・降水 + 「地点・HH:mm の予報」 (#51 PR3)。
-    /// HH:mm は予報を取った時刻 (日ごとの予報なので、予定の時刻の予報ではない)
-    private func weatherCard(_ f: WeatherService.Forecast) -> some View {
-        // WHY: 大きい文字で絵と気温の右に並べると、残りの幅が1文字分になり、言葉が縦に割れる。下の段に置く (#296)
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-            : AnyLayout(HStackLayout(spacing: 14))
-        return layout {
-            HStack(spacing: 12) {
-                Image(systemName: WeatherService.icon(f.weatherCode))
-                    .symbolRenderingMode(.multicolor)
-                    .font(.system(size: 40))
-                    // WHY: 多色の雲は白で、明るい画面の白い札の上では見えない (#296)
-                    .shadow(color: .black.opacity(0.4), radius: 1)
-                Text("\(Int(f.tempMax))°")
-                    .font(NightTheme.numFont(34, weight: .light))
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                _FlowLayout(spacing: 8) {
-                    Text(SharedDomain.weatherDescription(f.weatherCode))
-                    Text("\(Int(f.tempMax))°/\(Int(f.tempMin))°")
-                    if let p = f.precipitationProbability { Text("降水\(p)%") }
-                }
-                .font(NightTheme.font(13, weight: .medium))
-                Text("\(ev.location)・\(weatherAt.map { DateText.string(.timePadded, $0) } ?? "--:--") の予報")
-                    .font(NightTheme.font(11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    // NOTE: 地名が長い時は真ん中を省く。末尾を省くと、いつの予報かが消える
-                    .truncationMode(.middle)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, 16).padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(NightTheme.raised, in: RoundedRectangle(cornerRadius: 18))
     }
 
     private var resetButton: some View {

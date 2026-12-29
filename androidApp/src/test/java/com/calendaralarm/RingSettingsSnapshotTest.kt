@@ -87,7 +87,7 @@ class RingSettingsSnapshotTest {
         defaultSnoozeMinutes = 7, snoozePresets = listOf(3, 9), alarmVolumePercent = 30, volumeCrescendo = true,
         vibrateWhileRinging = false, ringDurationSec = 45, autoSnooze = true, autoSnoozeMax = 4, muteAll = true,
         defaultSoundUri = "content://sound/1", forceFullScreen = false, largeButtons = true, themeId = "ocean",
-        weatherOnAlarmScreen = false, weatherLocation = "Tokyo", ignoreDnd = false, confirmAfterStop = false,
+        ignoreDnd = false, confirmAfterStop = false,
     )
 
     @Test
@@ -124,14 +124,6 @@ class RingSettingsSnapshotTest {
     }
 
     @Test
-    fun `ロック中の鳴動画面の天気は写しの地名で引く`() = runBlocking {
-        writeSnapshot(Settings(weatherOnAlarmScreen = true, weatherLocation = "Tokyo"))
-        setUnlocked(false)
-        assertEquals("Tokyo", settings.forRing().weatherLocation)
-        assertTrue(settings.forRing().weatherOnAlarmScreen)
-    }
-
-    @Test
     fun `写しは鳴動に要る欄を全部戻し、既定の音に戻したら前の音を残さない`() {
         writeSnapshot(custom)
         assertEquals(custom, RingSettingsSnapshot(context).read())
@@ -149,7 +141,7 @@ class RingSettingsSnapshotTest {
     fun `写しは端末保護領域に置き、アカウントのメールアドレスを含まない`() {
         writeSnapshot(custom.copy(googleAccountEmails = setOf("someone@example.com")))
         val device = DeviceStorage.deviceContext(context).getSharedPreferences("ring_settings", Context.MODE_PRIVATE)
-        assertEquals(17, device.all.size)
+        assertEquals(15, device.all.size)
         assertFalse(device.all.toString().contains("someone@example.com"))
         assertTrue(context.getSharedPreferences("ring_settings", Context.MODE_PRIVATE).all.isEmpty())
     }

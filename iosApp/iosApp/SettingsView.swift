@@ -2,7 +2,7 @@ import SwiftUI
 import AVFoundation
 import UniformTypeIdentifiers
 
-/// 設定タブのトップ (#211)。鳴る時刻・鳴動の状態・名前の付いた入口・天気・鳴動ログ。
+/// 設定タブのトップ (#211)。鳴る時刻・鳴動の状態・名前の付いた入口・鳴動ログ。
 /// 選ぶ物は入口の先の SettingsSectionView に置く。
 struct SettingsView: View {
     @EnvironmentObject var engine: Engine
@@ -26,7 +26,6 @@ struct SettingsView: View {
                     // 鳴動の状態 (前の権限カード) と最近の鳴動記録 (#51 PR3)。#121 の完了条件で先頭は鳴る時刻なので、その直下に置く
                     ringStatusCard
                     SettingsEntriesCard(state: store.state, accountCount: AccountGrouping.groups(store.state.calendars).count)
-                    WeatherSettings()
 
                     // 鳴動ログ (畳み)
                     Card {

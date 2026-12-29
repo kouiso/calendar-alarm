@@ -14,7 +14,6 @@
     <string name="agenda_banner_see_cause">See why</string>
     <string name="agenda_empty_hint">Add events to your calendar and they appear here and ring ahead of time</string>
     <string name="agenda_empty_two_weeks">No events in the next 2 weeks</string>
-    <string name="agenda_forecast_at">%1$s · forecast at %2$s</string>
     <string name="agenda_location">Location</string>
     <string name="agenda_next_alarm">Next alarm</string>
     <string name="agenda_next_alarm_none">None</string>
@@ -363,9 +362,6 @@
     <string name="settings_sound_volume_percent">Volume: %1$d%%</string>
     <string name="settings_sound_volume_system">Volume: system</string>
     <string name="settings_theme_selected">Selected</string>
-    <string name="settings_weather_header">Header</string>
-    <string name="settings_weather_location_hint">Location (e.g. Tokyo)</string>
-    <string name="settings_weather_ringing_screen">Ringing screen</string>
     <string name="share_import_ai_unavailable">AI reading is not available in this build. Enter the date and time to add it.</string>
     <string name="share_import_cancel">Cancel</string>
     <string name="share_import_no_event">No event was found in the text. Enter the date and time to add it.</string>
@@ -467,25 +463,6 @@
     <string name="trouble_title">Troubleshooting</string>
     <string name="unit_minutes_short">min</string>
     <string name="unit_minutes_value">%1$d min</string>
-    <string name="weather_attribution">Weather data by Open-Meteo.com</string>
-    <string name="weather_clear">Clear</string>
-    <string name="weather_daily_summary">%1$s %2$d°/%3$d°</string>
-    <string name="weather_drizzle">Drizzle</string>
-    <string name="weather_fog">Fog</string>
-    <string name="weather_freezing_drizzle">Freezing drizzle</string>
-    <string name="weather_freezing_rain">Freezing rain</string>
-    <string name="weather_mainly_clear">Mostly clear</string>
-    <string name="weather_overcast">Overcast</string>
-    <string name="weather_partly_cloudy">Partly cloudy</string>
-    <string name="weather_precip_chance">Precip. %1$d%%</string>
-    <string name="weather_rain">Rain</string>
-    <string name="weather_rain_showers">Rain showers</string>
-    <string name="weather_snow">Snow</string>
-    <string name="weather_snow_grains">Snow grains</string>
-    <string name="weather_snow_showers">Snow showers</string>
-    <string name="weather_thunderstorm">Thunderstorm</string>
-    <string name="weather_thunderstorm_hail">Thunderstorm with hail</string>
-    <string name="weather_unknown">Unknown</string>
     <string name="weekday_separator">" "</string>
     <string name="weekday_short_friday">Fri</string>
     <string name="weekday_short_monday">Mon</string>
@@ -565,12 +542,6 @@
     <string name="settings_invite_filter_title">Which invitations ring, by your reply</string>
     <string name="settings_minutes_before_title">How early to ring</string>
     <string name="settings_ring_log_title">Alarm log</string>
-    <string name="settings_weather_title">Show weather</string>
-    <string name="settings_weather_location_title">Weather location</string>
-    <string name="settings_weather_saved">Location saved</string>
-    <string name="settings_weather_cleared">Location cleared. Weather for it is hidden.</string>
-    <string name="settings_weather_header_hint">Shows today’s weather at the top of the events screen</string>
-    <string name="settings_weather_alarm_screen_hint">Shows the weather on the ringing alarm screen</string>
     <!-- When each event rings and where the time comes from (#482) -->
     <string name="agenda_ring_times">Rings: %1$s</string>
     <string name="agenda_ring_source_app">app setting</string>

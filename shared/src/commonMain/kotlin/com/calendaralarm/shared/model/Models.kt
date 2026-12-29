@@ -348,47 +348,6 @@ data class AlarmInstance(
  */
 enum class AlarmState { PENDING, FIRED, DISMISSED, SNOOZED, MISSED, CANCELLED, SKIPPED }
 
-@Serializable
-data class DailyForecast(
-    val date: LocalDate,
-    val weatherCode: Int,
-    val tempMax: Double,
-    val tempMin: Double,
-    val precipitationProbability: Int?,
-)
-
-@Serializable
-data class GeoPoint(
-    val name: String,
-    val latitude: Double,
-    val longitude: Double,
-)
-
-/** 現在の天気 (ヘッダー/鳴動画面用)。 */
-@Serializable
-data class CurrentWeather(
-    val weatherCode: Int,
-    val temperature: Double,
-    /** 昼なら true。鳴動画面の背景演出で昼夜を分ける。 */
-    val isDay: Boolean,
-)
-
-/** 1時間分の予報 (ヘッダーの時間別予報チップ用)。 */
-@Serializable
-data class HourlyWeather(
-    val epochMillis: Long,
-    val weatherCode: Int,
-    val temperature: Double,
-    val precipitationProbability: Int?,
-)
-
-/** 現在+時間別予報の束。 */
-@Serializable
-data class NowForecast(
-    val current: CurrentWeather,
-    val hourly: List<HourlyWeather>,
-)
-
 /** AI がメール/文書から抽出した予定 (カレンダー書き込み前の確認画面へ渡す)。 */
 @Serializable
 data class ExtractedEvent(

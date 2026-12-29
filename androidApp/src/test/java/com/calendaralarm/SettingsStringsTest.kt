@@ -140,9 +140,6 @@ class SettingsStringsTest {
         Text(R.string.settings_sound_volume_percent, "音量: 80%", 80),
         Text(R.string.settings_sound_volume_system, "音量: 端末設定"),
         Text(R.string.settings_theme_selected, "選択中"),
-        Text(R.string.settings_weather_header, "ヘッダー"),
-        Text(R.string.settings_weather_location_hint, "地点 (例: 東京)"),
-        Text(R.string.settings_weather_ringing_screen, "鳴動画面"),
     )
 
     @Test

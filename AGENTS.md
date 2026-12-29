@@ -5,7 +5,7 @@ Kotlin Multiplatform (KMP) によるカレンダー連動アラームアプリ�
 Android (Compose Material3) と iOS (SwiftUI + AlarmKit, iOS 26+) の両実装が `shared` のドメイン層を共有する。
 
 ## Structure
-- `shared/` — KMP 共有モジュール (ドメイン層: 鳴動展開・オフセット計算・天気クライアント等)
+- `shared/` — KMP 共有モジュール (ドメイン層: 鳴動展開・オフセット計算等)
   - `bridge/SharedBridge.kt` — Swift から JSON 経由で共有ドメインを呼ぶブリッジ
 - `androidApp/` — Android アプリ (エンジン + Compose UI)
 - `iosApp/` — iOS アプリ (SwiftUI + AlarmKit + EventKit + WidgetKit)
