@@ -148,7 +148,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.isoDayNumber
 
 /**
- * 設定のトップ (板 ⑤ の列1, #211)。鳴る時刻・鳴動の状態・名前の付いた入口・天気・鳴動ログ。
+ * 設定のトップ (板 ⑤ の列1, #211)。鳴る時刻・鳴動の状態・名前の付いた入口・鳴動ログ。
  * 選ぶ行は [SettingsSectionScreen] の下位画面に置く。
  */
 @Composable
@@ -179,7 +179,6 @@ fun SettingsScreen(
         item { Spacer(Modifier.height(12.dp)) }
         item { SettingsEntriesCard(prefs, accountCount = calendars.accountCount, onOpen = onOpenSection) }
         item { Spacer(Modifier.height(12.dp)) }
-        item { WeatherCard(prefs, settings, scope) }
         // ---- 監査ログ ----
         item { Spacer(Modifier.height(12.dp)) }
         item { AuditLogCard(repository) }
@@ -318,106 +317,6 @@ internal fun CalendarSettings(
     }
 }
 
-/** 天気 (設定のトップに置く。板の入口の一覧に無く、行き先の画面が無い) */
-@Composable
-private fun WeatherCard(
-    prefs: SettingsRepository.Settings?,
-    settings: SettingsRepository,
-    scope: kotlinx.coroutines.CoroutineScope,
-) {
-    val context = LocalContext.current
-    val resources = LocalResources.current
-    val snackbar = LocalAppSnackbar.current
-    SettingsCard {
-        // 天気。スイッチだけだと何の設定か分からないので名前を付ける (#482)
-        IconSettingRow(Icons.Default.WbSunny) {
-            Text(stringResource(R.string.settings_weather_title), style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.weight(1f))
-            NightSwitch(
-                checked = prefs?.weatherEnabled ?: true,
-                onCheckedChange = { scope.launch { settings.setWeatherEnabled(it) } },
-                modifier = Modifier.minimumInteractiveComponentSize(),
-            )
-        }
-        // 天気の地点 (空ならヘッダー/鳴動の天気を出さない)
-        IconSettingRow(Icons.Default.WbSunny) {
-            var loc by remember(prefs?.weatherLocation) {
-                mutableStateOf(prefs?.weatherLocation.orEmpty())
-            }
-            OutlinedTextField(
-                value = loc,
-                onValueChange = { loc = it },
-                label = { Text(stringResource(R.string.settings_weather_location_title)) },
-                placeholder = { Text(stringResource(R.string.settings_weather_location_hint)) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                onClick = {
-                    // WHY: 保存を待つ間も欄は書き替えられる。後で読むと、保存した物と違う言葉を出す
-                    val saved = loc
-                    scope.launch {
-                        settings.setWeatherLocation(saved)
-                        snackbar?.showSnackbar(
-                            resources.getString(
-                                if (saved.isBlank()) R.string.settings_weather_cleared else R.string.settings_weather_saved,
-                            ),
-                        )
-                    }
-                },
-            ) { Text(stringResource(R.string.common_save)) }
-        }
-        // ヘッダー予報。何が変わるかを一行で添える (#482)
-        IconSettingRow(Icons.Default.WbSunny) {
-            Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(stringResource(R.string.settings_weather_header), style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    stringResource(R.string.settings_weather_header_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            NightSwitch(
-                checked = prefs?.weatherHeaderEnabled ?: true,
-                onCheckedChange = { scope.launch { settings.setWeatherHeaderEnabled(it) } },
-                modifier = Modifier.minimumInteractiveComponentSize(),
-            )
-        }
-        // 鳴動画面の天気
-        IconSettingRow(Icons.Default.WbSunny) {
-            Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(stringResource(R.string.settings_weather_ringing_screen), style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    stringResource(R.string.settings_weather_alarm_screen_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            NightSwitch(
-                checked = prefs?.weatherOnAlarmScreen ?: true,
-                onCheckedChange = { scope.launch { settings.setWeatherOnAlarmScreen(it) } },
-                modifier = Modifier.minimumInteractiveComponentSize(),
-            )
-        }
-        // Open-Meteo の利用条件（CC-BY 4.0）が求める出典の表示。天気を切っていても出す（#448）
-        Text(
-            stringResource(R.string.weather_attribution),
-            style = MaterialTheme.typography.bodySmall.copy(
-                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
-            ),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .padding(top = 4.dp)
-                .testTag("weather_attribution")
-                // CC-BY 4.0 の出典は提供元へのリンクを要求するのでタップで開けるようにする
-                .clickable {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/")),
-                    )
-                },
-        )
-    }
-}
 
 @Composable
 private fun AuditLogCard(repository: AlarmRepository) {

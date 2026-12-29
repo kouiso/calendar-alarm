@@ -8,10 +8,7 @@ struct AgendaView: View {
     @EnvironmentObject var manualSync: ManualSync
     @EnvironmentObject var toast: ToastCenter
     @State private var selected: DisplayEvent?
-    @State private var weatherByLoc: [String: [WeatherService.Forecast]] = [:]
     /// 予報を取った時刻 (予定詳細の「地点・HH:mm の予報」)
-    @State private var weatherAtByLoc: [String: Date] = [:]
-    @State private var nowForecast: WeatherService.NowForecast? = nil
     @State private var viewMode: AgendaViewMode = .list
     @State private var searchText = ""
     @State private var searchOpen = false
@@ -49,10 +46,6 @@ struct AgendaView: View {
                                                  action: String(localized: "原因を見る"))
                                 }
                                 .buttonStyle(.plain)
-                            }
-                            // ヘッダー天気 (元アプリ: 現在気温+時間別予報)。地点設定がある時だけ。
-                            if let nf = nowForecast {
-                                WeatherHeaderRow(forecast: nf)
                             }
                             // Night UI: 4-way セグメント (一覧/3日/月/タイムライン) + 検索/同期
                             HStack(spacing: 2) {
@@ -113,14 +106,12 @@ struct AgendaView: View {
             }
         }
         .sheet(item: $selected) { ev in
-            EventDetailSheet(display: ev, weather: weatherByLoc[ev.event.location],
-                             weatherAt: weatherAtByLoc[ev.event.location])
+            EventDetailSheet(display: ev)
         }
         .onChange(of: store.state.lastEvents) { _, events in
             // WHY: 時刻が動いた予定の指定は新しいキーへ移る。古い予定の詳細で選んでも効かないので閉じる (#283)
             if let ev = selected?.event, openedEventIsGone(ev.instanceKey, from: events) { selected = nil }
         }
-        .task { await refreshWeather() }
         .task { await center.refresh(engine) }
     }
 
@@ -221,54 +212,6 @@ struct AgendaView: View {
         .padding(.horizontal, 28).padding(.top, 60)
     }
 
-    private func refreshWeather() async {
-        guard store.state.weatherEnabled else { return }
-        let svc = WeatherService()
-        // ヘッダー用 現在+時間別
-        let loc = store.state.weatherLocation
-        if store.state.weatherHeaderEnabled && !loc.isEmpty {
-            nowForecast = await svc.now(for: loc, hours: 9)
-        } else {
-            nowForecast = nil
-        }
-        let locs = Set(displayEvents.map { $0.event.location }.filter { !$0.isEmpty })
-        for loc in locs {
-            if let f = await svc.forecast(for: loc) {
-                weatherByLoc[loc] = f
-                weatherAtByLoc[loc] = Date()
-            }
-        }
-    }
-}
-
-/// 現在気温 + 時間別チップの1行 (Android WeatherHeaderRow と同等)。
-struct WeatherHeaderRow: View {
-    let forecast: WeatherService.NowForecast
-    private static let isoFmt = DateText.fixed("yyyy-MM-dd'T'HH:mm")
-
-    var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 14) {
-                Label(
-                    "\(Int(forecast.current.temperature))°",
-                    systemImage: WeatherService.icon(forecast.current.weatherCode)
-                )
-                .font(NightTheme.font(14, weight: .medium))
-                ForEach(forecast.hourly.prefix(9), id: \.time) { h in
-                    let hr = Self.isoFmt.date(from: h.time).map { DateText.string(.hour, $0) } ?? ""
-                    HStack(spacing: 4) {
-                        Text(hr)
-                        Image(systemName: WeatherService.icon(h.weatherCode))
-                        Text("\(Int(h.temperature))°")
-                    }
-                    .font(NightTheme.font(12))
-                    .foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 4)
-        }
-        .scrollIndicators(.hidden)
-    }
 }
 
 // MARK: - 部品

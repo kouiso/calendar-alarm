@@ -1,4 +1,4 @@
-// iOS の出典表示 (#448) と設定の行の名前 (#482) の鍵が Localizable.xcstrings に日英そろっていることを固定する。
+// 設定の行の名前 (#482) の鍵が Localizable.xcstrings に日英そろっていることを固定する。
 // Android は StringParityTest が見るが iOS には無かったのでここで見る。Gradle 不要: node --test で動く
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,15 +10,6 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const xcstrings = JSON.parse(
   readFileSync(join(root, "iosApp", "iosApp", "Localizable.xcstrings"), "utf8"),
 );
-
-test("出典の鍵に英語の訳がある (#448)", () => {
-  const key = "天気のデータ: Open-Meteo.com";
-  const entry = xcstrings.strings[key];
-  assert.ok(entry, `xcstrings に鍵が無い: ${key}`);
-  const en = entry.localizations?.en?.stringUnit;
-  assert.equal(en?.state, "translated", "en の state が translated ではない");
-  assert.ok(en.value?.includes("Open-Meteo"), "en の訳に提供元の名前が無い");
-});
 
 test("設定の行の名前と説明は、画面の文字と同じ鍵で英語の訳がある (#482)", () => {
   // NOTE: 「鳴らす時刻」の欄 (#207) と、入口の先の画面 (#211) は別のファイルにある
@@ -46,12 +37,6 @@ test("設定の行の名前と説明は、画面の文字と同じ鍵で英語�
     "いつものスヌーズ",
     "鳴動画面で選べるスヌーズ",
     "1つも選んでいない時は、鳴動画面に「スヌーズ時間を選ぶ」を出しません。",
-    "天気を出す",
-    "天気の地点",
-    "ヘッダー",
-    "予定の画面の上に、今日の天気を出します",
-    "鳴動画面",
-    "アラームが鳴っている画面に、天気を出します",
   ];
   // WHY: 同じ名前が2か所にある行は、有無だけを見ると片方が消えても気づけない
   const places = { "予定の開始": 2, "「○分前」の通知": 2, "何分前に鳴らすか": 2 };

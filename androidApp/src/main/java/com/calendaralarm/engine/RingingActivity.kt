@@ -91,11 +91,8 @@ import com.calendaralarm.CalendarAlarmApp
 import com.calendaralarm.R
 import com.calendaralarm.shared.logic.SlideToStopRule
 import com.calendaralarm.shared.logic.SnoozePresetChoices
-import com.calendaralarm.shared.model.CurrentWeather
-import com.calendaralarm.ui.WeatherBackdrop
 import com.calendaralarm.ui.theme.OutfitFontFamily
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
-import com.calendaralarm.ui.weatherWord
 import com.calendaralarm.shared.logic.RingRecord
 import com.calendaralarm.ui.DatePattern
 import com.calendaralarm.ui.DateTimeText
@@ -163,17 +160,6 @@ class RingingActivity : ComponentActivity() {
                     val largeButtons by androidx.compose.runtime.remember {
                         app.container.settings.ringFlow.map { it.largeButtons }
                     }.collectAsState(initial = false)
-                    // 鳴動画面の天気演出: 地点設定がある時だけ引く。
-                    // 鳴動画面でネットが遅くても鳴動自体を待たせないよう非同期読み。
-                    var weather by androidx.compose.runtime.remember {
-                        androidx.compose.runtime.mutableStateOf<CurrentWeather?>(null)
-                    }
-                    androidx.compose.runtime.LaunchedEffect(settings?.weatherLocation) {
-                        val loc = settings?.weatherLocation.orEmpty()
-                        if (settings?.weatherOnAlarmScreen == true && loc.isNotBlank()) {
-                            weather = loadRingingWeather { app.container.weather.nowForLocation(loc)?.current }
-                        }
-                    }
                     // 通知アラーム由来なら「元の通知を開く」を出す
                     val instKind = instance?.kind
                     val canOpenSource = instKind ==
@@ -194,7 +180,6 @@ class RingingActivity : ComponentActivity() {
                             )
                         }
                         RingingScreen(
-                            weather = weather,
                             title = instance?.let { alarmTitle(resources, it) } ?: getString(R.string.alarm_title_default),
                             triggerAtMillis = instance?.triggerAtMillis ?: System.currentTimeMillis(),
                             eventStartMillis = instance?.eventStartMillis,
@@ -361,7 +346,6 @@ internal fun RingingScreen(
     eventStartMillis: Long?,
     snoozeMinutes: Int,
     snoozePresets: List<Int>,
-    weather: CurrentWeather?,
     largeButtons: Boolean = false,
     canOpenSource: Boolean = false,
     onOpenSource: () -> Unit = {},
@@ -375,15 +359,10 @@ internal fun RingingScreen(
     val date = DateTimeText.format(context, DatePattern.MONTH_DAY_WEEKDAY, triggerAtMillis)
     val accent = MaterialTheme.colorScheme.primary
     val onAccent = MaterialTheme.colorScheme.onPrimary
-    // WHY: 板の札の文字色は暗い単色の地に合わせた色。天気の明るい下地では明るさの差が 4.5 を割るので、その時だけ明るくする
-    val pillColor = Color(if (weather == null) RingingSlideSpec.SUB_TEXT_ARGB else RingingSlideSpec.BUTTON_TEXT_ARGB)
+    val pillColor = Color(RingingSlideSpec.SUB_TEXT_ARGB)
     // 鳴動画面はテーマに依らず常時ダーク (Night UI spec: bg #0A0C11 フラット)
     Box(Modifier.fillMaxSize()) {
-        if (weather != null) {
-            WeatherBackdrop(weatherCode = weather.weatherCode, isDay = weather.isDay)
-        } else {
-            Box(Modifier.fillMaxSize().background(Color(RingingSlideSpec.BACKGROUND_ARGB)))
-        }
+        Box(Modifier.fillMaxSize().background(Color(RingingSlideSpec.BACKGROUND_ARGB)))
         // AlarmKit 同様、小画面でも停止操作が隠れないよう上部 (日付/時刻/件名) は
         // スクロール領域、下部の操作群 (スヌーズ/スライド停止) はピン留めする構造。
         Column(
@@ -499,24 +478,6 @@ internal fun RingingScreen(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (weather != null) {
-                        Spacer(Modifier.height(RingingSlideSpec.WEATHER_TOP_GAP_DP.dp))
-                        RingingPill(
-                            buildAnnotatedString {
-                                append(weatherWord(weather.weatherCode))
-                                append(" ")
-                                withStyle(
-                                    SpanStyle(
-                                        color = Color(RingingSlideSpec.BUTTON_TEXT_ARGB),
-                                        fontSize = RingingSlideSpec.WEATHER_NUM_SP.sp,
-                                        fontFamily = OutfitFontFamily,
-                                    ),
-                                ) { append("${weather.temperature.toInt()}°") }
-                            },
-                            pillColor,
-                            Modifier.testTag(RINGING_WEATHER_TAG),
-                        )
-                    }
                 }
             }
                     }
@@ -647,7 +608,6 @@ internal const val SNOOZE_CHOOSE_TAG = "snooze-choose"
 internal const val SNOOZE_CHOOSE_CLOSED_ICON_TAG = "snooze-choose-closed-icon"
 internal const val SNOOZE_CHOOSE_OPEN_ICON_TAG = "snooze-choose-open-icon"
 
-internal const val RINGING_WEATHER_TAG = "ring-weather"
 internal const val RING_DIAL_TAG = "ring-dial"
 internal const val TITLE_TAG = "ring-title"
 
@@ -657,7 +617,7 @@ internal const val RING_TIME_TAG = "ring-time"
 internal const val RING_STARTS_IN_TAG = "ring-starts-in"
 internal const val SLIDE_TRACK_TAG = "slide-stop-track"
 
-/** 日付と天気の札。高さは固定: 重ねて出す停止画面 (View) と位置を合わせるため、文字の行の高さに任せない */
+/** 日付の札。高さは固定: 重ねて出す停止画面 (View) と位置を合わせるため、文字の行の高さに任せない */
 @Composable
 private fun RingingPill(text: AnnotatedString, color: Color, modifier: Modifier = Modifier) {
     Surface(

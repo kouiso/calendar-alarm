@@ -24,7 +24,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <!-- 再起動後のアラーム復元 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- 天気 -->
+    <!-- Crashlytics の送信と AI の抽出に使う -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application

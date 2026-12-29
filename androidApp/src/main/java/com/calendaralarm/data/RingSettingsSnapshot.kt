@@ -25,8 +25,6 @@ internal class RingSettingsSnapshot(context: Context) {
         val forceFullScreen: Boolean,
         val largeButtons: Boolean,
         val themeId: String,
-        val weatherOnAlarmScreen: Boolean,
-        val weatherLocation: String,
         val ignoreDnd: Boolean,
         val confirmAfterStop: Boolean,
     ) {
@@ -44,8 +42,6 @@ internal class RingSettingsSnapshot(context: Context) {
             forceFullScreen = forceFullScreen,
             largeButtons = largeButtons,
             themeId = themeId,
-            weatherOnAlarmScreen = weatherOnAlarmScreen,
-            weatherLocation = weatherLocation,
             ignoreDnd = ignoreDnd,
             confirmAfterStop = confirmAfterStop,
         )
@@ -65,8 +61,6 @@ internal class RingSettingsSnapshot(context: Context) {
                 forceFullScreen = s.forceFullScreen,
                 largeButtons = s.largeButtons,
                 themeId = s.themeId,
-                weatherOnAlarmScreen = s.weatherOnAlarmScreen,
-                weatherLocation = s.weatherLocation,
                 ignoreDnd = s.ignoreDnd,
                 confirmAfterStop = s.confirmAfterStop,
             )
@@ -89,8 +83,6 @@ internal class RingSettingsSnapshot(context: Context) {
         .putBoolean(KEY_FORCE_FSI, fields.forceFullScreen)
         .putBoolean(KEY_LARGE_BUTTONS, fields.largeButtons)
         .putString(KEY_THEME, fields.themeId)
-        .putBoolean(KEY_WEATHER, fields.weatherOnAlarmScreen)
-        .putString(KEY_WEATHER_LOCATION, fields.weatherLocation)
         .putBoolean(KEY_IGNORE_DND, fields.ignoreDnd)
         .putBoolean(KEY_CONFIRM, fields.confirmAfterStop)
         .commit()
@@ -113,8 +105,6 @@ internal class RingSettingsSnapshot(context: Context) {
             forceFullScreen = prefs.getBoolean(KEY_FORCE_FSI, base.forceFullScreen),
             largeButtons = prefs.getBoolean(KEY_LARGE_BUTTONS, base.largeButtons),
             themeId = prefs.getString(KEY_THEME, null) ?: base.themeId,
-            weatherOnAlarmScreen = prefs.getBoolean(KEY_WEATHER, base.weatherOnAlarmScreen),
-            weatherLocation = prefs.getString(KEY_WEATHER_LOCATION, null) ?: base.weatherLocation,
             ignoreDnd = prefs.getBoolean(KEY_IGNORE_DND, base.ignoreDnd),
             confirmAfterStop = prefs.getBoolean(KEY_CONFIRM, base.confirmAfterStop),
         ).applyTo(base)
@@ -135,8 +125,6 @@ internal class RingSettingsSnapshot(context: Context) {
         private const val KEY_FORCE_FSI = "force_fsi"
         private const val KEY_LARGE_BUTTONS = "large_buttons"
         private const val KEY_THEME = "theme_id"
-        private const val KEY_WEATHER = "weather_on_alarm"
-        private const val KEY_WEATHER_LOCATION = "weather_location"
         private const val KEY_IGNORE_DND = "ignore_dnd"
         private const val KEY_CONFIRM = "confirm_after_stop"
     }

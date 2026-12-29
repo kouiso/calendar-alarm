@@ -72,7 +72,6 @@ import com.calendaralarm.shared.logic.WeekCalendar
 import com.calendaralarm.shared.model.CalendarEvent
 import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.shared.model.EventOverride
-import com.calendaralarm.shared.model.DailyForecast
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewAgenda
@@ -305,18 +304,6 @@ fun AgendaScreen(
                 )
             }
 
-            // ヘッダー天気 (元アプリ: 現在気温+時間別予報)。地点設定がある時だけ出す。
-            val weatherLoc = settings?.weatherLocation.orEmpty()
-            var nowForecast by remember { mutableStateOf<com.calendaralarm.shared.model.NowForecast?>(null) }
-            LaunchedEffect(weatherLoc, settings?.weatherHeaderEnabled, refreshKey) {
-                nowForecast = if (settings?.weatherHeaderEnabled == true && weatherLoc.isNotBlank()) {
-                    runCatching { app.container.weather.nowForLocation(weatherLoc, hours = 9) }.getOrNull()
-                } else {
-                    null
-                }
-            }
-            nowForecast?.let { nf -> WeatherHeaderRow(nf) }
-
             val list = items
             val filtered = list?.let { l ->
                 if (searchQuery.isBlank()) l else l.filter {
@@ -365,7 +352,6 @@ fun AgendaScreen(
         NightModalSheet(onDismissRequest = { selected = null }) {
             EventDetailSheet(
                 item = item,
-                weatherEnabled = settings?.weatherEnabled ?: true,
                 onOverride = { touched ->
                     repository.requestEventOverride(item, touched)
                     selected = null
@@ -373,9 +359,6 @@ fun AgendaScreen(
                 onClearOverride = {
                     repository.requestEventOverrideRemoval(item)
                     selected = null
-                },
-                weatherLoader = { loc ->
-                    runCatching { app.container.weather.forecastForLocation(loc) }.getOrNull()
                 },
             )
         }
@@ -759,11 +742,9 @@ internal fun EventRow(
 @Composable
 internal fun EventDetailSheet(
     item: AlarmRepository.AgendaItem,
-    weatherEnabled: Boolean,
     /** 触った項目だけが入る。ほかは null */
     onOverride: (touched: EventOverride) -> Unit,
     onClearOverride: () -> Unit,
-    weatherLoader: suspend (String) -> List<DailyForecast>?,
 ) {
     val ev = item.event
     val context = LocalContext.current
@@ -774,17 +755,6 @@ internal fun EventDetailSheet(
     // チップを触った時だけ予定ごとの指定として渡す。
     // 触っていないのに一覧を書くと、共通リマインダーが焼き付く/消えるため
     var extras by remember { mutableStateOf(item.effectiveExtraOffsets) }
-    var forecast by remember { mutableStateOf<List<DailyForecast>?>(null) }
-    // 「HH:mm の予報」に出す取得時刻。日ごとの予報なので、予定の時刻ではなくいつ取った予報かを出す
-    var forecastAtMillis by remember { mutableStateOf(0L) }
-
-    LaunchedEffect(ev.location, weatherEnabled) {
-        if (weatherEnabled && ev.location.isNotBlank()) {
-            forecast = weatherLoader(ev.location)
-            forecastAtMillis = System.currentTimeMillis()
-        }
-    }
-
     Column(
         Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 26.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -834,14 +804,6 @@ internal fun EventDetailSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-
-        // 予定の日の天気を小さいカードで出す (#51 PR3: 84 の大きい気温はやめる)
-        forecast?.let { fc ->
-            val day = eventDate(ev)
-            fc.firstOrNull { it.date == day }?.let { f ->
-                EventWeatherCard(f, ev.location, forecastAtMillis)
-            }
         }
 
         // アクション3択: アラーム鳴動 / 通知のみ / 鳴らさない
@@ -917,96 +879,6 @@ private fun timeLabel(context: Context, millis: Long, allDay: Boolean): String =
 internal fun eventDate(ev: CalendarEvent): LocalDate {
     val inst = Instant.fromEpochMilliseconds(ev.startMillis)
     return if (ev.allDay) inst.toLocalDateTime(TimeZone.UTC).date else inst.toLocalDateTime(tz).date
-}
-
-/** 予定詳細の小さい天気カード: アイコン40 + 気温34 + 天気・降水 + 「地点・HH:mm の予報」 */
-@Composable
-internal fun EventWeatherCard(f: DailyForecast, location: String, forecastAtMillis: Long) {
-    Row(
-        Modifier.fillMaxWidth()
-            .testTag("event-weather-card")
-            .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(weatherEmoji(f.weatherCode), fontSize = 40.sp)
-        Text(
-            "${f.tempMax.toInt()}°",
-            fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
-            fontWeight = FontWeight.Light,
-            fontSize = 34.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Column(Modifier.weight(1f)) {
-            Text(
-                weatherDailySummary(f),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, letterSpacing = 0.sp),
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                stringResource(
-                    R.string.agenda_forecast_at,
-                    location,
-                    DateTimeText.format(LocalContext.current, DatePattern.TIME_PADDED, forecastAtMillis),
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-/** WMO コード → 絵文字。アイコン依存を増やさず視認性優先。 */
-private fun weatherEmoji(code: Int): String = when (code) {
-    0 -> "☀️"
-    1 -> "🌤️"
-    2 -> "⛅"
-    3 -> "☁️"
-    45, 48 -> "🌫️"
-    51, 53, 55, 56, 57 -> "🌦️"
-    61, 63, 65, 66, 67, 80, 81, 82 -> "🌧️"
-    71, 73, 75, 77, 85, 86 -> "❄️"
-    95, 96, 99 -> "⛈️"
-    else -> "—"
-}
-
-/** 現在気温 + 時間別予報チップの1行 (元アプリのヘッダー予報に相当)。 */
-@Composable
-private fun WeatherHeaderRow(f: com.calendaralarm.shared.model.NowForecast) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            "${weatherEmoji(f.current.weatherCode)} ${f.current.temperature.toInt()}°",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            weatherWord(f.current.weatherCode),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.width(16.dp))
-        val context = LocalContext.current
-        f.hourly.take(9).forEach { h ->
-            Text(
-                "${DateTimeText.format(context, DatePattern.HOUR, h.epochMillis)} ${weatherEmoji(h.weatherCode)} ${h.temperature.toInt()}°",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(end = 12.dp),
-            )
-        }
-    }
 }
 
 /**

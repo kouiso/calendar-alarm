@@ -49,37 +49,7 @@ final class RingingLocalizationTests: XCTestCase {
         XCTAssertEqual(String(format: try english("+%lld分"), 5), "+5 min")
     }
 
-    func testEveryWeatherKindHasJapaneseAndEnglish() throws {
-        let words: [(code: Int, kind: String, ja: String, en: String)] = [
-            (0, "CLEAR", "快晴", "Clear"),
-            (1, "MAINLY_CLEAR", "晴れ", "Mostly clear"),
-            (2, "PARTLY_CLOUDY", "一部曇り", "Partly cloudy"),
-            (3, "OVERCAST", "曇り", "Overcast"),
-            (45, "FOG", "霧", "Fog"),
-            (51, "DRIZZLE", "霧雨", "Drizzle"),
-            (56, "FREEZING_DRIZZLE", "着氷霧雨", "Freezing drizzle"),
-            (61, "RAIN", "雨", "Rain"),
-            (66, "FREEZING_RAIN", "着氷雨", "Freezing rain"),
-            (71, "SNOW", "雪", "Snow"),
-            (77, "SNOW_GRAINS", "雪粒", "Snow grains"),
-            (80, "RAIN_SHOWERS", "にわか雨", "Rain showers"),
-            (85, "SNOW_SHOWERS", "にわか雪", "Snow showers"),
-            (95, "THUNDERSTORM", "雷雨", "Thunderstorm"),
-            (96, "THUNDERSTORM_HAIL", "雹伴う雷雨", "Thunderstorm with hail"),
-            (1234, "UNKNOWN", "不明", "Unknown"),
-        ]
-        for word in words {
-            let key = "weather-\(word.kind)"
-            XCTAssertEqual(try japanese(key), word.ja, key)
-            XCTAssertEqual(try english(key), word.en, key)
-            XCTAssertEqual(SharedDomain.weatherDescription(word.code), word.en, key)
-        }
-    }
 
-    func testWeatherCardLabelsHaveEnglish() throws {
-        XCTAssertEqual(String(format: try english("降水%lld%%"), 40), "Precip. 40%")
-        XCTAssertEqual(String(format: try english("%@・%@ の予報"), "Tokyo", "3:05 PM"), "Tokyo · forecast at 3:05 PM")
-    }
 
     func testDefaultTitlesHaveEnglish() throws {
         XCTAssertEqual(try english("default-title-ALARM"), "Alarm")

@@ -12,18 +12,16 @@ The app handles the following information. All of it stays on your device.
 
 ## 2. Information sent off the device
 
-The app sends only the following four kinds of information off your device:
+The app sends only the following three kinds of information off your device:
 
-1. The place name you enter in settings and the location text of events. These are sent for geocoding, and the returned coordinates are used to fetch the weather forecast (destination: Open-Meteo)
-2. Only when you use Google sign-in on Android, the app queries the Google Calendar API for event types. The requested scope is read-only access to events
-3. There is a feature that sends the body of shared or printed emails to OpenRouter, but **it is not used in the distributed version** (it only works in builds that include an AI key, and the distributed build contains no key)
-4. On Android, when the app crashes or catches an internal error, a report (the error and where it happened, device model, OS and app versions) is sent to Google Firebase Crashlytics. Event contents, names, and email addresses are not sent. The iOS version sends no such reports
+1. Only when you use Google sign-in on Android, the app queries the Google Calendar API for event types. The requested scope is read-only access to events
+2. There is a feature that sends the body of shared or printed emails to OpenRouter, but **it is not used in the distributed version** (it only works in builds that include an AI key, and the distributed build contains no key)
+3. On Android, when the app crashes or catches an internal error, a report (the error and where it happened, device model, OS and app versions) is sent to Google Firebase Crashlytics. Event contents, names, and email addresses are not sent. The iOS version sends no such reports
 
 ## 3. Destinations and purposes
 
 | Destination | Purpose |
 |---|---|
-| Open-Meteo | Geocoding and weather forecasts (to show the weather on the ringing screen) |
 | Google (Google Calendar API) | Classifying event types (birthday, work location, out-of-office, etc.). Only when you link your account on Android |
 | Google (Firebase Crashlytics) | Finding and fixing bugs. Android only |
 
@@ -35,9 +33,9 @@ The app does not collect any of the following:
 
 - Advertising IDs
 - Usage analytics
-- Location sensor values (such as GPS; only place names you type in are used)
+- Location sensor values (such as GPS)
 
-No advertising or analytics SDKs are included (crash reports are sent on Android only, as described in item 4 of section 2). The app has no account system of its own.
+No advertising or analytics SDKs are included (crash reports are sent on Android only, as described in item 3 of section 2). The app has no account system of its own.
 
 ## 5. How Google user data is handled (Google sign-in on Android)
 

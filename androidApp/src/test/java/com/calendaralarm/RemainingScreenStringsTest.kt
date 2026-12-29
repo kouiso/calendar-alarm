@@ -4,13 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.SettingsRepository
-import com.calendaralarm.shared.model.DailyForecast
-import com.calendaralarm.shared.weather.WeatherApi
-import com.calendaralarm.shared.weather.WeatherKind
-import com.calendaralarm.ui.labelRes
 import com.calendaralarm.ui.theme.AppPalette
-import com.calendaralarm.ui.weatherDailySummary
-import com.calendaralarm.ui.weatherWord
 import com.calendaralarm.widget.NextAlarmWidgetReceiver
 import kotlinx.datetime.LocalDate
 import org.junit.Assert.assertEquals
@@ -20,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * #367: タブ・予定表示・テーマ名・既定タイマー・天気・カレンダー名・テスト鳴動の文言が ja/en で引ける。
+ * #367: タブ・予定表示・テーマ名・既定タイマー・カレンダー名・テスト鳴動の文言が ja/en で引ける。
  * ja は移す前の直書きと一字一句同じであること (見た目を変えない) を固定する。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -86,71 +80,6 @@ class RemainingScreenStringsTest {
         }
         assertEquals("Indigo", s(AppPalette.INDIGO.labelRes))
         assertEquals("Ink", s(AppPalette.MONO.labelRes))
-    }
-
-    @Test
-    @Config(qualifiers = "ja")
-    fun japaneseWeatherWordsMatchTheOldDescribe() {
-        val words = mapOf(
-            0 to "快晴",
-            1 to "晴れ",
-            2 to "一部曇り",
-            3 to "曇り",
-            45 to "霧",
-            51 to "霧雨",
-            56 to "着氷霧雨",
-            61 to "雨",
-            66 to "着氷雨",
-            71 to "雪",
-            77 to "雪粒",
-            80 to "にわか雨",
-            85 to "にわか雪",
-            95 to "雷雨",
-            96 to "雹伴う雷雨",
-            1234 to "不明",
-        )
-        words.forEach { (code, word) -> assertEquals("code $code", word, s(WeatherApi.kindOf(code).labelRes())) }
-    }
-
-    @Test
-    @Config(qualifiers = "en")
-    fun englishWeatherWordsExistForEveryKind() {
-        val words = WeatherKind.entries.map { s(it.labelRes()) }
-        assertEquals("同じ英語が2種類に付いている", words.size, words.toSet().size)
-        assertEquals("Clear", s(WeatherApi.kindOf(0).labelRes()))
-        assertEquals("Thunderstorm with hail", s(WeatherApi.kindOf(99).labelRes()))
-        assertEquals("Unknown", s(WeatherApi.kindOf(1234).labelRes()))
-        words.forEach { assertEquals("日本語が残っている: $it", false, it.any { c -> c.code > 0x2FFF }) }
-    }
-
-    private fun weatherSummaries() = listOf(40, null).map {
-        weatherDailySummary(context.resources, DailyForecast(LocalDate(2026, 11, 16), 61, 20.4, 12.0, it))
-    }
-
-    @Test
-    @Config(qualifiers = "ja")
-    fun japaneseWeatherSummaryKeepsTheOldText() {
-        assertEquals(listOf("雨 20°/12° 降水40%", "雨 20°/12°"), weatherSummaries())
-    }
-
-    @Test
-    @Config(qualifiers = "en")
-    fun englishWeatherSummaryHasNoJapanese() {
-        assertEquals(listOf("Rain 20°/12° Precip. 40%", "Rain 20°/12°"), weatherSummaries())
-    }
-
-    private fun weatherWords() = listOf(0, 99, 1234).map { weatherWord(context.resources, it) }
-
-    @Test
-    @Config(qualifiers = "ja")
-    fun weatherWordFollowsTheLanguage_ja() {
-        assertEquals(listOf("快晴", "雹伴う雷雨", "不明"), weatherWords())
-    }
-
-    @Test
-    @Config(qualifiers = "en")
-    fun weatherWordFollowsTheLanguage_en() {
-        assertEquals(listOf("Clear", "Thunderstorm with hail", "Unknown"), weatherWords())
     }
 
     /** ホーム画面でウィジェットを選ぶ時に出る名前 */

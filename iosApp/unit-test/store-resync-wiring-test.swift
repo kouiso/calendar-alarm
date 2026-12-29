@@ -99,7 +99,6 @@ final class StoreResyncWiringTests: XCTestCase {
         store.onScheduleSettingsChanged = { reasons.append($0) }
 
         store.setThemeId("ocean")
-        store.setWeatherEnabled(false)
         store.setShowWeekNumbers(true)
         store.toggleSnoozePreset(45)
         store.setAlarmSound(file: "wiring-test.caf", label: "wiring-test")
@@ -208,7 +207,6 @@ final class StoreResyncWiringTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: storeURL), before, "読んだだけで保存データを書き直した")
 
         store.setShowWeekNumbers(true)
-        store.setWeatherEnabled(false)
         let state = try XCTUnwrap(store.savedState())
         XCTAssertEqual(state.audit.filter { $0.type == "STORE_UNREAD" }.count, 1)
     }
@@ -288,9 +286,6 @@ final class StoreResyncWiringTests: XCTestCase {
     /// 根元の画面は、読めない間は案内だけを出し、ロックが外れた知らせで普通の画面に替わる
     func testRootShowsOnlyTheNoticeUntilTheFileCanBeRead() async throws {
         let saved = Store(fileURL: storeURL)
-        // NOTE: 普通の画面が天気を取りに行かないようにする
-        saved.setWeatherEnabled(false)
-        saved.setWeatherHeaderEnabled(false)
         saved.flush()
         let file = LockedFile()
         let fake = ResyncWiringFakeScheduler()

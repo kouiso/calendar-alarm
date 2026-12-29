@@ -257,7 +257,7 @@ final class ScreenShotTests: XCTestCase {
                     width: 360, height: 1600)
                 try await shoot(
                     "event-detail-\(language)-\(suffix)",
-                    EventDetailSheet(display: display, weather: nil, weatherAt: nil).environment(\.locale, locale).dynamicTypeSize(type),
+                    EventDetailSheet(display: display).environment(\.locale, locale).dynamicTypeSize(type),
                     width: 360)
             }
         }
@@ -372,25 +372,11 @@ final class ScreenShotTests: XCTestCase {
         _ = engine.store.upsertAlarm(StandaloneAlarmDTO(hour: 6, minute: 30, label: "起きる", repeatMode: "ONCE"))
         engine.store.addExtraReminderOffset(1530)
         let shown = events.map { DisplayEvent(event: $0, calendarName: "仕事", calendarColor: 0, muted: false, effectiveMinutes: 0) }
-        var trip = events[1]
-        trip.location = "東京都渋谷区神南1丁目"
-        let outing = DisplayEvent(event: trip, calendarName: "仕事", calendarColor: 0, muted: false, effectiveMinutes: 0)
-        let day = DateFormatter()
-        day.locale = Locale(identifier: "en_US_POSIX")
-        day.dateFormat = "yyyy-MM-dd"
-        func forecast(_ code: Int) -> [WeatherService.Forecast] {
-            [.init(date: day.string(from: noon), weatherCode: code, tempMax: 22, tempMin: 15, precipitationProbability: 70)]
-        }
         for (suffix, type) in [("normal", DynamicTypeSize.large), ("large-text", .accessibility2)] {
             try await shoot("date-agenda-\(suffix)", AgendaView().dynamicTypeSize(type), width: 360)
             try await shoot("date-alarms-\(suffix)", AlarmsView().dynamicTypeSize(type), width: 360)
             try await shoot(
-                "date-detail-\(suffix)", EventDetailSheet(display: shown[1], weather: nil, weatherAt: nil).dynamicTypeSize(type), width: 360)
-            for (word, code) in [("short", 61), ("long", 96)] {
-                try await shoot(
-                    "detail-weather-\(word)-\(suffix)",
-                    EventDetailSheet(display: outing, weather: forecast(code), weatherAt: noon).dynamicTypeSize(type), width: 360)
-            }
+                "date-detail-\(suffix)", EventDetailSheet(display: shown[1]).dynamicTypeSize(type), width: 360)
             try await shoot("date-timeline-\(suffix)", ScrollViewReader { proxy in
                 ScrollView {
                     DayTimelineViewIOS(date: noon, events: shown, calendarColor: { _ in .blue }, onSelect: { _ in }, pageScroll: proxy)
@@ -426,7 +412,6 @@ final class ScreenShotTests: XCTestCase {
             ("refused-permission", "予約できなかったアラームがあります。許可を確かめてください。"), ("no-permission", "カレンダーの許可が無いので、予定を取り込めません。"),
             ("slow", "取り込みに時間がかかっています。終わったら知らせます。"),
             ("test-ring-refused", TestRingButton.refusedMessage), ("test-ring-failed", TestRingButton.failedMessage),
-            ("weather-cleared", "地点を消しました。この地点の天気は出しません。"),
         ]
         for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
             try await shoot("agenda-sync-idle-\(suffix)", AgendaView(), width: 320, style: style)
@@ -696,7 +681,7 @@ final class ScreenShotTests: XCTestCase {
                         .background(NightTheme.nightBg)
                 }.dynamicTypeSize(type), width: 360, height: 1200, style: style)
             }
-            try await shoot("board-detail-\(suffix)", EventDetailSheet(display: detail, weather: nil, weatherAt: nil)
+            try await shoot("board-detail-\(suffix)", EventDetailSheet(display: detail)
                 .background(NightTheme.nightSurface), width: 360, height: 600, style: style)
         }
     }

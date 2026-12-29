@@ -10,7 +10,6 @@ Kotlin Multiplatform 製。Android は Jetpack Compose (Material3)、iOS は Swi
 - 予定ごとの鳴動 ON/OFF・鳴らすタイミング上書き・複数リマインダー (最大5件)
 - 単発・曜日繰り返しアラーム + 例外日スキップ
 - スヌーズ / タイマー / ストップウォッチ
-- イベント場所の天気予報
 - ホームウィジェット (次のアラーム)
 - 鳴動監査ログ (鳴った/止めた/スヌーズ/鳴らせなかった を記録)
 
@@ -38,6 +37,6 @@ open CalendarAlarm.xcodeproj   # Xcode から実行。SharedKit.framework はビ
 
 ## モジュール構成
 
-- `shared/` — KMP 共有モジュール (鳴動スケジュール展開・ドメインロジック・天気クライアント・Swift向け JSON ブリッジ)
+- `shared/` — KMP 共有モジュール (鳴動スケジュール展開・ドメインロジック・Swift向け JSON ブリッジ)
 - `androidApp/` — Android アプリ (鳴動エンジン・カレンダー同期・Compose UI・ウィジェット)
 - `iosApp/` — iOS アプリ (SwiftUI・AlarmKit 鳴動エンジン・EventKit 同期・WidgetKit ウィジェット)

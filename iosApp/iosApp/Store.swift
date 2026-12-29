@@ -13,7 +13,6 @@ final class Store: ObservableObject {
         var defaultSnoozeMinutes: Int = 10
         /// 鳴動画面の「スヌーズ時間を選ぶ」に出す分数。Android の snoozePresets と同じ既定値
         var snoozePresets: [Int] = SnoozePresets.defaults
-        var weatherEnabled: Bool = true
         var defaultStartAction: String = EventAction.alarm.rawValue
         var defaultReminderAction: String = EventAction.alarm.rawValue
         /// 消したタイトルコードの設定 (#203) に登録されていた言葉。知らせを閉じるまで残し、鳴らし方の判定には使わない
@@ -38,10 +37,6 @@ final class Store: ObservableObject {
         var themeId: String = "default"
         /// カスタム背景画像を設定済みか (実体は Application Support/background.jpg 固定)
         var hasCustomBackground: Bool = false
-        /// 天気の地点 (空=天気UI非表示)
-        var weatherLocation: String = ""
-        var weatherHeaderEnabled: Bool = true
-        var weatherOnAlarmScreen: Bool = true
         /// 既定のアラーム音 (Library/Sounds のファイル名)。nil = iPhone の既定音 (#101)
         var alarmSoundFile: String? = nil
         /// 取り込んだ時の元のファイル名 (画面表示用)
@@ -289,7 +284,6 @@ final class Store: ObservableObject {
         scheduleSettingsChanged("default")
     }
     func toggleSnoozePreset(_ m: Int) { mutate { $0.snoozePresets = SnoozePresets.toggled($0.snoozePresets, m) } }
-    func setWeatherEnabled(_ v: Bool) { mutate { $0.weatherEnabled = v } }
     /// 既定のアラーム音を変える。前の音のファイルは、どの予約の記録も指さなくなってから Engine が消す
     /// (鳴る直前・鳴動中・スヌーズ中の予約は前の音のまま鳴るため)
     func setAlarmSound(file: String?, label: String?) {
@@ -369,9 +363,6 @@ final class Store: ObservableObject {
     func putStopConfirm(_ root: String, _ v: StopConfirmDTO) { mutate { $0.stopConfirms[root] = v } }
     func removeStopConfirm(_ root: String) { mutate { $0.stopConfirms.removeValue(forKey: root) } }
     func setThemeId(_ v: String) { mutate { $0.themeId = v } }
-    func setWeatherLocation(_ v: String) { mutate { $0.weatherLocation = v.trimmingCharacters(in: .whitespacesAndNewlines) } }
-    func setWeatherHeaderEnabled(_ v: Bool) { mutate { $0.weatherHeaderEnabled = v } }
-    func setWeatherOnAlarmScreen(_ v: Bool) { mutate { $0.weatherOnAlarmScreen = v } }
     func addTimerPreset(_ p: TimerPresetDTO) { mutate { $0.timerPresets.append(p) } }
     func removeTimerPreset(_ p: TimerPresetDTO) { mutate { $0.timerPresets.removeAll { $0 == p } } }
 
@@ -724,7 +715,6 @@ extension Store.Persisted {
         defaultMinutesBefore = try c.decodeIfPresent(Int.self, forKey: .defaultMinutesBefore) ?? 0
         defaultSnoozeMinutes = try c.decodeIfPresent(Int.self, forKey: .defaultSnoozeMinutes) ?? 10
         snoozePresets = try c.decodeIfPresent([Int].self, forKey: .snoozePresets) ?? SnoozePresets.defaults
-        weatherEnabled = try c.decodeIfPresent(Bool.self, forKey: .weatherEnabled) ?? true
         defaultStartAction = try c.decodeIfPresent(String.self, forKey: .defaultStartAction) ?? EventAction.alarm.rawValue
         defaultReminderAction = try c.decodeIfPresent(String.self, forKey: .defaultReminderAction) ?? EventAction.alarm.rawValue
         // WHY: 知らせのためだけの欄なので、形が違って読めなくても、ほかの設定とアラームは残す
@@ -743,9 +733,6 @@ extension Store.Persisted {
         stopConfirms = try c.decodeIfPresent([String: StopConfirmDTO].self, forKey: .stopConfirms) ?? [:]
         themeId = try c.decodeIfPresent(String.self, forKey: .themeId) ?? "default"
         hasCustomBackground = try c.decodeIfPresent(Bool.self, forKey: .hasCustomBackground) ?? false
-        weatherLocation = try c.decodeIfPresent(String.self, forKey: .weatherLocation) ?? ""
-        weatherHeaderEnabled = try c.decodeIfPresent(Bool.self, forKey: .weatherHeaderEnabled) ?? true
-        weatherOnAlarmScreen = try c.decodeIfPresent(Bool.self, forKey: .weatherOnAlarmScreen) ?? true
         alarmSoundFile = try c.decodeIfPresent(String.self, forKey: .alarmSoundFile)
         alarmSoundLabel = try c.decodeIfPresent(String.self, forKey: .alarmSoundLabel)
         showWeekNumbers = try c.decodeIfPresent(Bool.self, forKey: .showWeekNumbers) ?? false
