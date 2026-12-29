@@ -1341,7 +1341,8 @@ close_ringing() {
 string_shots() {
   local lang=$1 tab=$2 egg=$3 tea=$4 name=strings367-emu ring=() started
   launch
-  [ "$lang" = en ] && hour=(--expect 're:\d{1,2} [AP]M .*' --forbid 're:\d+時 .*') || hour=()
+  # 英語のヘッダーは英語の文言が出る事を見る (時刻の書式は datetime 系の相で撮る)
+  [ "$lang" = en ] && hour=(--expect "Next alarm" --forbid 're:\d+時 .*') || hour=()
   shot "$name-$lang-header" 40 --expect 定例 ${hour[@]+"${hour[@]}"}
   launch
   tap "$tab"
