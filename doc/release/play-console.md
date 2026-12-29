@@ -50,12 +50,13 @@ README の「機能」を利用者の言葉で1項目1行にした案。AI の�
 
 | 質問 | 案 | 根拠 |
 |---|---|---|
-| 端末の外へ送るデータ | 無し（Google 連携を使った時だけ、予定の種類の問い合わせに Google Calendar API へ出る） | `data/calendar/GoogleCalendarTypes.kt`。アプリの側から送る予定の文章や場所は無い |
+| 端末の外へ送るデータ | クラッシュの記録（エラーの内容と発生箇所・端末の機種・OS とアプリの版。Android 版だけ）。Google 連携を使った時は、予定の種類の問い合わせが Google Calendar API へ出る | `CrashReporter.kt`・`data/calendar/GoogleCalendarTypes.kt`。アプリの側から送る予定の文章や場所は無い |
 | 開発者のサーバーへの保存 | 無い | 自前のサーバーが無い。通信先は Google Calendar API・Firebase Crashlytics・（鍵のあるビルドだけ）OpenRouter |
 | 第三者への共有 | 無い | 同上 |
 | 通信の暗号化 | している | 通信先は全部 `https://` |
 | データの削除の依頼 | 対象なし | アプリ独自のアカウントが無い |
-| 広告 ID・解析・クラッシュの SDK | 無い | `androidApp/build.gradle.kts` の依存 |
+| 広告 ID・解析の SDK | 無い | `androidApp/build.gradle.kts` の依存 |
+| クラッシュの SDK | Firebase Crashlytics（Android 版だけ） | 同上。鍵のあるビルドでだけ動き、予定の内容や名前は送らない（`docs/privacy/index.md` と同じ説明） |
 
 Google 連携（任意）で読む項目と扱いは `doc/release/google-oauth-verification.md` の2節の文を使う。
 
