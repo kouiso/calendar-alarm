@@ -1217,8 +1217,9 @@ Branch based on Phase 3e gate ②.
 Execution order within Phase 4a:
 
 1. **First**: 旧 pending の取り込みと削除（Phase 3c の手順。pending が無ければ飛ばす）。
-2. **Then**: pre-post SHA drift check (Step 0 below)
-3. **Then**: build every comment in catalog order (MUST → SHOULD → SUGGEST → Q → IMO → NITS), then post them all as one review, plus reply-reserved entries to bot threads.
+2. **Then**: build every comment in catalog order (MUST → SHOULD → SUGGEST → Q → IMO → NITS).
+3. **Then**: pre-post SHA drift check (Step 0 below)
+4. **Then**: post them all as one review, plus reply-reserved entries to bot threads.
 
 全部の指摘の文を先に作り（4a-build）、作り終えてから1つの review にまとめて1回で投稿する（4a-post）。
 
@@ -1324,6 +1325,8 @@ For every suggestion block:
 5. Variable rename: expand the range to cover every reference in the same contiguous code
 6. Non-contiguous deletions: describe them in prose — never stretch one suggestion across the gap
 ```
+
+`LEFT` の指摘は、差分の `-` の行か base のファイルで読む。head に無い行は置き換えられないので suggestion は付けず、その理由を1句書く。
 
 **Prohibited**: setting `startLine` / `line` from Phase 2 summaries without re-reading.
 
@@ -1489,7 +1492,8 @@ suggestionいれるのと、インラインコメントにできないやつは�
 gh pr view <PR_NUMBER> --repo <OWNER/REPO> --json headRefOid
 ```
 
-Compare against the `headRefOid` captured in Phase 1. If different: the PR head moved while we were
+Compare against the last head whose diff you read in full (the first time, the `headRefOid` captured in
+Phase 1). If different: the PR head moved while we were
 building comments, so re-fetch the diff, redo the review from Phase 2 and 2d against it, and report in one
 line — `head が <old>→<new> に動いたので作り直した`. Stop and report only when the new diff no longer
 contains the file the finding points at.
