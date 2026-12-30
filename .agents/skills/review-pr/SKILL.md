@@ -456,7 +456,7 @@ Then execute the remaining steps of the pre-read (Steps 1-6 below):
    ```
 4. 旧運用で残った自分の pending review（あれば）。今の運用は pending を作らんが、過去の下書きが残っとると新しい review の投稿が失敗する（1人1PRに pending は1つまで）。中身を読んで Phase 3c で突き合わせる:
    ```bash
-   gh api graphql -f query='{ repository(...) { pullRequest(...) { reviews(states:PENDING, last:5) { nodes { id author { login } comments(first:50) { nodes { id path line startLine body } } } } } }'
+   gh api graphql -f query='{ repository(...) { pullRequest(...) { reviews(states:PENDING, last:5) { nodes { id body author { login } comments(first:50) { nodes { id path line startLine body } } } } } }'
    ```
 5. CodeRabbit and other bot reviews
 6. Linked Issue body + comments, parent epic body + comments
