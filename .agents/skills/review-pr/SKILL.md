@@ -975,7 +975,7 @@ Procedure:
    `AGREE`, or R3 ends. Until the loop terminates, Phase 3e MUST NOT take the Approve branch (4b)
    AND MUST NOT post the finding set while a debate round is unfinished. Posting after R1 while any
    verdict is `REFUTED` posts a half-finished debate — run R2 first. If W ≥ 1 after R3, list each as
-   `レビュアー異議あり: <finding-id> <1行>` in the Phase 3d summary and in the review text（位置は Step build-v の1）;
+   `レビュアー異議あり: <finding-id> <1行>` in the Phase 3d summary. In the review text（位置は Step build-v の1）, write `レビュアー異議あり: <path>:<line> <1行>`（投稿する文には内部の番号を書かない。行が無い指摘は、番号の代わりに対象のファイルか項目の名前を書く）;
    post every finding, contested ones included, and do not Approve. 異議が残った指摘も落とさない。行に付けられる物は
    インラインで、無い物は本文に投稿し、文の最後に「別のレビュアーの異議: <1行>」を書く。重さと件数は、
    ほかの指摘と同じに数える（異議のある MUST も Phase 3e の MUST に入れる）。
@@ -1025,6 +1025,7 @@ For each candidate finding, run two checks:
 **Check 1 — Catalog match** (parent overrides subagent severity if disagreement):
 
 PR そのものへの指摘（本文・タイトル・テンプレ・証跡・issue の紐づけ・milestone・Status・labels・担当者など）は、この表に当てる前に重さを決める。MUST の条件に当たれば MUST、当たらなければ SHOULD。`[SUGGEST]`・`[Q]`・`[IMO]`・`[NITS]` にはしない。コードが無くても落とさない。1つでも残れば Approve しない。
+見るのは、そのリポジトリで使っている項目だけ（使っていない milestone などは不備にしない）。依存更新の bot の PR は、テンプレ・紐づけ・担当者を見ない。
 
 | Try in order | Catalog source |
 | --- | --- |
@@ -1270,7 +1271,7 @@ Origin: 2026-11-21 kouiso「指摘コメントはインラインコメントの�
 
 Exception: a single PR-level comment is allowed when kouiso explicitly asks for one this round.
 
-Detection: 今回新しく出す指摘のうち、差分の行に付けられる物が `comments[]` に無い、または `body` にも書いてある = VIOLATION（前の回のインラインのスレッドが残っている指摘と、既存スレッドへの返信に回した指摘は除く。2e で行に付け直す指摘は除かない）。
+Detection: 今回新しく出す指摘のうち、差分の行に付けられる物が `comments[]` に無い、または `body` にも書いてある = VIOLATION（前の回のインラインのスレッドが残っている指摘と、既存スレッドへの返信に回した指摘は除く。2e で行に付け直す指摘は除かない。2d step 9 の異議の1行は除く）。
 Detection: この PR の欠陥で付ける行が無い指摘が `body` に無い = VIOLATION（前の review の本文にもう書いてある指摘は、ほかの人や bot が書いた分も除く。そのうちまだ直っていない MUST・SHOULD は、2e のとおり題と URL の1行を書く。SUGGEST 以下は書かない）。
 Detection: a finding about release order, ship sequence, or spec choice appears in posted text
   (inline or review body) without kouiso asking for it this round = VIOLATION.
@@ -1462,11 +1463,11 @@ Detection: a report/summary mentions a PR by number without its title on first m
 build-v は、返事に書くレビュー本文のコードブロックの組み立て方。返事に書くのはこのコードブロック1つと、その外の「投稿しなかった指摘」だけで、ファイルや別ページは作らん。1つのレビューを複数の返事に割らん。
 投稿と返事の関係は次の通り（二重に出さんための取り決め）。
 
-- 投稿するのは review 1件。`body` は下の1（結論の行から `owner/repo#N` の行まで。推奨するマージ順は返事にだけ書く）と、件数（インライン N件・本文 N件）と、付ける行が無い指摘（Step build-h）と、ほかの節や決まり（Devin の PR の `@devin` など）で本文に書くと決めた行。ほかの指摘の文面は `comments[]` に入れる。インラインにした指摘は、題も `body` に写さない。Approve の時の `body` は Phase 4b の手順2に従う。
+- 投稿するのは review 1件。`body` は下の1（結論の行から `owner/repo#N` の行まで。推奨するマージ順は返事にだけ書く）と、件数（インライン N件・本文 N件）と、付ける行が無い指摘（Step build-h）と、ほかの節や決まり（Devin の PR の `@devin` など）で本文に書くと決めた行。ほかの指摘の文面は `comments[]` に入れる。インラインにした指摘は、題も `body` に写さない（2d step 9 の異議の1行は除く）。Approve の時の `body` は Phase 4b の手順2に従う。
 - 返事のコードブロックは、1の結論1行と、2の指摘ごとの内容と、3のマージ可否をまとめた物。指摘の文面は、投稿した物と同じ文を2の `投稿する文面` に入れる。
 - 返事で指摘の文面をもう一度並べ直さん（4a-post の Step 3 は件数と URL だけ）。
 
-1. 結論1行（Approve するか、コメントを投稿するか）。続けて `owner/repo#N` + PR タイトル + 照合した head SHA。複数 PR の時は PBI ごとに並べ、推奨するマージ順を1行で書く。本文の先頭の並びは、`@devin`（Devin の PR だけ）→ 結論の行 → `レビュアー異議あり:`（1件1行。ある時だけ）→ `owner/repo#N` の行。Phase 3e で Approve の枝に入った時は、Phase 4b の手順2と手順3の並びに従う。
+1. 結論1行（Approve するか、コメントを投稿するか）。続けて `owner/repo#N` + PR タイトル + 照合した head SHA。複数 PR の時は PBI ごとに並べ、推奨するマージ順を1行で書く。本文の先頭の並びは、`@devin`（Devin の PR だけ）→ 結論の行 → `レビュアー異議あり: <path>:<line> <1行>`（1件1行。ある時だけ）→ `owner/repo#N` の行。Phase 3e で Approve の枝に入った時は、Phase 4b の手順2と手順3の並びに従う。
 2. 指摘ごとに、丸番号 + 題、`どうなる`、`どうする`、確信度（コードを読んで言える NN% / 実機込み NN%）、`投稿する文面`。専門語は初めて出た所に括弧で訳す。丸番号は改版でも詰め直さない。
 3. PR ごとのマージ可否: `はい` / `いいえ`（何が残るか）/ `はい（ただし<PR>のマージが先）`。赤い `reviewDecision`・失敗チェック・古い Approve だけを理由に `いいえ` と書かない（Phase 4c の3手で確かめる）。
 
@@ -1538,7 +1539,10 @@ state at the current head. `isResolved` is a button someone did or did not press
 「修正しました」 is a claim. Neither is evidence. Reporting a thread as blocking because its flag is
 open is the same failure as reporting a PR as done because CI is green.
 
-For every unresolved thread, produce one row:
+表の対象は、未解決のスレッドと、提出済みの review の本文だけにある、まだ直っていない指摘（行が無くスレッドにならない物。`PENDING` は除く）。
+本文だけの指摘は `thread` の欄に review の URL と題を書き、同じように head の現物で確かめる。
+
+For every unresolved thread and every such body-only finding, produce one row:
 
 | thread | 作者の返信 | head の現物 | 判定 |
 |---|---|---|---|
