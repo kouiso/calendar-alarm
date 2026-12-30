@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Collections
@@ -33,9 +34,11 @@ class NotificationAlarmService : NotificationListenerService() {
     )
     private var collector: kotlinx.coroutines.Job? = null
 
-    /** 設定の最新スナップショット。通知は高頻度なので毎回 DataStore は読まない。 */
-    @Volatile private var enabled = false
-    @Volatile private var rules: List<NotificationRuleSpec> = emptyList()
+    /** 通知の判定に使う設定だけの写し。 */
+    private data class RuleSnapshot(val enabled: Boolean, val rules: List<NotificationRuleSpec>)
+
+    /** 設定の最新スナップショット。通知は高頻度なので毎回 DataStore は読まない。null はまだ一度も読めていない */
+    @Volatile private var snapshot: RuleSnapshot? = null
 
     override fun onListenerConnected() {
         val settings = (application as CalendarAlarmApp).container.settings
@@ -43,8 +46,7 @@ class NotificationAlarmService : NotificationListenerService() {
         collector?.cancel()
         collector = scope.launch {
             settings.flow.retryAfterRecording("NotificationAlarmService.settings").collect { p ->
-                enabled = p.notificationAlarmEnabled
-                rules = p.notificationRules
+                snapshot = RuleSnapshot(p.notificationAlarmEnabled, p.notificationRules)
             }
         }
     }
@@ -55,7 +57,18 @@ class NotificationAlarmService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (!enabled || rules.isEmpty()) return
+        snapshot?.let { return handlePosted(sbn, it) }
+        // プロセスが起きた直後は設定を読み終えていない。ここで捨てると通知が黙って鳴らないので、読んでから判定する (#384)
+        scope.launch {
+            val p = (application as CalendarAlarmApp).container.settings.flow
+                .retryAfterRecording("NotificationAlarmService.firstSettings")
+                .first()
+            handlePosted(sbn, snapshot ?: RuleSnapshot(p.notificationAlarmEnabled, p.notificationRules))
+        }
+    }
+
+    private fun handlePosted(sbn: StatusBarNotification, settings: RuleSnapshot) {
+        if (!settings.enabled || settings.rules.isEmpty()) return
         // 自分の通知は絶対拾わない (鳴動通知→再鳴動の無限ループ防止)
         if (sbn.packageName == packageName) return
         // ongoing (進行中表示) とグループサマリーは二重発火の温床なので拾わない
@@ -66,7 +79,7 @@ class NotificationAlarmService : NotificationListenerService() {
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         val body = "$title $text".ifBlank { return }
 
-        val matched = rules.firstOrNull { it.matches(sbn.packageName, body) } ?: return
+        val matched = settings.rules.firstOrNull { it.matches(sbn.packageName, body) } ?: return
         // 同一通知の更新再投稿で連発しないよう、通知キーごとに60秒のクールダウン
         // (マッチ後に適用: 未マッチ通知がクールダウンを消費しないように)。
         // 題か本文が変わった通知は間隔の中でも通す (#384)。内容は等しいかだけを比べ、意味は見ない
