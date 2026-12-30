@@ -1,6 +1,16 @@
-# なぜ: Renovate は GITHUB_TOKEN では workflow のファイルを直せないので、Actions の部品だけ Dependabot に残す。
+# なぜ: Renovate に任せられない2つだけ Dependabot に残す。
+#       Actions の部品は、Renovate の GITHUB_TOKEN では workflow のファイルを直せない。
+#       Gradle wrapper は、Renovate の既定では gradlew を動かさず、jar と起動スクリプトが古いまま残る。
 version: 2
 updates:
+  - package-ecosystem: gradle
+    directory: "/"
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: "gradle-wrapper"
+    commit-message:
+      prefix: "build(deps)"
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
