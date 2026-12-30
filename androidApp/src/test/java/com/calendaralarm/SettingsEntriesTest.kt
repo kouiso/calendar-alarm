@@ -1,5 +1,6 @@
 package com.calendaralarm
 
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +38,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -110,6 +112,14 @@ class SettingsEntriesTest {
         }
         assertEquals(SettingsSection.entries.toList(), opened)
         assertEquals(1, trouble)
+    }
+
+    @Test
+    fun `プライバシーポリシーを押すと公開のページをブラウザで開く`() = showTop {
+        compose.onNode(hasClickAction() and hasText("プライバシーポリシー")).performClick()
+        val opened = shadowOf(ApplicationProvider.getApplicationContext<CalendarAlarmApp>()).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW, opened?.action)
+        assertEquals("https://calendar-alarm.ritmo.co.jp/privacy/", opened?.dataString)
     }
 
     private fun assertSummaries(accountCount: Int, vararg values: String) = show(

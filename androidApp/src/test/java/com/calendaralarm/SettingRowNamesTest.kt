@@ -69,6 +69,7 @@ class SettingRowNamesTest {
             SettingsSection.RING_TARGETS to "どの返事の招待を鳴らすか",
             SettingsSection.SNOOZE to "鳴動画面で選べるスヌーズ",
             null to "鳴動ログ",
+            null to "プライバシーポリシー",
         ).forEach { (section, name) -> assertName(section, name) }
 
     @Test
@@ -79,6 +80,7 @@ class SettingRowNamesTest {
             SettingsSection.RING_TARGETS to "Which invitations ring, by your reply",
             SettingsSection.SNOOZE to "Snooze choices on the ringing screen",
             null to "Alarm log",
+            null to "Privacy policy",
         ).forEach { (section, name) -> assertName(section, name) }
 
     @Test

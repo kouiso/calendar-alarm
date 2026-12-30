@@ -533,6 +533,8 @@
     <string name="settings_invite_filter_title">どの返事の招待を鳴らすか</string>
     <string name="settings_minutes_before_title">何分前に鳴らすか</string>
     <string name="settings_ring_log_title">鳴動ログ</string>
+    <string name="settings_privacy_policy">プライバシーポリシー</string>
+    <string name="settings_privacy_policy_url" translatable="false">https://calendar-alarm.ritmo.co.jp/privacy/</string>
     <!-- 予定ごとの鳴る時刻と出どころ (#482) -->
     <string name="agenda_ring_times">鳴る: %1$s</string>
     <string name="agenda_ring_source_app">アプリの設定</string>

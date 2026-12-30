@@ -50,7 +50,7 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: com.calendaralarm.ios.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.app.calendar-alarm.tests
         TARGETED_DEVICE_FAMILY: "1"
 
   iosApp:
@@ -75,7 +75,7 @@ targets:
       path: iosApp/Info.plist
       properties:
         CFBundleDisplayName: Calendar Alarm
-        CFBundleIdentifier: com.calendaralarm.ios
+        CFBundleIdentifier: com.app.calendar-alarm
         # 版は xcodebuild の変数を指す。値は settings.base と fastlane が渡す (#214 子 I1)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -126,7 +126,7 @@ targets:
         FRAMEWORK_SEARCH_PATHS: $(inherited) $(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
         LD_RUNPATH_SEARCH_PATHS: $(inherited) @executable_path/Frameworks
         OTHER_LDFLAGS: $(inherited) -framework SharedKit
-        PRODUCT_BUNDLE_IDENTIFIER: com.calendaralarm.ios
+        PRODUCT_BUNDLE_IDENTIFIER: com.app.calendar-alarm
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
 
@@ -146,14 +146,14 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: Calendar Alarm Widget
-        CFBundleIdentifier: com.calendaralarm.ios.widget
+        CFBundleIdentifier: com.app.calendar-alarm.widget
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.calendaralarm.ios.widget
+        PRODUCT_BUNDLE_IDENTIFIER: com.app.calendar-alarm.widget
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
 
@@ -173,7 +173,7 @@ targets:
     info:
       path: MailShareExt/Info.plist
       properties:
-        CFBundleIdentifier: com.calendaralarm.ios.shareext
+        CFBundleIdentifier: com.app.calendar-alarm.shareext
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # appex は CFBundleDisplayName が無いと installd に拒否され install 失敗する
@@ -192,6 +192,6 @@ targets:
           fi
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.calendaralarm.ios.shareext
+        PRODUCT_BUNDLE_IDENTIFIER: com.app.calendar-alarm.shareext
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO

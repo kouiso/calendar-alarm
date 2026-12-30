@@ -2,9 +2,9 @@
 # equus-anatomy と同じ方式: match で ad-hoc 証明書/profile を
 # ritmo-inc/apple-certificate から取得し、gym で手動署名 IPA を作る。
 
-APP_IDENTIFIER = "com.calendaralarm.ios"
-WIDGET_IDENTIFIER = "com.calendaralarm.ios.widget"
-SHAREEXT_IDENTIFIER = "com.calendaralarm.ios.shareext"
+APP_IDENTIFIER = "com.app.calendar-alarm"
+WIDGET_IDENTIFIER = "com.app.calendar-alarm.widget"
+SHAREEXT_IDENTIFIER = "com.app.calendar-alarm.shareext"
 TEAM_ID = "ZZ4FA7NLUY"
 MATCH_GIT_URL = "git@github.com:ritmo-inc/apple-certificate.git"
 MATCH_GIT_BRANCH = "master"
@@ -82,13 +82,36 @@ platform :ios do
     )
   end
 
-  desc "AppStore 署名の IPA を作り TestFlight へ上げる（手元の Mac 用。match は readonly 固定。upload:false で IPA 作成まで）"
+  desc "AppStore 用の証明書と profile を Apple と保管庫に作る（新しい Bundle ID の最初の1回だけ。App ID と App Group の登録が先に要る）"
+  lane :store_profile do
+    setup_ci
+
+    app_store_connect_api_key(
+      key_id: ENV["ASC_KEY_ID"],
+      issuer_id: ENV["ASC_ISSUER_ID"],
+      key_content: ENV["ASC_KEY_P8"],
+      is_key_content_base64: false,
+    )
+
+    match(
+      type: "appstore",
+      app_identifier: [APP_IDENTIFIER, WIDGET_IDENTIFIER, SHAREEXT_IDENTIFIER],
+      git_url: MATCH_GIT_URL,
+      git_branch: MATCH_GIT_BRANCH,
+      git_private_key: "/tmp/match_deploy_key",
+      team_id: TEAM_ID,
+      readonly: false,
+    )
+  end
+
+  desc "AppStore 署名の IPA を作り TestFlight へ上げる（match は readonly 固定。upload:false で IPA 作成まで）"
   lane :testflight_upload do |options|
     # 同じ番号は 2 回上げられないので、作る前に止める。
     UI.user_error!("build_number を渡してください（例: build_number:2611131200）") if options[:build_number].to_s.strip.empty?
 
     # APP_STORE_CONNECT_API_KEY_PATH があればそれを使い、無い時だけ個別の環境変数から作る。
-    # setup_ci は GitHub 上の検査機械専用なので書かない。
+    # setup_ci は GitHub の機械の上でだけ動き、手元の Mac では何もしない。
+    setup_ci
     if ENV["APP_STORE_CONNECT_API_KEY_PATH"].to_s.empty?
       app_store_connect_api_key(
         key_id: ENV["ASC_KEY_ID"],

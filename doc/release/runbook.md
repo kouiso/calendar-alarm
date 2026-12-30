@@ -19,7 +19,7 @@
 
 ## 3. 出す手順（Android）
 
-1. 手元で `./gradlew :androidApp:bundleRelease`（署名の4つの環境変数と `-PversionCode`・`-PversionName` を渡す。子 D の入口）を回して AAB を作る
+1. 手元で `./gradlew :androidApp:bundleRelease`（署名の4つの環境変数と `-PversionCode`・`-PversionName` を渡す。子 D の入口）を回して AAB を作る。GitHub Actions の「Store build」（手動）でも作れる。アップロード鍵の secret が無い時は署名なしになる
 2. 成果物の AAB を持ち主が Play Console の内部テストへ上げる
 3. 内部テストの版を実機に入れて確かめる（#421 の release の版の行）
 4. 最初の公開だけ: 個人のアカウントで 2023-11-13 より後に作った物なら、クローズドテストを12人以上で14日間続ける。内部テストに入れた人は、先に内部テストを抜けてから参加してもらう（`play-console.md` の 10）。始める時期は 10 を見る（未決定）
@@ -31,8 +31,8 @@
 
 #214 の子 I3 の順どおり:
 
-1. 持ち主が App Store Connect にアプリ（`com.calendaralarm.ios`）を登録し、App Store 用の証明書と3つの profile を保管庫に作る
-2. Mac で `fastlane ios testflight_upload build_number:$(date -u +%y%m%d%H%M) upload:false` を流して IPA を作る
+1. 持ち主が App Store Connect にアプリ（`com.app.calendar-alarm`）を登録し、App Store 用の証明書と3つの profile を保管庫に作る
+2. Mac で `fastlane ios testflight_upload build_number:$(date -u +%y%m%d%H%M) upload:false` を流して IPA を作る。GitHub Actions の「Store build」の `ios-ipa` でも作れる。証明書と profile の最初の1回は `ios-profile`
 3. IPA の中身を確かめる
 4. TestFlight へ上げる
 5. TestFlight の版を実機で確かめる
