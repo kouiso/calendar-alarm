@@ -1,5 +1,7 @@
 package com.calendaralarm
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +19,8 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -74,14 +78,18 @@ class NightTabBarTest {
         NightTabItem("settings", R.string.tab_settings, Icons.Default.Settings),
     )
 
-    private fun setContent(content: @androidx.compose.runtime.Composable () -> Unit) {
+    private fun setContent(
+        dark: Boolean = true,
+        content: @androidx.compose.runtime.Composable () -> Unit,
+    ): ComponentActivity {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        activity.setContent { CalendarAlarmTheme(darkTheme = true) { content() } }
+        activity.setContent { CalendarAlarmTheme(darkTheme = dark) { content() } }
         compose.waitForIdle()
+        return activity
     }
 
-    private fun showBar(current: String = "alarms", onSelect: (String) -> Unit = {}) =
-        setContent { NightTabBar(tabItems, current, onSelect) }
+    private fun showBar(current: String = "alarms", dark: Boolean = true, onSelect: (String) -> Unit = {}) =
+        setContent(dark) { NightTabBar(tabItems, current, onSelect) }
 
     @Test
     fun 帯は高さ72で選択中の印の面は56x30() {
@@ -95,6 +103,32 @@ class NightTabBarTest {
         assertEquals("印の面の幅 (期待 56dp・実測 ${indicator.width.value}dp)", 56f, indicator.width.value, 0.01f)
         assertEquals("印の面の高さ (期待 30dp・実測 ${indicator.dpHeight.value}dp)", 30f, indicator.dpHeight.value, 0.01f)
     }
+
+    /** 選択中の印の面に実際に描かれた色が、板の --card に --acs を重ねた色と同じか (端数の丸めの1段だけ許す) */
+    private fun assertIndicatorColor(dark: Boolean, board: Long) {
+        val root = showBar(dark = dark).window.decorView
+        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bitmap))
+        val face = compose.onNodeWithTag(nightTabIndicatorTag("alarms"), useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        // mdpi なので 1dp = 1px。左の端から 8 は、角の丸みと中央の印 (22) のどちらにも掛からない
+        val drawn = bitmap.getPixel(face.left.value.toInt() + 8, ((face.top + face.bottom) / 2).value.toInt())
+        val expected = Color(board).toArgb()
+        for (shift in listOf(16, 8, 0)) {
+            assertEquals(
+                "印の面の色 (板 ${Integer.toHexString(expected)}・実測 ${Integer.toHexString(drawn)})",
+                ((expected shr shift) and 0xFF).toFloat(),
+                ((drawn shr shift) and 0xFF).toFloat(),
+                1f,
+            )
+        }
+    }
+
+    @Test
+    fun 選択中の印の面はダークではテーマ色の15パーセント() = assertIndicatorColor(dark = true, board = 0xFF352D29)
+
+    @Test
+    fun 選択中の印の面はライトではテーマ色の10パーセント() = assertIndicatorColor(dark = false, board = 0xFFF3EDE5)
 
     @Test
     fun 選択中は1つだけ() {
