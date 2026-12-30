@@ -1005,7 +1005,7 @@ posting immediately just repeats the drip that made round 2 necessary.
 
 State the split in the Phase 3d hand-off: `round: N / new-code M件 / round-1-miss K件`. When K ≥ 1,
 say in the first line that the previous round missed them. Do not present a drip as thoroughness.
-前の回に自分が投稿した指摘と、ほかの人や bot がもう書いた指摘は見落としではない。この2つのラベルを付けず、Phase 3b.5・3c・3e の扱いに従う（まだ直っていない MUST・SHOULD は 3e の件数に残す）。前の review の本文だけに書いてある指摘（自分の分も、ほかの人や bot の分も。自分の1回目のレビューでも行う）のうち、今の head でまだ当てはまり、差分の行に付けられるのに行のスレッドが無い物は、Phase 3a の2つの確認（好みの指摘は出さない・`no match` は drop）を通った物だけ、重さを問わずインラインで付け、今回新しく出す指摘に1回だけ数える。
+前の回に自分が投稿した指摘と、ほかの人や bot がもう書いた指摘は見落としではない。この2つのラベルを付けず、Phase 3b.5・3c・3e の扱いに従う（まだ直っていない MUST・SHOULD は 3e の件数に残す）。前の review の本文だけに書いてある指摘（自分の分も、ほかの人や bot の分も。自分の1回目のレビューでも行う）のうち、今の head でまだ当てはまり、差分の行に付けられるのに行のスレッドが無い物は、Phase 3a の2つの確認と、好みの指摘は出さない決まりを通った物だけ、重さを問わずインラインで付け、今回新しく出す指摘に1回だけ数える。
 round-1-miss も重さを問わず、今回の1つの review の `comments[]` にインラインで入れ、Phase 3e の件数にも数える。review の `body` に「見落とし N件」（round-1-miss の合計）と書く。
 この2つのラベルは差分の行への指摘だけに付ける。行が無い指摘（PR の本文・タイトル・紐づけ・証跡など）は今の状態への指摘なので、いつ気付いても投稿し、Phase 3e の件数にも本文の件数にも入れる。
 ただし、前の review の本文だけに書いてある、行が無い指摘は、書いたのが自分でもほかの人や bot でも、新しい指摘として書き直さない（3b.5 はファイルと行で照らすので、ここは中身が同じかで照らす。自分の1回目のレビューでも行う）。前の本文は `gh api --paginate repos/<O>/<R>/pulls/<N>/reviews` で読む。`state` が `PENDING` の review は未提出で PR の作者に見えていないので、前の review に数えない（その本文の指摘は、今も当てはまれば今回の新しい指摘として投稿する）。今の head でまだ当てはまると確かめた MUST・SHOULD は Phase 3e の件数に残し、今回の `body` に題と前の review の URL を1行で書く（今回新しく出す件数には入れない）。
@@ -1043,6 +1043,7 @@ A finding is **kept** only if all three hold:
 
 - (A) Contributes to PR improvement (not a no-op observation)
 - (B) Factually correct — re-read the actual diff line `git show origin/<branch>:<path>` and verify symbols / line numbers match
+  （削除行は head のファイルに無いので、差分の `-` の行か base のファイルで確かめる）
   （行が無い指摘は、PR 本文や証跡のその箇所を読み直して確かめる）
 - (C) Not duplicate (deferred to Phase 3b.5)
 - (D) **Reachable** — the surface the finding says breaks is actually live for the users it names
@@ -1111,7 +1112,7 @@ Compare each finding against all existing review comments fetched in Phase 1.
 2. Line range overlap (any intersection)
 3. Symbol match: at least one identifier (variable / function / type name) appears in both the finding and the existing comment
 
-前の review の本文だけに書いてある指摘（行のスレッドが無い物）は、下の表に当てない。差分の行に付けられる物は、書いたのが自分でもほかの人や bot でも、drop も返信も残置もせず、Phase 3a の2つの確認（好みの指摘は出さない・`no match` は drop）を通った物だけを、今回新しく出す指摘としてインラインで付け、1回だけ数える。行が無い物は中身で照らし、同じなら書き直さず、2e の最後の段落のとおりに扱う（Phase 3e では「前の review の本文だけに書いてある、行が無い分」として1回だけ数え、drop した分には入れない）。どちらも自分の1回目のレビューでも行う。
+前の review の本文だけに書いてある指摘（行のスレッドが無い物）は、下の表に当てない。差分の行に付けられる物は、書いたのが自分でもほかの人や bot でも、drop も返信も残置もせず、Phase 3a の2つの確認と、好みの指摘は出さない決まりを通った物だけを、今回新しく出す指摘としてインラインで付け、1回だけ数える。行が無い物は中身で照らし、同じなら書き直さず、2e の最後の段落のとおりに扱う（Phase 3e では「前の review の本文だけに書いてある、行が無い分」として1回だけ数え、drop した分には入れない）。どちらも自分の1回目のレビューでも行う。
 
 **Action map**:
 
@@ -1467,7 +1468,7 @@ build-v は、返事に書くレビュー本文のコードブロックの組み
 - 返事のコードブロックは、1の結論1行と、2の指摘ごとの内容と、3のマージ可否をまとめた物。指摘の文面は、投稿した物と同じ文を2の `投稿する文面` に入れる。
 - 返事で指摘の文面をもう一度並べ直さん（4a-post の Step 3 は件数と URL だけ）。
 
-1. 結論1行（Approve するか、コメントを投稿するか）。続けて `owner/repo#N` + PR タイトル + 照合した head SHA。複数 PR の時は PBI ごとに並べ、推奨するマージ順を1行で書く。本文の先頭の並びは、`@devin`（Devin の PR だけ）→ 結論の行 → `レビュアー異議あり: <path>:<line> <1行>`（1件1行。ある時だけ）→ `owner/repo#N` の行。Phase 3e で Approve の枝に入った時は、Phase 4b の手順2と手順3の並びに従う。
+1. 結論1行（Approve するか、コメントを投稿するか）。続けて `owner/repo#N` + PR タイトル + 照合した head SHA。複数 PR の時は PBI ごとに並べ、推奨するマージ順を1行で書く。本文の先頭の並びは、`@devin` の行（`@devin` だけの1行。Devin の PR だけ）→ 結論の行 → `レビュアー異議あり: <path>:<line> <1行>`（1件1行。ある時だけ）→ `owner/repo#N` の行。Phase 3e で Approve の枝に入った時は、Phase 4b の手順2と手順3の並びに従う。
 2. 指摘ごとに、丸番号 + 題、`どうなる`、`どうする`、確信度（コードを読んで言える NN% / 実機込み NN%）、`投稿する文面`。専門語は初めて出た所に括弧で訳す。丸番号は改版でも詰め直さない。
 3. PR ごとのマージ可否: `はい` / `いいえ`（何が残るか）/ `はい（ただし<PR>のマージが先）`。赤い `reviewDecision`・失敗チェック・古い Approve だけを理由に `いいえ` と書かない（Phase 4c の3手で確かめる）。
 
@@ -1498,8 +1499,8 @@ If SHA matches → proceed.
 **Step 1 — Return the review text.** Step build-v のコードブロックを返事に1回だけ書く。`投稿する文面` は、Step 2 で投稿する文と同じ物にする。
 
 **Step 2 — Post.**
-- New threads: one `POST /repos/<O>/<R>/pulls/<N>/reviews`。`body` は build-v のとおり、1の行（推奨するマージ順は除く）・件数（インライン N件・本文 N件）・付ける行が無い指摘（UI が未確認なら、その旨と確かめる道筋も1文足す。未解決の異議があれば、それも本文に書く）。`commit_id` は Step 0 で照合した head の SHA。`comments[]` は path / line / side / body（複数行は start_line / start_side も）。`event` は MUST か SHOULD があれば `REQUEST_CHANGES`、無ければ `COMMENT`。自分の PR など `REQUEST_CHANGES` が使えない時は `COMMENT`。pending にしない。
-- 判定に数える must・should が、付ける行が無く本文だけに書く新しい指摘・重複で drop した分・新しいスレッドを立てなかった分・bot のスレッドへの返信に回した分・前の review の本文だけに書いてある、行が無い分（ほかの人や bot が書いた分も。2e）だけで、新しいスレッドが 0 件の時も、review は出す（`comments[]` は空、`event` は上と同じ規則）。既存スレッドがある分は、新しいスレッドの有無に関わらず、1件以上あれば本文に `must N 件・should N 件（既存スレッドと重複: <thread URL>）` と書く。前の review の本文だけに書いてある、行が無い分はこの N に入れず、2e の1行（題と前の review の URL）で書く。返信の endpoint は review を作らないので、返信だけでは判定が残らない。
+- New threads: one `POST /repos/<O>/<R>/pulls/<N>/reviews`。`body` は build-v のとおり、1の行（推奨するマージ順は除く）・件数（インライン N件・本文 N件）・付ける行が無い指摘（UI が未確認なら、その旨と確かめる道筋も1文足す。未解決の異議があれば、それも本文に書く）。`commit_id` は Step 0 で照合した head の SHA。`comments[]` は path / line / side / body（複数行は start_line / start_side も）。`event` は MUST か SHOULD があれば `REQUEST_CHANGES`、無ければ `COMMENT`。自分の PR など `REQUEST_CHANGES` が使えない時は `COMMENT`。pending にしない。422 で断られたら、行を差分と照らし直し、付かない物だけ `body` へ移して1回出し直す。
+- 判定に数える must・should が、付ける行が無く本文だけに書く新しい指摘・重複で drop した分・新しいスレッドを立てなかった分・bot のスレッドへの返信に回した分・前の review の本文だけに書いてある、行が無い分（ほかの人や bot が書いた分も。2e）だけで、新しいスレッドが 0 件の時も、review は出す（`comments[]` は空、`event` は上と同じ規則）。既存スレッドがある分は、新しいスレッドの有無に関わらず、1件以上あれば本文に `must N 件・should N 件（既存スレッドと重複: <thread URL>）` と書く。前の review の本文だけに書いてある、行が無い分はこの N に入れず、2e の1行（題と前の review の URL）で書く。返信でできる review は本文が空なので、返信だけでは判定が残らない。
 - Reply to an existing bot thread (from Phase 3b.5): REST `POST /repos/<O>/<R>/pulls/<N>/comments/<COMMENT_ID>/replies` with `@<author>` mention.
 
 **Step 3 — Report.** `投稿済み: <1 行 title> — <thread URL>` を1件ずつ。最後に件数。指摘の本文は Step 1 で書いたので、ここでは並べ直さん。
@@ -1511,7 +1512,7 @@ If SHA matches → proceed.
 1. **LGTM image fetch** (2-tier fallback):
    - Tier 1: `WebFetch(url="https://lgtmeow.com/", prompt="Extract one LGTM cat image URL in the form https://lgtm-images.lgtmeow.com/<date>/<uuid>.webp. Return only the URL, nothing else.")`
    - Tier 2: if Tier 1 returns no URL or returns prose instead, use `Bash`: `curl -sL https://lgtmeow.com/ | grep -oE 'https://lgtm-images\.lgtmeow\.com/[^"'\'']+\.(webp|png|jpg|gif)' | head -1`
-   - If both fail, Approve without the image（本文は手順2の `@devin` の行と件数の行と付ける行が無い指摘と「見落とし N件」の行だけ。どれも無ければ空）.
+   - If both fail, Approve without the image（本文は手順2の `@devin` の行と件数の行と付ける行が無い指摘と「見落とし N件」の行と、手順3の `COMMENT` の時の結論の行だけ。どれも無ければ空）.
 
    Retry once on transient failure per tier.
 2. **Approve body construction — image only, zero prose**:
@@ -1524,7 +1525,7 @@ If SHA matches → proceed.
    never in an Approve body.
    例外は、SUGGEST 以下の指摘を今回新しく出す時だけ。画像の下に「インライン N件・本文 N件」の1行を足し、付ける行が無い指摘はその下に1件2行までで足す（Step build-h）。今回新しく出す指摘が1件も無ければ（既存スレッドへの返信だけの時も）、件数の行は書かない。2e の見落としがある時は「見落とし N件」の1行も足す。
    Devin の PR の時は、本文の先頭に `@devin` の行も書く。
-3. **Post**: `POST /repos/<O>/<R>/pulls/<N>/reviews` with `event: APPROVE`, `body: <approve_body>`, `commit_id: <Step 0 で照合した head の SHA>`（Approve の前にも 4a-post の Step 0 を行う。head が動いていたら、そこの決まりで作り直す）。SUGGEST 以下の指摘が残っていれば、同じ呼び出しの `comments[]` に載せる。自分の PR など `APPROVE` が使えない時は `COMMENT`。この時だけ、画像のすぐ下に結論の行（`must 0 件・should 0 件。自分の PR のため承認は出さない`。自分の PR でない時は、承認を使えない理由）を1行足す。
+3. **Post**: `POST /repos/<O>/<R>/pulls/<N>/reviews` with `event: APPROVE`, `body: <approve_body>`, `commit_id: <Step 0 で照合した head の SHA>`（Approve の前にも 4a-post の Step 0 を行う。head が動いていたら Approve せず、新しい head で Phase 2 と 2d からやり直す）。SUGGEST 以下の指摘が残っていれば、同じ呼び出しの `comments[]` に載せる。自分の PR など `APPROVE` が使えない時は `COMMENT`。この時だけ、画像のすぐ下に結論の行（`must 0 件・should 0 件。自分の PR のため承認は出さない`。自分の PR でない時は、承認を使えない理由）を1行足す。
 4. **Confirm**: 4a-post の Post-post verification を同じように行う。返事に書くのは、PR の URL、結論1行（Approve した旨）、照合した head SHA、確信度、マージ可否の4つと、投稿しなかった指摘（リリース順の相談など。ある時だけ）。投稿した body は、返事でもそのまま書き写すだけにする。build-v のコードブロックは、Approve の時は書かん。残った指摘を載せた時は、件数を1行で書く。
 
 **Prohibited in 4b**:
@@ -1598,7 +1599,7 @@ CHANGES_REQUESTED のままマージ済みで、何も止めてへんかった�
 
 After all comments / Approve body are posted:
 
-1. **Head SHA drift check**: re-fetch `headRefOid` and compare to Phase 1 value. If different, the
+1. **Head SHA drift check**: re-fetch `headRefOid` and compare to the `commit_id` the review was posted with. If different, the
    PR head moved AFTER posting: re-fetch the diff, rebuild the affected comments, delete the posted
    ones that no longer land on an existing line and re-post them, and report in one line
    `head が <old>→<new> に動いたので <N> 件を貼り直した`. Stop and report only when the new diff no
