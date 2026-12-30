@@ -1137,7 +1137,7 @@ Compare each finding against all existing review comments fetched in Phase 1.
 
 旧運用で pending review（下書き）が残っていた時（Phase 1 step 4）は、次の手順で消化する。1人1PRに pending は1つまでで、残っていると新しい review の投稿が 422 で失敗するため。
 
-1. pending の各コメントと本文の指摘を今回の指摘と突き合わせる。今も当たる物は今回の投稿の `comments[]`（行が無い物は `body`）に取り込む（文面と行は今回のコードで作り直す）。当たらなくなった物は取り込まない。
+1. pending の各コメントと本文の指摘を今回の指摘と突き合わせる。今も当たり、提出済みの review にまだ無い物だけを、今回の投稿の `comments[]`（行が無い物は `body`）に取り込む（文面と行は今回のコードで作り直す）。提出済みの review にある指摘は、上の表と 2e のとおりに扱い、書き直さない。当たらなくなった物は取り込まない。
 2. 取り込みを終えてから、その pending を `DELETE /repos/<O>/<R>/pulls/<N>/reviews/<REVIEW_ID>` で消す。
 3. 今回の review を投稿する。pending の指摘が消えて見えなくなることはない（取り込んだ物が確定 review に載る）。
 
