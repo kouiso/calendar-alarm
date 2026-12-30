@@ -1,24 +1,14 @@
-# なぜ: #393 で CI の再現性のために lint の GradleDependency / AndroidGradlePluginVersion /
-#       NewerVersionAvailable を切ったので、依存や AGP が古くなっても repo の中で知らせる物が無くなった (#401)。
-#       Dependabot の version updates は public repo で無料の範囲。週1回、古い版を PR で知らせる。
+# なぜ: Renovate に任せられない2つだけ Dependabot に残す。
+#       Actions の部品は、Renovate の GITHUB_TOKEN では workflow のファイルを直せない。
+#       Gradle wrapper は、Renovate の既定では gradlew を動かさず、jar と起動スクリプトが古いまま残る。
 version: 2
 updates:
-  # Gradle: gradle/libs.versions.toml (version catalog) と wrapper を見る
   - package-ecosystem: gradle
     directory: "/"
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
-    # なぜ: 全部を1本にまとめると、1件の major で残りも止まる（#443 は AGP 9 で27件が止まった）。
-    #       Kotlin と、Kotlin の版に縛られる kotlinx・Ktor・KSP は一緒に上げる必要があるので1本にする。
-    #       ほかの minor・patch は1本にまとめ、major（AGP・Gradle など）は group に入れず1件ずつの PR にする。
-    groups:
-      kotlin-toolchain:
-        patterns: ["org.jetbrains.kotlin*", "org.jetbrains.kotlinx*", "com.google.devtools.ksp*", "io.ktor*"]
-        update-types: ["minor", "patch"]
-      gradle-minor-patch:
-        patterns: ["*"]
-        update-types: ["minor", "patch"]
+    allow:
+      - dependency-name: "gradle-wrapper"
     commit-message:
       prefix: "build(deps)"
   - package-ecosystem: github-actions
