@@ -84,7 +84,7 @@ jobs:
         with:
           name: calendar-alarm-release.aab
           path: androidApp/build/outputs/bundle/release/androidApp-release.aab
-          retention-days: 14
+          retention-days: 1
 
   ios-id:
     name: Apple の登録 (${{ inputs.target }})
@@ -179,4 +179,4 @@ jobs:
         with:
           name: calendar-alarm-appstore.ipa
           path: build/ios/calendar-alarm-appstore.ipa
-          retention-days: 14
+          retention-days: 1

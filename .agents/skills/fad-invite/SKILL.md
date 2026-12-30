@@ -12,7 +12,7 @@ description: Firebase App Distribution (FAD) のテスターを追加・削除�
 | 環境 | Firebase プロジェクト | OS | アプリ ID | テスター |
 | --- | --- | --- | --- | --- |
 | 単一 (prod/stg の分離は見つからない) | `calendar-alarm-kouiso` (番号 `452308374396`) | Android | unknown (アプリは `android:com.calendaralarm`。完全な ID は GitHub secret `FIREBASE_ANDROID_APP_ID` で、実行ログでは伏せ字) | `fad.yml` で `--testers kouiso@ritmo.co.jp` に固定。グループなし |
-| 単一 | `calendar-alarm-kouiso` (番号 `452308374396`。`ios-device-sync.yml` の `FAD_PROJECT_NUMBER`) | iOS | unknown (アプリは `ios:com.calendaralarm.ios`。完全な ID は GitHub secret `FIREBASE_IOS_APP_ID` で、実行ログでは伏せ字) | `fad.yml`: `--testers` で直接配布。`ios-device-sync.yml`: `testers:batchAdd` の後、`groups/…:batchJoin` で `beta-testers` (`FAD_GROUP`) に追加 |
+| 単一 | `calendar-alarm-kouiso` (番号 `452308374396`。`ios-device-sync.yml` の `FAD_PROJECT_NUMBER`) | iOS | unknown (アプリは `ios:com.calendaralarm.ios`。ID を `com.app.calendar-alarm` に変えたので、登録し直しが要る（`doc/release/runbook.md` の 4）。完全な ID は GitHub secret `FIREBASE_IOS_APP_ID` で、実行ログでは伏せ字) | `fad.yml`: `--testers` で直接配布。`ios-device-sync.yml`: `testers:batchAdd` の後、`groups/…:batchJoin` で `beta-testers` (`FAD_GROUP`) に追加 |
 
 - プロジェクト ID とアプリ名は、`fad.yml` の過去の実行ログ (Firebase CLI が出す `console.firebase.google.com/project/<ID>/appdistribution/app/<OS>:<パッケージ>` の URL) で確認した。
   アプリ ID の末尾の英数字は Secret のため伏せられ、コミット済みの `google-services.json` は無い (`.gitignore` 対象)。unknown のままにする。

@@ -117,13 +117,13 @@ platform :ios do
       WIDGET_IDENTIFIER => "Calendar Alarm Widget",
       SHAREEXT_IDENTIFIER => "Calendar Alarm Share",
     }.each do |identifier, name|
-      if Spaceship::ConnectAPI::BundleId.find(identifier)
-        UI.message("App ID #{identifier}: 登録済み")
-        next
+      # 途中で止まった時も、もう一度流せば足りない分だけ足す。
+      bundle_id = Spaceship::ConnectAPI::BundleId.find(identifier) ||
+                  Spaceship::ConnectAPI::BundleId.create(name: name, platform: "IOS", identifier: identifier)
+      if bundle_id.get_capabilities.none? { |capability| capability.capability_type == "APP_GROUPS" }
+        bundle_id.create_capability("APP_GROUPS")
       end
-      bundle_id = Spaceship::ConnectAPI::BundleId.create(name: name, platform: "IOS", identifier: identifier)
-      bundle_id.create_capability("APP_GROUPS")
-      UI.success("App ID #{identifier}: 登録した")
+      UI.success("App ID #{identifier}: 登録済み（App Groups 使用可）")
     end
   end
 
