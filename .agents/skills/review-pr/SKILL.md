@@ -24,7 +24,7 @@ argument-hint: "<PR番号またはURL>"
 - Codex へ渡す時は、「## 投稿」の節を prompt に**そのまま貼る**（レビューは Devin へ渡さん、kouiso 2026-11-10）。
   Codex は `.claude/skills/` を自動で読まんので、貼らんと投稿の決まりが効かん。
   貼る範囲は「## 投稿」から「### 配布」の直前まで。
-- 公開リポジトリでは Devin Review（devin-ai-integration の bot。PR 作成時に自動で走る。走らん時は PR に「/devin review」とコメントして起動する）を全 PR に使う。指摘はマージ前に直すか、返信で答える。起動コメントの投稿は PR 作成者（または kouiso）がこの skill の外で行う。この skill は起動のコメントを書かず、未起動を見つけたら kouiso に起動を依頼するか、Devin Review の指摘なしで続けてその旨を報告する。レビュー担当は Devin Review の指摘を入力として読み、自分の判断は自分で書く（kouiso 2026-11-30「公開リポジトリはDevinReviewをガンガン使ってください」）。
+- このリポジトリでは Devin Review を起動しない（`/devin review` のコメントも起動の API も使わない）。完了も待たない。Devin Review の代わりは、今の head への must 0件の判定と、別の目の反証（2d）にする。すでに付いている bot の指摘は、レビューの入力として読み、直すか返信で答える。レビュー担当の判断は自分で書く。
 
 ## 文句が出たら、その場でこのファイルを直す（/bad を待たへん）
 
@@ -934,7 +934,7 @@ Gate requirements:
 
 #### 2d — Codex adversarial cross-review (Claude subagent fallback) (mandatory — ALL scales, including Trivial)
 
-公開リポジトリでも、この 2d は省略しない。Devin Review の指摘は、Phase 2 の候補と同じように読み、この 2d の相互確認にかける（Devin Review を通すこと自体は、kouiso が決めたマージ前の条件で、この skill の Approve 判定の W には混ぜん。2d で `Cross-review` 行を出す手順は変えん）。
+公開リポジトリでも、この 2d は省略しない。Devin Review は起動せず待たないので、この 2d が別の目の反証になる。すでに付いている bot の指摘は、Phase 2 の候補と同じように読み、この 2d の相互確認にかける。2d で `Cross-review` 行を出す手順は変えん。
 
 After the unified Coverage Matrix exists (2c for Small/Medium/Large; the parent's directly-produced matrix for Trivial), cross-examine the candidate findings with Codex (a second, independent engine) BEFORE Phase 3 triage; if Codex is unavailable, a fresh read-only Claude subagent that has not seen this review runs the same rounds. Purpose: (1) refute Claude-side false positives, (2) surface misses that Claude's systematic blind spots hide. Never Devin or Grok (kouiso 2026-11-10: 「devinは点検であんまりやくにたたないから君たちのチームで動いたほうがいいよ」「1でありつつclaudeかcodex」).
 
