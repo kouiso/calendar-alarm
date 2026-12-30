@@ -38,12 +38,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import com.calendaralarm.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
+import com.calendaralarm.engine.alarmTitle
 import com.calendaralarm.shared.logic.NextRingDay
 import com.calendaralarm.shared.model.RepeatMode
 import com.calendaralarm.shared.model.StandaloneAlarm
@@ -51,16 +53,14 @@ import com.calendaralarm.ui.theme.NightCard
 import com.calendaralarm.ui.theme.NightIconButton
 import com.calendaralarm.ui.theme.NightPageTitle
 import com.calendaralarm.ui.theme.NightSwitch
-import com.calendaralarm.ui.theme.OutfitFontFamily
+import com.calendaralarm.ui.theme.NightTokens
+import com.calendaralarm.ui.theme.NightType
+import kotlin.time.Instant
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * 単発・曜日繰り返しアラーム一覧。例外日付きの「絶対起きる」系。
@@ -93,7 +93,7 @@ fun AlarmsScreen(
                 MuteAllBanner(onUnmute = { scope.launch { settings.setMuteAll(false) } })
             }
             pending.firstOrNull { it.standaloneAlarmId != null }?.let { next ->
-                NextAlarmStrip(next.triggerAtMillis, next.title)
+                NextAlarmStrip(next.triggerAtMillis, alarmTitle(next))
             }
             if (alarms.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -120,7 +120,7 @@ fun AlarmsScreen(
                                 onDismissRequest = { confirmDelete = false },
                                 title = { Text(stringResource(R.string.alarms_delete_title)) },
                                 text = {
-                                    Text(stringResource(R.string.alarms_delete_confirm, "%d:%02d".format(alarm.hour, alarm.minute), alarm.label))
+                                    Text(stringResource(R.string.alarms_delete_confirm, DateTimeText.clock(LocalContext.current, alarm.hour, alarm.minute), alarm.label))
                                 },
                                 confirmButton = {
                                     androidx.compose.material3.TextButton(
@@ -185,20 +185,22 @@ internal fun AddAlarmButton(onClick: () -> Unit) {
 @Composable
 internal fun NextAlarmStrip(triggerAtMillis: Long, title: String) {
     Surface(
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+        color = NightTokens.accentSoft,
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth().testTag(NEXT_ALARM_STRIP_TAG),
     ) {
         Text(
             stringResource(
                 R.string.alarms_next_banner,
-                SimpleDateFormat("M/d(E) H:mm", Locale.getDefault()).format(Date(triggerAtMillis)),
+                DateTimeText.dateTime(LocalContext.current, DatePattern.SHORT_DATE_WEEKDAY, triggerAtMillis),
                 title,
             ),
             fontSize = 14.sp,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-            maxLines = 1,
+            // WHY: 12時間表記は時刻が長く、最後にある名前が1行に入らない
+            maxLines = if (DateTimeText.is24Hour(LocalContext.current)) 1 else 2,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -225,17 +227,14 @@ internal fun AlarmRow(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    "%d:%02d".format(alarm.hour, alarm.minute),
-                    fontSize = 44.sp,
-                    fontFamily = OutfitFontFamily,
-                    fontWeight = if (ringing) FontWeight.Light else FontWeight.ExtraLight,
-                    letterSpacing = (-1).sp,
+                    DateTimeText.clock(LocalContext.current, alarm.hour, alarm.minute),
+                    style = NightType.heroTime,
                     color = if (ringing) MaterialTheme.colorScheme.onSurface else muted,
                 )
                 Text(
                     repeatLabel(alarm),
                     modifier = Modifier.padding(top = 6.dp),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = NightType.repeatLabel,
                     color = if (ringing) MaterialTheme.colorScheme.primary else muted,
                 )
                 if (alarm.label.isNotBlank()) {
@@ -246,7 +245,7 @@ internal fun AlarmRow(
                 } else {
                     nextInstance?.let {
                         nextRingRowText(
-                            LocalContext.current.resources,
+                            LocalContext.current,
                             NextRingDay.of(it.triggerAtMillis, nowMillis),
                         )
                     }
@@ -295,17 +294,13 @@ private fun SkipBadge(count: Int) {
     }
 }
 
-/** 曜日の短い名前。日本語は「月」。月表示の「月」と同じ字なので、曜日は専用の文言を引く */
-@Composable
-internal fun weekdayShort(day: DayOfWeek): String = stringResource(weekdayShortRes(day))
-
 @Composable
 private fun repeatLabel(alarm: StandaloneAlarm): String =
     when (alarm.effectiveRepeatMode()) {
         RepeatMode.ONCE -> stringResource(R.string.repeat_once)
         RepeatMode.MONTHLY -> {
             val day = alarm.repeatAnchorMillis?.let {
-                Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).dayOfMonth
+                Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).day
             }
             if (day != null) stringResource(R.string.repeat_monthly_day, day) else stringResource(R.string.repeat_monthly)
         }

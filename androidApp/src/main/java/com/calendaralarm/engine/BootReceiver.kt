@@ -46,7 +46,10 @@ class BootReceiver : BroadcastReceiver() {
                     "android.intent.action.QUICKBOOT_POWERON",
                 )
             ) return null
-            val container = (context.applicationContext as CalendarAlarmApp).container
+            val app = context.applicationContext as CalendarAlarmApp
+            // WHY: ロック中に起きたプロセスでは、起動の処理が復元の門を開けるまで下の張り直しが待つ
+            app.startUnlockedWork()
+            val container = app.container
             val reason = "boot:$action"
             return container.appScope.launch {
                 runCatching {

@@ -1,5 +1,8 @@
 package com.calendaralarm.ui
 
+import android.content.Context
+import android.util.Log
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +29,6 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.WbCloudy
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -46,26 +48,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.calendaralarm.CalendarAlarmApp
 import com.calendaralarm.R
+import com.calendaralarm.engine.alarmTitle
 import com.calendaralarm.shared.logic.AlarmExpander
 import com.calendaralarm.data.AlarmRepository
-import com.calendaralarm.data.sync.SyncWorker
+import com.calendaralarm.data.EventSwitch
+import com.calendaralarm.shared.logic.RingStatus
 import com.calendaralarm.shared.logic.WeekCalendar
 import com.calendaralarm.shared.model.CalendarEvent
 import com.calendaralarm.shared.model.EventAction
-import com.calendaralarm.shared.model.DailyForecast
+import com.calendaralarm.shared.model.EventOverride
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewAgenda
@@ -74,7 +80,7 @@ import androidx.compose.material.icons.filled.ViewColumn
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.calendaralarm.shared.weather.WeatherApi
+import androidx.compose.ui.text.TextStyle
 import com.calendaralarm.ui.theme.NightBanner
 import com.calendaralarm.ui.theme.NightChip
 import com.calendaralarm.ui.theme.NightDivider
@@ -86,18 +92,20 @@ import com.calendaralarm.ui.theme.NightPageTitle
 import com.calendaralarm.ui.theme.NightShapes
 import com.calendaralarm.ui.theme.NightSwitch
 import com.calendaralarm.ui.theme.NightTokens
+import com.calendaralarm.ui.theme.NightType
+import com.calendaralarm.ui.theme.StatusColors
 import com.calendaralarm.ui.theme.nightHeroRings
+import kotlin.time.Instant
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
-private val tz = TimeZone.currentSystemDefault()
+// WHY: 時刻の文字は今の時間帯で書く。起動した時の値を持ち続けると、旅先で時間帯が変わった時に日付がずれる
+private val tz get() = TimeZone.currentSystemDefault()
 
 /** 予定画面のビュー種別 (元アプリ: 一覧/月/3日/日タイムライン)。 */
 internal enum class ViewMode {
@@ -110,12 +118,13 @@ internal enum class ViewMode {
         TIMELINE -> Icons.Default.Schedule
     }
 
-    fun label(): String = when (this) {
-        LIST -> "一覧"
-        MONTH -> "月"
-        THREE_DAY -> "3日"
+    @StringRes
+    fun labelRes(): Int = when (this) {
+        LIST -> R.string.agenda_view_list
+        MONTH -> R.string.agenda_view_month
+        THREE_DAY -> R.string.agenda_view_three_days
         // デザイン正本の推奨 (「タイムライン」は狭い幅で2行に折れる)
-        TIMELINE -> "時間軸"
+        TIMELINE -> R.string.agenda_view_timeline
     }
 }
 
@@ -136,6 +145,8 @@ fun AgendaScreen(
     var items by remember { mutableStateOf<List<AlarmRepository.AgendaItem>?>(null) }
     var refreshKey by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<AlarmRepository.AgendaItem?>(null) }
+    // WHY: 選んですぐ開き直すと一覧はまだ前の値で、次に選ぶ人が古い値を見て選ぶ
+    val openDetail = { item: AlarmRepository.AgendaItem -> selected = repository.withSavedChange(item) }
     var viewMode by remember { mutableStateOf(ViewMode.LIST) }
     var searchQuery by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
@@ -147,8 +158,24 @@ fun AgendaScreen(
 
     // 月表示は今月を埋めるため42日分、それ以外は14日分を取る
     val fetchDays = if (viewMode == ViewMode.MONTH) 42 else 14
-    LaunchedEffect(refreshKey, fetchDays) {
-        items = repository.upcomingEvents(days = fetchDays)
+    val resyncCount by repository.resyncCount.collectAsState()
+    val manualSync by repository.manualSync.collectAsState()
+    val switches by repository.eventSwitches.collectAsState()
+    LaunchedEffect(refreshKey, fetchDays, resyncCount, switches.finished) {
+        // WHY: 読む前に済んでいた分だけを、読めた時にだけ外す。先に外すと、古い一覧の値へ戻って見える
+        val saved = repository.eventSwitches.value.rows.filterValues { !it.saving }
+        val loaded = try {
+            repository.upcomingEvents(days = fetchDays)
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            // WHY: 端末のカレンダーを読めない間も再同期のたびにここへ来る。投げると画面ごと落ちるので、前の一覧のまま次を待つ
+            Log.w("AgendaScreen", "予定を読み直せない: ${e.javaClass.simpleName}")
+            return@LaunchedEffect
+        }
+        items = loaded
+        repository.forgetSavedSwitches(saved)
+        // WHY: 時刻が動くと予定のキーが変わる。古い予定の詳細で選んでも効かないので閉じる (#283)
+        if (selected?.let { openedEventIsGone(it.event.instanceKey, loaded) } == true) selected = null
     }
 
     val nextAlarm = pending.firstOrNull()
@@ -159,7 +186,7 @@ fun AgendaScreen(
     val alarmMuted = remember(resumeTick) { !alarmVolumeOk(context) }
     val recentMissedFlow = remember(resumeTick) { repository.recentMissedFlow() }
     val recentMissed by recentMissedFlow.collectAsState(initial = 0)
-    val ringStatus = com.calendaralarm.shared.logic.RingStatus.summarize(
+    val ringStatus = RingStatus.summarize(
         missingPermissions = missingPermissions,
         recentMissed = recentMissed,
         hasNextAlarm = nextAlarm != null,
@@ -168,7 +195,7 @@ fun AgendaScreen(
     )
 
     Column(Modifier.fillMaxSize()) {
-        NightPageTitle(SimpleDateFormat("M月d日 (E)", Locale.JAPAN).format(Date()))
+        NightPageTitle(DateTimeText.format(context, DatePattern.MONTH_DAY_WEEKDAY, System.currentTimeMillis()))
         // 板の .body: 上 6・左右 16・間 12
         Column(
             Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, top = 6.dp),
@@ -177,16 +204,21 @@ fun AgendaScreen(
             // 次のアラーム欄は小さくし、その下に鳴動の状態を1行出す (#51 PR2)
             // 「メイン画面に次の予定を出す」OFF でも鳴動の状態の1行は残す (#151)
             NextAlarmBanner(
-                nextAlarm?.title, nextAlarm?.triggerAtMillis, ringStatusLine(ringStatus),
+                nextAlarm?.let { alarmTitle(it) }, nextAlarm?.triggerAtMillis, ringStatusLine(ringStatus),
                 showEvent = settings?.showNextEvent != false,
+                statusKind = ringStatus.kind,
             )
             if (ringStatus.showPermissionBanner) {
                 NightBanner(
-                    "許可が${ringStatus.missingPermissions}つ足りません。鳴らない・止められないことがあります",
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    pluralStringResource(
+                        R.plurals.agenda_banner_missing_permissions,
+                        ringStatus.missingPermissions,
+                        ringStatus.missingPermissions,
+                    ),
+                    containerColor = StatusColors.warnBackground,
+                    contentColor = StatusColors.warn,
                     modifier = Modifier.fillMaxWidth(),
-                    action = "直す",
+                    action = stringResource(R.string.agenda_banner_fix),
                     onAction = onOpenPermissions,
                 )
             }
@@ -204,11 +236,11 @@ fun AgendaScreen(
             }
             if (ringStatus.showMissedBanner) {
                 NightBanner(
-                    "直近24時間に鳴らせなかったアラームが${ringStatus.recentMissed}件あります",
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    pluralStringResource(R.plurals.ring_status_missed_recently, ringStatus.recentMissed, ringStatus.recentMissed),
+                    containerColor = StatusColors.warnBackground,
+                    contentColor = StatusColors.warn,
                     modifier = Modifier.fillMaxWidth(),
-                    action = "原因を見る",
+                    action = stringResource(R.string.agenda_banner_see_cause),
                     onAction = onOpenTroubleshooting,
                 )
             }
@@ -223,7 +255,7 @@ fun AgendaScreen(
                     ViewMode.LIST, ViewMode.THREE_DAY, ViewMode.MONTH, ViewMode.TIMELINE,
                 )
                 NightSegment(
-                    labels = modes.map { it.label() },
+                    labels = modes.map { stringResource(it.labelRes()) },
                     selected = modes.indexOf(viewMode),
                     onSelect = { i ->
                         viewMode = modes[i]
@@ -236,7 +268,7 @@ fun AgendaScreen(
                 )
                 NightIconButton(
                     Icons.Default.Search,
-                    contentDescription = "予定を検索",
+                    contentDescription = stringResource(R.string.agenda_search),
                     onClick = {
                         searchOpen = !searchOpen
                         if (!searchOpen) searchQuery = ""
@@ -247,11 +279,10 @@ fun AgendaScreen(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
                 )
-                NightIconButton(
-                    Icons.Default.Refresh,
-                    contentDescription = "同期",
+                SyncIconButton(
+                    manualSync,
                     onClick = {
-                        SyncWorker.enqueueNow(context)
+                        repository.requestManualSync()
                         refreshKey++
                     },
                 )
@@ -261,29 +292,17 @@ fun AgendaScreen(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("タイトルで絞り込み") },
+                    placeholder = { Text(stringResource(R.string.agenda_search_hint)) },
                     singleLine = true,
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "クリア")
+                                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.agenda_search_clear))
                             }
                         }
                     },
                 )
             }
-
-            // ヘッダー天気 (元アプリ: 現在気温+時間別予報)。地点設定がある時だけ出す。
-            val weatherLoc = settings?.weatherLocation.orEmpty()
-            var nowForecast by remember { mutableStateOf<com.calendaralarm.shared.model.NowForecast?>(null) }
-            LaunchedEffect(weatherLoc, settings?.weatherHeaderEnabled, refreshKey) {
-                nowForecast = if (settings?.weatherHeaderEnabled == true && weatherLoc.isNotBlank()) {
-                    runCatching { app.container.weather.nowForLocation(weatherLoc, hours = 9) }.getOrNull()
-                } else {
-                    null
-                }
-            }
-            nowForecast?.let { nf -> WeatherHeaderRow(nf) }
 
             val list = items
             val filtered = list?.let { l ->
@@ -299,14 +318,10 @@ fun AgendaScreen(
                 else -> when (viewMode) {
                     ViewMode.LIST -> AgendaList(
                         items = filtered,
-                        onSelect = { selected = it },
+                        onSelect = openDetail,
                         // 行の右端のスイッチ: その予定だけ鳴らす／鳴らさないを決める (#51 PR2)
-                        onToggle = { item, on ->
-                            scope.launch {
-                                repository.setEventSwitch(item, on)
-                                refreshKey++
-                            }
-                        },
+                        onToggle = repository::requestEventSwitch,
+                        switches = switches.rows,
                         showWeekNumbers = settings?.showWeekNumbers == true,
                     )
                     ViewMode.MONTH -> MonthView(
@@ -314,19 +329,19 @@ fun AgendaScreen(
                         items = filtered,
                         focusDate = focusDate,
                         onSelectDay = { focusDate = it },
-                        onSelectEvent = { selected = it },
+                        onSelectEvent = openDetail,
                         firstWeekday = settings?.firstWeekday ?: WeekCalendar.DEFAULT_FIRST_WEEKDAY,
                     )
                     ViewMode.THREE_DAY -> ThreeDayView(
                         startDate = focusDate,
                         items = filtered,
                         onSelectDay = { focusDate = it },
-                        onSelectEvent = { selected = it },
+                        onSelectEvent = openDetail,
                     )
                     ViewMode.TIMELINE -> DayTimelineView(
                         date = focusDate,
                         items = filtered,
-                        onSelectEvent = { selected = it },
+                        onSelectEvent = openDetail,
                     )
                 }
             }
@@ -337,36 +352,37 @@ fun AgendaScreen(
         NightModalSheet(onDismissRequest = { selected = null }) {
             EventDetailSheet(
                 item = item,
-                weatherEnabled = settings?.weatherEnabled ?: true,
-                onOverride = { action, minutes, extraOffsets ->
-                    scope.launch {
-                        repository.setEventOverride(item.event.instanceKey, action, minutes, extraOffsets)
-                        selected = null
-                        refreshKey++
-                    }
+                onOverride = { touched ->
+                    repository.requestEventOverride(item, touched)
+                    selected = null
                 },
                 onClearOverride = {
-                    scope.launch {
-                        repository.removeEventOverride(item.event.instanceKey)
-                        selected = null
-                        refreshKey++
-                    }
-                },
-                weatherLoader = { loc ->
-                    runCatching { app.container.weather.forecastForLocation(loc) }.getOrNull()
+                    repository.requestEventOverrideRemoval(item)
+                    selected = null
                 },
             )
         }
     }
 }
 
+/** 開いている予定が一覧から無くなったか。0件は「読めなかった」と区別できないので、無くなったとは決めない */
+internal fun openedEventIsGone(instanceKey: String, loaded: List<AlarmRepository.AgendaItem>): Boolean =
+    loaded.isNotEmpty() && loaded.none { it.event.instanceKey == instanceKey }
+
 @Composable
-internal fun NextAlarmBanner(title: String?, triggerAtMillis: Long?, statusLine: String, showEvent: Boolean = true) {
+internal fun NextAlarmBanner(
+    title: String?,
+    triggerAtMillis: Long?,
+    statusLine: String,
+    showEvent: Boolean = true,
+    statusKind: RingStatus.Kind = RingStatus.Kind.READY,
+) {
     val accent = MaterialTheme.colorScheme.primary
+    val context = LocalContext.current
     Column(
         Modifier.fillMaxWidth()
             .clip(NightShapes.hero)
-            .background(accent.copy(alpha = 0.15f))
+            .background(NightTokens.accentSoft)
             .nightHeroRings(NightTokens.accentRing)
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -379,14 +395,12 @@ internal fun NextAlarmBanner(title: String?, triggerAtMillis: Long?, statusLine:
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "次のアラーム",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.sp,
+                        stringResource(R.string.agenda_next_alarm),
+                        style = NightType.eyebrow,
                         color = accent,
                     )
                     Text(
-                        title ?: "なし",
+                        title ?: stringResource(R.string.agenda_next_alarm_none),
                         fontSize = 15.sp,
                         color = if (title == null) {
                             MaterialTheme.colorScheme.onSurfaceVariant
@@ -394,26 +408,53 @@ internal fun NextAlarmBanner(title: String?, triggerAtMillis: Long?, statusLine:
                             MaterialTheme.colorScheme.onSurface
                         },
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (triggerAtMillis != null) {
                     Text(
-                        SimpleDateFormat("H:mm", Locale.JAPAN).format(Date(triggerAtMillis)),
-                        fontSize = 36.sp,
-                        fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
-                        fontWeight = FontWeight.Light,
+                        DateTimeText.format(context, DatePattern.TIME, triggerAtMillis),
+                        // WHY: 12時間表記の「10:44 PM」を 44 で書くと、題の幅が半分も残らない
+                        style = if (DateTimeText.is24Hour(context)) {
+                            NightType.heroTime
+                        } else {
+                            NightType.heroTime.copy(fontSize = 26.sp)
+                        },
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
         }
-        // 鳴動の状態 (1行)
+        RingStatusLine(statusLine, statusKind)
+    }
+}
+
+internal const val RING_STATUS_DOT_TAG = "ring-status-dot"
+
+/** 板 .live: 鳴動の状態の点と1行 */
+@Composable
+internal fun RingStatusLine(statusLine: String, kind: RingStatus.Kind) {
+    val warns = ringStatusWarns(kind)
+    val dot = if (warns) StatusColors.warn else StatusColors.ok
+    val halo = if (warns) StatusColors.warnBackground else StatusColors.okBackground
+    val description = stringResource(R.string.agenda_status_description, statusLine)
+    Row(
+        Modifier.padding(start = if (kind == RingStatus.Kind.NO_ALARM) 0.dp else 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(8.dp).testTag(RING_STATUS_DOT_TAG).drawBehind {
+                drawCircle(halo, radius = 8.dp.toPx())
+                drawCircle(dot, radius = 4.dp.toPx())
+            },
+        )
         Text(
             statusLine,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
-            modifier = Modifier.semantics { contentDescription = "鳴動の状態: $statusLine" },
+            modifier = Modifier.semantics { contentDescription = description },
         )
     }
 }
@@ -424,6 +465,7 @@ internal fun AgendaList(
     onSelect: (AlarmRepository.AgendaItem) -> Unit,
     onToggle: ((AlarmRepository.AgendaItem, Boolean) -> Unit)? = null,
     showWeekNumbers: Boolean = false,
+    switches: Map<String, EventSwitch> = emptyMap(),
 ) {
     val grouped = items.groupBy { eventDate(it.event) }
     LazyColumn {
@@ -438,6 +480,8 @@ internal fun AgendaList(
                                 item,
                                 onClick = { onSelect(item) },
                                 onToggle = onToggle?.let { t -> { on: Boolean -> t(item, on) } },
+                                checked = switchChecked(item, switches),
+                                saving = switches[item.event.instanceKey]?.saving == true,
                             )
                         }
                     }
@@ -447,6 +491,10 @@ internal fun AgendaList(
         item { Spacer(Modifier.height(12.dp)) }
     }
 }
+
+/** 行のスイッチの値。保存の途中は押した後の値、それ以外は一覧の値 */
+internal fun switchChecked(item: AlarmRepository.AgendaItem, switches: Map<String, EventSwitch>): Boolean =
+    switches[item.event.instanceKey]?.on ?: !item.muted
 
 /** 予定がない時の画面。検索中は題だけ出す (板の .empty: 題 16/500、説明 13・行の高さ 20) */
 @Composable
@@ -463,14 +511,14 @@ internal fun AgendaEmptyState(searching: Boolean) {
                 iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                if (searching) "該当する予定はありません" else "この先2週間の予定はありません",
+                stringResource(if (searching) R.string.agenda_search_no_match else R.string.agenda_empty_two_weeks),
                 style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.onSurface,
             )
             if (!searching) {
                 // 予定が無い時の画面 (#51 PR2): 何をすれば鳴るようになるかを1行で
                 Text(
-                    "カレンダーに予定を入れると、ここに並んで前もって鳴ります",
+                    stringResource(R.string.agenda_empty_hint),
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 20.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -485,8 +533,8 @@ private fun DayHeader(date: LocalDate, showWeekNumber: Boolean = false) {
     val today = kotlin.time.Clock.System.now().toLocalDateTime(tz).date
     // 言葉と、今日かどうか。色を言葉の文字で分けない
     val rel: Pair<String, Boolean>? = when (date) {
-        today -> "今日" to true
-        today + kotlinx.datetime.DatePeriod(days = 1) -> "明日" to false
+        today -> stringResource(R.string.agenda_today) to true
+        today + kotlinx.datetime.DatePeriod(days = 1) -> stringResource(R.string.agenda_tomorrow) to false
         else -> null
     }
     Row(
@@ -494,7 +542,7 @@ private fun DayHeader(date: LocalDate, showWeekNumber: Boolean = false) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "${date.monthNumber}/${date.dayOfMonth}(${date.dayOfWeek.jaShort()})",
+            DateTimeText.format(LocalContext.current, DatePattern.SHORT_DATE_WEEKDAY, date),
             fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
             fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
@@ -512,7 +560,7 @@ private fun DayHeader(date: LocalDate, showWeekNumber: Boolean = false) {
         if (showWeekNumber) {
             Spacer(Modifier.weight(1f))
             Text(
-                "第${WeekCalendar.isoWeekNumber(date)}週",
+                stringResource(R.string.agenda_week_number, WeekCalendar.isoWeekNumber(date)),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -526,8 +574,12 @@ internal fun EventRow(
     onClick: () -> Unit,
     /** 渡された時は右端を鳴らす／鳴らさないのスイッチにする (予定一覧)。他の表示はアイコンのまま */
     onToggle: ((Boolean) -> Unit)? = null,
+    checked: Boolean = !item.muted,
+    /** スイッチの変更を保存している途中か。その間はスイッチを押せない */
+    saving: Boolean = false,
 ) {
     val ev = item.event
+    val context = LocalContext.current
     // 長さゼロ・23時間超のイベントも実質「終日」扱いにして 0:00/~0:00 表記を消す
     val effectiveAllDay = ev.allDay ||
         ev.endMillis - ev.startMillis >= 23L * 3_600_000L ||
@@ -540,23 +592,38 @@ internal fun EventRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // WHY: 幅は板の 50 を時刻の文字 (20sp) と同じ倍率で広げる。Android 14 以上は大きい sp ほど倍率が小さく、
-        // 50.sp のままだと文字の伸びに足りずに切れる
-        Column(Modifier.width(with(LocalDensity.current) { 20.sp.toDp() } * 2.5f)) {
+        // WHY: 板の幅 50 は「18:00」の長さで、「20:00」や「10:44 PM」は入らずに切れる。行で題の左がそろうよう、
+        // 一番長い時刻の幅を全部の行で取る。12時間表記は題の幅を残すため字も小さくする
+        val is24Hour = DateTimeText.is24Hour(context)
+        val timeSize = if (is24Hour) 20.sp else 16.sp
+        val longest = listOf(0, 10, 20, 22).flatMap { h -> listOf(0, 44).map { DateTimeText.clock(context, h, it) } }
+        // WHY: 大きい文字の設定では小さい字ほど大きく広がり、終わりの時刻の方が幅を取る
+        val timeWidth = maxOf(
+            widestText(
+                longest,
+                TextStyle(
+                    fontSize = timeSize, fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
+                    fontWeight = FontWeight.Medium, letterSpacing = 0.sp,
+                ),
+            ),
+            widestText(longest.map { "~$it" }, MaterialTheme.typography.labelSmall),
+        )
+        Column(Modifier.width(timeWidth)) {
             Text(
-                if (effectiveAllDay) "終日" else timeLabel(ev.startMillis, false),
-                fontSize = 20.sp,
+                timeLabel(context, ev.startMillis, effectiveAllDay),
+                fontSize = timeSize,
                 fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
                 fontWeight = FontWeight.Medium,
                 // WHY: 既定の字間 0.5 が残ると「18:00」が 50 に収まらず折れる
                 letterSpacing = 0.sp,
-                maxLines = 1,
-                softWrap = false,
+                // WHY: 英語の「All day」は 50 に収まらないので、終日だけ語の間で折る
+                maxLines = if (effectiveAllDay) 2 else 1,
+                softWrap = effectiveAllDay,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             if (!effectiveAllDay) {
                 Text(
-                    "~" + timeLabel(ev.endMillis, false),
+                    "~" + timeLabel(context, ev.endMillis, false),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -569,8 +636,8 @@ internal fun EventRow(
         )
         Column(Modifier.weight(1f)) {
             Text(
-                ev.title.ifBlank { "(タイトルなし)" },
-                style = MaterialTheme.typography.bodyLarge,
+                ev.title.ifBlank { stringResource(R.string.agenda_untitled) },
+                style = NightType.rowTitle,
                 color = if (item.muted) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 } else {
@@ -585,7 +652,7 @@ internal fun EventRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("event_reason_${ev.instanceKey}"),
                 )
             } else {
@@ -598,12 +665,12 @@ internal fun EventRow(
                     if (!item.muted && item.minutesBefore > 0 && appOffsetUsed) {
                         Box(
                             Modifier.background(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                NightTokens.accentSoft,
                                 androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
                             ).padding(horizontal = 8.dp, vertical = 3.dp),
                         ) {
                             Text(
-                                "${item.minutesBefore}分前" +
+                                stringResource(R.string.minutes_before, item.minutesBefore) +
                                     if (item.effectiveExtraOffsets.isNotEmpty()) " +${item.effectiveExtraOffsets.size}" else "",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.primary,
@@ -652,19 +719,21 @@ internal fun EventRow(
         if (onToggle != null) {
             // カレンダーごと・アカウントごと・終日の予定を鳴らさない設定・すべてミュート中の鳴らない行は、スイッチを入れても鳴らないので押せなくする
             // (すべてミュート中でも通知で鳴る行は切れる)
+            val switchDescription = when {
+                item.calendarOff -> stringResource(R.string.agenda_switch_calendar_off)
+                item.accountOff -> stringResource(R.string.agenda_switch_account_off)
+                item.allDayOff -> stringResource(R.string.agenda_switch_all_day_off)
+                item.muteAll && item.muted -> stringResource(R.string.agenda_switch_all_muted)
+                else -> stringResource(
+                    R.string.agenda_switch_ring_for,
+                    ev.title.ifBlank { stringResource(R.string.agenda_switch_event_fallback) },
+                )
+            }
             NightSwitch(
-                checked = !item.muted,
+                checked = checked,
                 onCheckedChange = onToggle,
-                enabled = !item.switchLocked,
-                modifier = Modifier.semantics {
-                    contentDescription = when {
-                        item.calendarOff -> "カレンダーが鳴らさない設定です。設定のカレンダー欄で変えられます"
-                        item.accountOff -> "このアカウントは鳴らさない設定です。設定のカレンダー欄のアカウントで変えられます"
-                        item.allDayOff -> "このカレンダーは終日の予定を鳴らさない設定です。設定のカレンダー欄で変えられます"
-                        item.muteAll && item.muted -> "アラームをすべてミュート中です。設定で解除できます"
-                        else -> "${ev.title.ifBlank { "予定" }}で鳴らす"
-                    }
-                },
+                enabled = !item.switchLocked && !saving,
+                modifier = Modifier.semantics { contentDescription = switchDescription },
             )
         }
     }
@@ -673,50 +742,38 @@ internal fun EventRow(
 @Composable
 internal fun EventDetailSheet(
     item: AlarmRepository.AgendaItem,
-    weatherEnabled: Boolean,
-    onOverride: (action: EventAction, minutesBefore: Int?, extraOffsets: List<Int>?) -> Unit,
+    /** 触った項目だけが入る。ほかは null */
+    onOverride: (touched: EventOverride) -> Unit,
     onClearOverride: () -> Unit,
-    weatherLoader: suspend (String) -> List<DailyForecast>?,
 ) {
     val ev = item.event
+    val context = LocalContext.current
     // 3状態。開始とリマインダーが混在する場合は開始側を初期値に
     var action by remember { mutableStateOf(item.startAction) }
     var minutes by remember { mutableIntStateOf(item.minutesBefore) }
     // 追加リマインダーのチップは実際に効く分 (共通リマインダー込み, #143) を選択済みで出す。
-    // チップを触った時だけ予定ごとの指定として書き、時刻や動作だけ変えた時は null (今の指定のまま) を渡す。
+    // チップを触った時だけ予定ごとの指定として渡す。
     // 触っていないのに一覧を書くと、共通リマインダーが焼き付く/消えるため
     var extras by remember { mutableStateOf(item.effectiveExtraOffsets) }
-    var extrasEdited by remember { mutableStateOf(false) }
-    fun extrasArg(): List<Int>? = if (extrasEdited) extras else null
-    var forecast by remember { mutableStateOf<List<DailyForecast>?>(null) }
-    // 「HH:mm の予報」に出す取得時刻。日ごとの予報なので、予定の時刻ではなくいつ取った予報かを出す
-    var forecastAtMillis by remember { mutableStateOf(0L) }
-
-    LaunchedEffect(ev.location, weatherEnabled) {
-        if (weatherEnabled && ev.location.isNotBlank()) {
-            forecast = weatherLoader(ev.location)
-            forecastAtMillis = System.currentTimeMillis()
-        }
-    }
-
     Column(
         Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 26.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column {
-            // 予定詳細はタイトルを主役にする (#51 PR3: 28〜34 の太字)
             Text(
-                ev.title.ifBlank { "(タイトルなし)" },
-                fontSize = 30.sp,
-                lineHeight = 36.sp,
-                fontWeight = FontWeight.Bold,
+                ev.title.ifBlank { stringResource(R.string.agenda_untitled) },
+                style = NightType.sheetTitle,
                 maxLines = 3,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                overflow = TextOverflow.Ellipsis,
             )
+            val start = timeLabel(context, ev.startMillis, ev.allDay)
+            val range = if (ev.allDay) {
+                start
+            } else {
+                stringResource(R.string.agenda_time_range, start, timeLabel(context, ev.endMillis, false))
+            }
             Text(
-                "${eventDate(ev).let { "${it.monthNumber}/${it.dayOfMonth}(${it.dayOfWeek.jaShort()})" }}  ${timeLabel(ev.startMillis, ev.allDay)}" +
-                    (if (ev.allDay) "" else "〜${timeLabel(ev.endMillis, false)}") +
-                    "  ${item.calendarName}",
+                "${DateTimeText.format(context, DatePattern.SHORT_DATE_WEEKDAY, eventDate(ev))}  $range  ${item.calendarName}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -730,7 +787,7 @@ internal fun EventDetailSheet(
             ) {
                 Icon(
                     Icons.Default.LocationOn,
-                    contentDescription = "場所",
+                    contentDescription = stringResource(R.string.agenda_location),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp),
                 )
@@ -749,19 +806,11 @@ internal fun EventDetailSheet(
             )
         }
 
-        // 予定の日の天気を小さいカードで出す (#51 PR3: 84 の大きい気温はやめる)
-        forecast?.let { fc ->
-            val day = eventDate(ev)
-            fc.firstOrNull { it.date == day }?.let { f ->
-                EventWeatherCard(f, ev.location, forecastAtMillis)
-            }
-        }
-
         // アクション3択: アラーム鳴動 / 通知のみ / 鳴らさない
         val actions = listOf(
-            EventAction.ALARM to "アラーム",
-            EventAction.NOTIFY to "通知のみ",
-            EventAction.MUTE to "鳴らさない",
+            EventAction.ALARM to stringResource(R.string.action_alarm),
+            EventAction.NOTIFY to stringResource(R.string.action_notify),
+            EventAction.MUTE to stringResource(R.string.action_mute),
         )
         NightSegment(
             labels = actions.map { it.second },
@@ -769,12 +818,12 @@ internal fun EventDetailSheet(
             onSelect = { i ->
                 val a = actions[i].first
                 action = a
-                onOverride(a, if (a == EventAction.MUTE) null else minutes,
-                    if (a == EventAction.MUTE) null else extrasArg())
+                onOverride(EventOverride(action = a))
             },
+            stackWhenTight = true,
         )
         if (action != EventAction.MUTE) {
-            val options = listOf(0 to "開始時", 5 to "5分前", 10 to "10分前", 15 to "15分前", 30 to "30分前", 60 to "1時間前")
+            val options = listOf(0, 5, 10, 15, 30, 60).map { it to leadLabel(it) }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 options.chunked(3).forEach { row ->
                     NightSegment(
@@ -782,7 +831,7 @@ internal fun EventDetailSheet(
                         selected = row.indexOfFirst { it.first == minutes },
                         onSelect = { i ->
                             minutes = row[i].first
-                            onOverride(action, minutes, extrasArg())
+                            onOverride(EventOverride(minutesBefore = minutes))
                         },
                     )
                 }
@@ -803,8 +852,7 @@ internal fun EventDetailSheet(
                         selected = v in extras,
                         onClick = {
                             extras = if (v in extras) extras - v else (extras + v).sorted()
-                            extrasEdited = true
-                            onOverride(action, minutes, extras)
+                            onOverride(EventOverride(extraOffsets = extras))
                         },
                     )
                 }
@@ -816,7 +864,7 @@ internal fun EventDetailSheet(
                 modifier = Modifier.heightIn(min = 44.dp),
                 contentPadding = PaddingValues(horizontal = 6.dp),
             ) {
-                Text("既定に戻す")
+                Text(stringResource(R.string.agenda_reset_override))
             }
         }
     }
@@ -824,113 +872,13 @@ internal fun EventDetailSheet(
 
 // ---- 表示ヘルパ ----
 
-private fun timeLabel(millis: Long, allDay: Boolean): String =
-    if (allDay) "終日" else SimpleDateFormat("H:mm", Locale.getDefault()).format(Date(millis))
+private fun timeLabel(context: Context, millis: Long, allDay: Boolean): String =
+    if (allDay) context.getString(R.string.agenda_all_day) else DateTimeText.format(context, DatePattern.TIME, millis)
 
 /** イベントの属する日付。終日イベントは UTC 0時基準なので UTC 解釈、それ以外はローカル。 */
 internal fun eventDate(ev: CalendarEvent): LocalDate {
     val inst = Instant.fromEpochMilliseconds(ev.startMillis)
     return if (ev.allDay) inst.toLocalDateTime(TimeZone.UTC).date else inst.toLocalDateTime(tz).date
-}
-
-/** 予定詳細の小さい天気カード: アイコン40 + 気温34 + 天気・降水 + 「地点・HH:mm の予報」 */
-@Composable
-internal fun EventWeatherCard(f: DailyForecast, location: String, forecastAtMillis: Long) {
-    Row(
-        Modifier.fillMaxWidth()
-            .testTag("event-weather-card")
-            .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(weatherEmoji(f.weatherCode), fontSize = 40.sp)
-        Text(
-            "${f.tempMax.toInt()}°",
-            fontFamily = com.calendaralarm.ui.theme.OutfitFontFamily,
-            fontWeight = FontWeight.Light,
-            fontSize = 34.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Column(Modifier.weight(1f)) {
-            Text(
-                weatherText(f),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, letterSpacing = 0.sp),
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                "$location・${SimpleDateFormat("HH:mm", Locale.JAPAN).format(Date(forecastAtMillis))} の予報",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-private fun weatherText(f: DailyForecast): String =
-    "${WeatherApi.describe(f.weatherCode)} ${f.tempMax.toInt()}°/${f.tempMin.toInt()}°" +
-        (f.precipitationProbability?.let { " 降水$it%" } ?: "")
-
-internal fun kotlinx.datetime.DayOfWeek.jaShort(): String = when (this) {
-    kotlinx.datetime.DayOfWeek.SUNDAY -> "日"
-    kotlinx.datetime.DayOfWeek.MONDAY -> "月"
-    kotlinx.datetime.DayOfWeek.TUESDAY -> "火"
-    kotlinx.datetime.DayOfWeek.WEDNESDAY -> "水"
-    kotlinx.datetime.DayOfWeek.THURSDAY -> "木"
-    kotlinx.datetime.DayOfWeek.FRIDAY -> "金"
-    kotlinx.datetime.DayOfWeek.SATURDAY -> "土"
-}
-
-/** WMO コード → 絵文字。アイコン依存を増やさず視認性優先。 */
-private fun weatherEmoji(code: Int): String = when (code) {
-    0 -> "☀️"
-    1 -> "🌤️"
-    2 -> "⛅"
-    3 -> "☁️"
-    45, 48 -> "🌫️"
-    51, 53, 55, 56, 57 -> "🌦️"
-    61, 63, 65, 66, 67, 80, 81, 82 -> "🌧️"
-    71, 73, 75, 77, 85, 86 -> "❄️"
-    95, 96, 99 -> "⛈️"
-    else -> "—"
-}
-
-/** 現在気温 + 時間別予報チップの1行 (元アプリのヘッダー予報に相当)。 */
-@Composable
-private fun WeatherHeaderRow(f: com.calendaralarm.shared.model.NowForecast) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            "${weatherEmoji(f.current.weatherCode)} ${f.current.temperature.toInt()}°",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            WeatherApi.describe(f.current.weatherCode),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.width(16.dp))
-        val fmt = remember { SimpleDateFormat("H時", Locale.getDefault()) }
-        f.hourly.take(9).forEach { h ->
-            Text(
-                "${fmt.format(Date(h.epochMillis))} ${weatherEmoji(h.weatherCode)} ${h.temperature.toInt()}°",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(end = 12.dp),
-            )
-        }
-    }
 }
 
 /**
@@ -940,6 +888,7 @@ private fun WeatherHeaderRow(f: com.calendaralarm.shared.model.NowForecast) {
 @Composable
 internal fun RingTimesLine(item: AlarmRepository.AgendaItem, maxLines: Int = 1) {
     if (item.ringTimes.isEmpty()) return
+    val context = LocalContext.current
     val sources = mapOf(
         AlarmExpander.RingSource.APP_OFFSET to stringResource(R.string.agenda_ring_source_app),
         AlarmExpander.RingSource.EXTRA_REMINDER to stringResource(R.string.agenda_ring_source_extra),
@@ -949,14 +898,14 @@ internal fun RingTimesLine(item: AlarmRepository.AgendaItem, maxLines: Int = 1) 
     val itemFormat = stringResource(R.string.agenda_ring_time_item)
     val sep = stringResource(R.string.agenda_ring_time_sep)
     val text = item.ringTimes.joinToString(sep) { r ->
-        String.format(itemFormat, timeLabel(r.triggerAtMillis, false), sources[r.source].orEmpty())
+        String.format(itemFormat, timeLabel(context, r.triggerAtMillis, false), sources[r.source].orEmpty())
     }
     Text(
         stringResource(R.string.agenda_ring_times, text),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.primary,
         maxLines = maxLines,
-        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier.testTag("agenda_ring_times"),
     )
 }

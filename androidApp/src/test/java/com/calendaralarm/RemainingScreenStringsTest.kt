@@ -1,12 +1,12 @@
 package com.calendaralarm
 
+import android.content.ComponentName
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.SettingsRepository
-import com.calendaralarm.shared.weather.WeatherApi
-import com.calendaralarm.shared.weather.WeatherKind
-import com.calendaralarm.ui.labelRes
 import com.calendaralarm.ui.theme.AppPalette
+import com.calendaralarm.widget.NextAlarmWidgetReceiver
+import kotlinx.datetime.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * #367: タブ・予定表示・テーマ名・既定タイマー・天気・カレンダー名・テスト鳴動の文言が ja/en で引ける。
+ * #367: タブ・予定表示・テーマ名・既定タイマー・カレンダー名・テスト鳴動の文言が ja/en で引ける。
  * ja は移す前の直書きと一字一句同じであること (見た目を変えない) を固定する。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -82,23 +82,21 @@ class RemainingScreenStringsTest {
         assertEquals("Ink", s(AppPalette.MONO.labelRes))
     }
 
+    /** ホーム画面でウィジェットを選ぶ時に出る名前 */
+    private fun widgetLabel(): String {
+        val widget = ComponentName(context, NextAlarmWidgetReceiver::class.java)
+        return context.packageManager.getReceiverInfo(widget, 0).loadLabel(context.packageManager).toString()
+    }
+
     @Test
     @Config(qualifiers = "ja")
-    fun japaneseWeatherWordsMatchDescribe() {
-        // shared の describe (iOS 用) と Android の文字リソースが同じ日本語を出す
-        for (code in listOf(0, 1, 2, 3, 45, 51, 56, 61, 66, 71, 77, 80, 85, 95, 96, 4)) {
-            assertEquals("code $code", WeatherApi.describe(code), s(WeatherApi.kindOf(code).labelRes()))
-        }
+    fun widgetNameFollowsTheLanguage_ja() {
+        assertEquals("次のアラーム", widgetLabel())
     }
 
     @Test
     @Config(qualifiers = "en")
-    fun englishWeatherWordsExistForEveryKind() {
-        val words = WeatherKind.entries.map { s(it.labelRes()) }
-        assertEquals("同じ英語が2種類に付いている", words.size, words.toSet().size)
-        assertEquals("Clear", s(WeatherApi.kindOf(0).labelRes()))
-        assertEquals("Thunderstorm with hail", s(WeatherApi.kindOf(99).labelRes()))
-        assertEquals("Unknown", s(WeatherApi.kindOf(1234).labelRes()))
-        words.forEach { assertEquals("日本語が残っている: $it", false, it.any { c -> c.code > 0x2FFF }) }
+    fun widgetNameFollowsTheLanguage_en() {
+        assertEquals("Next alarm", widgetLabel())
     }
 }

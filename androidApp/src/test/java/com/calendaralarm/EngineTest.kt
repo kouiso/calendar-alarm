@@ -26,6 +26,7 @@ import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmKind
 import com.calendaralarm.shared.model.AlarmState
 import com.calendaralarm.shared.model.StandaloneAlarm
+import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -34,7 +35,6 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlin.time.Clock
 import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.Instant
 import kotlinx.datetime.plus
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -283,7 +283,7 @@ class EngineTest {
         val soon = java.time.LocalDateTime.now().plusHours(1)
         val id = repository.upsertStandaloneAlarm(StandaloneAlarm(hour = soon.hour, minute = soon.minute))
         val row = db.scheduledInstances().liveForAlarm(id).single()
-        db.scheduledInstances().setState(row.id, "FIRED")
+        repository.onFired(row.id)
         assertEquals(row.triggerAtMillis, repository.nextStandaloneTriggerAt(id))
     }
 
@@ -302,7 +302,7 @@ class EngineTest {
         )
         val id = repository.upsertStandaloneAlarm(alarm)
         val row = db.scheduledInstances().liveForAlarm(id).first()
-        db.scheduledInstances().setState(row.id, "FIRED")
+        repository.onFired(row.id)
         assertEquals(row.triggerAtMillis, repository.nextStandaloneTriggerAt(id))
 
         repository.upsertStandaloneAlarm(alarm.copy(id = id, label = "鳴っている間に直した"))
@@ -316,7 +316,7 @@ class EngineTest {
         val justNow = fiveMinutesAgo()
         val id = repository.upsertStandaloneAlarm(StandaloneAlarm(hour = justNow.hour, minute = justNow.minute))
         val row = db.scheduledInstances().liveForAlarm(id).single()
-        db.scheduledInstances().setState(row.id, "FIRED")
+        repository.onFired(row.id)
         assertEquals(row.triggerAtMillis, repository.nextStandaloneTriggerAt(id))
     }
 
@@ -769,6 +769,82 @@ class EngineTest {
         } finally {
             // 設定は DataStore に残り他の試験へ漏れるので戻す
             settings.setDefaultMinutesBefore(before)
+        }
+    }
+
+    private fun timedEventRow(eventId: Long, begin: Long): Map<String, Any?> = mapOf(
+        CalendarContract.Instances.EVENT_ID to eventId,
+        CalendarContract.Instances.CALENDAR_ID to 1L,
+        CalendarContract.Instances.TITLE to "予定$eventId",
+        CalendarContract.Instances.DESCRIPTION to "",
+        CalendarContract.Instances.EVENT_LOCATION to "",
+        CalendarContract.Instances.BEGIN to begin,
+        CalendarContract.Instances.END to begin + 3_600_000L,
+        CalendarContract.Instances.ALL_DAY to 0,
+        CalendarContract.Instances.SELF_ATTENDEE_STATUS to CalendarContract.Attendees.ATTENDEE_STATUS_NONE,
+        CalendarContract.Instances.ORGANIZER to null,
+    )
+
+    private fun reminderRow(eventId: Long, minutes: Int, method: Int = CalendarContract.Reminders.METHOD_ALERT): Map<String, Any?> = mapOf(
+        CalendarContract.Reminders.EVENT_ID to eventId,
+        CalendarContract.Reminders.MINUTES to minutes,
+        CalendarContract.Reminders.METHOD to method,
+    )
+
+    private fun useFakeCalendar(events: List<Map<String, Any?>>, reminders: List<Map<String, Any?>>) {
+        FakeCalendarProvider.instanceRows = events
+        FakeCalendarProvider.reminderRows = reminders
+        Robolectric.buildContentProvider(FakeCalendarProvider::class.java).create(CalendarContract.AUTHORITY)
+    }
+
+    private suspend fun pendingIds() = db.scheduledInstances().pending().map { it.id }.toSet()
+
+    @Test
+    fun `カレンダーの通知が消えたら次の再同期でその時刻の予約が消える`() = runBlocking {
+        val start = Clock.System.now().toEpochMilliseconds() + 3 * 3_600_000L
+        useFakeCalendar(listOf(timedEventRow(1L, start)), listOf(reminderRow(1L, 30)))
+        repositoryWithCalendar.resync("with reminder")
+        assertEquals(setOf("ev:1:1:$start:b0", "ev:1:1:$start:b30"), pendingIds())
+
+        FakeCalendarProvider.reminderRows = emptyList()
+        repositoryWithCalendar.resync("reminder removed")
+        assertEquals(setOf("ev:1:1:$start:b0"), pendingIds())
+    }
+
+    @Test
+    fun `メールの通知の行は鳴動にしない`() = runBlocking {
+        val start = Clock.System.now().toEpochMilliseconds() + 3 * 3_600_000L
+        useFakeCalendar(listOf(timedEventRow(1L, start)), listOf(reminderRow(1L, 30, CalendarContract.Reminders.METHOD_EMAIL)))
+        repositoryWithCalendar.resync("email reminder")
+        assertEquals(setOf("ev:1:1:$start:b0"), pendingIds())
+    }
+
+    @Test
+    fun `繰り返しの予定は全部の回に同じ通知が付く`() = runBlocking {
+        val first = Clock.System.now().toEpochMilliseconds() + 3 * 3_600_000L
+        val second = first + 24 * 3_600_000L
+        useFakeCalendar(listOf(timedEventRow(1L, first), timedEventRow(1L, second)), listOf(reminderRow(1L, 10)))
+        repositoryWithCalendar.resync("recurring")
+        assertEquals(
+            setOf("ev:1:1:$first:b0", "ev:1:1:$first:b10", "ev:1:1:$second:b0", "ev:1:1:$second:b10"),
+            pendingIds(),
+        )
+    }
+
+    @Test
+    fun `カレンダーの通知設定を切ると取り込んだ時刻の予約が消える`() = runBlocking {
+        val start = Clock.System.now().toEpochMilliseconds() + 3 * 3_600_000L
+        useFakeCalendar(listOf(timedEventRow(1L, start)), listOf(reminderRow(1L, 30)))
+        val settings = SettingsRepository(context)
+        try {
+            repositoryWithCalendar.resync("import on")
+            assertEquals(setOf("ev:1:1:$start:b0", "ev:1:1:$start:b30"), pendingIds())
+            settings.setImportEventReminders(false)
+            repositoryWithCalendar.resync("import off")
+            assertEquals(setOf("ev:1:1:$start:b0"), pendingIds())
+        } finally {
+            // 設定は DataStore に残り他の試験へ漏れるので戻す
+            settings.setImportEventReminders(true)
         }
     }
 

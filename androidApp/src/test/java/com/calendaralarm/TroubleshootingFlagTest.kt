@@ -9,12 +9,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -23,22 +23,22 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.assert
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.calendar.CalendarContractReader
-import com.calendaralarm.data.db.AppDatabase
 import com.calendaralarm.data.db.AuditLogEntity
 import com.calendaralarm.engine.AlarmScheduler
 import com.calendaralarm.ui.TroubleshootChecks
 import com.calendaralarm.ui.TroubleshootingScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -48,6 +48,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -61,14 +62,18 @@ import org.robolectric.annotation.GraphicsMode
 class TroubleshootingFlagTest {
     @OptIn(ExperimentalTestApi::class)
     @get:Rule
-    val compose = createEmptyComposeRule()
+    val compose = createEmptyComposeRule(effectContext = StandardTestDispatcher())
 
     private val app: Application = ApplicationProvider.getApplicationContext()
-    private var db: AppDatabase? = null
+    private var testDb: ScreenTestDb? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var controller: ActivityController<ComponentActivity>? = null
 
     @After
     fun tearDown() {
-        db?.close()
+        controller?.pause()?.stop()?.destroy()
+        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
+        testDb?.close()
     }
 
     private fun show(rowTag: String) {
@@ -78,18 +83,19 @@ class TroubleshootingFlagTest {
         runBlocking { SettingsRepository(app).flow.first() }
         TroubleshootChecks.collect(app, vibrate = true)
 
-        val db = Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).build()
-        this.db = db
+        val testDb = ScreenTestDb(app)
+        this.testDb = testDb
         val repository = AlarmRepository(
-            db = db,
+            db = testDb.db,
             scheduler = AlarmScheduler(app),
             calendarReader = CalendarContractReader(app),
             settings = SettingsRepository(app),
             hasCalendarPermission = { false },
-            appScope = CoroutineScope(Dispatchers.IO),
+            appScope = scope,
         )
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        activity.setContent {
+        val shown = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        controller = shown
+        shown.get().setContent {
             MaterialTheme { TroubleshootingScreen(repository, SettingsRepository(app), onBack = {}) }
         }
         // 行は設定の読み込み (DataStore) の後に出る。JVM の最初のテストは描画の準備だけで数秒かかり、
@@ -109,9 +115,9 @@ class TroubleshootingFlagTest {
         assertNull(battery.fix!!.data)
 
         show("troubleshoot_battery")
-        compose.onNodeWithTag("troubleshoot_list").performScrollToNode(hasTestTag("troubleshoot_battery"))
+        compose.scrollIntoView(hasTestTag("troubleshoot_battery"))
         compose.onNodeWithTag("troubleshoot_battery").performClick()
-        compose.waitForIdle()
+        compose.settle()
 
         val started: Intent = shadowOf(app).nextStartedActivity
         assertEquals(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, started.action)
@@ -129,7 +135,7 @@ class TroubleshootingFlagTest {
         assertEquals(1, compose.onAllNodesWithText("カレンダー権限がありません").fetchSemanticsNodes().size)
 
         compose.onNodeWithTag("troubleshoot_calendar").performClick()
-        compose.waitForIdle()
+        compose.settle()
 
         val started: Intent = shadowOf(app).nextStartedActivity
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, started.action)
@@ -156,7 +162,7 @@ class TroubleshootingFlagTest {
             .assert(hasContentDescription("要対応"))
 
         compose.onNodeWithTag("troubleshoot_notifications").performClick()
-        compose.waitForIdle()
+        compose.settle()
 
         val started: Intent = shadowOf(app).nextStartedActivity
         assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, started.action)
@@ -174,7 +180,7 @@ class TroubleshootingFlagTest {
         try {
             // 一覧は見えている行しか作らない。下の方の行は、先頭の行が出てからそこまで動かして確かめる
             show("troubleshoot_calendar")
-            compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("troubleshoot_dnd"))
+            compose.scrollIntoView(hasTestTag("troubleshoot_dnd"))
 
             // 押せない行は子の読み上げをまとめないので、状態の印は子の要素として確かめる
             compose.onNodeWithTag("troubleshoot_dnd")
@@ -196,12 +202,12 @@ class TroubleshootingFlagTest {
     fun shareLogRowOpensDialogWithMaskedBodyAndShareStartsChooser() {
         show("troubleshoot_calendar")
         runBlocking {
-            db!!.auditLog().insert(
+            testDb!!.db.auditLog().insert(
                 AuditLogEntity(atMillis = 1_000L, action = "ERROR", detail = "歯医者朝活 failed", title = "歯医者朝活"),
             )
         }
 
-        compose.onNodeWithTag("troubleshoot_list").performScrollToNode(hasTestTag("share_log_row"))
+        compose.scrollIntoView(hasTestTag("share_log_row"))
         compose.onNodeWithTag("share_log_row").performClick()
         compose.waitUntil(15_000) {
             compose.onAllNodesWithTag("share_log_body").fetchSemanticsNodes().isNotEmpty()
@@ -212,7 +218,7 @@ class TroubleshootingFlagTest {
         compose.onNodeWithTag("share_log_body").assertTextContains("[title]", substring = true)
 
         compose.onNodeWithText(app.getString(R.string.share_log_send)).performClick()
-        compose.waitForIdle()
+        compose.settle()
 
         val started: Intent = shadowOf(app).nextStartedActivity
         assertEquals(Intent.ACTION_CHOOSER, started.action)
@@ -223,14 +229,14 @@ class TroubleshootingFlagTest {
     fun shareLogDialogCancelClosesWithoutSharing() {
         show("troubleshoot_calendar")
 
-        compose.onNodeWithTag("troubleshoot_list").performScrollToNode(hasTestTag("share_log_row"))
+        compose.scrollIntoView(hasTestTag("share_log_row"))
         compose.onNodeWithTag("share_log_row").performClick()
         compose.waitUntil(15_000) {
             compose.onAllNodesWithTag("share_log_body").fetchSemanticsNodes().isNotEmpty()
         }
 
         compose.onNodeWithText(app.getString(R.string.common_cancel)).performClick()
-        compose.waitForIdle()
+        compose.settle()
 
         assertEquals(0, compose.onAllNodesWithTag("share_log_body").fetchSemanticsNodes().size)
         assertNull(shadowOf(app).nextStartedActivity)

@@ -9,7 +9,7 @@ Android 16（API 36）の挙動変更が、アラームの動きに影響する�
   - 対象 API に関係なく全部のアプリの変更（下の表で「all」）: https://developer.android.com/about/versions/16/behavior-changes-all
 - `bash scripts/ci.sh all`: この確認をした環境には Android SDK が無いので手元では流していない。`bf34732` の CI（Android CI の `build`）で同じコマンドが成功（`BUILD SUCCESSFUL`。https://github.com/kouiso/calendar-alarm/actions/runs/51465279498 ）
 - API 36 の emulator: 停止の4つ（`unlocked`・`race`・`locked`・`locked_screen_on`）が `fix` と `fix-minified` の両方で PASS（https://github.com/kouiso/calendar-alarm/actions/runs/51456438252 ）。確かめたのは PR #506 の先頭 `6d8ed4d` で、中身は `bf34732` と同じ
-- スヌーズと再起動の後の鳴動は、emulator でまだ確かめていない。シナリオ `snooze` と `reboot` を待っている（#356）
+- スヌーズと再起動の後の鳴動: API 36 の emulator で、停止の4つに `snooze` と `reboot` を足した6つが、`fix` と `fix-minified` の両方で PASS（https://github.com/kouiso/calendar-alarm/actions/runs/51543845196 ）。確かめたのは PR #508 の先頭 `ed36649` で、中身は `main` の `7d42c37` と同じ
 
 ## 結果の書き方
 
@@ -25,7 +25,7 @@ Android 16（API 36）の挙動変更が、アラームの動きに影響する�
 | 2 | 全画面の通知 | 該当の節なし | `engine/AlarmService.kt:755`（`setFullScreenIntent`）、`:708`（`canUseFullScreenIntent`）<br>`engine/StopConfirmNotifier.kt:94` | 影響なし（公式の一覧に該当の節なし。確認日 2026-12-24）。API 36 の `locked` も PASS |
 | 3 | 常駐サービスの型と、裏からの起動 | 該当の節なし（型の変更は health だけ。行 13） | `engine/AlarmReceiver.kt:53`（`startForegroundService`）<br>`engine/AlarmService.kt:639`（`FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED`）<br>`AndroidManifest.xml:83`（`systemExempted`） | 影響なし（公式の一覧に該当の節なし。確認日 2026-12-24）。API 36 の4つのシナリオで `NO_FIRE` は出ていない |
 | 4 | 通知の許可 | 該当の節なし | `ui/Permissions.kt:109-113`（`POST_NOTIFICATIONS` の確認） | 影響なし（公式の一覧に該当の節なし。確認日 2026-12-24） |
-| 5 | 再起動の後の受信と、そこからの起動 | 該当の節なし | `engine/BootReceiver.kt` の `handle`（予約を張り直した後に `SyncWorker` を頼む。常駐サービスは起動しない） | 未決。シナリオ `reboot` の API 36 の結果待ち。公式の一覧に該当の節なし（確認日 2026-12-24） |
+| 5 | 再起動の後の受信と、そこからの起動 | 該当の節なし | `engine/BootReceiver.kt` の `handle`（予約を張り直した後に `SyncWorker` を頼む。常駐サービスは起動しない） | 影響なし（公式の一覧に該当の節なし。確認日 2026-12-24）。API 36 の `reboot` も PASS。下の「ジョブの実行枠」 |
 | 6 | 戻る操作（予測型の戻るが既定で有効。3ボタンの長押しにも付く） | 16「Migration or opt-out required for predictive back」<br>all「Support for 3-button navigation」 | `onBackPressed`・`BackHandler`・`OnBackInvoked`・`KEYCODE_BACK`・`enableOnBackInvokedCallback` の検索は 0 件 | 影響なし。アプリのコードは戻るを横取りしない。画面の戻りは Navigation と Material3 と OS の既定に任せている |
 | 7 | 画面の端まで描く動きの免除が使えなくなる | 16「Edge to edge opt-out going away」 | `windowOptOutEdgeToEdgeEnforcement` の検索は 0 件。余白を取る所は下の「画面の端の余白」 | 影響なし。免除を使っていない |
 | 8 | 大きい画面で向きと大きさの固定が無視される | 16「Ignore orientation, resizability, and aspect ratio restrictions」<br>all「Virtual device owner overrides」 | `screenOrientation`・`resizeableActivity`・`minAspectRatio`・`maxAspectRatio`・`setRequestedOrientation` の検索は 0 件 | 影響なし。固定していないので、無視される指定が無い |
@@ -64,7 +64,9 @@ Android 16（API 36）の挙動変更が、アラームの動きに影響する�
 - 今は `BootReceiver` が、WorkManager を待たずに DB の鳴動待ちの行を `setAlarmClock` へ張り直す（#508）。カレンダーとの突き合わせは、その後に頼む `SyncWorker` が行う。
 - これから鳴る行と猶予内の行を先に張る。期限切れの行を見逃しにして知らせるのは、張り終えた後に行う。
 - 張り直しと見逃しの後始末は、合わせて 8 秒で待つのをやめる。待つのをやめた時と失敗した時も `SyncWorker` は頼む。その時に張り残した行は、前と同じく仕事が走るまで戻らない。
-- シナリオ `reboot` は、鳴動ログの `BOOT_REARM`（1 件以上）が再起動の後の最初の `RESYNC` より前にある事も見る。`fix-minified` の APK は debuggable でないのでログを読めない見込み。読めない時は、結果に `BOOT_REARM NOT CHECKED` と残す。
+- シナリオ `reboot` は、鳴動ログの `BOOT_REARM`（1 件以上）が再起動の後の最初の `RESYNC` より前にある事も見る。API 36 での結果は次のとおり（https://github.com/kouiso/calendar-alarm/actions/runs/51543845196 ）。
+  - `fix`（debug の APK）: 予定の時刻の 0 秒後に鳴った。`BOOT_REARM` は `armed=1` で、最初の `RESYNC` より前にあった。
+  - `fix-minified`: 予定の時刻の 1 秒後に鳴った。`run-as` が断られてログを読めないので、`BOOT_REARM` は確かめていない。
 - 公式の説明では、Android 16 から active の区分にも枠が付く。急ぎの仕事は 24 時間で 30 分、通常の仕事は 60 分で 20 分が目安である（https://developer.android.com/topic/performance/power/power-details 。2026-12-24 に確認）。
 - 枠を使い切った端末での再起動は試していない（未確認）。
 

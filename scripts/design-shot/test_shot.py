@@ -36,6 +36,13 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(shot.check(root, ["次 7:00", "スライドして停止", r"re:次 \d+:\d\d"], ["ミュート中"]), [])
         self.assertEqual(len(shot.check(root, ["ミュート中"], [r"re:次 .*"])), 2)
 
+    def test_narrow_and_no_break_spaces(self):
+        # 端末の ICU の版によって、時刻と AM/PM の間は U+202F か U+00A0 になる
+        root = tree(node("Next tomorrow 6:00\u202fAM"), node(desc="Start 9:00\u00a0AM"))
+        self.assertEqual(shot.check(root, ["Next tomorrow 6:00 AM", "Start 9:00 AM", r"re:Start \d:\d\d [AP]M"], []), [])
+        self.assertEqual(len(shot.check(root, [], ["Start 9:00 AM", r"re:.* 6:00 AM"])), 2)
+        self.assertEqual(shot.check(root, ["Start 9:00\u202fAM"], []), [])
+
     def test_timer_button_full_height(self):
         self.assertIsNone(shot.timer_button(tree(start_button(1700, 1892), tabs())))
 
@@ -80,38 +87,6 @@ class AlarmClockTest(unittest.TestCase):
         self.assertIsNone(shot.alarm_clock("  Next alarm clock information: \n\n  Pending alarms per uid: []\n"))
         with self.assertRaises(ValueError):
             shot.alarm_clock("Can't find service: alarm")
-
-
-def ui(package, text):
-    return f'<node package="{package}" text="{text}" content-desc="" bounds="[0,0][10,10]"/>'
-
-
-OVERLAY_DUMP = f"""  Window #6 Window{{1a u0 {PKG}}}:
-    mAttrs={{(0,0)(fillxfill) ty=APPLICATION_OVERLAY fmt=TRANSLUCENT
-"""
-
-
-class LockedOverlayTest(unittest.TestCase):
-    """ロック中は重ねた窓が出ない。鳴っていて通知がロック画面に出ている時だけ、想定どおりとする"""
-
-    notice = (ui("com.android.systemui", "テスト鳴動"), ui("com.android.systemui", "「停止」でそのまま止められます"))
-
-    def test_ringing_under_keyguard(self):
-        self.assertEqual(shot.locked_overlay(tree(*self.notice), OVERLAY_DUMP, "テスト鳴動"), [])
-
-    def test_no_notification(self):
-        self.assertTrue(shot.locked_overlay(tree(ui("com.android.systemui", "8:16")), OVERLAY_DUMP, "テスト鳴動"))
-
-    def test_other_ring(self):
-        self.assertTrue(shot.locked_overlay(tree(*self.notice), OVERLAY_DUMP, "定例"))
-
-    def test_overlay_never_added(self):
-        dump = OVERLAY_DUMP.replace("APPLICATION_OVERLAY", "BASE_APPLICATION")
-        self.assertTrue(shot.locked_overlay(tree(*self.notice), dump, "テスト鳴動"))
-
-    def test_app_screen_visible(self):
-        screen = ui(PKG, "テスト鳴動")
-        self.assertTrue(shot.locked_overlay(tree(screen, *self.notice), OVERLAY_DUMP, "テスト鳴動"))
 
 
 class TimesTest(unittest.TestCase):

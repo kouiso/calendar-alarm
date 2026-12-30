@@ -175,5 +175,26 @@ class BootRearm(unittest.TestCase):
         self.assertEqual(self.run_check(None)[0], 3)
 
 
+class StopTextTest(unittest.TestCase):
+    """端末の言語でアプリの文言が変わるので、「|」で並べたどれかに一致すれば見つける"""
+
+    def run_check(self, cmd, label, wanted):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "ui.xml")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(f'<hierarchy><node text="" content-desc="{label}" package="p" bounds="[0,0][100,20]" /></hierarchy>')
+            return subprocess.run(
+                [sys.executable, os.path.join(HERE, "emu_check.py"), cmd, path, "p", wanted],
+                capture_output=True, text=True,
+            ).returncode
+
+    def test_either_language_matches(self):
+        for cmd, ja, en in (("stop-node", "停止", "Stop"), ("slide-swipe", "スライドして停止", "Slide to stop")):
+            for label in (ja, en):
+                self.assertEqual(self.run_check(cmd, label, f"{ja}|{en}"), 0, f"{cmd} {label}")
+            self.assertEqual(self.run_check(cmd, f"{en} it", f"{ja}|{en}"), 1)
+            self.assertEqual(self.run_check(cmd, "", f"{ja}|{en}"), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

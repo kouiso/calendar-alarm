@@ -24,21 +24,9 @@ class SettingsPreviewTest {
     }
 
     @Test
-    fun `鳴る時刻のカードはアプリと Google の時刻を早い順に並べる`() {
-        assertEquals(
-            "8:30（アプリ）・8:55（Google）",
-            SettingsPreview.ringTimesLabel(SettingsPreview.SAMPLE_EVENT_MINUTE, 30, SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES),
-        )
-        assertEquals("8:55（Google）・9:00（アプリ）", SettingsPreview.ringTimesLabel(9 * 60, 0, 5))
-    }
-
-    @Test
-    fun `同じ時刻は1つにまとめる`() {
-        assertEquals("8:55（アプリ・Google）", SettingsPreview.ringTimesLabel(9 * 60, 5, 5))
-    }
-
-    @Test
-    fun `カレンダーの通知を使わない時はアプリの時刻だけ`() {
-        assertEquals("8:50（アプリ）", SettingsPreview.ringTimesLabel(9 * 60, 10, null))
+    fun 例の時刻は分の数でも返す() {
+        assertEquals(530, SettingsPreview.ringMinute(540, 10))
+        assertEquals(1380, SettingsPreview.ringMinute(60, 120))
+        assertEquals(10, SettingsPreview.snoozeMinute(1430, 20))
     }
 }

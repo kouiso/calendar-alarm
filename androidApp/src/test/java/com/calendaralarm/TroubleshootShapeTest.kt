@@ -24,7 +24,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -37,6 +36,7 @@ import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import com.calendaralarm.ui.theme.NIGHT_DIVIDER_TAG
 import com.calendaralarm.ui.troubleshootChipColors
 import com.calendaralarm.ui.troubleshootDotTag
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -58,7 +58,7 @@ import org.robolectric.annotation.GraphicsMode
 class TroubleshootShapeTest {
     @OptIn(ExperimentalTestApi::class)
     @get:Rule
-    val compose = createEmptyComposeRule()
+    val compose = createEmptyComposeRule(effectContext = StandardTestDispatcher())
 
     private val app: CalendarAlarmApp = ApplicationProvider.getApplicationContext()
 
@@ -72,7 +72,7 @@ class TroubleshootShapeTest {
                 )
             }
         }
-        compose.waitForIdle()
+        compose.settle()
     }
 
     private fun bounds(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
@@ -80,8 +80,7 @@ class TroubleshootShapeTest {
     private fun assertDp(expected: Dp, actual: Dp) = assertEquals(expected.value, actual.value, 1f)
 
     private fun scrollTo(tag: String) {
-        compose.onNodeWithTag("troubleshoot_list").performScrollToNode(hasTestTag(tag))
-        compose.waitForIdle()
+        compose.scrollIntoView(hasTestTag(tag))
     }
 
     @Test
@@ -169,10 +168,10 @@ class TroubleshootShapeTest {
                 )
             }
         }
-        compose.waitForIdle()
+        compose.settle()
         assertEquals(0, compose.onAllNodesWithTag(TROUBLESHOOT_CHECKS_CARD_TAG).fetchSemanticsNodes().size)
         items = troubleshootBoardItems(app)
-        compose.waitForIdle()
+        compose.settle()
         assertDp(84.dp, bounds(TROUBLESHOOT_CHECKS_CARD_TAG).top)
     }
 
@@ -186,7 +185,7 @@ class TroubleshootShapeTest {
                 CheckState.entries.forEach { actual[it] = troubleshootChipColors(it) }
             }
         }
-        compose.waitForIdle()
+        compose.settle()
         assertEquals(expected, actual)
         for ((state, colors) in actual) {
             val (face, text) = colors
@@ -196,13 +195,12 @@ class TroubleshootShapeTest {
         }
     }
 
-    // NOTE: 要対応の面のダークの濃さは #403 が .12 へ直すので、ここでは今の値 .10 を見る
     @Test
     fun `札の色は板の変数の値で読める_ダーク`() = assertChipColors(
         dark = true,
         mapOf(
             CheckState.OK to (Color(0x216FD6A6) to Color(0xFF6FD6A6)),
-            CheckState.NG to (Color(0x1AFF8A80) to Color(0xFFFF8A80)),
+            CheckState.NG to (Color(0x1FFF8A80) to Color(0xFFFF8A80)),
             CheckState.NA to (Color(0xFF1A1F2A) to Color(0xFF9AA3B2)),
             CheckState.INFO to (Color(0xFF1A1F2A) to Color(0xFF9AA3B2)),
         ),

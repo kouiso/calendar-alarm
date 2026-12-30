@@ -2,18 +2,14 @@ package com.calendaralarm
 
 import android.app.Application
 import android.os.Looper
-import android.view.View
-import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsConfiguration
-import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -45,7 +41,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.util.ReflectionHelpers
 
 /**
  * #226「通知アラームのルールを入れた後に直せるようにする」の確かめ方。
@@ -55,7 +50,7 @@ import org.robolectric.util.ReflectionHelpers
  * Robolectric では AlertDialog (プラットフォームの別窓) の中身がテストの
  * semantics ツリーに出ず、さらにダイアログ表示中は waitForIdle が戻らない。
  * そのためダイアログの中身は WindowManagerGlobal.mViews → AndroidComposeView の
- * semanticsOwner を直接たどって読む (実際の AlertDialog を開いたまま確かめる)。
+ * semanticsOwner を直接たどって読む (実際の AlertDialog を開いたまま確かめる)。道具は DialogNodes.kt。
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -130,97 +125,17 @@ class NotificationRuleEditTest {
         assertTrue("時限切れ: $desc (rules=${rules()})", cond(rules()))
     }
 
-    // --- ダイアログ窓の semantics を直接たどる道具 ---
-
-    @Suppress("UNCHECKED_CAST")
-    private fun windowViews(): List<View> {
-        val wmg = Class.forName("android.view.WindowManagerGlobal")
-            .getMethod("getInstance").invoke(null)
-        return ReflectionHelpers.getField<ArrayList<View>>(wmg, "mViews") ?: emptyList()
-    }
-
-    private fun semanticsRootsOf(view: View): List<SemanticsNode> {
-        val out = mutableListOf<SemanticsNode>()
-        fun walk(v: View) {
-            if (v.javaClass.methods.any { it.name == "getSemanticsOwner" }) {
-                val owner = v.javaClass.getMethod("getSemanticsOwner").invoke(v)
-                val root = owner.javaClass.getMethod("getRootSemanticsNode").invoke(owner)
-                if (root is SemanticsNode) out += root
-            }
-            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
-        }
-        walk(view)
-        return out
-    }
-
-    /** ダイアログ側の semantics ノードを全部拾う (IsDialog の印はルートの子につく) */
-    private fun dialogNodes(): List<SemanticsNode> {
-        fun gather(n: SemanticsNode, out: MutableList<SemanticsNode>) {
-            out += n
-            n.children.forEach { gather(it, out) }
-        }
-        return windowViews().flatMap { semanticsRootsOf(it) }
-            .flatMap { root ->
-                val out = mutableListOf<SemanticsNode>()
-                gather(root, out)
-                out
-            }
-            .filter { tree -> tree.config.contains(SemanticsProperties.IsDialog) }
-            .let { dialogRoots ->
-                // IsDialog を持つルート配下のノードだけに絞る
-                dialogRoots.flatMap { root ->
-                    val out = mutableListOf<SemanticsNode>()
-                    gather(root, out)
-                    out
-                }
-            }
-    }
-
-    // この compose 版の SemanticsConfiguration に getOrNull が無いので小さく用意する
-    private fun <T> SemanticsConfiguration.getOrNullCompat(key: SemanticsPropertyKey<T>): T? =
-        if (contains(key)) this[key] else null
-
-    private fun nodeText(n: SemanticsNode): String {
-        val editable = n.config.getOrNullCompat(SemanticsProperties.EditableText)?.text
-        val text = n.config.getOrNullCompat(SemanticsProperties.Text)
-            ?.joinToString("\n") { it.text }
-        return editable ?: text ?: ""
-    }
-
-    private fun describeView(v: View, depth: Int): String {
-        val has = v.javaClass.methods.any { it.name == "getSemanticsOwner" }
-        var s = "  ".repeat(depth) + v.javaClass.simpleName + "(hasOwner=$has)"
-        if (v is ViewGroup) {
-            for (i in 0 until v.childCount) s += "\n" + describeView(v.getChildAt(i), depth + 1)
-        }
-        return s
-    }
-
-    private fun findDialogNode(desc: String, pred: (SemanticsNode) -> Boolean): SemanticsNode =
-        dialogNodes().firstOrNull(pred)
-            ?: error(
-                "ダイアログ内に見つからない: $desc\n" +
-                    windowViews().joinToString("\n") { describeView(it, 0) } +
-                    "\nnodes=${dialogNodes().map { nodeText(it) }}",
-            )
-
-    /** ダイアログの semantics ノード上のアクションを直接発火する (performClick は waitForIdle が詰まるので使えない) */
     private fun clickDialogText(text: String) {
-        val node = findDialogNode(text) { nodeText(it) == text }
-        val action = node.config.getOrNullCompat(SemanticsActions.OnClick)?.action
-            ?: error("「$text」に OnClick が無い")
-        @Suppress("UNCHECKED_CAST")
-        (action as () -> Boolean).invoke()
+        clickDialogNode(text) { nodeText(it) == text }
         pump()
     }
 
     /** 名前の欄はダイアログの先頭の入力欄 (SetText を持つ最初のノード) */
     private fun setDialogText(label: String, text: String) {
         val node = findDialogNode(label) { it.config.contains(SemanticsActions.SetText) }
-        val action = node.config.getOrNullCompat(SemanticsActions.SetText)?.action
+        val action = node.config.getOrNull(SemanticsActions.SetText)?.action
             ?: error("「$label」の欄に SetText が無い")
-        @Suppress("UNCHECKED_CAST")
-        (action as (AnnotatedString) -> Boolean).invoke(AnnotatedString(text))
+        action(AnnotatedString(text))
         pump()
     }
 
@@ -234,7 +149,7 @@ class NotificationRuleEditTest {
         // ダイアログが開き、名前の欄に今の名前が入っている。編集用の「保存」「削除」が出る
         findDialogNode("ダイアログ") { it.config.contains(SemanticsProperties.IsDialog) }
         findDialogNode("名前の欄") {
-            it.config.getOrNullCompat(SemanticsProperties.EditableText)?.text == "平日の会議"
+            it.config.getOrNull(SemanticsProperties.EditableText)?.text == "平日の会議"
         }
         findDialogNode("保存") { nodeText(it) == "保存" }
         findDialogNode("削除") { nodeText(it) == "削除" }

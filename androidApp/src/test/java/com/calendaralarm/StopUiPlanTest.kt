@@ -62,6 +62,30 @@ class StopUiPlanTest {
     }
 
     @Test
+    fun `ロック中か消灯中は重ねて表示の許可がある時だけ鳴動画面を直接開く`() {
+        fun opens(overlay: Boolean, force: Boolean, notifications: Boolean, locked: Boolean) = StopUiPlan.of(
+            StopUiPermissions(notifications, fsiOk = false, overlayOk = overlay),
+            forceFullScreen = force,
+            lockedOrScreenOff = locked,
+        ).openScreen
+        assertTrue(opens(overlay = true, force = true, notifications = true, locked = true))
+        assertFalse("使っている時は開かない", opens(overlay = true, force = true, notifications = true, locked = false))
+        assertFalse("許可が無いと OS に止められる", opens(overlay = false, force = true, notifications = true, locked = true))
+        assertFalse("強制OFFは通知だけ", opens(overlay = true, force = false, notifications = true, locked = true))
+        assertTrue("強制OFFでも通知が出せない時は開く", opens(overlay = true, force = false, notifications = false, locked = true))
+    }
+
+    @Test
+    fun `全画面の通知を断られた記録は、鳴動画面を直接開けるかで変わる`() {
+        fun fsi(overlay: Boolean, force: Boolean) = StopUiPlan.of(
+            StopUiPermissions(true, fsiOk = false, overlayOk = overlay), forceFullScreen = force,
+        ).warnings.single { it.startsWith("FSI拒否") }
+        assertTrue("直接開く" in fsi(overlay = true, force = true))
+        assertTrue("自動表示されない" in fsi(overlay = false, force = true))
+        assertTrue("自動表示されない" in fsi(overlay = true, force = false))
+    }
+
+    @Test
     fun `アプリ前面時の鳴動画面の自動表示も強制の設定に従う`() {
         assertTrue(StopUiPlan.autoShowStopScreen(forceFullScreen = true, notificationsOk = true))
         assertFalse(StopUiPlan.autoShowStopScreen(forceFullScreen = false, notificationsOk = true))

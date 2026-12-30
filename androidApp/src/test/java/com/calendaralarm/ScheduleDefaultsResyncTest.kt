@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.calendar.CalendarContractReader
+import com.calendaralarm.data.calendar.GoogleLinkCheck
 import com.calendaralarm.data.db.AppDatabase
 import com.calendaralarm.data.db.ScheduledInstanceEntity
 import com.calendaralarm.data.settingsDataStore
@@ -41,7 +42,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 予約に効く設定 (ScheduleSettings の13欄) を変えたら、resync を呼ばなくても予約済みのアラームが作り直される (#231 #254 #255)。
+ * 予約に効く設定 (ScheduleSettings の12欄) を変えたら、resync を呼ばなくても予約済みのアラームが作り直される (#231 #254 #255)。
  * 予約に効かない設定は再同期しない。
  * 画面と同じく SettingsRepository の setter だけを呼ぶ。
  */
@@ -60,6 +61,8 @@ class ScheduleDefaultsResyncTest {
     private class OneEventProvider : ContentProvider() {
         companion object {
             var eventStart = 0L
+            /** 最後に読まれた予定の範囲 (開始・終わり) */
+            @Volatile var readRange = 0L to 0L
         }
         override fun onCreate() = true
         override fun query(
@@ -67,6 +70,10 @@ class ScheduleDefaultsResyncTest {
             selectionArgs: Array<out String>?, sortOrder: String?,
         ): Cursor {
             val path = uri.path.orEmpty()
+            if (path.contains("instances")) {
+                val (begin, end) = uri.pathSegments.takeLast(2).map { it.toLong() }
+                readRange = begin to end
+            }
             val row: Map<String, Any?>? = when {
                 path.contains("instances") -> mapOf(
                     CalendarContract.Instances.EVENT_ID to 1L,
@@ -88,6 +95,10 @@ class ScheduleDefaultsResyncTest {
                     CalendarContract.Calendars.CALENDAR_COLOR to 0,
                     CalendarContract.Calendars.IS_PRIMARY to 1,
                     CalendarContract.Calendars.VISIBLE to 1,
+                )
+                path == "/events" -> mapOf(
+                    CalendarContract.Events._ID to 1L,
+                    CalendarContract.Events.UID_2445 to "uid-1",
                 )
                 else -> null
             }
@@ -185,12 +196,70 @@ class ScheduleDefaultsResyncTest {
     }
 
     @Test
-    fun `見張る設定は予約に効く13欄`() {
+    fun `Google の予定の種類は、再同期が読む予定の範囲を覆って引き、予約に当てはめる`() = runBlocking {
+        settings.addGoogleAccount("work@example.com")
+        // 画面で入れられる一番大きい前倒し (30日23時間59分)
+        settings.setExtraReminderOffsets(listOf(com.calendaralarm.ui.extraReminderMinutes(30, 23, 59)!!))
+        var type = "default"
+        var fetched = 0L to 0L
+        repository.fetchEventTypes = { _, begin, end ->
+            fetched = begin to end
+            GoogleLinkCheck.Fetched(mapOf("uid-1" to type))
+        }
+        repository.resync("start")
+        assertEquals(1, pending().size)
+        val read = OneEventProvider.readRange
+        assertTrue("読む範囲 $read を引く範囲 $fetched が覆うこと", fetched.first <= read.first && read.second <= fetched.second)
+
+        type = "focusTime"
+        repository.resync("became focus time")
+        assertEquals("サイレントモードの予定は既定で鳴らさない", emptyList<ScheduledInstanceEntity>(), pending())
+    }
+
+    @Test
+    fun `Google の読み取りで例外が出ても、予定の予約を残す`() = runBlocking {
+        repository.resync("start")
+        settings.addGoogleAccount("work@example.com")
+        repository.fetchEventTypes = { _, _, _ -> throw SecurityException("アカウントを読めない") }
+        // 作り直せば 15 分前に動く変更。予定を作り直さず、前の予約のまま残した事を見分ける
+        settings.setDefaultMinutesBefore(15)
+        repository.resync("denied")
+        assertEquals(listOf(start), pending().map { it.triggerAtMillis })
+        assertTrue(db.auditLog().latestByAction("ERROR") != null)
+    }
+
+    @Test
+    fun `アラームの保存は予定の予約を残し、続く再同期が予定の変更を拾う`() = runBlocking {
+        repository.resync("start")
+        repository.upsertStandaloneAlarm(com.calendaralarm.shared.model.StandaloneAlarm(hour = 7, minute = 0))
+        assertEquals(1, pending().size)
+        settings.setDefaultMinutesBefore(15)
+        repository.upsertStandaloneAlarm(com.calendaralarm.shared.model.StandaloneAlarm(hour = 8, minute = 0))
+        assertTrue(waitUntil(5_000) { pending().map { it.triggerAtMillis } == listOf(start - 15 * 60_000L) })
+    }
+
+    @Test
+    fun `前の版で登録した「鳴らす言葉」が題に当たっても、鳴らさない設定のまま`() = runBlocking {
+        context.settingsDataStore.edit { it[SettingsRepository.KEY_ALWAYS_CODES] = "会議" }
+        settings.setDefaultStartAction(EventAction.MUTE)
+        repository.resync("start")
+        assertEquals(emptyList<ScheduledInstanceEntity>(), pending())
+    }
+
+    @Test
+    fun `前の版で登録した「鳴らさない言葉」が題に当たっても、アラームのまま`() = runBlocking {
+        context.settingsDataStore.edit { it[SettingsRepository.KEY_NEVER_CODES] = "会議" }
+        repository.resync("start")
+        assertEquals(listOf(start), pending().map { it.triggerAtMillis })
+    }
+
+    @Test
+    fun `見張る設定は予約に効く12欄`() {
         // 予約に効く欄を足した時に、ここを直し忘れないための固定
         assertEquals(
             listOf(
                 "defaultMinutesBefore", "defaultSnoozeMinutes", "defaultStartAction", "defaultReminderAction",
-                "titleCodes", "inviteFilter", "eventTypeFilter", "googleAccountEmails", "accountSettings",
+                "inviteFilter", "eventTypeFilter", "googleAccountEmails", "accountSettings",
                 "importEventReminders", "extraReminderOffsets", "muteAll", "followCalendarReminders",
             ),
             AlarmRepository.ScheduleSettings::class.java.declaredFields

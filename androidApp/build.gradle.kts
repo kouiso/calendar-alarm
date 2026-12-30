@@ -19,7 +19,11 @@ if (file("google-services.json").exists()) {
 
 android {
     namespace = "com.calendaralarm"
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
+        }
+    }
 
     defaultConfig {
         applicationId = "com.calendaralarm"
@@ -76,6 +80,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = isMinifyEnabled
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // WHY: 配布物に入れた鍵は取り出せるので、渡されても空にする (#220)。AI を配る時は鍵をサーバー側に置く
+            buildConfigField("String", "OPENROUTER_API_KEY", "\"\"")
+            resValue("bool", "mail_print_service_enabled", "false")
         }
         // 停止 E2E 専用 (#220)。release と同じ R8 (縮小・難読化・最適化・リソース縮小) で作る。
         // debuggable な variant では R8 が debug モードで動き、名前が変わらない。そのため debuggable にせず、
@@ -108,6 +115,8 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             all {
+                // WHY: Gradle の既定の 512MB では、Robolectric で画面を描く試験が増えて OutOfMemoryError になる
+                it.maxHeapSize = "2g"
                 // このマシンの egress は repo.maven.apache.org が 429 を返すため GCS ミラーへ
                 it.systemProperty(
                     "robolectric.dependency.repo.url",
@@ -130,6 +139,8 @@ android {
         baseline = file("lint-baseline.xml")
         // 日付と通信で結果が変わる「新しい版がある」系は切る。CI と手元で結果を揃えるため (#386)
         disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable")
+        // WHY: 英語の端末に日本語が残る種類は、警告のままだと CI を通る (#386)
+        error += setOf("SetTextI18n", "HardcodedText")
     }
 
     kotlin {

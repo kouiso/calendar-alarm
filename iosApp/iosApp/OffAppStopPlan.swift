@@ -8,12 +8,12 @@ import Foundation
 ///
 /// 決め方: 次のどちらかを満たす行を停止済みにする。どちらも、予約が成功していて鳴る時刻を過ぎ、AlarmKit から予約が消えている行が対象。
 /// 1. 停止ボタンの intent (`AlarmStopIntent`) が「止めた」と書き残した行
-/// 2. 書き残しが無くても、予約を入れた時から端末が起動し続けている行 (起動時刻 <= 予約した時刻)。
+/// 2. 書き残しが無くても、予約があった時と同じ起動のままで、OS が予約を消した証拠 (LossEvidence) も無い行。
 ///    実機のロック画面のスライド停止は書き残しが付かないため (#118)
-/// 予約のあとに再起動した行、予約した時刻が不明な旧版の行、起動時刻が読めない時は、消えただけでは決めない。
+/// 予約のあとに再起動した行、起動時刻が読めない時、OS が予約を消した証拠がある回は、消えただけでは決めない。
 /// 再起動や OS の破棄で予約が本当に消えた行も同じく消えて見え、止めた扱いにすると、鳴らさず通知も出さず、
 /// 履歴には「止めた」と残ってしまうため (仕様 7章)。その行は従来どおり「予約が消えた」側で拾い直す (グレース内なら即鳴動、過ぎれば見逃し通知)。
-/// 既知の穴: 端末が起動したまま OS が予約を黙って捨てた行も、2. で止めた扱いになる (#136)。
+/// 残る穴: 見張りの予約も先の予約も残したまま、OS が鳴る前の1件だけを捨てた行は、2. で止めた扱いになる (#136)。
 /// 鳴っている間 (alerting) とスヌーズ中 (countdown) は AlarmKit に残るので、この判定には入らない。
 enum OffAppStopPlan {
     struct Row: Equatable {
@@ -21,16 +21,19 @@ enum OffAppStopPlan {
         let triggerAtMillis: Int64
         /// AlarmKit への予約が成功したか (ScheduledRecord.alarmKitId が入っているか)
         let wasReserved: Bool
-        /// 予約を OS に入れた時刻。nil (旧版の行) は再起動をまたいだか分からないので、書き残しが無い限り止めた扱いにしない
+        /// 予約を OS に入れた時刻。起動時刻も持たない行でこれが nil なら、再起動をまたいだか分からないので、書き残しが無い限り止めた扱いにしない
         let reservedAtMillis: Int64?
+        /// 予約が OS にあった時の端末の起動時刻。nil は旧版の行
+        let reservedBootMillis: Int64?
         let standaloneAlarmId: Int64?
 
         init(id: String, triggerAtMillis: Int64, wasReserved: Bool, reservedAtMillis: Int64? = nil,
-             standaloneAlarmId: Int64? = nil) {
+             reservedBootMillis: Int64? = nil, standaloneAlarmId: Int64? = nil) {
             self.id = id
             self.triggerAtMillis = triggerAtMillis
             self.wasReserved = wasReserved
             self.reservedAtMillis = reservedAtMillis
+            self.reservedBootMillis = reservedBootMillis
             self.standaloneAlarmId = standaloneAlarmId
         }
     }
@@ -42,18 +45,40 @@ enum OffAppStopPlan {
         let oneShotAlarmIds: Set<Int64>
     }
 
+    /// OS が予約を消した証拠 (#136)。1つでもあれば、その回に消えて見える行は「止めた」とは言えない
+    struct LossEvidence: Equatable {
+        /// 置いてあるはずの見張りの予約が無い
+        let watchMissing: Bool
+        /// 鳴る時刻がまだ来ていないのに、予約が消えている行
+        let lostFutureIds: [String]
+        var detected: Bool { watchMissing || !lostFutureIds.isEmpty }
+    }
+
+    static func lossEvidence(pending: [Row], nowMillis: Int64, watchMissing: Bool,
+                             isLive: (String) -> Bool) -> LossEvidence {
+        LossEvidence(
+            watchMissing: watchMissing,
+            lostFutureIds: pending
+                .filter { $0.wasReserved && $0.triggerAtMillis > nowMillis && !isLive($0.id) }
+                .map { $0.id }
+                .sorted())
+    }
+
     /// 鳴って止められた行の id。[stopped] は停止ボタンの intent が書き残した id、[isLive] は AlarmKit に予約が残っているか
     ///
+    /// [lossDetected] は LossEvidence があった回か。true なら書き残しのある行だけを返す。
     /// [bootMillis] は端末が最後に起動した時刻。書き残しが無くても、予約を入れた時から端末が起動し続けていて
     /// 予約だけ消えているなら、再起動で消えたのではなく鳴って止められたと見なす。
     /// 実機 (iOS 26.5.2) で、ロック画面のスライド停止後に書き残しが付かず鳴り直したため (#118)。
     /// nil (読めない) の時はこの見なしをしない
     static func consumedWhileAway(pending: [Row], nowMillis: Int64, stopped: Set<String>, bootMillis: Int64? = nil,
-                                  isLive: (String) -> Bool) -> [String] {
+                                  lossDetected: Bool = false, isLive: (String) -> Bool) -> [String] {
         pending
             .filter {
                 $0.wasReserved && $0.triggerAtMillis <= nowMillis && !isLive($0.id)
-                    && (stopped.contains($0.id) || Self.stayedUpThrough($0.reservedAtMillis, bootMillis: bootMillis))
+                    && (stopped.contains($0.id)
+                        || (!lossDetected && Self.stayedUpThrough($0.reservedAtMillis, reservedBootMillis: $0.reservedBootMillis,
+                                                                  bootMillis: bootMillis)))
             }
             .map { $0.id }
             .sorted()
@@ -63,9 +88,9 @@ enum OffAppStopPlan {
     /// スヌーズ子がまだ待っている単発は消費しない。アプリ内で止めた時 (dismiss / reconcileAlarmKitState) は
     /// すぐ無効化するので、この経路だけの新しい規則。単発を無効化すると、待っているスヌーズ子が resync で持ち越されず鳴らなくなるため
     static func decide(pending: [Row], nowMillis: Int64, stopped: Set<String>, bootMillis: Int64? = nil,
-                       isLive: (String) -> Bool) -> Decision {
+                       lossDetected: Bool = false, isLive: (String) -> Bool) -> Decision {
         let consumed = consumedWhileAway(pending: pending, nowMillis: nowMillis, stopped: stopped,
-                                         bootMillis: bootMillis, isLive: isLive)
+                                         bootMillis: bootMillis, lossDetected: lossDetected, isLive: isLive)
         let consumedSet = Set(consumed)
         let stillPending = pending.filter { !consumedSet.contains($0.id) }.map { $0.id }
         var oneShot: Set<Int64> = []
@@ -78,11 +103,18 @@ enum OffAppStopPlan {
 }
 
 extension OffAppStopPlan {
+    /// 同じ起動とみなす起動時刻の差。時計の自動の合わせ直しで、起動時刻が少し動くため
+    static let bootDriftToleranceMillis: Int64 = 30_000
+
     /// 予約を入れた時から端末が起動したままか。予約後に再起動していれば OS が予約を捨てた可能性があり、
     /// 鳴る時刻と比べると「予約後・鳴る前の再起動」を見逃して、鳴らず通知も出ない行を作ってしまう (#118)。
-    /// 予約した時刻が分からない (nil) 時は決められないので false
-    static func stayedUpThrough(_ reservedAtMillis: Int64?, bootMillis: Int64?) -> Bool {
-        guard let reserved = reservedAtMillis, let boot = bootMillis else { return false }
+    /// 予約した時刻との大小では、再起動のあと時計を戻した端末で起動時刻が予約より前に見え、起動し続けた扱いになる (#136)。
+    /// なので起動時刻どうしを比べ、起動時刻を持たない旧版の行だけは、更新の直後に鳴り直さないよう前の規則で決める。
+    /// 予約した時刻も分からない (nil) 時は決められないので false
+    static func stayedUpThrough(_ reservedAtMillis: Int64?, reservedBootMillis: Int64?, bootMillis: Int64?) -> Bool {
+        guard let boot = bootMillis else { return false }
+        if let reservedBoot = reservedBootMillis { return abs(boot - reservedBoot) <= bootDriftToleranceMillis }
+        guard let reserved = reservedAtMillis else { return false }
         return boot <= reserved
     }
 }

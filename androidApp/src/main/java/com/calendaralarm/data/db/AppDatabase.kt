@@ -128,6 +128,13 @@ internal val MIGRATION_7_8 = object : Migration(7, 8) {
     }
 }
 
+/** v8 → v9: 1 回だけ動いた回を見分けるため、予定ごとの指定に元の回の印を持たせる (#243) */
+internal val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE event_overrides ADD COLUMN originKey TEXT")
+    }
+}
+
 @Database(
     entities = [
         ScheduledInstanceEntity::class,
@@ -136,13 +143,13 @@ internal val MIGRATION_7_8 = object : Migration(7, 8) {
         EventOverrideEntity::class,
         AuditLogEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     companion object {
         /** Room.databaseBuilder に渡すマイグレーション一覧。v5→v6 はアプリ既定の分数が要るので [Migration5To6] を別に足す */
-        val MIGRATIONS = arrayOf(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_6_7, MIGRATION_7_8)
+        val MIGRATIONS = arrayOf(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
     }
     abstract fun scheduledInstances(): ScheduledInstanceDao
     abstract fun standaloneAlarms(): StandaloneAlarmDao

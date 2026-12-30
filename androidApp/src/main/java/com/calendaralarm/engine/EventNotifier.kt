@@ -45,7 +45,7 @@ object EventNotifier {
             instance.id.hashCode(),
             NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_alarm)
-                .setContentTitle(instance.title)
+                .setContentTitle(alarmTitle(context.resources, instance))
                 .setContentText(
                     when {
                         instance.minutesBefore <= 0 -> context.getString(R.string.event_starts_now)

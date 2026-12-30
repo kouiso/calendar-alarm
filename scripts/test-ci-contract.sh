@@ -33,6 +33,9 @@ cp "$root/Taskfile.yml" "$fixture/Taskfile.yml"
 cp "$root/scripts/emulator/evaluate.sh" "$fixture/scripts/emulator/evaluate.sh"
 cp "$root/scripts/emulator/inject_harness.sh" "$fixture/scripts/emulator/inject_harness.sh"
 cp -R "$root/scripts/emulator/harness" "$fixture/scripts/emulator/harness"
+cp "$root/scripts/ios-logic-test.sh" "$root/scripts/ios-notify-ahead-test.sh" "$fixture/scripts/"
+mkdir -p "$fixture/iosApp/logic-test"
+: > "$fixture/iosApp/logic-test/notify-ahead-main.swift"
 cat > "$fixture/gradlew" <<'GRADLE'
 #!/usr/bin/env bash
 printf '%s\n' "${0##*/} $*" >> "$COMMAND_LOG"
@@ -105,6 +108,42 @@ grep -q 'No available iPhone simulator' "$fixture/output"
 test "$(cat "$COMMAND_LOG")" = 'xcrun simctl list devices available'
 : > "$COMMAND_LOG"
 if (cd "$fixture"; GRADLE_FAIL=true IOS_TEST_DESTINATION=x bash scripts/ci.sh ios-test) > "$fixture/output" 2>&1; then expected_failure; fi
+# NOTE: swiftc の試験の入口 (#311)。偽の swiftc は、呼ばれた事を記録するだけの実行ファイルを -o に置く
+cat > "$fixture/bin/swiftc" <<'SWIFTC'
+#!/usr/bin/env bash
+printf '%s\n' "swiftc $*" >> "$COMMAND_LOG"
+out=''
+while [ $# -gt 0 ]; do
+  if [ "$1" = -o ]; then out="$2"; fi
+  shift
+done
+printf '%s\n' '#!/usr/bin/env bash' \
+  'printf "%s\n" "run ${0##*/} TZ=${TZ:-none} args=$*" >> "$COMMAND_LOG"' \
+  'if [ "${LOGIC_FAIL_NAME:-}" = "${0##*/}" ]; then exit 1; fi' > "$out"
+chmod +x "$out"
+SWIFTC
+chmod +x "$fixture/bin/swiftc"
+: > "$COMMAND_LOG"
+(cd "$fixture"; env -u TZ bash scripts/ci.sh ios-logic) > "$fixture/output" 2>&1
+test "$(grep -c '^swiftc ' "$COMMAND_LOG")" = 3
+grep '^swiftc ' "$COMMAND_LOG" | sed -n 1p | grep -q 'ring-history.swift'
+grep '^swiftc ' "$COMMAND_LOG" | sed -n 2p | grep -q 'OffAppStopPlan.swift'
+grep '^swiftc ' "$COMMAND_LOG" | sed -n 3p | grep -q 'Models.swift'
+cat > "$fixture/logic-expected" <<'LOGIC'
+run ring-history-test TZ=none args=
+run run TZ=none args=
+run notify-ahead-test TZ=America/Los_Angeles args=
+run notify-ahead-test TZ=America/Los_Angeles args=-AppleLocale ja_JP@calendar=japanese -AppleCalendar japanese
+run notify-ahead-test TZ=Asia/Tokyo args=
+run notify-ahead-test TZ=Asia/Tokyo args=-AppleLocale ja_JP@calendar=japanese -AppleCalendar japanese
+LOGIC
+grep '^run ' "$COMMAND_LOG" > "$fixture/logic-actual"
+diff -u "$fixture/logic-expected" "$fixture/logic-actual"
+: > "$COMMAND_LOG"
+if (cd "$fixture"; LOGIC_FAIL_NAME=notify-ahead-test bash scripts/ci.sh ios-logic) > "$fixture/output" 2>&1; then expected_failure; fi
+: > "$COMMAND_LOG"
+if (cd "$fixture"; LOGIC_FAIL_NAME=run bash scripts/ci.sh ios-logic) > "$fixture/output" 2>&1; then expected_failure; fi
+if grep -q 'run notify-ahead-test' "$COMMAND_LOG"; then expected_failure; fi
 # release の配布物の入口 (#453): bundleRelease と assembleRelease を両方呼び、版の引数は渡した時だけ付く
 : > "$COMMAND_LOG"
 rm -rf "$fixture/androidApp/build"
@@ -177,4 +216,4 @@ cp -R "$fixture/scripts/emulator" "$fixture/verifier/scripts/emulator"
 cp "$fixture/gradlew" "$fixture/cloud app/gradlew"
 (cd "$fixture"; bash verifier/scripts/ci.sh emulator-build 'cloud app') > "$fixture/output" 2>&1
 test -f "$fixture/cloud app/androidApp/src/debug/AndroidManifest.xml"
-echo 'OK actual Task profiles, one Gradle invocation, harness overwrite rejection, scenario arguments and real evaluator safety, ios-test destination'
+echo 'OK actual Task profiles, one Gradle invocation, harness overwrite rejection, scenario arguments and real evaluator safety, ios-test destination, ios-logic order'

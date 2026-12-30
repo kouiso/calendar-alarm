@@ -51,6 +51,16 @@
           }
         }
       }
+    },
+    "取り込み %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported %@"
+          }
+        }
+      }
     }
   }
 }

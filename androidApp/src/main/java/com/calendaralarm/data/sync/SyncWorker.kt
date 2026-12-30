@@ -30,6 +30,8 @@ class SyncWorker(
         val app = applicationContext as CalendarAlarmApp
         val reason = inputData.getString(KEY_REASON) ?: "workManager"
         return try {
+            // WHY: 解除の知らせより先に走ると、復元の門が閉じたままで再同期が終わらない (#266)
+            app.startUnlockedWork()
             // 期限切れの MISSED 化+通知は resync 内部で行われる
             // (boot/時刻変更/手動/アプリ起動のどの入口からも同じ経路を通る)。
             app.container.repository.resync(reason)
@@ -70,11 +72,11 @@ class SyncWorker(
         private const val NOTIFICATION_ID = 3001
 
         /**
-         * UI・レシーバ・ContentObserver からの即時同期要求。
+         * レシーバ・ContentObserver からの即時同期要求。
          * 同名の単発 Work を置き換えるので、カレンダー変更が連発しても
          * 実行は最後の1回にデバウンスされる。
          */
-        fun enqueueNow(context: Context, reason: String = "manual") {
+        fun enqueueNow(context: Context, reason: String) {
             // expedited 化: ブート/パッケージ更新/カレンダー変更の直後は
             // AlarmManager 側の予約が無い空白になる。非 expedited だと
             // スタンバイバケットや Doze で再同期が長時間遅延されて

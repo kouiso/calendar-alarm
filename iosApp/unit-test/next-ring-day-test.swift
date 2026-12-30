@@ -21,8 +21,9 @@ final class NextRingDayTests: XCTestCase {
         let now = "2026-11-14T22:00:00+09:00"
         XCTAssertEqual(try label("2026-11-14T23:00:00+09:00", now: now).kind, .today)
         XCTAssertEqual(try label("2026-11-15T07:00:00+09:00", now: now).kind, .tomorrow)
-        XCTAssertEqual(try label("2026-11-16T07:00:00+09:00", now: now),
-                       NextRingDay.Label(kind: .later, month: 11, day: 16, weekday: "MONDAY", hour: 7, minute: 0))
+        let later = try label("2026-11-16T07:00:00+09:00", now: now)
+        XCTAssertEqual(later.kind, .later)
+        XCTAssertEqual(later.date(locale: Locale(identifier: "ja_JP")), "11/16(月)")
     }
 
     /// 日付の変わり目は端末のタイムゾーンで見る (UTC ではどちらも 11/14)
@@ -33,8 +34,14 @@ final class NextRingDayTests: XCTestCase {
     func testMonthAndDayAreGregorianByDefault() throws {
         let at = try millis("2026-11-15T12:00:00Z")
         let label = NextRingDay.of(triggerAtMillis: at, nowMillis: at)
-        XCTAssertEqual(label, NextRingDay.of(triggerAtMillis: at, nowMillis: at, calendar: Calendar(identifier: .gregorian)))
-        XCTAssertEqual(label.month, 11)
+        XCTAssertTrue(label.date(locale: Locale(identifier: "ja_JP@calendar=japanese")).hasPrefix("11/"))
+    }
+
+    /// 日と月の順は端末の地域に従う (#294)。取り違えると別の日に読める
+    func testDateFollowsTheRegion() throws {
+        let later = try label("2026-05-04T07:00:00+09:00", now: "2026-04-14T22:00:00+09:00")
+        XCTAssertTrue(later.date(locale: Locale(identifier: "en_GB")).contains("04/05"), later.date(locale: Locale(identifier: "en_GB")))
+        XCTAssertTrue(later.date(locale: Locale(identifier: "en_US")).contains("5/4"), later.date(locale: Locale(identifier: "en_US")))
     }
 
     func testPastWithinGraceIsToday() throws {
@@ -215,10 +222,10 @@ final class NextRingDayLocalizationTests: XCTestCase {
     func testRowAndNoticeHaveEnglish() throws {
         XCTAssertEqual(String(format: try english("次 今日 %@"), "07:00"), "Next today 07:00")
         XCTAssertEqual(String(format: try english("次 明日 %@"), "07:00"), "Next tomorrow 07:00")
-        XCTAssertEqual(String(format: try english("次 %lld/%lld(%@) %@"), 11, 15, "Sun", "07:00"), "Next Sun 11/15 07:00")
+        XCTAssertEqual(String(format: try english("次 %@ %@"), "Sun, 11/15", "07:00"), "Next Sun, 11/15 07:00")
         XCTAssertEqual(String(format: try english("今日 %@ に鳴ります"), "07:00"), "Rings today at 07:00")
         XCTAssertEqual(String(format: try english("明日 %@ に鳴ります"), "07:00"), "Rings tomorrow at 07:00")
-        XCTAssertEqual(String(format: try english("%lld/%lld(%@) %@ に鳴ります"), 11, 15, "Sun", "07:00"), "Rings Sun 11/15 at 07:00")
+        XCTAssertEqual(String(format: try english("%@ %@ に鳴ります"), "Sun, 11/15", "07:00"), "Rings Sun, 11/15 at 07:00")
         XCTAssertEqual(try english("保存しました。このアラームはオフです"), "Saved. This alarm is off")
         XCTAssertEqual(try english("保存しました。すべてのアラームをミュート中なので鳴りません"),
                        "Saved. All alarms are muted, so it will not ring")
@@ -227,19 +234,20 @@ final class NextRingDayLocalizationTests: XCTestCase {
     }
 
     /// 画面に出す文が、訳の表の鍵と同じ形で引けていること
-    func testTextsUseTheTranslatedKeys() {
+    func testTextsUseTheTranslatedKeys() throws {
+        let at = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-11-15T07:00:00Z"))
         func label(_ kind: NextRingDay.Kind) -> NextRingDay.Label {
-            NextRingDay.Label(kind: kind, month: 11, day: 15, weekday: "SUNDAY", hour: 7, minute: 0)
+            NextRingDay.Label(kind: kind, at: at, timeZone: .gmt)
         }
-        let clock = "07:00"
-        let sunday = AlarmsView.weekdayShort("SUNDAY")
+        let clock = DateText.clock(minuteOfDay: 7 * 60, .timePadded)
+        let sunday = DateText.string(.ringDate, at, timeZone: .gmt)
         XCTAssertEqual(NextRingDay.rowText(label(.today)), String(localized: "次 今日 \(clock)", bundle: app))
         XCTAssertEqual(NextRingDay.rowText(label(.tomorrow)), String(localized: "次 明日 \(clock)", bundle: app))
-        XCTAssertEqual(NextRingDay.rowText(label(.later)), String(localized: "次 \(11)/\(15)(\(sunday)) \(clock)", bundle: app))
+        XCTAssertEqual(NextRingDay.rowText(label(.later)), String(localized: "次 \(sunday) \(clock)", bundle: app))
         XCTAssertEqual(AlarmSavedNotice.rings(label(.today)).text, String(localized: "今日 \(clock) に鳴ります", bundle: app))
         XCTAssertEqual(AlarmSavedNotice.rings(label(.tomorrow)).text, String(localized: "明日 \(clock) に鳴ります", bundle: app))
         XCTAssertEqual(AlarmSavedNotice.rings(label(.later)).text,
-                       String(localized: "\(11)/\(15)(\(sunday)) \(clock) に鳴ります", bundle: app))
+                       String(localized: "\(sunday) \(clock) に鳴ります", bundle: app))
         XCTAssertEqual(AlarmSavedNotice.notBooked.text, String(localized: "保存しました。まだ予約できていません", bundle: app))
         XCTAssertEqual(AlarmSavedNotice.off.text, String(localized: "保存しました。このアラームはオフです", bundle: app))
     }

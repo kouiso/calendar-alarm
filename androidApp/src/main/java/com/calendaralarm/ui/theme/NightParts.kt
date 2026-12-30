@@ -21,11 +21,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -82,9 +85,17 @@ object NightTokens {
     val segOn: Color
         @Composable get() = if (isNightDark()) Color(0xFF262C38) else Color(0xFFFFFFFF)
 
+    /** --gg: Google から来た物 */
+    val google: Color
+        @Composable get() = if (isNightDark()) Color(0xFF8AB4F8) else Color(0xFF1A56C4)
+
     /** --scrim */
     val scrim: Color
         @Composable get() = if (isNightDark()) Color(0xA3030407) else Color(0x7514171F)
+
+    /** --acs: テーマ色の薄い塗り */
+    val accentSoft: Color
+        @Composable get() = MaterialTheme.colorScheme.primary.copy(alpha = if (isNightDark()) 0.15f else 0.10f)
 
     /** --acl */
     val accentRing: Color
@@ -222,7 +233,8 @@ fun NightOutlineButton(
 
 /**
  * .c: 高さ 40 (既定)・角は丸ごと・左右 15・背景 --raised と内側 1dp の --hair・文字 13 Medium --tx。
- * 選択中は背景 --ac・文字 --onac・SemiBold・線なし。押せない時は濃さ .45
+ * 選択中は背景 --ac・文字 --onac・SemiBold・線なし。押せない時は濃さ .45。
+ * [wrap] は、長い札が狭い画面と大きい文字で切れないよう、入らない時に折り返す
  */
 @Composable
 fun NightChip(
@@ -232,6 +244,7 @@ fun NightChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     height: Dp = 40.dp,
+    wrap: Boolean = false,
 ) {
     Box(
         modifier
@@ -244,7 +257,7 @@ fun NightChip(
             .padding(horizontal = 15.dp),
         contentAlignment = Alignment.Center,
     ) {
-        NightChoiceText(label, selected)
+        NightChoiceText(label, selected, wrap)
     }
 }
 
@@ -270,18 +283,18 @@ fun NightDayCircle(
 }
 
 @Composable
-private fun NightChoiceText(label: String, selected: Boolean) {
+private fun NightChoiceText(label: String, selected: Boolean, wrap: Boolean = false) {
     Text(
         label,
         color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
         fontSize = 13.sp,
         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-        maxLines = 1,
-        softWrap = false,
+        maxLines = if (wrap) Int.MAX_VALUE else 1,
+        softWrap = wrap,
     )
 }
 
-/** .ib: 44×44 の押せる印 (印 22・色は既定で --mu) */
+/** .ib: 44×44 の押せる印 (印 22・色は既定で --mu)。[running] の間は輪に替えて押せない */
 @Composable
 fun NightIconButton(
     icon: ImageVector,
@@ -289,31 +302,67 @@ fun NightIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    running: Boolean = false,
 ) {
     Box(
         modifier
             .size(44.dp)
             .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = !running, role = Role.Button, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        if (running) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        }
     }
+}
+
+/** .sw の色。OFF は枠とつまみが --out で中は透ける。ON は --ac の地に --onac のつまみ */
+@Composable
+private fun nightSwitchColors(): SwitchColors {
+    val out = NightTokens.out
+    val on = MaterialTheme.colorScheme.primary
+    val onThumb = MaterialTheme.colorScheme.onPrimary
+    return SwitchDefaults.colors(
+        checkedThumbColor = onThumb,
+        checkedTrackColor = on,
+        checkedBorderColor = Color.Transparent,
+        uncheckedThumbColor = out,
+        uncheckedTrackColor = Color.Transparent,
+        uncheckedBorderColor = out,
+        // WHY: 押せない時の Material3 の既定は別の色になる。板は同じ色のまま全体を薄くする
+        disabledCheckedThumbColor = onThumb,
+        disabledCheckedTrackColor = on,
+        disabledCheckedBorderColor = Color.Transparent,
+        disabledUncheckedThumbColor = out,
+        disabledUncheckedTrackColor = Color.Transparent,
+        disabledUncheckedBorderColor = out,
+    )
 }
 
 /**
  * .sw: 52×32。Material3 の Switch は触れる範囲のために高さ 48 で場所を取り、板の間 2 や帯の高さ 78 が崩れるので、
- * 場所は見た目の 32 にする (触れる範囲は 48 のまま)
+ * 場所は見た目の 32 にする (触れる範囲は 48 のまま)。
+ * WHY: 行の高さをスイッチが決めている所では、場所が 32 だと上下の行のスイッチと触れる範囲が重なる。
+ * そこは modifier に minimumInteractiveComponentSize() を渡して 48 の場所を取る
  */
 @Composable
 fun NightSwitch(
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+    onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    Switch(checked = checked, onCheckedChange = onCheckedChange, modifier = modifier.height(32.dp), enabled = enabled)
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier.height(32.dp).alpha(if (enabled) 1f else 0.4f),
+        enabled = enabled,
+        colors = nightSwitchColors(),
+    )
 }
 
 /** .lnk: 幅いっぱい・高さ 44 以上・14sp Medium・--mu・背景なし */
@@ -561,9 +610,7 @@ fun NightPageTitle(
             title,
             modifier = Modifier.weight(1f),
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 30.sp,
-            fontWeight = FontWeight.SemiBold,
-            lineHeight = 40.5.sp,
+            style = NightType.pageTitle,
         )
         trailing()
     }

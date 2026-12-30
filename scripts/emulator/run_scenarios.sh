@@ -24,9 +24,11 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 CHECK=(python3 "$HERE/emu_check.py")
 PKG=com.calendaralarm
 HARNESS="$PKG/.emu.EmuHarnessReceiver"
-STOP_TEXT="停止"                  # 通知の停止アクション (ヘッズアップ)
+# WHY: 端末の言語で文言が変わる。陰性対照の古いアプリは英語の端末でも日本語のまま出すので、両方を探す (#292)
+STOP_TEXT="停止|Stop"             # 通知の停止アクション (ヘッズアップ)
 screen_dpi() { adb shell wm density 2>/dev/null | grep -oE '[0-9]+' | tail -1; }
-SLIDE_DESC="スライドして停止"      # 鳴動画面/オーバーレイの停止スライダー (タップでは止まらずドラッグで止める)
+SLIDE_DESC="スライドして停止|Slide to stop"  # 鳴動画面/オーバーレイの停止スライダー (タップでは止まらずドラッグで止める)
+SNOOZE_CHOOSE="スヌーズ時間を選ぶ|Choose snooze time"
 NOTIF_ID=1
 PIN=1111
 # WHY: 予定から鳴動の検出までには、予約の放送が届くまでの数秒と、起動直後の重い端末での採取 1 回分が乗る。
@@ -662,7 +664,7 @@ confirm_ringing() {
 }
 
 scenario_snooze() {
-  local name=snooze p="$OUT/snooze" id t_snooze t_refire t_stop gap
+  local name=snooze p="$OUT/snooze" id t_snooze t_refire t_stop gap xy
   unlock_screen
   start_recording "$name"
   id=$(schedule 45 EmuSnooze)
@@ -698,6 +700,12 @@ scenario_snooze() {
   fi
   if ! confirm_ringing "$name" "$p.refire"; then
     cleanup_ring; stop_recording "$name"; return
+  fi
+  # NOTE: 「スヌーズ時間を選ぶ」を開いた形の絵だけを残す (#346)。合否には使わない
+  if ui_dump "$p.refire.ui.xml" && xy=$("${CHECK[@]}" stop-node "$p.refire.ui.xml" "$PKG" "$SNOOZE_CHOOSE"); then
+    sh_ input tap $xy >/dev/null 2>&1
+    sleep 1
+    adb exec-out screencap -p > "$p.choices.png" 2>/dev/null
   fi
   # NOTE: 鳴り直しはスヌーズで作られた別の id なので、id を付けずに今の鳴動を止める
   harness_dismiss
@@ -815,11 +823,18 @@ boot_rearm_check() {
   return "$rc"
 }
 
+# NOTE: DB は端末保護領域にある (#266)。移す前の版 (陰性対照) は通常の領域にあるので、無ければそちらを読む。
+# 本体と WAL を別の置き場から取ると壊れた DB になるので、置き場ごとにまとめて取る。
+# adb exec-out は端末の側のエラー文を標準出力に混ぜるので、無いファイルのエラー文は端末の側で捨てる
 pull_audit_db() {
-  local d=$1 f
+  local d=$1 dir f
   mkdir -p "$d"
-  for f in calendar-alarm.db calendar-alarm.db-wal calendar-alarm.db-shm; do
-    adb exec-out run-as "$PKG" cat "databases/$f" > "$d/$f" 2>/dev/null || rm -f "$d/$f"
+  for dir in "/data/user_de/0/$PKG/databases" databases; do
+    for f in calendar-alarm.db calendar-alarm.db-wal calendar-alarm.db-shm; do
+      adb exec-out "run-as $PKG cat '$dir/$f' 2>/dev/null" > "$d/$f" 2>/dev/null
+      [ -s "$d/$f" ] || rm -f "$d/$f"
+    done
+    [ ! -s "$d/calendar-alarm.db" ] || return 0
   done
 }
 

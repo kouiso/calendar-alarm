@@ -24,20 +24,56 @@ final class FakeNotificationCenter: NotificationCenterPort {
     var authorized = true
     var removed: [String] = []
     var added: [String] = []
-    func pendingRequestIds() async -> [String] { pending }
+    /// 一覧を取れなかった時。OS は失敗を返さず、空の一覧になる
+    var hidesPending = false
+    /// 一覧を聞かれた時に起きる事
+    var whileListing: (() -> Void)?
+    func pendingRequestIds() async -> [String] {
+        whileListing?()
+        return hidesPending ? [] : pending
+    }
     func delivered() async -> [(id: String, atMillis: Int64)] { deliveredList }
     func isAuthorized() async -> Bool { authorized }
     func removePending(_ ids: [String]) {
         removed += ids
         pending.removeAll { ids.contains($0) }
     }
-    func add(_ request: UNNotificationRequest) { added.append(request.identifier) }
+    func add(_ request: UNNotificationRequest) {
+        added.append(request.identifier)
+        list(request)
+    }
+    /// 本物の OS と同じく、add も一覧に載せ、64件を超えた分は遠い物から捨てる
+    var keepsNearest64 = false
+    /// 受け付けた依頼が、まだ一覧に載っていない間
+    var listsLate = false
+    private var dueAt: [String: Date] = [:]
+    private func list(_ request: UNNotificationRequest) {
+        guard keepsNearest64, let due = (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() else { return }
+        pending.removeAll { $0 == request.identifier }
+        pending.append(request.identifier)
+        dueAt[request.identifier] = due
+        if pending.count > 64, let farthest = pending.max(by: { (dueAt[$0] ?? .distantPast) < (dueAt[$1] ?? .distantPast) }) {
+            pending.removeAll { $0 == farthest }
+        }
+    }
+    /// 届いた通知を消すように頼まれた識別子
+    var removedDelivered: [String] = []
+    func removeDelivered(_ ids: [String]) { removedDelivered += ids }
     /// submit に渡された依頼。NotificationScheduler が OS に何を予約するかをそのまま見る
     var submitted: [UNNotificationRequest] = []
     var submitError: Error?
+    /// 依頼を受け付けた後に起きる事
+    var afterSubmit: ((UNNotificationRequest) -> Void)?
     func submit(_ request: UNNotificationRequest) async throws {
         if let submitError { throw submitError }
         submitted.append(request)
+        defer { afterSubmit?(request) }
+        // WHY: 時刻のある依頼は OS の予約の一覧に載り、同じ識別子の前の予約と置き換わる。時刻の無い依頼はその場で届く
+        guard request.trigger != nil else { return }
+        guard !listsLate else { return }
+        guard !keepsNearest64 else { return list(request) }
+        pending.removeAll { $0 == request.identifier }
+        pending.append(request.identifier)
     }
 }
 
@@ -158,7 +194,7 @@ final class DiagnosisPlanTests: XCTestCase {
         input.unreservedCount = 1
         let items = DiagnosisPlan.items(input)
         XCTAssertEqual(items.first { $0.id == "unreserved" }?.state, .ng)
-        XCTAssertEqual(items.first { $0.id == "next" }?.title.hasPrefix("次のアラーム"), true)
+        XCTAssertEqual(items.first { $0.id == "next" }?.title, String(localized: "次のアラーム \(DiagnosisPlan.hm(now + 120_000))"))
     }
 
     /// 旧版で予約 id を残さなかった行は、OS に予約か届いた通知がある時だけ id を埋める。スヌーズの予約失敗は埋めない
@@ -184,7 +220,7 @@ final class DiagnosisPlanTests: XCTestCase {
         let next = DiagnosisPlan.nextAlarm([snoozed, later], audit: audit, countdownIds: ["sa:1:d"], nowMillis: now)
         XCTAssertEqual(next?.id, "sa:1:d")
         XCTAssertEqual(next?.triggerAtMillis, now - 60_000 + 600_000)
-        XCTAssertTrue(next?.title.hasSuffix("（スヌーズ中）") ?? false)
+        XCTAssertTrue(next?.title.hasSuffix(String(localized: "（スヌーズ中）")) ?? false)
         // 数えていない (止められた) スヌーズは入れない
         XCTAssertEqual(DiagnosisPlan.nextAlarm([snoozed, later], audit: audit, countdownIds: [], nowMillis: now)?.id, "booked")
     }
@@ -269,11 +305,12 @@ final class DiagnosisPlanTests: XCTestCase {
     func testCapacityDetailShowsTheLastReservedTime() throws {
         let tokyo = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
         // NOTE: 値は 2026-11-30T00:00:00Z
-        XCTAssertEqual(DiagnosisPlan.capacityDetail(reservedThroughMillis: 1_795_996_800_000, zone: tokyo, language: "ja"),
+        XCTAssertEqual(DiagnosisPlan.capacityDetail(reservedThroughMillis: 1_795_996_800_000, zone: tokyo, locale: Locale(identifier: "ja_JP")),
                        String(localized: "\("11月30日 9:00") の分まで予約済みです。アプリを開くと予約を更新します。"))
-        let english = DiagnosisPlan.capacityDetail(reservedThroughMillis: 1_795_996_800_000, zone: tokyo, language: "en")
-        XCTAssertTrue(english.contains("Nov 30"), english)
-        XCTAssertFalse(english.contains("月"), english)
+        for (region, expected) in [("en_US", "Nov 30 9:00\u{00a0}AM"), ("en_GB", "30 Nov 09:00")] {
+            XCTAssertEqual(DiagnosisPlan.capacityDetail(reservedThroughMillis: 1_795_996_800_000, zone: tokyo, locale: Locale(identifier: region)),
+                           String(localized: "\(expected) の分まで予約済みです。アプリを開くと予約を更新します。"))
+        }
         XCTAssertEqual(DiagnosisPlan.capacityDetail(reservedThroughMillis: nil, zone: tokyo),
                        String(localized: "近いものから先に予約しています。アプリを開くと予約を更新します。"))
     }
@@ -286,8 +323,8 @@ final class DiagnosisPlanTests: XCTestCase {
         let count = english("予約待ちのアラームが%lld件あります")
         XCTAssertEqual(String(format: count, locale: locale, 1), "1 alarm is waiting to be scheduled")
         XCTAssertEqual(String(format: count, locale: locale, 3), "3 alarms are waiting to be scheduled")
-        XCTAssertEqual(String(format: english("%@ の分まで予約済みです。アプリを開くと予約を更新します。"), "Nov 30, 9:00"),
-                       "Scheduled through Nov 30, 9:00. Open the app to update the schedule.")
+        XCTAssertEqual(String(format: english("%@ の分まで予約済みです。アプリを開くと予約を更新します。"), "Nov 30 9:00 AM"),
+                       "Scheduled through Nov 30 9:00 AM. Open the app to update the schedule.")
         XCTAssertEqual(english("近いものから先に予約しています。アプリを開くと予約を更新します。"),
                        "The nearest alarms are scheduled first. Open the app to update the schedule.")
     }
@@ -299,7 +336,83 @@ final class DiagnosisPlanTests: XCTestCase {
         input.offAppBootDismissed = 3
         let item = DiagnosisPlan.items(input).first { $0.id == "boot_dismiss" }
         XCTAssertEqual(item?.state, .info)
-        XCTAssertEqual(item?.title, "アプリの外で止めた扱いにした回数: 3")
+        XCTAssertEqual(item?.title, String(localized: "アプリの外で止めた扱いにした回数: \(3)"))
+    }
+
+    /// 裏の取り込み (#260) が動いているかを、最後の時刻と回数で見せる
+    func testBackgroundItemShowsTheLastRun() {
+        func detail(_ i: DiagnosisInput) -> String? { DiagnosisPlan.items(i).first { $0.id == "background" }?.detail }
+        var input = baseInput(usesRealAlarms: true)
+        XCTAssertEqual(detail(input), String(localized: "アプリを開いていなくても、予定の変更を定期的に取り込みます。裏で取り込んだ記録はまだありません。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。"))
+        input.lastBackgroundRunMillis = now - 3_600_000
+        input.backgroundRunsLastDay = 6
+        XCTAssertEqual(detail(input), String(localized: "アプリを開いていなくても、予定の変更を定期的に取り込みます。最後に裏で取り込んだのは \(DiagnosisPlan.hm(now - 3_600_000))（直近24時間で \(6) 回）。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。"))
+        XCTAssertEqual(DiagnosisPlan.items(input).first { $0.id == "background" }?.state, .ok)
+        input.backgroundRefreshAvailable = false
+        XCTAssertEqual(detail(input), String(localized: "予定を変えた後は、一度アプリを開くとアラームが入り直します。"))
+    }
+
+    /// 英語の端末では、どの行にも日本語が残らない。訳の表に鍵があっても、素の文字のまま渡すと訳されないので、出来上がった行で見る
+    func testNoJapaneseIsLeftOnAnEnglishPhone() throws {
+        try XCTSkipUnless(Bundle(for: Engine.self).preferredLocalizations.first == "en", "英語の端末で見る試験")
+        func japanese(_ text: String) -> Bool { text.range(of: "[ぁ-んァ-ヶ一-龠]", options: .regularExpression) != nil }
+        var inputs: [DiagnosisInput] = []
+        for real in [true, false] {
+            var good = baseInput(usesRealAlarms: real)
+            good.nextAlarm = row("booked", at: now + 60_000).instance
+            good.nextAlarm?.title = "Standup"
+            inputs.append(good)
+            var bad = baseInput(usesRealAlarms: real)
+            (bad.calendar, bad.alarm, bad.notify) = (.denied, .denied, .denied)
+            (bad.backgroundRefreshAvailable, bad.lowPowerMode) = (false, true)
+            (bad.unreservedCount, bad.unconfirmedCount, bad.recentFailures, bad.offAppBootDismissed) = (2, 1, 1, 3)
+            inputs.append(bad)
+            var quiet = baseInput(usesRealAlarms: real)
+            (quiet.notificationSoundEnabled, quiet.timeSensitiveEnabled) = (false, false)
+            inputs.append(quiet)
+        }
+        for item in inputs.flatMap(DiagnosisPlan.items) {
+            XCTAssertFalse(japanese(item.title), item.title)
+            XCTAssertFalse(japanese(item.detail), item.detail)
+        }
+        for preset in TimerPresets.defaults {
+            XCTAssertFalse(japanese(preset.displayLabel + preset.durationLabel), preset.label)
+        }
+        // 自分で付けた名前は訳さない
+        XCTAssertEqual(TimerPresetDTO(label: "予定", seconds: 60).displayLabel, "予定")
+    }
+
+    func testBackgroundDetailHasEnglish() throws {
+        let path = try XCTUnwrap(Bundle(for: Engine.self).path(forResource: "en", ofType: "lproj"))
+        let en = try XCTUnwrap(Bundle(path: path))
+        for key in [
+            "アプリを開いていなくても、予定の変更を定期的に取り込みます。最後に裏で取り込んだのは %@（直近24時間で %lld 回）。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。",
+            "アプリを開いていなくても、予定の変更を定期的に取り込みます。裏で取り込んだ記録はまだありません。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。",
+        ] {
+            XCTAssertTrue(en.localizedString(forKey: key, value: "__missing__", table: nil).hasPrefix("Calendar changes are imported"), key)
+        }
+    }
+
+    /// 打ち切られた回は取り込めていないので、最後の時刻にも回数にも入れない
+    func testUnfinishedBackgroundRunsAreNotCounted() {
+        let day: Int64 = 24 * 60 * 60 * 1000
+        let runs = [
+            BackgroundRun(atMillis: now - day - 1, kind: "refresh", finished: true),
+            BackgroundRun(atMillis: now - day, kind: "processing", finished: true),
+            BackgroundRun(atMillis: now - 2_000, kind: "refresh", finished: true),
+            BackgroundRun(atMillis: now - 1_000, kind: "refresh", finished: false),
+        ]
+        XCTAssertEqual(DiagnosisPlan.lastBackgroundRun(runs), now - 2_000)
+        XCTAssertEqual(DiagnosisPlan.backgroundRunCount(runs, nowMillis: now), 2)
+        XCTAssertNil(DiagnosisPlan.lastBackgroundRun([runs[3]]))
+    }
+
+    func testLastBackgroundRunFollowsTheOrderWhenTheClockWasSetBack() {
+        let runs = [
+            BackgroundRun(atMillis: now + 3_600_000, kind: "refresh", finished: true),
+            BackgroundRun(atMillis: now - 1_000, kind: "refresh", finished: true),
+        ]
+        XCTAssertEqual(DiagnosisPlan.lastBackgroundRun(runs), now - 1_000)
     }
 
     private func baseInput(usesRealAlarms: Bool) -> DiagnosisInput {
@@ -614,6 +727,72 @@ final class NotificationWiringTests: XCTestCase {
         presenter.engine = engine
         XCTAssertEqual(engine.store.state.scheduled["sa:5:q"]?.state, .fired)
         XCTAssertEqual(DiagnosisPlan.lastFired(engine.store.state.audit)?.atMillis, at + 500)
+    }
+
+    /// 保存データを読めない間に来た知らせは、当てる行がまだ無い。捨てずに、読めるようになってから記録する
+    func testPresenterKeepsDeliveriesWhileTheSavedDataCannotBeRead() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("store-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let at = Engine.nowMillis - 60_000
+        pendingRow("sa:7:u", at: at)
+        let saved = Store(fileURL: url)
+        saved.putScheduled(try XCTUnwrap(engine.store.state.scheduled["sa:7:u"]))
+        saved.flush()
+        var locked = true
+        let store = Store(fileURL: url) { file in
+            if locked { throw CocoaError(.fileReadNoPermission) }
+            return try Data(contentsOf: file)
+        }
+        let waking = Engine(scheduler: NotificationScheduler(port: center), store: store, notifications: center)
+        let presenter = NotificationPresenter()
+        // NOTE: presenter は Engine を弱く持つ。最適化で先に放されると、知らせを渡す相手が無くなる
+        withExtendedLifetime(waking) {
+            presenter.engine = waking
+            presenter.deliver("sa:7:u", at: at + 500)
+            XCTAssertNil(store.state.scheduled["sa:7:u"])
+
+            locked = false
+            presenter.flushWaiting()
+        }
+
+        XCTAssertEqual(store.state.scheduled["sa:7:u"]?.state, .fired)
+    }
+
+    /// 解除の知らせも前面化も無く、裏の再同期などが先に保存データを読んだ時も、待たせた知らせと「確認した」を1回だけ流す
+    func testPresenterFlushesWhenSomethingElseReadsTheSavedData() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("store-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let at = Engine.nowMillis - 60_000
+        let root = "ev:c1:e1:b0"
+        pendingRow("sa:8:v", at: at)
+        let saved = Store(fileURL: url)
+        saved.putScheduled(try XCTUnwrap(engine.store.state.scheduled["sa:8:v"]))
+        saved.mutate { $0.stopConfirms[root] = StopConfirmDTO(
+                rerings: 1, childId: "\(root):snz1", eventStartMillis: at, reringAtMillis: at, title: "朝") }
+        saved.flush()
+        var locked = true
+        let store = Store(fileURL: url) { file in
+            if locked { throw CocoaError(.fileReadNoPermission) }
+            return try Data(contentsOf: file)
+        }
+        let waking = Engine(scheduler: NotificationScheduler(port: center), store: store, notifications: center)
+        let presenter = NotificationPresenter()
+        presenter.engine = waking
+        presenter.deliver("sa:8:v", at: at + 500)
+        await presenter.confirmStop(root)
+
+        locked = false
+        store.loadIfUnread()
+
+        XCTAssertEqual(waking.store.state.scheduled["sa:8:v"]?.state, .fired)
+        let deadline = Date().addingTimeInterval(5)
+        while store.state.stopConfirms[root] != nil, Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertNil(store.state.stopConfirms[root], "待たせた「確認した」が流れていない")
+
+        store.mutate { $0.scheduled["sa:8:v"]?.state = .pending }
+        presenter.flushWaiting()
+        XCTAssertEqual(store.state.scheduled["sa:8:v"]?.state, .pending, "同じ知らせを2回流した")
+        withExtendedLifetime(waking) {}
     }
 
     func testPresenterRecordsDeliveryDirectlyOnceAttached() {

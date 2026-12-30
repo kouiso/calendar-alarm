@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       phases:
-        description: 撮り直す phase (空白区切り。272 280 288 333 338 340 342 350 350-api32 352 352-api32 354 407 408 416 337。空なら全部)
+        description: 撮り直す phase (空白区切り。205 222 272 280 288 290 293 333 338 340 342 350 350-api32 352 352-api32 354 367 407 408 416 337。空なら全部)
         required: false
         default: ''
         type: string
@@ -65,12 +65,12 @@ jobs:
             --tests com.calendaralarm.AgendaBoardShotTest
 
       - name: Check the number of images
-        # ask 12 + tab 8 + design407 8 + design408 4 + sound-failed 2 + timer 4 + trouble 4 + alarms 6 + agenda 22
+        # ask 12 + tab 8 + design407 6 + design408 4 + sound-failed 2 + timer 4 + trouble 4 + alarms 6 + agenda 22
         run: |
           count=$(find build/board-shots -name '*.png' | wc -l)
           echo "board shots: $count"
           find build/board-shots -name '*.png' | sort
-          [ "$count" -ge 70 ] || { echo "expected at least 70 images" >&2; exit 1; }
+          [ "$count" -ge 68 ] || { echo "expected at least 68 images" >&2; exit 1; }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -94,10 +94,13 @@ jobs:
           # 1台で全部を撮ると 35 分の打ち切りに近づき、端末の時計も 8:50 の予約に届いて鳴るので分ける
           - api: 35
             part: -2
-            phases: 338 340 342 354 280
+            phases: 338 340 342 354 280 293
           - api: 35
             part: -3
             phases: 288
+          - api: 35
+            part: -4
+            phases: 290 367 222 205
           - api: 32
             phases: 350-api32 352-api32
     steps:
@@ -123,15 +126,6 @@ jobs:
         run: |
           bash scripts/design-shot/inject.sh "$GITHUB_WORKSPACE"
           ./gradlew :androidApp:assembleDebug --stacktrace
-
-      - name: Weather API reachability from the runner (status only)
-        if: matrix.api == 35
-        run: |
-          for url in \
-            'https://geocoding-api.open-meteo.com/v1/search?name=%E6%9D%B1%E4%BA%AC&count=1&language=ja&format=json' \
-            'https://api.open-meteo.com/v1/forecast?latitude=35.69&longitude=139.69&daily=weather_code&forecast_days=1'; do
-            echo "$(curl -s -o /dev/null -m 20 -w '%{http_code}' "$url") $url"
-          done
 
       - name: Enable KVM
         run: |

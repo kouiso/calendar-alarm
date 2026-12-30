@@ -16,37 +16,27 @@ object SettingsPreview {
 
     /** [eventMinuteOfDay] の予定を [minutesBefore] 分前に鳴らす時の時刻 ("8:50")。日をまたげば前日の時刻。 */
     fun ringClock(eventMinuteOfDay: Int, minutesBefore: Int): String =
-        clock(eventMinuteOfDay - minutesBefore)
+        clock(ringMinute(eventMinuteOfDay, minutesBefore))
+
+    /** [ringClock] の時刻を 0〜1439 の分で返す。書式は画面の側で決める */
+    fun ringMinute(eventMinuteOfDay: Int, minutesBefore: Int): Int = wrapToDay(eventMinuteOfDay - minutesBefore)
 
     /** [alarmMinuteOfDay] に鳴ったアラームを [snoozeMinutes] 分スヌーズした時の再鳴動時刻。 */
     fun snoozeClock(alarmMinuteOfDay: Int, snoozeMinutes: Int): String =
-        clock(alarmMinuteOfDay + snoozeMinutes)
+        clock(snoozeMinute(alarmMinuteOfDay, snoozeMinutes))
+
+    /** [snoozeClock] の時刻を 0〜1439 の分で返す */
+    fun snoozeMinute(alarmMinuteOfDay: Int, snoozeMinutes: Int): Int = wrapToDay(alarmMinuteOfDay + snoozeMinutes)
 
     /** 例に使う Google カレンダーの通知 (5分前)。デザイン正本の例「8:55（Google）」に合わせる。 */
     const val SAMPLE_GOOGLE_REMINDER_MINUTES = 5
 
-    /**
-     * 設定の先頭カードに出す、例の予定で鳴る時刻の並び (決定8, #121)。
-     * アプリで選んだ時刻と Google の通知の時刻の両方で鳴り、同じ時刻は1回にまとめる (#75 の鳴らし方と同じ)。
-     * [googleMinutesBefore] が null なら Google の通知では鳴らさない (「カレンダーの通知設定を使う」がオフ)。
-     * 例: "8:30（アプリ）・8:55（Google）"、同じ時刻なら "8:55（アプリ・Google）"
-     */
-    fun ringTimesLabel(eventMinuteOfDay: Int, appMinutesBefore: Int, googleMinutesBefore: Int?): String {
-        val times = buildList {
-            add(eventMinuteOfDay - appMinutesBefore to "アプリ")
-            if (googleMinutesBefore != null) add(eventMinuteOfDay - googleMinutesBefore to "Google")
-        }
-        return times
-            .groupBy({ it.first }, { it.second })
-            .entries
-            .sortedBy { it.key }
-            .joinToString("・") { (minute, sources) -> "${clock(minute)}（${sources.joinToString("・")}）" }
-    }
-
     fun clock(minuteOfDay: Int): String {
-        val m = ((minuteOfDay % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY
+        val m = wrapToDay(minuteOfDay)
         return "${m / 60}:${(m % 60).toString().padStart(2, '0')}"
     }
+
+    private fun wrapToDay(minute: Int): Int = minute.mod(MINUTES_PER_DAY)
 
     private const val MINUTES_PER_DAY = 24 * 60
 }

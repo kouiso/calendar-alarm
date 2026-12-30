@@ -20,25 +20,17 @@ enum InviteStatus: String, Codable, Hashable {
     case declined = "DECLINED"
 }
 
-/// Models.kt TitleCodeSettings。
-struct TitleCodeSettings: Codable, Hashable {
-    var alwaysCodes: [String] = []
-    var neverCodes: [String] = []
-    var applyToStart: Bool = true
-    var applyToReminders: Bool = true
-}
-
 /// Models.kt EventType (誕生日/不在/勤務場所/サイレントモード/タスク/予定)。
 enum EventType: String, Codable, CaseIterable {
     case birthday = "BIRTHDAY", absence = "ABSENCE", workplace = "WORKPLACE", focusTime = "FOCUS_TIME", task = "TASK", event = "EVENT"
     var label: String {
         switch self {
-        case .birthday: return "誕生日"
-        case .absence: return "不在"
-        case .workplace: return "勤務場所"
-        case .focusTime: return "サイレントモード"
-        case .task: return "タスク"
-        case .event: return "予定"
+        case .birthday: return String(localized: "誕生日")
+        case .absence: return String(localized: "不在")
+        case .workplace: return String(localized: "勤務場所")
+        case .focusTime: return String(localized: "サイレントモード")
+        case .task: return String(localized: "タスク")
+        case .event: return String(localized: "予定（種類）")
         }
     }
 }
@@ -46,102 +38,6 @@ enum EventType: String, Codable, CaseIterable {
 /// Models.kt Availability (予定あり／予定なし)。仮 (tentative) は予定ありとして扱う。
 enum Availability: String, Codable {
     case busy = "BUSY", free = "FREE", tentative = "TENTATIVE", unknown = "UNKNOWN"
-}
-
-/// Models.kt normalizeTitleForMatch と同じ。前後の空白を除き、全角英数記号と全角空白を半角にし、空白の連なりを1つにして小文字へ揃える。
-/// 文字の範囲は Kotlin と同じく数字で書く (Swift の Character.isWhitespace は定義が違う: U+0085 を数え、U+001C〜001F を数えない)
-func normalizeTitleForMatch(_ title: String) -> String {
-    // Kotlin の Char.isWhitespace と同じ空白の集合
-    func isSpace(_ v: UInt32) -> Bool {
-        switch v {
-        case 0x0009...0x000D, 0x001C...0x0020, 0x00A0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000:
-            return true
-        default:
-            return false
-        }
-    }
-    var scalars: [Unicode.Scalar] = []
-    for sc in title.unicodeScalars {
-        if sc.value == 0x3000 {
-            scalars.append(Unicode.Scalar(0x20)!)
-        } else if (0xFF01...0xFF5E).contains(sc.value) {
-            scalars.append(Unicode.Scalar(sc.value - 0xFEE0)!)
-        } else {
-            scalars.append(sc)
-        }
-    }
-    // 先頭と末尾の空白を除く
-    var head = 0
-    var tail = scalars.count
-    while head < tail && isSpace(scalars[head].value) { head += 1 }
-    while tail > head && isSpace(scalars[tail - 1].value) { tail -= 1 }
-    // 空白の連なりを U+0020 の1つに畳む
-    var out = String.UnicodeScalarView()
-    var inSpace = false
-    for sc in scalars[head..<tail] {
-        if isSpace(sc.value) {
-            if !inSpace { out.append(Unicode.Scalar(0x20)!) }
-            inSpace = true
-        } else {
-            out.append(sc)
-            inSpace = false
-        }
-    }
-    return String(out).lowercased()
-}
-
-/// haystack のスカラーの並びに needle のスカラーの並びが続けて現れるか。Kotlin の String.contains と同じ比べ方
-/// (Swift の contains は合成済みと分解済みを同じとみなすが、Kotlin は別とみなす)
-func scalarsContain(_ haystack: String, _ needle: String) -> Bool {
-    let h = Array(haystack.unicodeScalars)
-    let n = Array(needle.unicodeScalars)
-    if n.isEmpty { return true }
-    if h.count < n.count { return false }
-    for i in 0...(h.count - n.count) {
-        if Array(h[i..<(i + n.count)]) == n { return true }
-    }
-    return false
-}
-
-/// Models.kt classifyEventType と同じ判定順・語・規則 (#306・#307)。
-/// 終日は題に語を含めば分類し、時刻のある予定は題全体が語と一致した時だけ分類する
-func classifyEventType(_ title: String, allDay: Bool) -> EventType {
-    let t = title.lowercased()
-    let whole = normalizeTitleForMatch(title)
-    let wholeScalars = Array(whole.unicodeScalars)
-    func hit(_ needles: [String]) -> Bool {
-        if allDay {
-            return needles.contains { scalarsContain(t, $0) }
-        }
-        return needles.contains { wholeScalars == Array($0.unicodeScalars) }
-    }
-    func wholeTitle(_ needles: [String]) -> Bool {
-        needles.contains { wholeScalars == Array($0.unicodeScalars) }
-    }
-    if hit(["誕生日","バースデー","birthday"]) { return .birthday }
-    if hit(["不在","休暇","休み","有休","欠勤","absence","absent","away","out of office"]) { return .absence }
-    if hit(["勤務場所","出社","在宅勤務","リモートワーク","workplace","work location","office"]) || wholeTitle(["オフィス","自宅","在宅"]) { return .workplace }
-    if hit(["サイレントモード","フォーカスタイム","集中タイム","focus time"]) { return .focusTime }
-    if hit(["タスク","todo","to-do","task"]) { return .task }
-    return .event
-}
-
-/// Models.kt googleEventTypeToEventType と同じ写像 (Google Calendar API の生値→EventType)。
-func googleEventTypeToEventType(_ googleType: String?) -> EventType? {
-    switch googleType {
-    case "birthday": return .birthday
-    case "outOfOffice": return .absence
-    case "workingLocation": return .workplace
-    case "task": return .task
-    case "focusTime": return .focusTime
-    case "default", "fromGmail": return .event
-    default: return nil
-    }
-}
-
-/// Models.kt resolveEventType と同じ優先順: API の正本があればそれ、なければタイトル判定。
-func resolveEventType(_ ev: CalendarEventDTO) -> EventType {
-    googleEventTypeToEventType(ev.googleEventType) ?? classifyEventType(ev.title, allDay: ev.allDay)
 }
 
 /// Models.kt EventTypeFilter (#79)。false のものは鳴らさない。既定値は Kotlin 側と同じ。
@@ -198,19 +94,6 @@ struct EventTypeFilter: Codable, Hashable {
         case .event: return event
         }
     }
-
-    /// 種類と予定あり／なしの両方で判定する (順番は 種類 → 予定あり／なし)
-    func allows(_ ev: CalendarEventDTO) -> Bool {
-        allows(resolveEventType(ev)) && (ev.availability != Availability.free.rawValue || free)
-    }
-}
-
-/// Models.kt AlarmExpander.passesEventFilters と同じ判定。予定一覧の表示が予約と一致するよう両方で使う (#79)。
-/// 順番: 予定一つへの個別指定 → 招待 → 種類 → 予定あり／なし
-func passesEventFilters(_ ev: CalendarEventDTO, _ ov: EventOverrideDTO?, _ invite: InviteFilter, _ types: EventTypeFilter) -> Bool {
-    if ov?.action == EventAction.mute.rawValue { return false }
-    if ov?.action == EventAction.alarm.rawValue { return true }
-    return invite.allows(ev.inviteStatus) && types.allows(ev)
 }
 
 /// Models.kt InviteFilter。既定は元アプリと同じ「承諾した招待のみ」(#155)。
@@ -219,16 +102,6 @@ struct InviteFilter: Codable, Hashable {
     var tentative: Bool = false
     var needsAction: Bool = false
     var declined: Bool = false
-
-    func allows(_ status: String?) -> Bool {
-        guard let raw = status, let s = InviteStatus(rawValue: raw) else { return true }
-        switch s {
-        case .accepted: return accepted
-        case .tentative: return tentative
-        case .needsAction: return needsAction
-        case .declined: return declined
-        }
-    }
 }
 
 struct CalendarEventDTO: Codable, Identifiable, Hashable {
@@ -253,9 +126,68 @@ struct CalendarEventDTO: Codable, Identifiable, Hashable {
     var googleEventType: String? = nil
     /// 予定あり／なし (Availability の生値)。取れない時は nil (= 不明)
     var availability: String? = nil
+    /// NOTE: 繰り返しの予定の回か。Optional でないと、この欄の無い前の版の store.json が読めず設定が全部消える。nil は shared が false と読む
+    var recurring: Bool? = nil
+    /// NOTE: 繰り返しから外れた1回 (1回だけ動いた回) の時だけ入る、元の予定の id と外れる前の開始 (#243)。Optional の理由は recurring と同じ
+    var seriesId: String? = nil
+    var originalStartMillis: Int64? = nil
 
     /// Models.kt の instanceKey と同じ規則 ("calendarId:id:startMillis")
     var instanceKey: String { "\(calendarId):\(id):\(startMillis)" }
+}
+
+/// 終日の予定の時刻の読み替え (#276)。shared の約束は「その日付の UTC 0時」、EventKit と画面は端末の現地の時刻
+enum AllDay {
+    private static let dayMillis: Int64 = 86_400_000
+
+    private static func gregorian(_ zone: TimeZone) -> Calendar {
+        // WHY: 端末の暦が和暦だと、年が元号の年になる
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar
+    }
+
+    /// millis を from で読んだ年月日の、to での 0:00
+    private static func midnight(_ millis: Int64, from: TimeZone, to: TimeZone) -> Int64 {
+        let day = gregorian(from).dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000))
+        guard let date = gregorian(to).date(from: day) else { return millis }
+        return Int64(date.timeIntervalSince1970 * 1000)
+    }
+
+    /// EventKit の開始を約束の形にする。もう UTC の0時ちょうどなら変えない
+    static func contractStart(fromEventKit millis: Int64, zone: TimeZone) -> Int64 {
+        millis % dayMillis == 0 ? millis : midnight(millis, from: zone, to: .gmt)
+    }
+
+    /// EventKit の終わりを、最後の日の次の日の UTC 0時にする。「最後の日の 23:59:59」と「次の日の0時」のどちらでも同じ結果になる
+    static func contractEnd(fromEventKit millis: Int64, contractStart: Int64, zone: TimeZone) -> Int64 {
+        var end = millis
+        if millis % dayMillis != 0 {
+            end = midnight(millis, from: zone, to: .gmt)
+            if localMidnight(ofContract: end, zone: zone) != millis { end += dayMillis }
+        }
+        return max(end, contractStart + dayMillis)
+    }
+
+    /// 約束の形の時刻を、同じ年月日の端末の現地0時にする
+    static func localMidnight(ofContract millis: Int64, zone: TimeZone) -> Int64 {
+        midnight(millis, from: .gmt, to: zone)
+    }
+}
+
+extension CalendarEventDTO {
+    /// 画面で日付に分ける時の開始。終日は現地0時
+    var displayStartMillis: Int64 { allDay ? AllDay.localMidnight(ofContract: startMillis, zone: .current) : startMillis }
+    /// 画面で使う終わり。終日は最後の日の次の日の現地0時
+    var displayEndMillis: Int64 { allDay ? AllDay.localMidnight(ofContract: endMillis, zone: .current) : endMillis }
+
+    /// 開始が現地0時だった頃 (#276 より前) の instanceKey。今のキーと同じになる時は nil
+    func legacyInstanceKey(zone: TimeZone = .current) -> String? {
+        guard allDay else { return nil }
+        var old = self
+        old.startMillis = AllDay.localMidnight(ofContract: startMillis, zone: zone)
+        return old.instanceKey == instanceKey ? nil : old.instanceKey
+    }
 }
 
 struct AlarmRuleDTO: Codable, Hashable {
@@ -273,6 +205,8 @@ struct EventOverrideDTO: Codable, Hashable {
     var action: String? = nil
     var minutesBefore: Int? = nil
     var extraOffsets: [Int]? = nil
+    /// NOTE: 指定を付けた回の印 (shared の CalendarEvent.occurrenceKey)。shared の引き継ぎが書く。キーと同じ時は nil (#243)
+    var originKey: String? = nil
 
     var muted: Bool { action == EventAction.mute.rawValue }
 
@@ -288,15 +222,17 @@ struct EventOverrideDTO: Codable, Hashable {
         }
         minutesBefore = try c.decodeIfPresent(Int.self, forKey: .minutesBefore)
         extraOffsets = try c.decodeIfPresent([Int].self, forKey: .extraOffsets)
+        originKey = try c.decodeIfPresent(String.self, forKey: .originKey)
     }
-    init(action: String? = nil, minutesBefore: Int? = nil, extraOffsets: [Int]? = nil) {
+    init(action: String? = nil, minutesBefore: Int? = nil, extraOffsets: [Int]? = nil, originKey: String? = nil) {
         self.action = action
         self.minutesBefore = minutesBefore
         self.extraOffsets = extraOffsets
+        self.originKey = originKey
     }
 
     private enum CodingKeys: String, CodingKey {
-        case action, minutesBefore, extraOffsets
+        case action, minutesBefore, extraOffsets, originKey
         // 旧キー。書き出し時には含めない
         case muted
     }
@@ -306,6 +242,7 @@ struct EventOverrideDTO: Codable, Hashable {
         try c.encodeIfPresent(action, forKey: .action)
         try c.encodeIfPresent(minutesBefore, forKey: .minutesBefore)
         try c.encodeIfPresent(extraOffsets, forKey: .extraOffsets)
+        try c.encodeIfPresent(originKey, forKey: .originKey)
     }
 }
 
@@ -339,7 +276,12 @@ struct TimerPresetDTO: Codable, Hashable {
     }
     /// "90秒" or "5分" の表示用
     var durationLabel: String {
-        seconds % 60 == 0 ? "\(seconds / 60)分" : "\(seconds)秒"
+        seconds % 60 == 0 ? String(localized: "\(seconds / 60)分") : String(localized: "\(seconds)秒")
+    }
+    /// 初めから入っている札の名前だけ、端末の言語で出す。
+    /// WHY: 保存は日本語のまま持つ。訳した名前を保存すると、端末の言語を変えた時に前の言語のまま残る
+    var displayLabel: String {
+        TimerPresets.defaults.contains { $0.label == label } ? NSLocalizedString(label, comment: "初めから入っているタイマーの名前") : label
     }
 }
 
@@ -413,6 +355,20 @@ struct StopConfirmDTO: Codable, Hashable {
 
 // MARK: - SharedBridge ペイロード
 
+/// SharedBridge.kt FilterRequest (#303)
+struct FilterRequest: Codable {
+    var events: [CalendarEventDTO]
+    var overrides: [String: EventOverrideDTO] = [:]
+    var inviteFilter: InviteFilter
+    var eventTypeFilter: EventTypeFilter
+}
+
+/// SharedBridge.kt FilterResult。外れる予定だけが入る
+struct FilterResult: Codable {
+    var blocked: [String: SilenceReason]
+    var blockedWithoutOverride: Set<String>
+}
+
 struct ExpandRequest: Codable {
     var events: [CalendarEventDTO] = []
     var standalone: [StandaloneAlarmDTO] = []
@@ -427,7 +383,6 @@ struct ExpandRequest: Codable {
     var standaloneDays: Int = 14
     var defaultStartAction: String = EventAction.alarm.rawValue
     var defaultReminderAction: String = EventAction.alarm.rawValue
-    var titleCodes: TitleCodeSettings = TitleCodeSettings()
     var inviteFilter: InviteFilter = InviteFilter()
     var eventTypeFilter: EventTypeFilter = EventTypeFilter()
     var importEventReminders: Bool = true
@@ -462,11 +417,8 @@ struct RingTimesResult: Codable {
 /// Android の `RingTimesLine` と同じ並び・同じ言葉。時刻が無ければ nil (行を出さない)
 func ringTimesText(_ times: [RingTimeDTO], timeZone: TimeZone = .current) -> String? {
     guard !times.isEmpty else { return nil }
-    let f = DateFormatter()
-    f.dateFormat = "H:mm"
-    f.timeZone = timeZone
     let items = times.map { t -> String in
-        let clock = f.string(from: Date(timeIntervalSince1970: TimeInterval(t.triggerAtMillis) / 1000))
+        let clock = DateText.string(.time, millis: t.triggerAtMillis, timeZone: timeZone)
         let source: String
         switch t.source {
         case "APP_OFFSET": source = String(localized: "アプリの設定")
@@ -490,6 +442,23 @@ struct PlanResult: Codable {
     var toSchedule: [AlarmInstanceDTO]
     var toCancel: [String]
     var toFireNow: [AlarmInstanceDTO]
+}
+
+struct CarryRequest: Codable {
+    var overrides: [String: EventOverrideDTO]
+    var events: [CalendarEventDTO]
+    var nowMillis: Int64
+    var keepPastMillis: Int64
+    var fromMillis: Int64
+    var untilMillis: Int64
+    var recurringSeries: Set<String> = []
+}
+
+struct CarryResult: Codable {
+    var overrides: [String: EventOverrideDTO]
+    var moved: [String: String]
+    var dropped: Set<String>
+    var originAdded: Set<String> = []
 }
 
 // MARK: - アプリ内永続化モデル
@@ -543,6 +512,8 @@ struct DisplayEvent: Identifiable, Hashable {
     var calendarColor: Int
     var muted: Bool
     var effectiveMinutes: Int
+    /// 追加の「何分前」の数
+    var extraCount: Int = 0
     /// カレンダーを鳴らさない設定にしている (予定ごとの指定より強い)
     var calendarOff: Bool = false
     /// アカウントを鳴らさない設定にしている (#74。展開が予定ごとの指定より先に外す)
@@ -560,10 +531,17 @@ struct DisplayEvent: Identifiable, Hashable {
     var restoreSilenced: Bool = false
     /// この予定が鳴る時刻と出どころ (#482)。予約の展開と同じ規則で shared が並べる。鳴らない予定は空
     var ringTimes: [RingTimeDTO] = []
+    /// 鳴らない理由 (#315)。鳴る行は nil で、muted と必ず一致する
+    var silenceReason: SilenceReason? = nil
 
     /// 行のスイッチを押せなくする (Android の `AgendaItem.switchLocked` と同じ規則)。
     /// ON で戻る先が鳴らない時だけ押せなくする。ON で通知に戻る行は、今 OFF でも入れられるように残す
     var switchLocked: Bool { calendarOff || accountOff || allDayOff || (muteAll && restoreSilenced) }
+}
+
+/// NOTE: 開いている予定が一覧から無くなったか。0件は「読めなかった」と区別できないので、無くなったとは決めない
+func openedEventIsGone(_ instanceKey: String, from lastEvents: [CalendarEventDTO]) -> Bool {
+    !lastEvents.isEmpty && !lastEvents.contains { $0.instanceKey == instanceKey }
 }
 
 enum InstanceState: String, Codable {
@@ -587,6 +565,12 @@ struct ScheduledRecord: Codable, Hashable {
     /// この予約 id を OS に入れた時刻 (ms)。書き込みは `Store.putScheduled` が、予約 id の変わり目と `reserved: true` (OS へ予約を入れ直した直後) で押す。
     /// 再起動で予約が消えたのか鳴って止められたのかを分けるのに使う (#118)。nil = 旧版の行で不明
     var reservedAtMillis: Int64? = nil
+    /// この予約が OS にあるのを最後に確かめた時の、端末の起動時刻 (ms, #136)。
+    /// nil = 旧版の行か、起動時刻を読めなかった行。その行は reservedAtMillis で決める
+    var reservedBootMillis: Int64? = nil
+    /// 通知のみに変えて通知は入れたが、取り消したアラームがまだ OS にある。
+    /// WHY: 後から消えた時に、OS が予約を失ったのでも、利用者が止めたのでもないと分かるように残す (#222)
+    var cancelRequested: Bool? = nil
 }
 
 // MARK: - JSON エンコード規約
@@ -720,54 +704,89 @@ func withCommonReminders(_ rule: AlarmRuleDTO, _ common: [Int]) -> AlarmRuleDTO 
 }
 
 /// 予定が実際に使う動作。優先順は shared `AlarmExpander.resolveActions` と同じ:
-/// 予定の個別指定 > never コード > always コード > カレンダーの既定。
+/// 予定の個別指定 > カレンダーの既定。
 /// 展開と同じく、リマインダーの動作はリマインダー側の時刻 (追加の何分前・取り込んだカレンダーの通知) がある時だけ使う (無ければ nil)
 /// `follow` は「カレンダーの通知どおり」でこの予定を鳴らすか (#482, shared `AlarmExpander.followsCalendarReminders`)。
 /// その時はアプリの何分前の鳴動が無く、開始時刻はカレンダーの通知が無い予定でだけ鳴る (shared `planRings`)。
 /// カレンダーの通知がある予定は開始の鳴動を作らないので、開始の動作は「鳴らない」として返す
-func resolvedRingActions(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?, _ codes: TitleCodeSettings,
+func resolvedRingActions(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?,
                          importReminders: Bool, follow: Bool = false) -> (start: String, reminder: String?) {
-    func matches(_ list: [String]) -> Bool {
-        list.contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty && ev.title.localizedCaseInsensitiveContains($0) }
-    }
-    func resolve(_ apply: Bool, _ fallback: String) -> String {
-        if let a = ov?.action { return a }
-        if apply && matches(codes.neverCodes) { return EventAction.mute.rawValue }
-        if apply && matches(codes.alwaysCodes) { return EventAction.alarm.rawValue }
-        return fallback
-    }
     // 通知どおりは取り込みの設定に関わらずカレンダーの通知を使う (shared `planRings`)
     let hasCalendarReminders = ev.calendarReminderMinutes.contains { $0 >= 0 }
     let hasReminderTriggers = !(ov?.extraOffsets ?? rule.extraOffsets).isEmpty
         || ((importReminders || follow) && hasCalendarReminders)
-    let start = follow && hasCalendarReminders ? EventAction.mute.rawValue : resolve(codes.applyToStart, rule.startAction)
-    return (start,
-            hasReminderTriggers ? resolve(codes.applyToReminders, rule.reminderAction) : nil)
+    let start = follow && hasCalendarReminders ? EventAction.mute.rawValue : (ov?.action ?? rule.startAction)
+    return (start, hasReminderTriggers ? (ov?.action ?? rule.reminderAction) : nil)
 }
 
 /// 何も鳴らないか (`resolvedRingActions` の結果で決める)。
 /// すべてミュート中のアラームも鳴らない側に数える (展開の emit と同じく通知は残る)
-func resolvedActionsMuted(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?, _ codes: TitleCodeSettings,
+func resolvedActionsMuted(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?,
                           importReminders: Bool, muteAll: Bool = false, follow: Bool = false) -> Bool {
-    let actions = resolvedRingActions(ev, rule, ov, codes, importReminders: importReminders, follow: follow)
+    let actions = resolvedRingActions(ev, rule, ov, importReminders: importReminders, follow: follow)
     func silenced(_ action: String) -> Bool {
         action == EventAction.mute.rawValue || (muteAll && action == EventAction.alarm.rawValue)
     }
     return silenced(actions.start) && (actions.reminder.map(silenced) ?? true)
 }
 
+/// 予定一覧の鳴らない行の理由 (#315)。名前と強さの順は shared の SilenceReason と同じ
+enum SilenceReason: String, Codable, CaseIterable, Hashable {
+    case calendarOff = "CALENDAR_OFF"
+    case accountOff = "ACCOUNT_OFF"
+    case allDayOff = "ALL_DAY_OFF"
+    case eventOff = "EVENT_OFF"
+    case invite = "INVITE"
+    case eventType = "EVENT_TYPE"
+    case freeTime = "FREE_TIME"
+    case calendarActionOff = "CALENDAR_ACTION_OFF"
+    case muteAll = "MUTE_ALL"
+
+    /// 行の下の段に出す文。nil の種類は行に出さない
+    var line: String? {
+        switch self {
+        case .calendarOff: return String(localized: "カレンダーが鳴らさない設定")
+        case .accountOff: return String(localized: "アカウントが鳴らさない設定")
+        case .allDayOff: return String(localized: "終日の予定は鳴らさない設定")
+        case .eventOff: return String(localized: "この予定は鳴らさない")
+        case .invite: return String(localized: "招待の返事で対象外")
+        case .eventType: return String(localized: "予定の種類で対象外")
+        case .freeTime: return String(localized: "「予定なし」の予定は対象外")
+        case .calendarActionOff: return String(localized: "カレンダーの鳴らし方が「鳴らさない」")
+        // WHY: 画面の上の帯が同じ事を知らせる (#315 の持ち主の決定。Android の silenceReasonLine と同じ)
+        case .muteAll: return nil
+        }
+    }
+}
+
+/// shared `AlarmExpander.silenceReason` と同じ手順。鳴るなら nil。`filtered` は shared の絞り込みで外れた理由
+func silenceReason(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?,
+                   filtered: SilenceReason?, importReminders: Bool, muteAll: Bool,
+                   accountOff: Bool, follow: Bool = false) -> SilenceReason? {
+    if !rule.enabled { return .calendarOff }
+    if accountOff { return .accountOff }
+    if ev.allDay && rule.allDayMinutes < 0 { return .allDayOff }
+    if let filtered { return filtered }
+    func silent(muteAll: Bool) -> Bool {
+        resolvedActionsMuted(ev, rule, ov, importReminders: importReminders, muteAll: muteAll, follow: follow)
+    }
+    if !silent(muteAll: muteAll) { return nil }
+    return silent(muteAll: false) ? .calendarActionOff : .muteAll
+}
+
 /// 予定ごとの指定を外した時に、何も鳴らないか (shared `AlarmExpander.silencedWithoutOverride` と同じ)。
 /// 行のスイッチを ON にする時の分かれ目: 鳴る側に戻るなら指定を外してカレンダーの既定の動作 (通知だけ等) を使い、
 /// 鳴らない時だけ「アラーム」を書く。常に ALARM を書くと、通知だけの予定が全画面のアラームに格上げされる。
 /// muteAll が true なら、すべてミュートで外れるアラームも鳴らない側に数える (スイッチを押せるかの判定用)。
-/// 何分前などの個別指定は ON でも残すので、リマインダー側の時刻の有無には指定の分まで数える
-func silencedWithoutOverride(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?, _ codes: TitleCodeSettings,
-                             invite: InviteFilter, types: EventTypeFilter, importReminders: Bool, muteAll: Bool = false,
+/// 何分前などの個別指定は ON でも残すので、リマインダー側の時刻の有無には指定の分まで数える。
+/// `filteredOut` は、指定が無い時に shared の絞り込みで外れるか
+func silencedWithoutOverride(_ ev: CalendarEventDTO, _ rule: AlarmRuleDTO, _ ov: EventOverrideDTO?,
+                             filteredOut: Bool, importReminders: Bool, muteAll: Bool = false,
                              follow: Bool = false) -> Bool {
-    if !passesEventFilters(ev, nil, invite, types) { return true }
+    if filteredOut { return true }
     // 何分前の指定は残すので、通知どおりかどうかは指定を外す前と同じ
     let rest = EventOverrideDTO(action: nil, minutesBefore: ov?.minutesBefore, extraOffsets: ov?.extraOffsets)
-    return resolvedActionsMuted(ev, rule, rest, codes, importReminders: importReminders, muteAll: muteAll, follow: follow)
+    return resolvedActionsMuted(ev, rule, rest, importReminders: importReminders, muteAll: muteAll, follow: follow)
 }
 
 /// 行のスイッチを押した後の、その予定の個別指定。OFF は「鳴らさない」を書く。

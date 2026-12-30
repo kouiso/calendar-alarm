@@ -24,7 +24,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <!-- 再起動後のアラーム復元 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- 天気 -->
+    <!-- Crashlytics の送信と AI の抽出に使う -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
@@ -139,7 +139,7 @@
         <receiver
             android:name=".widget.NextAlarmWidgetReceiver"
             android:exported="false"
-            android:label="次のアラーム">
+            android:label="@string/widget_next_alarm">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -148,4 +148,11 @@
                 android:resource="@xml/next_alarm_widget_info" />
         </receiver>
     </application>
+
+    <!-- WHY: Android 14 以上では、宣言が無いと端末で足せるアカウントの種類が見えない。種類が1つも無い時に端末の設定のトップを開くために数える (#218) -->
+    <queries>
+        <intent>
+            <action android:name="android.accounts.AccountAuthenticator" />
+        </intent>
+    </queries>
 </manifest>

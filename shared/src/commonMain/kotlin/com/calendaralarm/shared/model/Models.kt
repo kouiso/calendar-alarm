@@ -1,7 +1,7 @@
 package com.calendaralarm.shared.model
 
+import kotlin.time.Instant
 import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 
@@ -16,27 +16,6 @@ enum class EventAction { ALARM, NOTIFY, MUTE }
 
 /** 招待された予定の参加可否。null=自分の予定 (フィルタ対象外)。 */
 enum class InviteStatus { ACCEPTED, TENTATIVE, NEEDS_ACTION, DECLINED }
-
-/**
- * 予定タイトルコード (元アプリ仕様)。
- * タイトルに含まれるコードで鳴動を強制: always=必ずアラーム、never=鳴らさない。
- * 各最大15個。適用範囲は開始時刻とリマインダーで分けられる。
- */
-@Serializable
-data class TitleCodeSettings(
-    val alwaysCodes: List<String> = emptyList(),
-    val neverCodes: List<String> = emptyList(),
-    /** 開始時刻トリガにコードを適用するか。 */
-    val applyToStart: Boolean = true,
-    /** リマインダートリガにコードを適用するか。 */
-    val applyToReminders: Boolean = true,
-) {
-    fun alwaysMatch(title: String): Boolean =
-        alwaysCodes.any { it.isNotBlank() && title.contains(it, ignoreCase = true) }
-
-    fun neverMatch(title: String): Boolean =
-        neverCodes.any { it.isNotBlank() && title.contains(it, ignoreCase = true) }
-}
 
 /**
  * 招待予定のフィルタ (元アプリ仕様)。
@@ -247,9 +226,17 @@ data class CalendarEvent(
     val availability: Availability = Availability.UNKNOWN,
     /** 繰り返しの予定の回か (繰り返しの規則があるか、繰り返しから外した 1 回か)。取れない時は false */
     val recurring: Boolean = false,
+    /** 繰り返しから外れた 1 回 (1 回だけ動いた回) の時、元の予定の id。それ以外は null (#243) */
+    val seriesId: String? = null,
+    /** 繰り返しから外れた 1 回の時、外れる前の開始 (ミリ秒)。それ以外は null (#243) */
+    val originalStartMillis: Long? = null,
 ) {
     /** 同一イベントの複数回を区別するため、開始時刻込みの安定キーを返す。 */
     val instanceKey: String get() = "$calendarId:$id:$startMillis"
+
+    /** その回の元の回の印。1 回だけ動いた回は動く前の instanceKey と同じ値になる (#243) */
+    val occurrenceKey: String get() =
+        if (seriesId != null && originalStartMillis != null) "$calendarId:$seriesId:$originalStartMillis" else instanceKey
 }
 
 /** カレンダー/イベント単位の鳴動ルール。minutesBefore=0 は開始時刻ちょうど。 */
@@ -276,7 +263,7 @@ data class AlarmRule(
 /**
  * イベント個別の上書き設定。
  * action: null=既定に従う、MUTE=鳴らさない、NOTIFY=通知のみ、ALARM=必ず鳴らす。
- * タイトルコードよりユーザーの明示操作を優先する (イベント1個への指定が最も具体的)。
+ * カレンダーの既定よりユーザーの明示操作を優先する (イベント1個への指定が最も具体的)。
  */
 @Serializable
 data class EventOverride(
@@ -284,6 +271,8 @@ data class EventOverride(
     val minutesBefore: Int? = null,
     /** null はカレンダー既定を使う。空リストは「追加リマインダーなし」。 */
     val extraOffsets: List<Int>? = null,
+    /** 指定を付けた回の印 ([CalendarEvent.occurrenceKey])。キーの instanceKey と同じ時は null (#243) */
+    val originKey: String? = null,
 ) {
     val muted: Boolean get() = action == EventAction.MUTE
 }
@@ -358,47 +347,6 @@ data class AlarmInstance(
  * わざと鳴らさなかったもの (元のカレンダーが通知済み)。見逃しの件数に SKIPPED は入れない
  */
 enum class AlarmState { PENDING, FIRED, DISMISSED, SNOOZED, MISSED, CANCELLED, SKIPPED }
-
-@Serializable
-data class DailyForecast(
-    val date: LocalDate,
-    val weatherCode: Int,
-    val tempMax: Double,
-    val tempMin: Double,
-    val precipitationProbability: Int?,
-)
-
-@Serializable
-data class GeoPoint(
-    val name: String,
-    val latitude: Double,
-    val longitude: Double,
-)
-
-/** 現在の天気 (ヘッダー/鳴動画面用)。 */
-@Serializable
-data class CurrentWeather(
-    val weatherCode: Int,
-    val temperature: Double,
-    /** 昼なら true。鳴動画面の背景演出で昼夜を分ける。 */
-    val isDay: Boolean,
-)
-
-/** 1時間分の予報 (ヘッダーの時間別予報チップ用)。 */
-@Serializable
-data class HourlyWeather(
-    val epochMillis: Long,
-    val weatherCode: Int,
-    val temperature: Double,
-    val precipitationProbability: Int?,
-)
-
-/** 現在+時間別予報の束。 */
-@Serializable
-data class NowForecast(
-    val current: CurrentWeather,
-    val hourly: List<HourlyWeather>,
-)
 
 /** AI がメール/文書から抽出した予定 (カレンダー書き込み前の確認画面へ渡す)。 */
 @Serializable

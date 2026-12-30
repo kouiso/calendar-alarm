@@ -6,7 +6,7 @@ import com.calendaralarm.shared.model.AlarmState
 import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.shared.model.RepeatMode
 import com.calendaralarm.shared.model.StandaloneAlarm
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import kotlinx.serialization.Serializable
 
 /**

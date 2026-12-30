@@ -1,0 +1,95 @@
+package com.calendaralarm
+
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import com.calendaralarm.shared.logic.SnoozePresetChoices
+import com.calendaralarm.shared.model.CalendarSource
+import com.calendaralarm.ui.CalendarRow
+import com.calendaralarm.ui.DefaultSnoozeBlock
+import com.calendaralarm.ui.SnoozePresetBlock
+import com.calendaralarm.ui.theme.CalendarAlarmTheme
+import kotlinx.coroutines.test.StandardTestDispatcher
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** スヌーズの2つの設定 (#217) とカレンダーの行の3択 (#224) の証跡。BOARD_SHOT_DIR がある時だけ PNG を書き出す */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "ja-w360dp-h900dp-xhdpi")
+class SnoozeSettingsShotTest {
+    @OptIn(ExperimentalTestApi::class)
+    @get:Rule
+    val compose = createEmptyComposeRule(effectContext = StandardTestDispatcher())
+
+    private val calendar = CalendarSource(id = "1", name = "Work", accountName = "a@example.com", color = 0xFF3366CC.toInt())
+
+    private fun shot(name: String, dark: Boolean, presets: List<Int>, largeButtons: Boolean = false, calendarRow: Boolean = false) {
+        RuntimeEnvironment.setQualifiers(if (dark) "+night" else "+notnight")
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = controller.get()
+        activity.setContent {
+            CalendarAlarmTheme(darkTheme = dark) {
+                // NOTE: 設定のカードと同じ地の色にして、文字の色もそれに合わせる
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column(Modifier.padding(horizontal = 30.dp)) {
+                        if (calendarRow) {
+                            CalendarRow(calendar, pref = null, defaultMinutes = 10, onChange = { _, _, _, _, _ -> })
+                        } else {
+                            DefaultSnoozeBlock(10) {}
+                            SnoozePresetBlock(presets, largeButtons) {}
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        if (calendarRow) {
+            compose.onNodeWithText("Work").performClick()
+            compose.waitForIdle()
+        }
+        BoardShot.save(activity, "$name-${if (dark) "dark" else "light"}")
+        // WHY: 次の1枚で根が2つにならないよう、描き終えた Activity は壊す
+        controller.pause().stop().destroy()
+    }
+
+    private fun shotAll(tag: String) {
+        for (dark in listOf(true, false)) {
+            shot("snooze-$tag-six", dark, SnoozePresetChoices.defaults)
+            shot("snooze-$tag-nine", dark, SnoozePresetChoices.all)
+            shot("snooze-$tag-none-large", dark, emptyList(), largeButtons = true)
+            shot("calendar-row-$tag", dark, emptyList(), calendarRow = true)
+        }
+    }
+
+    @Test
+    fun `日本語`() = shotAll("ja")
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h900dp-xhdpi")
+    fun `英語`() = shotAll("en")
+
+    @Test
+    @Config(qualifiers = "ja-w360dp-h1600dp-xhdpi", fontScale = 2f)
+    fun `日本語の200パーセント`() = shotAll("ja-large-text")
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h1600dp-xhdpi", fontScale = 2f)
+    fun `英語の200パーセント`() = shotAll("en-large-text")
+}

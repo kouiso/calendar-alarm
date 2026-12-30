@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.calendaralarm.R
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,6 +59,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.calendaralarm.data.firstOrNullOnFailure
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.engine.AlarmService
@@ -72,7 +74,6 @@ import com.calendaralarm.ui.theme.NightSwitch
 import com.calendaralarm.ui.theme.NightTokens
 import com.calendaralarm.ui.theme.NightTopBar
 import com.calendaralarm.ui.theme.StatusColors
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -252,16 +253,28 @@ object TroubleshootChecks {
 @Composable
 fun TroubleshootingScreen(repository: AlarmRepository, settings: SettingsRepository, onBack: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     var items by remember { mutableStateOf<List<TroubleshootItem>>(emptyList()) }
     var tick by remember { mutableStateOf(0) }
+    // ↻ で頼んだ点検の番号。知らせ終えたら 0。画面へ戻った時の点検では知らせない
+    var asked by remember { mutableStateOf(0) }
+    val snackbar = LocalAppSnackbar.current
     var showShare by remember { mutableStateOf(false) }
-    LaunchedEffect(tick) {
-        val st = runCatching { settings.flow.first() }.getOrNull()
+    val round = tick
+    LaunchedEffect(round) {
+        val st = settings.flow.firstOrNullOnFailure()
         items = TroubleshootChecks.collect(
             context,
             vibrate = st?.vibrateWhileRinging ?: true,
             ignoreDnd = st?.ignoreDnd ?: true,
         )
+        // WHY: 前の点検の途中で押すと、この続きは描き直しで取り消される。先の回が受け取ると、押した回が知らせない
+        val request = asked
+        if (request !in 1..round) return@LaunchedEffect
+        // WHY: 状態が同じだと見た目が何も変わらず、押せたか分からない
+        snackbar?.showSnackbar(resources.getString(R.string.trouble_rechecked))
+        // WHY: 出す前に消すと、途中で画面へ戻って取り消された時に、次の回が出し直せない
+        if (asked == request) asked = 0
     }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
@@ -273,7 +286,10 @@ fun TroubleshootingScreen(repository: AlarmRepository, settings: SettingsReposit
         items = items,
         settings = settings,
         onBack = onBack,
-        onRecheck = { tick++ },
+        onRecheck = {
+            tick++
+            asked = tick
+        },
         onFix = { context.openSafely(it.fix) },
         onShare = { showShare = true },
     )

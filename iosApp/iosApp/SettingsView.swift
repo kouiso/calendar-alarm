@@ -1,519 +1,54 @@
 import SwiftUI
 import AVFoundation
-import PhotosUI
 import UniformTypeIdentifiers
 
-/// 設定タブ: Android 版のアイコン主導UIと同構成。
-/// どの行にも何の設定かを示す名前を付ける (#482)。
+/// 設定タブのトップ (#211)。鳴る時刻・鳴動の状態・名前の付いた入口・鳴動ログ。
+/// 選ぶ物は入口の先の SettingsSectionView に置く。
 struct SettingsView: View {
     @EnvironmentObject var engine: Engine
     @EnvironmentObject var store: Store
     @EnvironmentObject var center: PermissionCenter
-    @State private var expandedCal: String? = nil
+    @EnvironmentObject var toast: ToastCenter
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showPerms = false
     @State private var showLog = false
     @State private var showRingLog = false
     /// 見逃しの24時間の窓を、設定を開いたままでも1分ごとに進める (予定画面と同じ)
     @State private var clockTick = Date()
     private static let minuteTimer = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
-    @State private var showAccountHelp = false
-    @State private var showCodes = false
-    @State private var photoItem: PhotosPickerItem? = nil
-    @State private var weatherLocDraft = ""
-    @State private var showExtraReminderSheet = false
-
-    // 鳴らし方の3択と終日を鳴らさない選択の言葉は、予定の詳細と Android でそろえる (#224)。
-    // LocalizedStringKey にして、Text が Localizable.xcstrings の英訳を引けるようにする
-    private let actionOptions: [(EventAction, LocalizedStringKey)] =
-        [(.alarm, "アラーム"), (.notify, "通知のみ"), (.mute, "鳴らさない")]
-
-    private let minutesOptions = [0, 5, 10, 15, 30]
-    private let snoozeOptions = [5, 10, 15]
-    private let allDayOptions: [(String, Int)] = [("鳴らさない", -1), ("8:00", 480), ("9:00", 540), ("12:00", 720)]
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-
-                    // 先頭: 鳴る時刻 (決定8, #121): Google の通知とアプリの時刻の両方で鳴ることを見せる
-                    RingTimesCard(appMinutesBefore: store.state.defaultMinutesBefore,
-                                  useCalendarReminders: store.state.importEventReminders,
-                                  followCalendarReminders: store.state.followCalendarReminders)
-
+                    // 選ぶのは「鳴らす時刻」の画面で、ここは結果だけ
+                    RingTimePreviewCard(state: store.state)
                     // 鳴動の状態 (前の権限カード) と最近の鳴動記録 (#51 PR3)。#121 の完了条件で先頭は鳴る時刻なので、その直下に置く
                     ringStatusCard
-
-                    // 既定値カード: 🔔タイミング / 😴スヌーズ / ☀天気
-                    Card {
-                        VStack(spacing: 14) {
-                            // 何の設定か分かるよう見出しを付ける (#482)
-                            Text("予定の何分前に鳴らすか")
-                                .font(NightTheme.font(13, weight: .semibold))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            let follow = store.state.followCalendarReminders
-                            // 「カレンダーの通知どおり」: アプリの何分前は使わず、各予定のカレンダーの通知の時刻にだけ鳴らす (#482)。
-                            // 名前が長く何分前と一列に並べると画面からはみ出すので、一つ上の行に置く
-                            IconRow("calendar.badge.clock") {
-                                Chips(items: [true], current: follow) { _ in
-                                    store.setFollowCalendarReminders(true)
-                                } label: { _ in "カレンダーの通知どおり" }
-                            }
-                            IconRow("bell.fill") {
-                                // 通知どおりの間は、どの何分前も選んでいない見た目にする (押すと何分前へ戻る)
-                                Chips(items: minutesOptions, current: follow ? -1 : store.state.defaultMinutesBefore) { m in
-                                    store.setDefaultMinutes(m)
-                                } label: { m in m == 0 ? "開始時" : "\(m)分前" }
-                            }
-                            if follow {
-                                PreviewLine(sample: "9:00 の予定",
-                                            result: "\(PreviewClock.clock(9 * 60 - PreviewClock.sampleGoogleReminderMinutes)) に鳴る（5分前の通知の場合）",
-                                            note: nil)
-                                Text("各予定のカレンダーの通知の時刻にだけ鳴ります。通知の無い予定は開始時刻に鳴ります。カレンダーや予定ごとに「何分前」を選んだ物は、その時刻で鳴ります")
-                                    .font(NightTheme.font(11)).foregroundStyle(.secondary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            } else {
-                                PreviewLine(sample: "9:00 の予定",
-                                            result: "\(PreviewClock.clock(9 * 60 - store.state.defaultMinutesBefore)) に鳴る",
-                                            // 「カレンダーの通知設定を使う」を切ると通知の時刻では鳴らないので、注記も出さない
-                                            note: store.state.importEventReminders ? "＋ カレンダーの通知（重なれば1回）" : nil)
-                            }
-                            Text("スヌーズの長さ")
-                                .font(NightTheme.font(13, weight: .semibold))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            IconRow("zzz") {
-                                Chips(items: snoozeOptions, current: store.state.defaultSnoozeMinutes) { m in
-                                    store.setDefaultSnooze(m)
-                                } label: { "\($0)分" }
-                            }
-                            PreviewLine(sample: "6:30 に鳴ってスヌーズ",
-                                        result: "\(PreviewClock.clock(6 * 60 + 30 + store.state.defaultSnoozeMinutes)) にもう一度",
-                                        note: nil)
-                            // 鳴動画面の「スヌーズ時間を選ぶ」に並ぶ分数 (Android の snoozePresets と同じ選択肢)
-                            IconRow("list.bullet") {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("鳴動画面で選べるスヌーズ")
-                                        .font(NightTheme.font(12)).foregroundStyle(.secondary)
-                                    FlowChips(items: SnoozePresets.choices) { m in
-                                        let on = store.state.snoozePresets.contains(m)
-                                        Button { store.toggleSnoozePreset(m) } label: {
-                                            Text("\(m)分")
-                                                .font(NightTheme.font(11, weight: .medium))
-                                                .padding(.horizontal, 9).padding(.vertical, 6)
-                                                .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
-                                                .foregroundStyle(on ? NightTheme.indigo : .secondary)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .accessibilityAddTraits(on ? .isSelected : [])
-                                    }
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            IconRow("sun.max.fill") {
-                                Text("天気を出す")
-                                    .font(NightTheme.font(13)).foregroundStyle(.secondary)
-                                Spacer()
-                                Toggle("", isOn: Binding(get: { store.state.weatherEnabled },
-                                                         set: { store.setWeatherEnabled($0) })).labelsHidden()
-                            }
-                            // 全アラームの一括ミュート (通知・タイマーは止まらない)
-                            IconRow("bell.slash.fill") {
-                                Text("アラームをすべてミュート")
-                                    .font(NightTheme.font(13)).foregroundStyle(.secondary)
-                                Spacer()
-                                Toggle("", isOn: Binding(
-                                    get: { store.state.muteAll },
-                                    set: { store.setMuteAll($0) }
-                                )).labelsHidden()
-                            }
-                            // 止めた後に予定を確認する (#483)。予定のアラームを止めると予定名と残りを出し、
-                            // 「確認した」を押すまで2分おきに最大3回鳴り直す。切ると待っている鳴り直しも取り消す
-                            IconRow("checkmark.circle.fill") {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("止めた後に予定を確認する")
-                                        .font(NightTheme.font(13)).foregroundStyle(.secondary)
-                                    Text("予定のアラームを止めると予定名と開始までの残りを出し、「確認した」を押すまで2分おきに最大3回鳴り直します。目覚ましのアラームは変わりません")
-                                        .font(NightTheme.font(11)).foregroundStyle(.tertiary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                Spacer()
-                                Toggle("", isOn: Binding(
-                                    get: { store.state.confirmAfterStop },
-                                    set: { on in
-                                        store.setConfirmAfterStop(on)
-                                        if !on { Task { await engine.cancelStopConfirms() } }
-                                    }
-                                )).labelsHidden()
-                            }
-                            // アラーム音 (#101)。AlarmKit で指定できるのは音だけ。
-                            // 選ぶのは別の画面 (デザイン p147 の列2, #147)。ここは今の音の名前とその入口だけ
-                            NavigationLink {
-                                AlarmSoundView()
-                            } label: {
-                                IconRow("music.note") {
-                                    Text("アラーム音: \(AlarmSoundLibrary.displayName(file: store.state.alarmSoundFile, label: store.state.alarmSoundLabel))")
-                                        .font(NightTheme.font(13)).foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                    Spacer()
-                                    Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.tertiary)
-                                }
-                            }
-                            // AlarmKit が受け付けない項目は、出来ないと画面に書く (Android にはある設定)
-                            Text("音量・だんだん大きくする・バイブは、iPhone の「サウンドと触覚」の設定に従います。iPhone のアラーム機能では、アプリから変えられるのは音だけです。")
-                                .font(NightTheme.font(11)).foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-
-                    // 外観カード: テーマ10種 + 背景画像 + 天気地点
-                    Card {
-                        VStack(spacing: 14) {
-                            // テーマ (10種の色スウォッチ)
-                            IconRow("paintpalette.fill") {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("テーマ").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                                    ScrollView(.horizontal) {
-                                        HStack(spacing: 10) {
-                                            ForEach(AppPalette.allCases, id: \.self) { p in
-                                                let sel = AppPalette.selected(forThemeId: store.state.themeId) == p
-                                                Button { store.setThemeId(p.themeIdToSave) } label: {
-                                                    VStack(spacing: 3) {
-                                                        Circle()
-                                                            .fill(p.accent)
-                                                            .frame(width: 26, height: 26)
-                                                            .overlay {
-                                                                if sel {
-                                                                    Image(systemName: "checkmark")
-                                                                        .font(.system(size: 11, weight: .bold))
-                                                                        .foregroundStyle(.white)
-                                                                }
-                                                            }
-                                                        Text(p.label)
-                                                            .font(NightTheme.font(9))
-                                                            .foregroundStyle(.secondary)
-                                                    }
-                                                }
-                                                .buttonStyle(.plain)
-                                            }
-                                        }
-                                    }
-                                    .scrollIndicators(.hidden)
-                                }
-                            }
-                            // カスタム背景
-                            IconRow("photo.fill") {
-                                Text("背景画像").font(NightTheme.font(13)).foregroundStyle(.secondary)
-                                Spacer()
-                                PhotosPicker(
-                                    selection: $photoItem,
-                                    matching: .images,
-                                    photoLibrary: .shared()
-                                ) {
-                                    Image(systemName: "ellipsis")
-                                        .font(.system(size: 16)).foregroundStyle(NightTheme.indigo)
-                                }
-                                .accessibilityLabel("背景画像を選ぶ")
-                                .onChange(of: photoItem) { _, item in
-                                    Task {
-                                        if let data = try? await item?.loadTransferable(type: Data.self) {
-                                            store.setCustomBackground(data: data)
-                                        }
-                                    }
-                                }
-                                if store.state.hasCustomBackground {
-                                    Button { store.setCustomBackground(data: nil) } label: {
-                                        Image(systemName: "xmark")
-                                            .font(.system(size: 13)).foregroundStyle(.secondary)
-                                    }
-                                    .accessibilityLabel("背景画像を削除")
-                                }
-                            }
-                            // 週番号と週の始まり (旧版の「Show Calendar Week」「First day of week」, #106)
-                            IconRow("number") {
-                                Text("予定一覧に週番号を出す")
-                                    .font(NightTheme.font(13)).foregroundStyle(.secondary)
-                                Spacer()
-                                Toggle("", isOn: Binding(get: { store.state.showWeekNumbers },
-                                                         set: { store.setShowWeekNumbers($0) })).labelsHidden()
-                            }
-                            // 競合の「Show upcoming event」相当 (#151)
-                            IconRow("calendar.badge.clock") {
-                                Text("メイン画面に次のアラームを出す")
-                                    .font(NightTheme.font(13)).foregroundStyle(.secondary)
-                                Spacer()
-                                Toggle("", isOn: Binding(get: { store.state.showNextEvent },
-                                                         set: { store.setShowNextEvent($0) })).labelsHidden()
-                            }
-                            IconRow("calendar") {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("週の始まり")
-                                        .font(NightTheme.font(12)).foregroundStyle(.secondary)
-                                    Chips(items: WeekDisplay.order(1), current: store.state.firstWeekday) { iso in
-                                        store.setFirstWeekday(iso)
-                                    } label: { LocalizedStringKey(WeekDisplay.label($0)) }
-                                    // 見た目のプレビュー (決定5): 月表示の曜日の並び
-                                    HStack(spacing: 0) {
-                                        ForEach(WeekDisplay.order(store.state.firstWeekday), id: \.self) { iso in
-                                            Text(WeekDisplay.label(iso))
-                                                .font(NightTheme.font(11)).foregroundStyle(.secondary)
-                                                .frame(maxWidth: .infinity)
-                                        }
-                                    }
-                                }
-                            }
-                            // 天気地点 (空=天気UI非表示) + 表示先
-                            IconRow("location.fill") {
-                                // 欄の名前 (#482)。空欄だと何を入れるか分からないため
-                                Text("天気の地点")
-                                    .font(NightTheme.font(13)).foregroundStyle(.secondary)
-                                TextField("例: 東京", text: $weatherLocDraft)
-                                    .font(NightTheme.font(14))
-                                    .textFieldStyle(.roundedBorder)
-                                Button {
-                                    store.setWeatherLocation(weatherLocDraft)
-                                } label: {
-                                    Text("保存").font(NightTheme.font(13)).foregroundStyle(NightTheme.indigo)
-                                }
-                            }
-                            if !store.state.weatherLocation.isEmpty {
-                                IconRow("rectangle.topthird.inset.filled") {
-                                    // 何が変わるかを一行で添える (#482)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("ヘッダー").font(NightTheme.font(13)).foregroundStyle(.secondary)
-                                        Text("予定の画面の上に、今日の天気を出します").font(NightTheme.font(11)).foregroundStyle(.tertiary)
-                                    }
-                                    Spacer()
-                                    Toggle("", isOn: Binding(get: { store.state.weatherHeaderEnabled },
-                                                              set: { store.setWeatherHeaderEnabled($0) })).labelsHidden()
-                                }
-                                IconRow("alarm.fill") {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("鳴動画面").font(NightTheme.font(13)).foregroundStyle(.secondary)
-                                        Text("アラームが鳴っている画面に、天気を出します").font(NightTheme.font(11)).foregroundStyle(.tertiary)
-                                    }
-                                    Spacer()
-                                    Toggle("", isOn: Binding(get: { store.state.weatherOnAlarmScreen },
-                                                              set: { store.setWeatherOnAlarmScreen($0) })).labelsHidden()
-                                }
-                            }
-                            // Open-Meteo の利用条件（CC-BY 4.0）が求める出典の表示。地点が空でも天気を切っていても出す（#448）
-                            Text("天気のデータ: Open-Meteo.com")
-                                .font(NightTheme.font(11)).foregroundStyle(.secondary)
-                                .underline()
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .onTapGesture {
-                                    // CC-BY 4.0 の出典は提供元へのリンクを要求するのでタップで開けるようにする
-                                    if let url = URL(string: "https://open-meteo.com/") {
-                                        UIApplication.shared.open(url)
-                                    }
-                                }
-                        }
-                    }
-                    .onAppear {
-                        weatherLocDraft = store.state.weatherLocation
-                    }
-
-                    // 予定ルールカード (既定アクション/タイトルコード/招待フィルタ/リマインダー取込)
-                    Card {
-                        VStack(spacing: 14) {
-                            // 開始時の既定アクション
-                            IconRow("alarm.fill") {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("予定の開始").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                                    Chips(items: actionOptions.map(\.0),
-                                          current: EventAction(rawValue: store.state.defaultStartAction) ?? .alarm) { a in
-                                        store.setDefaultStartAction(a)
-                                    } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
-                                }
-                            }
-                            // 「○分前」の通知の既定アクション
-                            IconRow("bell.fill") {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("「○分前」の通知").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                                    Chips(items: actionOptions.map(\.0),
-                                          current: EventAction(rawValue: store.state.defaultReminderAction) ?? .alarm) { a in
-                                        store.setDefaultReminderAction(a)
-                                    } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
-                                }
-                            }
-                            // タイトルコード
-                            IconRow("tag.fill") {
-                                let tc = store.state.titleCodes
-                                Text("タイトルコード").font(NightTheme.font(13)).foregroundStyle(.secondary)
-                                Spacer()
-                                Text(tc.alwaysCodes.isEmpty && tc.neverCodes.isEmpty
-                                     ? "—" : "○\(tc.alwaysCodes.count) ×\(tc.neverCodes.count)")
-                                    .font(NightTheme.font(13)).foregroundStyle(.secondary)
-                                Button("編集") { showCodes = true }
-                                    .font(NightTheme.font(13)).foregroundStyle(NightTheme.indigo)
-                            }
-                            // 招待予定フィルタ (複数選択)
-                            IconRow("person.2.fill") {
-                                let f = store.state.inviteFilter
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("どの返事の招待を鳴らすか").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                                    MultiChips(
-                                        items: [InviteStatus.accepted, .tentative, .needsAction, .declined],
-                                        isOn: { s in
-                                            switch s {
-                                            case .accepted: return f.accepted
-                                            case .tentative: return f.tentative
-                                            case .needsAction: return f.needsAction
-                                            case .declined: return f.declined
-                                            }
-                                        },
-                                        onToggle: { s in store.toggleInviteStatus(s) },
-                                        label: { s in
-                                            switch s {
-                                            case .accepted: return "出席"
-                                            case .tentative: return "未定"
-                                            case .needsAction: return "未回答"
-                                            case .declined: return "辞退"
-                                            }
-                                        })
-                                }
-                            }
-                            // 鳴らす予定の種類と「予定なし」を一か所でまとめて切り替える (#79)
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("鳴らす予定の種類").font(NightTheme.font(13, weight: .semibold))
-                                // iOS は予定の種類を OS から取れない。誕生日カレンダー以外はタイトルから推定する
-                                Text("種類は予定のタイトルから推定します（誕生日カレンダーの予定は誕生日として扱います）。")
-                                    .font(NightTheme.font(11)).foregroundStyle(.secondary)
-                                ForEach([EventType.event, .task, .absence, .focusTime, .workplace, .birthday], id: \.self) { t in
-                                    Toggle(t.label, isOn: Binding(
-                                        get: { store.state.eventTypeFilter.allows(t) },
-                                        set: { _ in store.toggleEventType(t) }
-                                    ))
-                                    .font(NightTheme.font(13))
-                                }
-                                Toggle("「予定なし」にした予定", isOn: Binding(
-                                    get: { store.state.eventTypeFilter.free },
-                                    set: { v in store.setRingFree(v) }
-                                ))
-                                .font(NightTheme.font(13))
-                            }
-                            // 予定側リマインダー取込 (既定ON: 元カレンダー通知の「何分前」で鳴らす)
-                            IconRow("bell.badge.fill") {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text("カレンダーの通知設定を使う")
-                                        .font(NightTheme.font(13))
-                                    Text("開始時刻の鳴動に加えて、予定の「○分前」通知時刻でも鳴らします。取得できない既定通知は既定値（\(store.state.defaultMinutesBefore)分前）として扱います")
-                                        .font(NightTheme.font(11)).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Toggle("", isOn: Binding(
-                                    get: { store.state.importEventReminders },
-                                    set: { store.setImportEventReminders($0) }
-                                )).labelsHidden()
-                            }
-                            // 全イベント共通の追加リマインダー (競合の Default Alarms, #143)。
-                            // 日:時:分のホイールで登録。個別予定の設定で上書き可能
-                            IconRow("bell.and.waveform.fill") {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("全イベントへの追加リマインダー")
-                                        .font(NightTheme.font(13))
-                                    Text("全ての予定に共通で鳴らす時刻。同じ時刻は1回だけ鳴ります")
-                                        .font(NightTheme.font(11)).foregroundStyle(.secondary)
-                                    ScrollView(.horizontal) {
-                                        HStack(spacing: 6) {
-                                            ForEach(store.state.extraReminderOffsets, id: \.self) { m in
-                                                Button {
-                                                    store.setExtraReminderOffsets(store.state.extraReminderOffsets.filter { $0 != m })
-                                                } label: {
-                                                    HStack(spacing: 3) {
-                                                        Text(reminderOffsetLabel(m))
-                                                        Image(systemName: "xmark.circle.fill")
-                                                    }
-                                                    .font(NightTheme.font(11))
-                                                    .padding(.horizontal, 8).padding(.vertical, 4)
-                                                    .background(NightTheme.nightSurface, in: Capsule())
-                                                }
-                                                .buttonStyle(.plain)
-                                            }
-                                            Button { showExtraReminderSheet = true } label: {
-                                                Text("＋ 追加").font(NightTheme.font(11))
-                                                    .padding(.horizontal, 8).padding(.vertical, 4)
-                                                    .background(NightTheme.indigo.opacity(0.18), in: Capsule())
-                                            }
-                                            .buttonStyle(.plain)
-                                        }
-                                    }
-                                }
-                            }
-                            .sheet(isPresented: $showExtraReminderSheet) {
-                                ExtraReminderSheet(existing: store.state.extraReminderOffsets) { m in
-                                    store.setExtraReminderOffsets(store.state.extraReminderOffsets + [m])
-                                }
-                            }
-                        }
-                    }
-
-                    // カレンダー一覧カード
-                    Card {
-                        VStack(spacing: 0) {
-                            // アカウントごとにまとめる (局長決定6, #74)。使わないアカウントは見出しだけ残す
-                            ForEach(accountGroups.map { $0.0 }, id: \.self) { account in
-                                let cals = accountGroups.first { $0.0 == account }?.1 ?? []
-                                accountHeader(account)
-                                if (store.state.accountSettings[account] ?? AccountSettingDTO()).use {
-                                    ForEach(cals) { cal in
-                                        calendarRow(cal)
-                                        if cal.id != cals.last?.id { Divider().padding(.leading, 40) }
-                                    }
-                                }
-                            }
-                            if store.state.calendars.isEmpty {
-                                IconRow("calendar") {
-                                    Text(store.state.calendars.isEmpty ? "カレンダー権限が必要" : "")
-                                        .font(NightTheme.font(13)).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
-
-                    // アカウント行 + 再同期
-                    Card {
-                        HStack(spacing: 20) {
-                            IconBtn("person.badge.plus") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
-                                .accessibilityLabel("アカウントを追加")
-                            IconBtn("info.circle") { showAccountHelp = true }
-                                .accessibilityLabel("取り込みの説明")
-                            IconBtn("arrow.clockwise") { resync("manual") }
-                                .accessibilityLabel("今すぐ再同期")
-                            #if DEBUG
-                            // 検証用: デモ予定を端末カレンダーへ投入して即 resync
-                            IconBtn("ladybug") {
-                                _ = engine.reader.seedDemoEvents()
-                                resync("debug-seed")
-                            }
-                            #endif
-                            Spacer()
-                        }
-                    }
+                    SettingsEntriesCard(state: store.state, accountCount: AccountGrouping.groups(store.state.calendars).count)
 
                     // 鳴動ログ (畳み)
                     Card {
                         VStack(alignment: .leading, spacing: 0) {
                             Button { showLog.toggle() } label: {
                                 HStack {
-                                    Image(systemName: "list.bullet").frame(width: 22).foregroundStyle(.secondary)
+                                    Image(systemName: "list.bullet").frame(width: 22).foregroundStyle(NightTheme.muted)
                                     Text("鳴動ログ")
-                                        .font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                        .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                                     Spacer()
                                     Text("直近 \(store.state.audit.count) 件")
-                                        .font(NightTheme.font(13)).foregroundStyle(.secondary)
+                                        .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                                     Image(systemName: showLog ? "chevron.up" : "chevron.down")
-                                        .font(.system(size: 12)).foregroundStyle(.tertiary)
+                                        .font(.system(size: 12)).foregroundStyle(NightTheme.muted)
                                 }
                             }
                             if showLog {
                                 Divider().padding(.vertical, 8)
                                 ForEach(store.state.audit.suffix(50).reversed()) { e in
                                     HStack {
-                                        Text(Engine.hm(e.atMillis)).font(NightTheme.font(11)).foregroundStyle(.tertiary)
+                                        Text(DateText.dateTime(.shortDate, millis: e.atMillis)).font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
                                         Text(e.type).font(NightTheme.font(11, weight: .medium)).foregroundStyle(NightTheme.indigo)
-                                        Text(e.detail).font(NightTheme.font(11)).foregroundStyle(.secondary).lineLimit(1)
+                                        Text(e.detail).font(NightTheme.font(11)).foregroundStyle(NightTheme.muted).lineLimit(1)
                                     }
                                     .padding(.vertical, 2)
                                 }
@@ -524,18 +59,32 @@ struct SettingsView: View {
                 .padding()
             }
             .background(Color(uiColor: .systemGroupedBackground))
-            .sheet(isPresented: $showCodes) {
-                TitleCodesSheet()
-            }
-            .alert("カレンダーの取り込み", isPresented: $showAccountHelp) {
-                Button("OK") {}
-            } message: {
-                Text("アプリは端末に登録された全カレンダーを読みます。Microsoft (Outlook/Exchange) の予定は、iPhone の設定 → カレンダー → アカウント から追加すると自動で取り込まれます。")
-            }
+            .navigationDestination(for: SettingsSection.self) { SettingsSectionView(section: $0) }
         }
     }
 
     // MARK: - 鳴動の状態カード (#51 PR3)
+
+    /// 許可の1行。NOTE: 大きい文字で横に並べると、名前の幅が足りず「Notification / s」と単語の途中で割れる。
+    /// その大きさでは状態を名前の下へ置く
+    private func permissionRow(_ p: AppPermission, ok: Bool, needed: Bool) -> some View {
+        let state = Text(ok ? "OK" : (needed ? "足りない" : "未許可"))
+            .font(NightTheme.font(12, weight: .semibold))
+            .foregroundStyle(ok ? NightTheme.statusOk : (needed ? NightTheme.statusWarn : NightTheme.muted))
+        let stacked = typeSize.isAccessibilitySize
+        return HStack {
+            Image(systemName: p.icon).frame(width: 22).foregroundStyle(NightTheme.muted)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(LocalizedStringKey(p.label)).font(NightTheme.font(13))
+                if !ok && !needed {
+                    Text(p.detail).font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
+                }
+                if stacked { state }
+            }
+            Spacer()
+            if !stacked { state }
+        }
+    }
 
     /// 設定の先頭「鳴動の状態」。前の権限カードをここへ移して名前を変えた。
     /// 予定画面と同じ1行の状態、許可の一覧、テストで鳴らす、最近の鳴動3件を1枚に置く。
@@ -553,7 +102,7 @@ struct SettingsView: View {
             hasNextAlarm: store.state.nextBooked(after: now) != nil,
             allMuted: store.state.muteAll)
         let statusColor: Color = missingCount == 0 && status.recentMissed == 0 && !status.allMuted
-            ? (status.hasNextAlarm ? NightTheme.statusOk : .secondary)
+            ? (status.hasNextAlarm ? NightTheme.statusOk : NightTheme.muted)
             : NightTheme.statusWarn
         let recent = RingHistory.newestFirst(store.state.ringHistory, limit: 3)
         return Card {
@@ -568,7 +117,7 @@ struct SettingsView: View {
                         }
                         Spacer()
                         Image(systemName: showPerms ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 12)).foregroundStyle(.tertiary)
+                            .font(.system(size: 12)).foregroundStyle(NightTheme.muted)
                     }
                 }
                 .accessibilityLabel("鳴動の状態: \(status.line)")
@@ -581,19 +130,7 @@ struct SettingsView: View {
                             // 要らない許可 (通知だけで届く予約が無い時の通知) は、何に使うかを添えて灰色で出す
                             let needed = PermissionPlan.neededForRinging(p, notifyDeliveryAhead: notifyAhead,
                                                                          alarmMirrorsNotify: !engine.usesRealAlarms)
-                            HStack {
-                                Image(systemName: p.icon).frame(width: 22).foregroundStyle(.secondary)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(p.label).font(NightTheme.font(13))
-                                    if !ok && !needed {
-                                        Text(p.reason).font(NightTheme.font(11)).foregroundStyle(.secondary)
-                                    }
-                                }
-                                Spacer()
-                                Text(ok ? "OK" : (needed ? "足りない" : "未許可"))
-                                    .font(NightTheme.font(12, weight: .semibold))
-                                    .foregroundStyle(ok ? NightTheme.statusOk : (needed ? NightTheme.statusWarn : .secondary))
-                            }
+                            permissionRow(p, ok: ok, needed: needed)
                         }
                     }
                 }
@@ -603,10 +140,11 @@ struct SettingsView: View {
                     PermissionsView()
                 } label: {
                     HStack {
-                        Image(systemName: "checkmark.shield").frame(width: 22).foregroundStyle(.secondary)
+                        Image(systemName: "checkmark.shield").frame(width: 22).foregroundStyle(NightTheme.muted)
                         Text("権限画面を開く").font(NightTheme.font(13))
+                            .multilineTextAlignment(.leading)
                         Spacer()
-                        Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.tertiary)
+                        Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(NightTheme.muted)
                     }
                 }
                 // 鳴らなかった時の自己診断 (#104): 許可・集中モード・裏の更新・予約の状態をまとめて見る
@@ -615,32 +153,29 @@ struct SettingsView: View {
                     DiagnosticsView()
                 } label: {
                     HStack {
-                        Image(systemName: "stethoscope").frame(width: 22).foregroundStyle(.secondary)
+                        Image(systemName: "stethoscope").frame(width: 22).foregroundStyle(NightTheme.muted)
                         Text("鳴らない時の診断").font(NightTheme.font(13))
+                            .multilineTextAlignment(.leading)
                         Spacer()
-                        Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.tertiary)
+                        Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(NightTheme.muted)
                     }
                 }
                 Divider().padding(.vertical, 8)
                 // 鳴らない時の最終確認: 10秒後に実際に鳴らして経路全体を確かめる。全部 OK の時も出す
-                Button {
-                    Task { await engine.scheduleTimer(durationMillis: 10_000, label: "テスト鳴動") }
-                } label: {
-                    HStack {
-                        Image(systemName: "bell.and.waves.left.and.right").frame(width: 22).foregroundStyle(.secondary)
-                        Text("テストで鳴らす（10秒後）").font(NightTheme.font(13))
-                        Spacer()
-                    }
+                TestRingButton {
+                    await engine.bookTimer(durationMillis: TestRingButton.delayMillis, label: String(localized: "テスト鳴動"))
+                } onRefused: {
+                    toast.show($0)
                 }
                 Divider().padding(.vertical, 8)
                 HStack {
-                    Text("最近の鳴動").font(NightTheme.font(11)).foregroundStyle(.secondary)
+                    Text("最近の鳴動").font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
                     Spacer()
                     Button("すべて見る") { showRingLog = true }
                         .font(NightTheme.font(12, weight: .medium))
                 }
                 if recent.isEmpty {
-                    Text("まだ記録がありません").font(NightTheme.font(12)).foregroundStyle(.secondary)
+                    Text("まだ記録がありません").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
                         .padding(.top, 4)
                 }
                 ForEach(recent) { RingLogRow(entry: $0) }
@@ -656,7 +191,7 @@ struct SettingsView: View {
             NavigationStack {
                 List {
                     if store.state.ringHistory.isEmpty {
-                        Text("まだ記録がありません").font(NightTheme.font(13)).foregroundStyle(.secondary)
+                        Text("まだ記録がありません").font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                     }
                     // 7日分の停止・スヌーズ・鳴らずを新しい順に全部
                     ForEach(RingHistory.newestFirst(store.state.ringHistory, limit: Int.max)) { RingLogRow(entry: $0) }
@@ -667,133 +202,237 @@ struct SettingsView: View {
                     ToolbarItem(placement: .topBarTrailing) { Button("閉じる") { showRingLog = false } }
                 }
             }
+            .showsToast(toast)
+        }
+    }
+}
+
+/// 「カレンダー」の中身。アカウントごとのカードと、カレンダーの操作
+struct CalendarSettings: View {
+    @EnvironmentObject var engine: Engine
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var manualSync: ManualSync
+    @State private var expandedCal: String?
+    @State private var showImportHelp = false
+
+    /// 畳んだアカウント。形は AccountGrouping.collapsed が読む
+    @SceneStorage("settings.collapsedAccounts") private var collapsedAccountsRaw = ""
+
+    init(startsWithExpandedCalendar id: String? = nil, collapsedAccounts: String = "") {
+        _expandedCal = State(initialValue: id)
+        _collapsedAccountsRaw = SceneStorage(wrappedValue: collapsedAccounts, "settings.collapsedAccounts")
+    }
+
+    private let minutesOptions = [0, 5, 10, 15, 30]
+    /// -1 = 終日の予定を鳴らさない
+    private let allDayOptions = [-1, 480, 540, 720]
+
+    var body: some View {
+        accountCards
+        // カレンダーの操作 (#218)。#205・#206 でカードが分かれても、カレンダーの欄の最後に置く
+        Card {
+            VStack(spacing: 0) {
+                CalendarActionRows(status: manualSync.status, onResync: {
+                    manualSync.request { await engine.resyncOutcome(reason: "manual") }
+                }, onAbout: { showImportHelp = true })
+                #if DEBUG
+                // 検証用: デモ予定を端末カレンダーへ投入して即 resync
+                ActionRow(icon: "ladybug", title: "見本の予定を入れる（開発用）") {
+                    _ = engine.reader.seedDemoEvents()
+                    Task { await engine.resync(reason: "debug-seed") }
+                }
+                #endif
+            }
+        }
+        .alert("取り込みについて", isPresented: $showImportHelp) {
+            Button("OK") {}
+        } message: {
+            Text("iPhone に登録したアカウントのカレンダーを全部読みます。予定の変更は、アプリを開いた時と開いている間に取り込みます。使っていない間は、iPhone が許した時に裏で取り込みます。すぐ反映したい時は「今すぐ取り込み直す」を押してください。iCloud や Microsoft（Outlook・Exchange）のアカウントは、iPhone の「設定」のカレンダーのアカウントから足します。")
         }
     }
 
-    // MARK: - カレンダー行
-
-    /// アカウント名の順、同じアカウントは主カレンダーを先に (Android の `AccountRules.groupByAccount` と同じ並び)。
-    /// キー (accountKey) は EventKit の識別子で名前順にならないので、表示名で並べ、同名の時だけキーで決める
-    private var accountGroups: [(String, [CalendarSource])] {
-        Dictionary(grouping: store.state.calendars, by: \.accountKey)
-            .map { ($0.key, $0.value.sorted { ($0.isPrimary ? 0 : 1, $0.name) < ($1.isPrimary ? 0 : 1, $1.name) }) }
-            .sorted { a, b in
-                let an = a.1.first?.accountName ?? "", bn = b.1.first?.accountName ?? ""
-                return (an.isEmpty ? 1 : 0, an.lowercased(), a.0) < (bn.isEmpty ? 1 : 0, bn.lowercased(), b.0)
+    /// アカウントごとに1枚のカード (#205)
+    private var accountCards: some View {
+        VStack(spacing: 10) {
+            ForEach(AccountGrouping.groups(store.state.calendars), id: \.key) { group in
+                accountCard(group.key, group.calendars)
             }
-    }
-
-    /// アカウントの見出し: 使う / 鳴らす / 何分前 (アカウントの既定)
-    private func accountHeader(_ account: String) -> some View {
-        let s = store.state.accountSettings[account] ?? AccountSettingDTO()
-        let set: (AccountSettingDTO) -> Void = { store.setAccountSetting(account, $0) }
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                // キーは識別子なので、見出しには表示名を出す
-                let title = store.state.calendars.first { $0.accountKey == account }?.accountName ?? account
-                Text(title.isEmpty ? "端末のカレンダー" : title)
-                    .font(NightTheme.font(14, weight: .semibold)).lineLimit(1)
-                Spacer()
-                Text("使う").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                Toggle("", isOn: Binding(get: { s.use }, set: { var n = s; n.use = $0; set(n) })).labelsHidden()
-            }
-            if !s.use {
-                Text("このアプリでは使っていません（iPhone からは消していません）")
-                    .font(NightTheme.font(11)).foregroundStyle(.secondary)
-            } else {
-                HStack {
-                    Text("このアカウントの予定で鳴らす").font(NightTheme.font(13)).foregroundStyle(.secondary)
-                    Spacer()
-                    Toggle("", isOn: Binding(get: { s.ring }, set: { var n = s; n.ring = $0; set(n) })).labelsHidden()
-                }
-                if s.ring {
-                    Text("何分前に鳴らすか").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                    Chips(items: [-1] + minutesOptions, current: s.minutesBefore ?? -1) { m in
-                        var n = s; n.minutesBefore = m < 0 ? nil : m; set(n)
-                    } label: { m in
-                        m < 0 ? "既定" : (m == 0 ? "開始時" : "\(m)分前")
+            if store.state.calendars.isEmpty {
+                Card {
+                    IconRow("calendar") {
+                        Text("カレンダー権限が必要")
+                            .font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
                     }
                 }
             }
         }
-        .padding(.top, 10).padding(.bottom, 4)
     }
 
-    private func calendarRow(_ cal: CalendarSource) -> some View {
+    private func accountCard(_ account: String, _ cals: [CalendarSource]) -> some View {
+        let s = store.state.accountSettings[account] ?? AccountSettingDTO()
+        let collapsed = AccountGrouping.collapsed(collapsedAccountsRaw).contains(account)
+        return Card {
+            VStack(alignment: .leading, spacing: 0) {
+                accountHeader(account, cals, setting: s, collapsed: collapsed)
+                if !collapsed {
+                    // 使わないアカウントは見出しと「使う」の行だけ残す (#74)
+                    if s.use {
+                        ForEach(cals) { cal in
+                            calendarRow(cal, accountStopped: !s.ring)
+                            if cal.id != cals.last?.id { Divider().padding(.leading, 40) }
+                        }
+                        if !s.ring {
+                            Text("戻すと、カレンダーごとの設定は前のまま戻ります。iCloud や Google 側の通知やメールは変えません。")
+                                .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.vertical, 8)
+                        }
+                    }
+                    Divider()
+                    accountUseRow(account, setting: s)
+                }
+            }
+        }
+    }
+
+    /// アカウントの見出し: 名前と開閉 / 鳴らす / 何分前 (アカウントの既定)
+    private func accountHeader(_ account: String, _ cals: [CalendarSource], setting s: AccountSettingDTO, collapsed: Bool) -> some View {
+        // キーは識別子なので、見出しには表示名を出す
+        let name = cals.first?.accountName ?? ""
+        let title = name.isEmpty ? String(localized: "端末のカレンダー") : name
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Button { collapsedAccountsRaw = AccountGrouping.toggled(collapsedAccountsRaw, account: account) } label: {
+                    HStack(spacing: 10) {
+                        accountAvatar(title)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(title).font(NightTheme.font(14, weight: .semibold))
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                            accountStatus(cals, setting: s)
+                                .font(NightTheme.font(11))
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: collapsed ? "chevron.down" : "chevron.up")
+                            .font(.system(size: 11)).foregroundStyle(NightTheme.muted)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(Text(collapsed ? "畳んでいます" : "開いています"))
+                .accessibilityHint(Text("カレンダーの一覧を開閉する"))
+                Toggle("\(title) の予定で鳴らす", isOn: Binding(get: { s.ring }, set: { var n = s; n.ring = $0; store.setAccountSetting(account, n) }))
+                    .labelsHidden()
+                    .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
+                    .disabled(!s.use)
+            }
+            if s.use && s.ring {
+                Text("何分前に鳴らすか").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
+                Chips(items: [-1] + minutesOptions, current: s.minutesBefore ?? -1) { m in
+                    var n = s; n.minutesBefore = m < 0 ? nil : m; store.setAccountSetting(account, n)
+                } label: { m in
+                    m < 0 ? "既定" : (m == 0 ? "開始時" : "\(m)分前")
+                }
+            }
+        }
+        .padding(.bottom, 4)
+    }
+
+    /// 見出しの2行目。鳴らさない間に数を出すと、鳴ると読めてしまうので、数は鳴らす時だけ出す
+    private func accountStatus(_ cals: [CalendarSource], setting s: AccountSettingDTO) -> Text {
+        if !s.use {
+            return Text("このアプリでは使っていません（iPhone からは消していません）").foregroundStyle(NightTheme.muted)
+        }
+        if !s.ring {
+            return Text("このアカウントは止めています").foregroundStyle(NightTheme.statusWarn)
+        }
+        let count = AccountGrouping.ringCount(cals) { store.rule(for: $0).enabled }
+        return Text("\(count.total)つのうち\(count.ringing)つで鳴らす").foregroundStyle(NightTheme.muted)
+    }
+
+    private func accountAvatar(_ title: String) -> some View {
+        Text(title.prefix(1).uppercased())
+            .font(NightTheme.font(14, weight: .semibold))
+            .lineLimit(1).minimumScaleFactor(0.5)
+            .frame(width: 32, height: 32)
+            .background(Color(uiColor: .tertiarySystemGroupedBackground), in: Circle())
+            // NOTE: 隣に名前があるので、頭文字は読み上げない
+            .accessibilityHidden(true)
+    }
+
+    private func accountUseRow(_ account: String, setting s: AccountSettingDTO) -> some View {
+        Toggle(isOn: Binding(get: { s.use }, set: { var n = s; n.use = $0; store.setAccountSetting(account, n) })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("このアカウントを使う").font(NightTheme.font(14))
+                Text("オフにすると、このアカウントの予定を予定画面にも出しません。iPhone からは消しません。")
+                    .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId), showsLabel: true))
+        .padding(.top, 10)
+    }
+
+    private func calendarRow(_ cal: CalendarSource, accountStopped: Bool) -> some View {
         let rule = store.rule(for: cal.id)
         // 「既定」を選んだ時の分数 (アカウントの既定、無ければアプリの既定)
         let inherited = store.accountSetting(forCalendar: cal.id).minutesBefore ?? store.state.defaultMinutesBefore
-        let expanded = expandedCal == cal.id
+        let expanded = !accountStopped && expandedCal == cal.id
         return VStack(spacing: 0) {
-            Button { expandedCal = expanded ? nil : cal.id } label: {
-                HStack(spacing: 10) {
-                    Circle().fill(Color(argb: cal.color)).frame(width: 10, height: 10)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(cal.name).font(NightTheme.font(14, weight: .medium)).lineLimit(1)
-                        // 差し込む言葉は String(localized:) で先に訳す (そのまま差し込むと翻訳が効かない)
-                        let minutesLabel = rule.minutesBefore == 0
-                            ? String(localized: "開始時") : String(localized: "\(rule.minutesBefore)分前")
-                        let allDayLabel = rule.allDayMinutes < 0
-                            ? String(localized: "鳴らさない") : String(localized: "\(rule.allDayMinutes / 60):00")
-                        Text("\(cal.accountName) · \(minutesLabel) · 終日は\(allDayLabel)")
-                            .font(NightTheme.font(11)).foregroundStyle(.tertiary)
-                    }
-                    Spacer()
-                    Toggle("", isOn: Binding(get: { rule.enabled }, set: { on in
-                        var r = rule; r.enabled = on
-                        store.setCalendarRule(cal.id, r)
-                    })).labelsHidden()
-                    Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 11)).foregroundStyle(.tertiary)
+            if accountStopped {
+                calendarRowHead(cal, rule, expanded: false, accountStopped: true)
+            } else {
+                Button { expandedCal = expanded ? nil : cal.id } label: {
+                    calendarRowHead(cal, rule, expanded: expanded, accountStopped: false)
                 }
-                .padding(.vertical, 10)
             }
             if expanded {
                 VStack(alignment: .leading, spacing: 10) {
-                    IconRow("bell.fill") {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("何分前に鳴らすか").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                            // -1 = 既定 (アカウントの既定、無ければアプリの既定)。選んだ時だけカレンダーの値として残す (#74)
-                            Chips(items: [-1] + minutesOptions,
-                                  current: store.isCalendarMinutesChosen(cal.id) ? rule.minutesBefore : -1) { m in
-                                store.setCalendarMinutes(cal.id, m < 0 ? nil : m)
-                            } label: { m in
-                                m < 0 ? "既定（\(inherited == 0 ? String(localized: "開始時") : String(localized: "\(inherited)分前"))）"
-                                    : (m == 0 ? "開始時" : "\(m)分前")
-                            }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("何分前に鳴らすか").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
+                        // -1 = 既定 (アカウントの既定、無ければアプリの既定)。選んだ時だけカレンダーの値として残す (#74)
+                        Chips(items: [-1] + minutesOptions,
+                              current: store.isCalendarMinutesChosen(cal.id) ? rule.minutesBefore : -1) { m in
+                            store.setCalendarMinutes(cal.id, m < 0 ? nil : m)
+                        } label: { m in
+                            m < 0 ? "既定（\(inherited == 0 ? String(localized: "開始時") : String(localized: "\(inherited)分前"))）"
+                                : (m == 0 ? "開始時" : "\(m)分前")
                         }
                     }
-                    IconRow("calendar.badge.clock") {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("終日").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                            Chips(items: allDayOptions.map(\.1), current: rule.allDayMinutes) { m in
-                                var r = rule; r.allDayMinutes = m
-                                store.setCalendarRule(cal.id, r)
-                            } label: { m in
-                                m < 0 ? "鳴らさない" : "\(m / 60):00"
-                            }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("終日の予定を鳴らす時刻").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
+                        Chips(items: allDayOptions, current: rule.allDayMinutes) { m in
+                            var r = rule; r.allDayMinutes = m
+                            store.setCalendarRule(cal.id, r)
+                        } label: { m in
+                            m < 0 ? EventAction.mute.label : LocalizedStringKey(DateText.clock(minuteOfDay: m))
+                        }
+                        if rule.startAction != EventAction.mute.rawValue {
+                            AllDayPreview(allDayMinutes: rule.allDayMinutes, minutesBefore: AllDayPreview.lead(cal.id, rule, store.state),
+                                          palette: AppPalette.byId(store.state.themeId))
+                                .padding(.top, 2)
                         }
                     }
-                    // 予定の開始 / 「○分前」の通知それぞれのアクション (Android と同じ3択)。
-                    // 何の設定か分かるよう、Android のカレンダー行と同じく見出しを字で出す (#224)
-                    IconRow("alarm.fill") {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("予定の開始").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                            Chips(items: actionOptions.map(\.0),
-                                  current: EventAction(rawValue: rule.startAction) ?? .alarm) { a in
-                                var r = rule; r.startAction = a.rawValue
-                                store.setCalendarRule(cal.id, r)
-                            } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
-                        }
+                    // 予定の開始 / 「○分前」の通知それぞれのアクション (Android と同じ3択)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("予定の開始").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
+                        Chips(items: EventAction.allCases,
+                              current: EventAction(rawValue: rule.startAction) ?? .alarm) { a in
+                            var r = rule; r.startAction = a.rawValue
+                            store.setCalendarRule(cal.id, r)
+                        } label: { $0.label }
                     }
-                    IconRow("bell.badge.fill") {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("「○分前」の通知").font(NightTheme.font(12)).foregroundStyle(.secondary)
-                            Chips(items: actionOptions.map(\.0),
-                                  current: EventAction(rawValue: rule.reminderAction) ?? .alarm) { a in
-                                var r = rule; r.reminderAction = a.rawValue
-                                store.setCalendarRule(cal.id, r)
-                            } label: { a in actionOptions.first { $0.0 == a }?.1 ?? "" }
-                        }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("「○分前」の通知").font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
+                        Chips(items: EventAction.allCases,
+                              current: EventAction(rawValue: rule.reminderAction) ?? .alarm) { a in
+                            var r = rule; r.reminderAction = a.rawValue
+                            store.setCalendarRule(cal.id, r)
+                        } label: { $0.label }
                     }
                 }
                 .padding(.bottom, 10)
@@ -801,7 +440,58 @@ struct SettingsView: View {
         }
     }
 
-    private func resync(_ reason: String) { Task { await engine.resync(reason: reason) } }
+    /// カレンダーの行の、いつも見えている所
+    private func calendarRowHead(_ cal: CalendarSource, _ rule: AlarmRuleDTO, expanded: Bool, accountStopped: Bool) -> some View {
+        let switchLabel: LocalizedStringKey = accountStopped ? "\(cal.name) で鳴らす（アカウントを止めている）" : ""
+        return HStack(spacing: 10) {
+            HStack(spacing: 10) {
+                Circle().fill(Color(argb: cal.color)).frame(width: 10, height: 10)
+                VStack(alignment: .leading, spacing: 2) {
+                    // WHY: 行ごと押せるので、色を決めないとテーマの色が付き、名前がリンクに見える
+                    Text(cal.name).font(NightTheme.font(14, weight: .medium)).foregroundStyle(NightTheme.onNight).lineLimit(1)
+                    // 差し込む言葉は String(localized:) で先に訳す (そのまま差し込むと翻訳が効かない)
+                    let minutesLabel = rule.minutesBefore == 0
+                        ? String(localized: "開始時") : String(localized: "\(rule.minutesBefore)分前")
+                    let allDayLabel = rule.allDayMinutes < 0
+                        ? String(localized: "鳴らさない") : DateText.clock(minuteOfDay: rule.allDayMinutes)
+                    Text("\(cal.accountName) · \(minutesLabel) · 終日は\(allDayLabel)")
+                        .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
+                        .multilineTextAlignment(.leading)
+                }
+            }
+            // WHY: 押せないスイッチは自分で薄くなる。行ごと薄くすると二重に薄くなり、保存した ON と OFF が見分けられない
+            .opacity(accountStopped ? 0.5 : 1)
+            Spacer()
+            Toggle(switchLabel, isOn: Binding(get: { rule.enabled }, set: { on in
+                var r = rule; r.enabled = on
+                store.setCalendarRule(cal.id, r)
+            })).labelsHidden()
+                .toggleStyle(NightToggleStyle(palette: AppPalette.byId(store.state.themeId)))
+                .disabled(accountStopped)
+            if !accountStopped {
+                Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 11)).foregroundStyle(NightTheme.muted)
+            }
+        }
+        .padding(.vertical, 10)
+    }
+}
+
+/// 背景画像を選んだ後の動き
+enum BackgroundPick {
+    static let failedMessage: LocalizedStringResource = "画像を読み込めませんでした"
+
+    /// 読んで保存する。できなかった時に出す言葉を返し、できた時と、読む間に別の写真を選び直した時は nil
+    @MainActor
+    static func failure(
+        load: () async throws -> Data?,
+        isCurrent: () -> Bool,
+        save: (Data) -> Bool
+    ) async -> LocalizedStringResource? {
+        let data = try? await load()
+        guard isCurrent() else { return nil }
+        guard let data, save(data) else { return failedMessage }
+        return nil
+    }
 }
 
 /// アラーム音の画面 (#147, デザイン p147 の列2)。「iPhone の標準」→ 同梱の音の順のラジオの一覧と、
@@ -846,6 +536,7 @@ struct AlarmSoundView: View {
         }
         .navigationTitle("アラーム音")
         .navigationBarTitleDisplayMode(.inline)
+        .hidesNightTabBar()
         .fileImporter(isPresented: $showSoundPicker, allowedContentTypes: [.audio]) { result in
             switch result {
             case .success(let url):
@@ -877,7 +568,7 @@ struct AlarmSoundView: View {
                 HStack(spacing: 12) {
                     Image(systemName: selected ? "largecircle.fill.circle" : "circle")
                         .font(.system(size: 20))
-                        .foregroundStyle(selected ? NightTheme.indigo : .secondary)
+                        .foregroundStyle(selected ? NightTheme.indigo : NightTheme.muted)
                     Text(name).font(NightTheme.font(15)).foregroundStyle(.primary).lineLimit(1)
                     Spacer(minLength: 0)
                 }
@@ -968,20 +659,23 @@ final class SoundPreviewPlayer: ObservableObject {
 
 /// 最近の鳴動1行: 鳴るはずだった時刻 + 色付きラベル (停止/スヌーズ/鳴らず) + 予定名 (#51 PR3)
 struct RingLogRow: View {
+    // WHY: 渡される値は変わらないので、読んでおかないと 12/24時間を切り替えて戻った時に描き直されない
+    @Environment(\.locale) private var locale
     let entry: AuditEntry
 
     var body: some View {
-        let (label, fg, bg): (String, Color, Color) = {
+        let _ = locale
+        let (label, fg, bg): (LocalizedStringKey, Color, Color) = {
             switch entry.type {
-            case "DISMISS", "DISMISS_OFFAPP": return ("停止", NightTheme.statusOk, NightTheme.statusOk.opacity(0.14))
+            case "DISMISS", "DISMISS_OFFAPP": return ("停止（記録）", NightTheme.statusOk, NightTheme.statusOk.opacity(0.14))
             case "MISSED": return ("鳴らず", NightTheme.statusWarn, NightTheme.statusWarnBackground)
-            default: return ("スヌーズ", .secondary, NightTheme.surfaceVariant)
+            default: return ("スヌーズ（記録）", NightTheme.muted, NightTheme.surfaceVariant)
             }
         }()
         HStack(spacing: 8) {
-            Text(Engine.hm(entry.triggerAtMillis ?? entry.atMillis))
-                .font(NightTheme.font(12)).foregroundStyle(.secondary)
-                .frame(width: 92, alignment: .leading)
+            Text(DateText.dateTime(.shortDate, millis: entry.triggerAtMillis ?? entry.atMillis))
+                .font(NightTheme.font(12)).foregroundStyle(NightTheme.muted)
+                .frame(width: DateText.is24Hour() ? 92 : 112, alignment: .leading)
             Text(label)
                 .font(NightTheme.font(11, weight: .semibold))
                 .foregroundStyle(fg)
@@ -1010,19 +704,103 @@ struct IconRow<Content: View>: View {
     init(_ icon: String, @ViewBuilder content: () -> Content) { self.icon = icon; self.content = content() }
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).frame(width: 22).foregroundStyle(.secondary)
+            Image(systemName: icon).frame(width: 22).foregroundStyle(NightTheme.muted)
             content
         }
     }
 }
 
-struct IconBtn: View {
+/// カレンダーの欄の最後の操作 (#218)
+struct CalendarActionRows: View {
+    let status: ManualSyncStatus
+    let onResync: () -> Void
+    let onAbout: () -> Void
+    /// 今日の回かを決める日。開いたまま日付が変わったら替える
+    @State var today = Date()
+    @State private var presses = 0
+
+    /// WHY: 走っている間に前の回の結果が残っていると、もう終わったように見える
+    var note: LocalizedStringKey? {
+        switch status.phase {
+        case .idle, .running: return nil
+        case .noCalendarPermission: return "カレンダーの許可が無いので、予定を取り込めません。"
+        case .refused:
+            return status.refusedForPermission
+                ? "予約できなかったアラームがあります。許可を確かめてください。" : "予約できなかったアラームがあります。"
+        case .failed: return "取り込み直せませんでした。もう一度押してください。"
+        case .done:
+            guard let at = status.finishedAt else { return nil }
+            let time = Date.FormatStyle.dateTime.hour().minute()
+            let sameDay = Calendar.current.isDate(at, inSameDayAs: today)
+            return "取り込み直しました（\(at, format: sameDay ? time : time.month(.defaultDigits).day())）"
+        }
+    }
+
+    var body: some View {
+        ActionRow(icon: "arrow.clockwise", title: status.phase == .running ? "取り込み直しています…" : "今すぐ取り込み直す",
+                  note: note, noteColor: status.phase == .done ? NightTheme.muted : NightTheme.statusWarn,
+                  running: status.phase == .running) {
+            presses += 1
+            onResync()
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: presses)
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
+            today = Date()
+        }
+        ActionRow(icon: "info.circle", title: "取り込みについて", action: onAbout)
+    }
+}
+
+/// 印と言葉の1行の操作。running の間は印を回る輪に替え、押せなくする
+struct ActionRow: View {
     let icon: String
+    let title: LocalizedStringKey
+    var note: LocalizedStringKey?
+    var noteColor: Color = NightTheme.muted
+    var running = false
     let action: () -> Void
-    init(_ icon: String, action: @escaping () -> Void) { self.icon = icon; self.action = action }
+
     var body: some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 17)).foregroundStyle(NightTheme.indigo)
+            HStack(spacing: 12) {
+                Group {
+                    if running {
+                        ProgressView()
+                    } else {
+                        Image(systemName: icon).font(.system(size: 17)).foregroundStyle(NightTheme.indigo)
+                    }
+                }
+                .frame(width: 22)
+                // NOTE: 隣に同じ意味の言葉があるので、印は読み上げない
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(NightTheme.font(14)).foregroundStyle(.primary)
+                    if let note {
+                        Text(note).font(NightTheme.font(12)).foregroundStyle(noteColor)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            // WHY: 言葉の右の空いた所も押せるようにする
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(running)
+    }
+}
+
+extension EventAction {
+    /// 鳴らし方の3択の言葉 (#224)。設定と予定の詳細が同じ言葉を出す
+    // NOTE: LocalizedStringKey で返すと、Text が Localizable.xcstrings の英訳を引く
+    var label: LocalizedStringKey {
+        switch self {
+        case .alarm: "アラーム（鳴らし方）"
+        case .notify: "通知のみ"
+        case .mute: "鳴らさない"
         }
     }
 }
@@ -1034,7 +812,7 @@ struct Chips<T: Hashable>: View {
     // LocalizedStringKey で返すと Text がカタログの訳を引く。String だとリテラル表示になる
     let label: (T) -> LocalizedStringKey
     var body: some View {
-        HStack(spacing: 6) {
+        _FlowLayout {
             ForEach(items, id: \.self) { item in
                 let on = item == current
                 Button { onSelect(item) } label: {
@@ -1042,7 +820,7 @@ struct Chips<T: Hashable>: View {
                         .font(NightTheme.font(11, weight: .medium))
                         .padding(.horizontal, 9).padding(.vertical, 6)
                         .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
-                        .foregroundStyle(on ? NightTheme.indigo : .secondary)
+                        .foregroundStyle(on ? NightTheme.indigo : NightTheme.muted)
                 }.buttonStyle(.plain)
             }
         }
@@ -1056,7 +834,7 @@ struct MultiChips<T: Hashable>: View {
     let onToggle: (T) -> Void
     let label: (T) -> LocalizedStringKey
     var body: some View {
-        HStack(spacing: 6) {
+        _FlowLayout {
             ForEach(items, id: \.self) { item in
                 let on = isOn(item)
                 Button { onToggle(item) } label: {
@@ -1064,10 +842,57 @@ struct MultiChips<T: Hashable>: View {
                         .font(NightTheme.font(11, weight: .medium))
                         .padding(.horizontal, 9).padding(.vertical, 6)
                         .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
-                        .foregroundStyle(on ? NightTheme.indigo : .secondary)
+                        .foregroundStyle(on ? NightTheme.indigo : NightTheme.muted)
                 }.buttonStyle(.plain)
             }
         }
+    }
+}
+
+/// 鳴動画面で選べるスヌーズ (#217)。選んだ分数が鳴動画面に出ない時は、その理由を札の下に出す
+struct SnoozePresetSection: View {
+    let selected: [Int]
+    let onToggle: (Int) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("鳴動画面で選べるスヌーズ").font(NightTheme.font(13, weight: .semibold))
+            note("鳴った時に、あと何分後にもう一度鳴らすかを選べます（\(SnoozePresets.maxOnRingingScreen)つまで）。")
+            FlowChips(items: SnoozePresets.choices) { m in
+                let on = selected.contains(m)
+                Button { onToggle(m) } label: {
+                    Text("\(m)分")
+                        .font(NightTheme.font(11, weight: .medium))
+                        .padding(.horizontal, 9).padding(.vertical, 6)
+                        .background(on ? NightTheme.indigo.opacity(0.2) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
+                        .foregroundStyle(on ? NightTheme.indigo : NightTheme.muted)
+                }
+                .buttonStyle(SnoozeChipStyle())
+                .disabled(!on && !SnoozePresets.canAdd(selected))
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+            if selected.isEmpty {
+                note("1つも選んでいない時は、鳴動画面に「スヌーズ時間を選ぶ」を出しません。")
+            }
+            if SnoozePresets.isOverLimit(selected) {
+                note("鳴動画面に出るのは、小さい方から\(SnoozePresets.maxOnRingingScreen)つです。")
+            }
+        }
+    }
+
+    private func note(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(NightTheme.font(11)).foregroundStyle(NightTheme.muted)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// WHY: 押せない札を薄くする。.plain の薄さは OS 任せなので、ここで決める
+private struct SnoozeChipStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)
     }
 }
 
@@ -1076,13 +901,11 @@ struct MultiChips<T: Hashable>: View {
 struct PreviewLine: View {
     let sample: LocalizedStringKey
     let result: LocalizedStringKey
-    let note: LocalizedStringKey?
     var body: some View {
         HStack(spacing: 6) {
-            Text(sample).foregroundStyle(.secondary)
-            Image(systemName: "arrow.right").font(.system(size: 10)).foregroundStyle(.secondary)
+            Text(sample).foregroundStyle(NightTheme.muted)
+            Image(systemName: "arrow.right").font(.system(size: 10)).foregroundStyle(NightTheme.muted)
             Text(result).fontWeight(.semibold).foregroundStyle(NightTheme.indigo)
-            if let note { Text(note).font(NightTheme.font(10)).foregroundStyle(.secondary) }
             Spacer(minLength: 0)
         }
         .font(NightTheme.font(12))
@@ -1090,127 +913,196 @@ struct PreviewLine: View {
     }
 }
 
-enum PreviewClock {
-    /// 例に使う Google カレンダーの通知 (5分前)。shared の SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES と同じ
-    static let sampleGoogleReminderMinutes = 5
+/// 終日の予定がいつ鳴るかの見本 (板 p144.dc.html 列1 の .prev、#410)。鳴らさない時は何も出さない
+struct AllDayPreview: View {
+    let allDayMinutes: Int
+    let minutesBefore: Int
+    let palette: AppPalette
 
-    /// 分を 0:00〜23:59 に収めて "8:50" の形にする。日をまたげば前日/翌日の時刻。
-    static func clock(_ minuteOfDay: Int) -> String {
-        let m = ((minuteOfDay % 1440) + 1440) % 1440
-        return "\(m / 60):" + String(format: "%02d", m % 60)
+    /// 終日の時刻からも引く「何分前」。「カレンダーの通知どおり」の時、通知の無い予定は終日の時刻そのものに鳴る
+    static func lead(_ calendarId: String, _ rule: AlarmRuleDTO, _ s: Store.Persisted) -> Int {
+        s.followCalendarReminders && !Store.appOffsetCalendarIds(s).contains(calendarId) ? 0 : rule.minutesBefore
     }
 
-    /// 例の予定で鳴る時刻の並び。shared の SettingsPreview.ringTimesLabel と同じ規則
-    /// (アプリと Google の両方、同じ時刻は1つにまとめ、早い順)。googleMinutesBefore が nil なら Google では鳴らさない
-    static func ringTimesLabel(eventMinute: Int, appMinutesBefore: Int, googleMinutesBefore: Int?) -> String {
-        var sources: [Int: [String]] = [:]
-        sources[eventMinute - appMinutesBefore, default: []].append("アプリ")
-        if let g = googleMinutesBefore { sources[eventMinute - g, default: []].append("Google") }
-        return sources.keys.sorted()
-            .map { "\(clock($0))（\(sources[$0]!.joined(separator: "・"))）" }
-            .joined(separator: "・")
+    var body: some View {
+        if allDayMinutes >= 0 {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("10月28日 (水) 終日「出張」なら").font(NightTheme.font(13)).foregroundStyle(NightTheme.muted)
+                Text(Self.result(time: PreviewClock.clock(SettingsPreviewBridge.ringMinute(allDayMinutes, minutesBefore: minutesBefore)), color: palette.accent))
+                    .font(NightTheme.font(14, weight: .medium)).foregroundStyle(NightTheme.onNight)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 12).padding(.horizontal, 14)
+            .background(NightTheme.raised, in: RoundedRectangle(cornerRadius: 16))
+        }
+    }
+
+    /// 時刻の所だけを、数字の書体とテーマ色にする
+    static func result(time: String, color: Color, bundle: Bundle = .main) -> AttributedString {
+        var text = AttributedString(String(localized: "10月28日 \(time) に鳴る", bundle: bundle))
+        if let range = text.range(of: time) {
+            text[range].font = NightTheme.numFont(17, weight: .medium)
+            text[range].foregroundColor = color
+        }
+        return text
     }
 }
 
-/// 設定の先頭カード (決定8, デザイン正本 ⑤)。予定の前に鳴る時刻が2通りあることと、
-/// 同じ時刻なら1回だけ鳴ることを、例の予定の時刻で見せる
-struct RingTimesCard: View {
-    let appMinutesBefore: Int
-    let useCalendarReminders: Bool
-    /// 「カレンダーの通知どおり」(#482)。アプリの何分前は使わない
-    var followCalendarReminders: Bool = false
-
-    var body: some View {
-        Card {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("鳴る時刻").font(NightTheme.font(15, weight: .semibold))
-                Text(followCalendarReminders
-                     ? "カレンダーの通知の時刻にだけ鳴ります。通知の無い予定は開始時刻に鳴ります。"
-                     : useCalendarReminders
-                     ? "Google カレンダーの通知の時刻に鳴ります。アプリで選ぶと、その時刻にも足して鳴ります。同じ時刻なら1回だけです。"
-                     : "アプリで選んだ時刻に鳴ります。「カレンダーの通知設定を使う」がオフなので、Google カレンダーの通知では鳴りません。")
-                    .font(NightTheme.font(12)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) {
-                    Text("\(PreviewClock.clock(9 * 60)) の予定").foregroundStyle(.secondary)
-                    Image(systemName: "arrow.right").font(.system(size: 10)).foregroundStyle(.secondary)
-                    Text(followCalendarReminders
-                         ? PreviewClock.clock(9 * 60 - PreviewClock.sampleGoogleReminderMinutes)
-                         : PreviewClock.ringTimesLabel(
-                            eventMinute: 9 * 60, appMinutesBefore: appMinutesBefore,
-                            googleMinutesBefore: useCalendarReminders ? PreviewClock.sampleGoogleReminderMinutes : nil))
-                        .fontWeight(.semibold).foregroundStyle(NightTheme.indigo)
-                }
-                .font(NightTheme.font(13))
-                if useCalendarReminders || followCalendarReminders {
-                    Text("例の Google の時刻は「5分前」の通知の場合です。")
-                        .font(NightTheme.font(10)).foregroundStyle(.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
+enum PreviewClock {
+    /// 日をまたげば前日/翌日の時刻になる
+    static func clock(_ minuteOfDay: Int, locale: Locale = .current) -> String {
+        DateText.clock(minuteOfDay: minuteOfDay, locale: locale)
     }
 }
 
 /// オフセットの表示名 (20分前 / 2時間前 / 1日前 など)。競合の D:H:M 表記と同じ粒度 (#143)
-func reminderOffsetLabel(_ minutes: Int) -> String {
+func reminderOffsetLabel(_ minutes: Int, bundle: Bundle = .main) -> String {
     let d = minutes / 1440
     let h = (minutes % 1440) / 60
     let m = minutes % 60
     var parts: [String] = []
-    if d > 0 { parts.append("\(d)日") }
-    if h > 0 { parts.append("\(h)時間") }
-    if m > 0 || parts.isEmpty { parts.append("\(m)分") }
-    return parts.joined() + "前"
+    if d > 0 { parts.append(String(localized: "\(d)日", bundle: bundle)) }
+    if h > 0 { parts.append(String(localized: "\(h)時間", bundle: bundle)) }
+    if m > 0 || parts.isEmpty { parts.append(String(localized: "\(m)分", bundle: bundle)) }
+    // WHY: 日本語は詰めて並べ、英語は空白でつなぐ
+    let amount = parts.dropFirst().reduce(parts[0]) { String(localized: "\($0)\($1)", bundle: bundle) }
+    return String(localized: "\(amount)前", bundle: bundle)
 }
 
-/// 共通リマインダーの追加シート: 競合の DAYS:HRS:MIN ホイール相当 (#143)
-private struct ExtraReminderSheet: View {
+/// 共通リマインダーの入力 (#143、#418)。Android の extraReminderMinutes と同じ範囲
+enum ExtraReminderInput {
+    static let days = 0...30
+    static let hours = 0...23
+    static let minutes = 0...59
+    static let initialMinutes = 20
+
+    static func total(days: Int, hours: Int, minutes: Int) -> Int { days * 1440 + hours * 60 + minutes }
+
+    static func isDuplicate(_ total: Int, existing: [Int]) -> Bool { total > 0 && existing.contains(total) }
+
+    /// 0分と登録済みは追加できない (0分は開始時刻の鳴動と同じ)
+    static func canAdd(_ total: Int, existing: [Int]) -> Bool { total > 0 && !existing.contains(total) }
+}
+
+/// 共通リマインダーの追加シート: 競合の DAYS:HRS:MIN ホイール相当 (#143)。形は板 p143.dc.html 列3 (#418)
+struct ExtraReminderSheet: View {
     let existing: [Int]
+    let palette: AppPalette
     let onAdd: (Int) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var days = 0
     @State private var hours = 0
-    @State private var mins = 20
+    @State private var mins = ExtraReminderInput.initialMinutes
+    /// 中身を測る前に使う高さ
+    @State private var sheetHeight: CGFloat = 380
 
-    private var total: Int { days * 1440 + hours * 60 + mins }
+    private var total: Int { ExtraReminderInput.total(days: days, hours: hours, minutes: mins) }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    HStack(spacing: 0) {
-                        Picker("日", selection: $days) {
-                            ForEach(0..<31, id: \.self) { Text("\($0)日").tag($0) }
-                        }
-                        .pickerStyle(.wheel)
-                        Picker("時間", selection: $hours) {
-                            ForEach(0..<24, id: \.self) { Text("\($0)時間").tag($0) }
-                        }
-                        .pickerStyle(.wheel)
-                        Picker("分", selection: $mins) {
-                            ForEach(0..<60, id: \.self) { Text("\($0)分").tag($0) }
-                        }
-                        .pickerStyle(.wheel)
-                    }
-                    .frame(height: 140)
+        // NOTE: 大きい文字では中身が画面より高くなる事がある。その時も「やめる」まで送れるようにする
+        ScrollView {
+            content
+                .background(GeometryReader { geo in
+                    Color.clear
+                        .onAppear { sheetHeight = geo.size.height }
+                        .onChange(of: geo.size.height) { _, height in sheetHeight = height }
+                })
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .background(NightTheme.nightSurface.ignoresSafeArea())
+        .presentationDetents([.height(sheetHeight)])
+        .presentationDragIndicator(.hidden)
+        .presentationCornerRadius(28)
+        .presentationBackground(NightTheme.nightSurface)
+    }
+
+    private var content: some View {
+        VStack(spacing: 0) {
+            // 板に題は無いので、読み上げにだけ何のシートかを伝える
+            NightSheetHandle()
+                .accessibilityElement()
+                .accessibilityLabel(Text("追加リマインダー"))
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    OffsetWheel(values: ExtraReminderInput.days, unit: Text("日"), selection: $days)
+                    OffsetWheel(values: ExtraReminderInput.hours, unit: Text("時間"), selection: $hours)
+                    OffsetWheel(values: ExtraReminderInput.minutes, unit: Text("分"), selection: $mins)
                 }
-                if total > 0 && existing.contains(total) {
-                    Text("同じ時刻はすでに登録済みです").foregroundStyle(.secondary)
+                if ExtraReminderInput.isDuplicate(total, existing: existing) {
+                    Text("同じ時刻はすでに登録済みです").font(NightTheme.font(12)).foregroundStyle(NightTheme.statusWarn)
+                }
+                let canAdd = ExtraReminderInput.canAdd(total, existing: existing)
+                Button("追加") { onAdd(total); dismiss() }
+                    .buttonStyle(NightButtonStyle(palette: palette))
+                    .disabled(!canAdd)
+                    .opacity(canAdd ? 1 : 0.45)
+                Button { dismiss() } label: {
+                    Text("やめる")
+                        .font(NightTheme.font(14, weight: .medium)).foregroundStyle(NightTheme.muted)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 22).padding(.bottom, 26)
+        }
+    }
+}
+
+/// 板 .wheel の1列。選んでいる値を面で包み、単位を右に小さく付ける
+private struct OffsetWheel: View {
+    let values: ClosedRange<Int>
+    let unit: Text
+    @Binding var selection: Int
+    @State private var scrolled: Int?
+
+    static let rowHeight: CGFloat = 38
+
+    init(values: ClosedRange<Int>, unit: Text, selection: Binding<Int>) {
+        self.values = values
+        self.unit = unit
+        _selection = selection
+        _scrolled = State(initialValue: selection.wrappedValue)
+    }
+
+    var body: some View {
+        ScrollView(.vertical) {
+            LazyVStack(spacing: 0) {
+                ForEach(values, id: \.self) { value in
+                    row(value).frame(maxWidth: .infinity).frame(height: Self.rowHeight)
                 }
             }
-            .navigationTitle("追加リマインダー")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("やめる") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    // 0分と登録済みは追加できない (0分は開始時刻の鳴動と同じ)
-                    Button("追加") { onAdd(total); dismiss() }
-                        .disabled(total <= 0 || existing.contains(total))
-                }
+            .scrollTargetLayout()
+            .padding(.vertical, 46)
+        }
+        .scrollTargetBehavior(WheelRowSnap(rowHeight: Self.rowHeight))
+        .scrollPosition(id: $scrolled, anchor: .center)
+        .scrollIndicators(.hidden)
+        .frame(height: 46 * 2 + Self.rowHeight)
+        .background(RoundedRectangle(cornerRadius: 14).fill(NightTheme.raised).frame(height: 54))
+        .onChange(of: scrolled) { _, value in
+            if let value, value != selection { selection = value }
+        }
+        // WHY: 送る面のままだと、読み上げで1つずつ行をなぞる事になる。システムのホイールと同じく上下で変えられるようにする
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(unit)
+        .accessibilityValue(Text(verbatim: "\(selection)"))
+        .accessibilityAdjustableAction { direction in
+            let next = direction == .increment ? selection + 1 : selection - 1
+            if values.contains(next) { scrolled = next }
+        }
+    }
+
+    @ViewBuilder private func row(_ value: Int) -> some View {
+        if value == scrolled {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(verbatim: "\(value)").font(NightTheme.numFont(30, weight: .regular)).foregroundStyle(NightTheme.onNight)
+                unit.font(NightTheme.font(13, weight: .medium)).foregroundStyle(NightTheme.muted)
             }
+            .lineLimit(1).minimumScaleFactor(0.6)
+        } else {
+            Text(verbatim: "\(value)").font(NightTheme.numFont(18, weight: .regular)).foregroundStyle(NightTheme.muted)
         }
     }
 }

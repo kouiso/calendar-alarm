@@ -80,4 +80,46 @@ class MultiAccountSettingsTest {
         context.settingsDataStore.edit { it[stringPreferencesKey("account_settings")] = "{broken" }
         assertEquals(emptyMap<String, AccountSetting>(), repo.flow.first().accountSettings)
     }
+
+    private suspend fun broken() = repo.flow.first().googleLinkBrokenEmails
+
+    @Test
+    fun `切れた連携は記録され、読めたら外れる`() = runBlocking {
+        repo.addGoogleAccount("a@example.com")
+        repo.addGoogleAccount("b@example.com")
+        repo.updateGoogleLinkBroken(setOf("a@example.com"), emptySet(), repo.googleLinkGeneration())
+        assertEquals(setOf("a@example.com"), broken())
+        repo.updateGoogleLinkBroken(emptySet(), setOf("a@example.com"), repo.googleLinkGeneration())
+        assertEquals(emptySet<String>(), broken())
+    }
+
+    @Test
+    fun `連携し直すと切れた印が外れる`() = runBlocking {
+        repo.addGoogleAccount("a@example.com")
+        repo.updateGoogleLinkBroken(setOf("a@example.com"), emptySet(), repo.googleLinkGeneration())
+        assertEquals(setOf("a@example.com"), broken())
+        repo.addGoogleAccount("A@example.com")
+        assertEquals(emptySet<String>(), broken())
+    }
+
+    @Test
+    fun `連携し直す前に始めた読み取りの結果では、切れた印を付けない`() = runBlocking {
+        repo.addGoogleAccount("a@example.com")
+        val before = repo.googleLinkGeneration()
+        repo.addGoogleAccount("a@example.com")
+        repo.updateGoogleLinkBroken(setOf("a@example.com"), emptySet(), before)
+        assertEquals(emptySet<String>(), broken())
+        repo.updateGoogleLinkBroken(setOf("a@example.com"), emptySet(), repo.googleLinkGeneration())
+        assertEquals(setOf("a@example.com"), broken())
+    }
+
+    @Test
+    fun `連携を解除すると切れた印も外れ、遅れて届いた結果でも戻らない`() = runBlocking {
+        repo.addGoogleAccount("a@example.com")
+        repo.updateGoogleLinkBroken(setOf("a@example.com"), emptySet(), repo.googleLinkGeneration())
+        repo.removeGoogleAccount("A@example.com")
+        assertEquals(emptySet<String>(), broken())
+        repo.updateGoogleLinkBroken(setOf("a@example.com"), emptySet(), repo.googleLinkGeneration())
+        assertEquals(emptySet<String>(), broken())
+    }
 }

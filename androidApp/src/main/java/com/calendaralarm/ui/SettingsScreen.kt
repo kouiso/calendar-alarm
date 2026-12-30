@@ -1,8 +1,10 @@
 package com.calendaralarm.ui
 
+import androidx.annotation.StringRes
 import android.accounts.AccountManager
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import android.content.Intent
 import android.content.res.Resources
 import android.net.Uri
@@ -16,23 +18,24 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -42,20 +45,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.AddAlert
 import androidx.compose.material.icons.filled.Alarm
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material.icons.filled.Timer
@@ -66,21 +63,14 @@ import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -98,13 +88,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.sp
@@ -112,38 +109,47 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.calendaralarm.R
 import com.calendaralarm.data.AlarmRepository
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.db.CalendarPrefEntity
 import com.calendaralarm.data.db.AuditLogEntity
-import com.calendaralarm.shared.logic.AlarmExpander
+import com.calendaralarm.engine.alarmTitle
+import com.calendaralarm.shared.logic.AccountRules
+import com.calendaralarm.shared.logic.DefaultTitle
 import com.calendaralarm.shared.logic.NoticeCheck
 import com.calendaralarm.shared.logic.RingRecord
 import com.calendaralarm.shared.logic.SettingsPreview
+import com.calendaralarm.shared.logic.SnoozePresetChoices
 import com.calendaralarm.shared.logic.WeekCalendar
+import com.calendaralarm.shared.model.AccountSetting
 import com.calendaralarm.shared.model.CalendarSource
 import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.shared.model.EventType
 import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.InviteStatus
-import com.calendaralarm.shared.model.TitleCodeSettings
 import com.calendaralarm.ui.theme.AppPalette
 import com.calendaralarm.ui.theme.NightBanner
+import com.calendaralarm.ui.theme.NightDivider
+import com.calendaralarm.ui.theme.NightListCard
+import com.calendaralarm.ui.theme.NightShapes
+import com.calendaralarm.ui.theme.NightSwitch
+import com.calendaralarm.ui.theme.NightTokens
+import com.calendaralarm.ui.theme.NightType
 import com.calendaralarm.ui.theme.StatusColors
 import com.google.android.gms.auth.api.identity.Identity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.time.Clock
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.datetime.isoDayNumber
 
 /**
- * 設定。既定値・カレンダー選択・権限・監査ログ。
- * 説明文を置かずアイコン+値で分かる設計。読ませるのはデータだけ。
+ * 設定のトップ (板 ⑤ の列1, #211)。鳴る時刻・鳴動の状態・名前の付いた入口・鳴動ログ。
+ * 選ぶ行は [SettingsSectionScreen] の下位画面に置く。
  */
 @Composable
 fun SettingsScreen(
@@ -151,435 +157,218 @@ fun SettingsScreen(
     settings: SettingsRepository,
     onOpenPermissions: () -> Unit = {},
     onOpenTroubleshooting: () -> Unit = {},
+    onOpenSection: (SettingsSection) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val prefs by settings.flow.collectAsState(initial = null)
-
-    var calendars by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf<List<CalendarSource>>(emptyList())
-    }
-    var calPrefs by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf<Map<String, CalendarPrefEntity>>(emptyMap())
-    }
-    val audit by repository.auditFlow(50).collectAsState(initial = emptyList())
-
-    // 端末の設定でアカウントを足して戻った時も新しいカレンダーが並ぶよう、画面に戻るたびに読み直す
-    val resumeTick = rememberResumeTick()
-    androidx.compose.runtime.LaunchedEffect(resumeTick) {
-        calendars = repository.calendarSources()
-        calPrefs = repository.calendarPrefsFlowList().associateBy { it.calendarId }
-    }
+    val calendars = rememberCalendarList(repository, rememberResumeTick())
 
     LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
-        // ---- 先頭: 鳴る時刻 (決定8, #121): Google の通知とアプリの時刻の両方で鳴ることを見せる ----
+        // ---- 先頭: 鳴る時刻 (決定8, #121)。選ぶのは「鳴らす時刻」の画面で、ここは結果だけ ----
         item { Spacer(Modifier.height(8.dp)) }
-        item {
-            RingTimesCard(
-                appMinutesBefore = prefs?.defaultMinutesBefore ?: 0,
-                useCalendarReminders = prefs?.importEventReminders != false,
-                followCalendarReminders = prefs?.followCalendarReminders == true,
-            )
-        }
+        item { prefs?.let { p -> RingTimePreviewCard(p) } }
         // ---- 鳴動の状態 (前の権限カード) と最近の鳴動記録 (#51 PR3)。#121 の完了条件で先頭は鳴る時刻なので、その直下に置く ----
         item { Spacer(Modifier.height(8.dp)) }
-        item { RingStatusCard(context, repository, onOpenPermissions, muteAll = prefs?.muteAll == true) }
+        item {
+            RingStatusCard(context, repository, onOpenPermissions, onOpenTroubleshooting, muteAll = prefs?.muteAll == true)
+        }
         // ---- 気づきやすさの点検 (#482): 鳴っても気づきにくい設定がある時だけ出す ----
         item { prefs?.let { p -> NoticeCard(context, p, settings, scope) } }
-        // ---- 既定値: 🔔通知タイミング / 😴スヌーズ / ☁天気 ----
+        // ---- 名前の付いた入口と今の値 (板 ⑤ の列1, #211) ----
         item { Spacer(Modifier.height(12.dp)) }
-        item {
-            Card(
-                Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-            ) {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    // 通知タイミング。何の設定か分かるよう見出しを付ける (#482)
-                    SettingHeading(stringResource(R.string.settings_ring_timing_title))
-                    val follow = prefs?.followCalendarReminders == true
-                    IconChipRow(Icons.Default.Notifications) {
-                        // 「カレンダーの通知どおり」: アプリの何分前は使わず、各予定のカレンダーの通知の時刻にだけ鳴らす (#482)
-                        FilterChip(
-                            selected = follow,
-                            onClick = { scope.launch { settings.setFollowCalendarReminders(true) } },
-                            label = { Text(stringResource(R.string.settings_ring_timing_follow_calendar), maxLines = 1) },
-                            modifier = Modifier.padding(end = 4.dp).testTag("ring_timing_follow_calendar"),
-                        )
-                        listOf(0, 5, 10, 15).forEach { m ->
-                            FilterChip(
-                                selected = !follow && (prefs?.defaultMinutesBefore ?: 0) == m,
-                                onClick = { scope.launch { settings.setDefaultMinutesBefore(m) } },
-                                label = { Text(leadLabel(m), maxLines = 1) },
-                                modifier = Modifier.padding(end = 4.dp),
-                            )
-                        }
-                    }
-                    if (follow) {
-                        PreviewLine(
-                            stringResource(
-                                R.string.settings_preview_sample_event,
-                                SettingsPreview.clock(SettingsPreview.SAMPLE_EVENT_MINUTE),
-                            ),
-                            stringResource(
-                                R.string.settings_ring_timing_follow_preview,
-                                SettingsPreview.ringClock(
-                                    SettingsPreview.SAMPLE_EVENT_MINUTE, SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES,
-                                ),
-                            ),
-                            null,
-                        )
-                        SettingHint(stringResource(R.string.settings_ring_timing_follow_hint))
-                    } else {
-                        PreviewLine(
-                            stringResource(
-                                R.string.settings_preview_sample_event,
-                                SettingsPreview.clock(SettingsPreview.SAMPLE_EVENT_MINUTE),
-                            ),
-                            stringResource(
-                                R.string.settings_preview_rings_at,
-                                SettingsPreview.ringClock(SettingsPreview.SAMPLE_EVENT_MINUTE, prefs?.defaultMinutesBefore ?: 0),
-                            ),
-                            // 「カレンダーの通知設定を使う」を切ると通知の時刻では鳴らないので、注記も出さない
-                            stringResource(R.string.settings_preview_plus_calendar)
-                                .takeIf { prefs?.importEventReminders != false },
-                        )
-                    }
-                    // スヌーズ
-                    SettingHeading(stringResource(R.string.settings_snooze_title))
-                    IconChipRow(Icons.Default.Snooze) {
-                        listOf(5, 10, 15).forEach { m ->
-                            FilterChip(
-                                selected = (prefs?.defaultSnoozeMinutes ?: 10) == m,
-                                onClick = { scope.launch { settings.setDefaultSnoozeMinutes(m) } },
-                                label = { Text(stringResource(R.string.unit_minutes_value, m), maxLines = 1) },
-                                modifier = Modifier.padding(end = 4.dp),
-                            )
-                        }
-                    }
-                    PreviewLine(
-                        stringResource(
-                            R.string.settings_preview_sample_snooze,
-                            SettingsPreview.clock(SettingsPreview.SAMPLE_ALARM_MINUTE),
-                        ),
-                        stringResource(
-                            R.string.settings_preview_again_at,
-                            SettingsPreview.snoozeClock(SettingsPreview.SAMPLE_ALARM_MINUTE, prefs?.defaultSnoozeMinutes ?: 10),
-                        ),
-                        null,
-                    )
-                    // 天気。スイッチだけだと何の設定か分からないので名前を付ける (#482)
-                    IconSettingRow(Icons.Default.WbSunny) {
-                        Text(stringResource(R.string.settings_weather_title), style = MaterialTheme.typography.bodyMedium)
-                        Spacer(Modifier.weight(1f))
-                        Switch(
-                            checked = prefs?.weatherEnabled ?: true,
-                            onCheckedChange = { scope.launch { settings.setWeatherEnabled(it) } },
-                        )
-                    }
-                    // 天気の地点 (空ならヘッダー/鳴動の天気を出さない)
-                    IconSettingRow(Icons.Default.WbSunny) {
-                        var loc by remember(prefs?.weatherLocation) {
-                            mutableStateOf(prefs?.weatherLocation.orEmpty())
-                        }
-                        OutlinedTextField(
-                            value = loc,
-                            onValueChange = { loc = it },
-                            label = { Text(stringResource(R.string.settings_weather_location_title)) },
-                            placeholder = { Text(stringResource(R.string.settings_weather_location_hint)) },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(
-                            onClick = { scope.launch { settings.setWeatherLocation(loc) } },
-                        ) { Text(stringResource(R.string.common_save)) }
-                    }
-                    // ヘッダー予報。何が変わるかを一行で添える (#482)
-                    IconSettingRow(Icons.Default.WbSunny) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.settings_weather_header), style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                stringResource(R.string.settings_weather_header_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = prefs?.weatherHeaderEnabled ?: true,
-                            onCheckedChange = { scope.launch { settings.setWeatherHeaderEnabled(it) } },
-                        )
-                    }
-                    // 鳴動画面の天気
-                    IconSettingRow(Icons.Default.WbSunny) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.settings_weather_ringing_screen), style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                stringResource(R.string.settings_weather_alarm_screen_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = prefs?.weatherOnAlarmScreen ?: true,
-                            onCheckedChange = { scope.launch { settings.setWeatherOnAlarmScreen(it) } },
-                        )
-                    }
-                    // Open-Meteo の利用条件（CC-BY 4.0）が求める出典の表示。天気を切っていても出す（#448）
-                    Text(
-                        stringResource(R.string.weather_attribution),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .padding(top = 4.dp)
-                            .testTag("weather_attribution")
-                            // CC-BY 4.0 の出典は提供元へのリンクを要求するのでタップで開けるようにする
-                            .clickable {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/")),
-                                )
-                            },
-                    )
-                }
-            }
-        }
+        item { SettingsEntriesCard(prefs, accountCount = calendars.accountCount, onOpen = onOpenSection) }
+        item { Spacer(Modifier.height(12.dp)) }
+        // ---- 監査ログ ----
+        item { Spacer(Modifier.height(12.dp)) }
+        item { AuditLogCard(repository) }
+        item { Spacer(Modifier.height(32.dp)) }
+    }
+}
 
-        // ---- 外観: 大きいボタン (盤 p154 の 4 列目どおり、独立したカードで先頭) ----
-        // 盤の「文字の大きさ」「鳴動画面の背景」の行は仕様に無い項目なので置かない。
-        // 在る行 (大きいボタン → テーマ・背景画像) の並びだけを盤に合わせる
-        item { Spacer(Modifier.height(12.dp)) }
-        item {
-            prefs?.let { p ->
-                LargeButtonsCard(p.largeButtons) { scope.launch { settings.setLargeButtons(it) } }
-            }
-        }
-        // ---- 外観: テーマ10種 + カスタム背景 ----
-        item { Spacer(Modifier.height(12.dp)) }
-        item {
-            prefs?.let { p ->
-                AppearanceCard(p, settings, scope, context)
-            }
-        }
+/** 設定の1枚のカード。行の余白は行が持つ */
+@Composable
+internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), content = content)
+    }
+}
 
-        // ---- 通知アラーム: 他アプリ通知→アラーム (権限誘導+ルール) ----
-        item { Spacer(Modifier.height(12.dp)) }
-        item {
-            prefs?.let { p -> NotificationRulesCard(settings, p) }
-        }
+/** 端末のカレンダーと、カレンダーごとの設定 */
+internal class CalendarList {
+    var sources by mutableStateOf<List<CalendarSource>>(emptyList())
+        private set
+    var prefs by mutableStateOf<Map<String, CalendarPrefEntity>>(emptyMap())
+        private set
+    val accountCount: Int get() = AccountRules.groupByAccount(sources).size
 
-        // ---- カレンダー ----
-        item { Spacer(Modifier.height(16.dp)) }
-        item {
-            Card(
-                Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-            ) {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                    // アカウントごとにまとめる (局長決定6, #74)。使わないアカウントは見出しだけ残す
-                    com.calendaralarm.shared.logic.AccountRules.groupByAccount(calendars).forEach { (account, cals) ->
-                        val accountSetting = prefs?.accountSettings?.get(account)
-                            ?: com.calendaralarm.shared.model.AccountSetting()
-                        AccountHeader(
-                            accountName = account,
-                            setting = accountSetting,
-                            appDefaultMinutes = prefs?.defaultMinutesBefore ?: 0,
-                            onChange = { next ->
-                                scope.launch {
-                                    settings.setAccountSetting(account, next)
-                                }
-                            },
+    suspend fun reload(repository: AlarmRepository) {
+        sources = repository.calendarSources()
+        reloadPrefs(repository)
+    }
+
+    suspend fun reloadPrefs(repository: AlarmRepository) {
+        prefs = repository.calendarPrefsFlowList().associateBy { it.calendarId }
+    }
+}
+
+/** 端末の設定でアカウントを足して戻った時も新しいカレンダーが並ぶよう、[resumeTick] が進むたびに読み直す */
+@Composable
+internal fun rememberCalendarList(repository: AlarmRepository, resumeTick: Int): CalendarList {
+    val list = remember { CalendarList() }
+    val manualSync by repository.manualSync.collectAsState()
+    // 取り込み直しが終わった時も、増えたカレンダーが並ぶよう読み直す
+    androidx.compose.runtime.LaunchedEffect(resumeTick, manualSync.finishedAtMillis) {
+        try {
+            list.reload(repository)
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            // WHY: 読めずに終わった取り込み直しの後にもここへ来る。投げると画面ごと落ちて、失敗の知らせが見えない
+            Log.w("SettingsScreen", "カレンダーを読み直せない: ${e.javaClass.simpleName}")
+        }
+    }
+    return list
+}
+
+/** 「鳴らす時刻」の中身 (板 ⑤ の列2, #207) */
+@Composable
+internal fun RingTimesSettings(p: SettingsRepository.Settings, settings: SettingsRepository) {
+    val scope = rememberCoroutineScope()
+    var showAddReminder by rememberSaveable { mutableStateOf(false) }
+    if (showAddReminder) {
+        ExtraReminderDialog(
+            existing = p.extraReminderOffsets,
+            onDismiss = { showAddReminder = false },
+            onAdd = { minutes ->
+                scope.launch { settings.setExtraReminderOffsets(p.extraReminderOffsets + minutes) }
+                showAddReminder = false
+            },
+        )
+    }
+    RingTimeSection(
+        // 「カレンダーの通知どおり」の間は、取り込みの保存値に関わらずカレンダーの通知で鳴る
+        followCalendar = p.importEventReminders || p.followCalendarReminders,
+        minutesBefore = p.defaultMinutesBefore,
+        extraOffsets = p.extraReminderOffsets,
+        onFollowCalendarChange = { scope.launch { settings.setUseCalendarNotifications(it) } },
+        onMinutesBeforeChange = { scope.launch { settings.setDefaultMinutesBefore(it) } },
+        onRemoveExtra = { scope.launch { settings.removeExtraReminderOffset(it) } },
+        onAddExtra = { showAddReminder = true },
+        calendarOnly = p.followCalendarReminders,
+        onCalendarOnly = { scope.launch { settings.setFollowCalendarReminders(true) } },
+        startSilenced = ringSilenced(p.defaultStartAction, p.muteAll),
+        reminderSilenced = ringSilenced(p.defaultReminderAction, p.muteAll),
+    )
+}
+
+/** 「カレンダー」の中身 */
+@Composable
+internal fun CalendarSettings(
+    prefs: SettingsRepository.Settings?,
+    settings: SettingsRepository,
+    repository: AlarmRepository,
+) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val resumeTick = rememberResumeTick()
+    val calendars = rememberCalendarList(repository, resumeTick)
+    val manualSync by repository.manualSync.collectAsState()
+    var showAboutImport by rememberSaveable { mutableStateOf(false) }
+    if (showAboutImport) AboutImportDialog { showAboutImport = false }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // WHY: 一覧が空の時は中身の無いカードだけが残るので出さない
+        if (calendars.sources.isNotEmpty()) {
+            AccountCalendarCards(
+                groups = AccountRules.groupByAccount(calendars.sources),
+                accountSettings = prefs?.accountSettings.orEmpty(),
+                calPrefs = calendars.prefs,
+                appDefaultMinutes = prefs?.defaultMinutesBefore ?: 0,
+                onAccountChange = { account, next -> scope.launch { settings.setAccountSetting(account, next) } },
+                onCalendarChange = { calendarId, enabled, minutes, allDay, startA, reminderA ->
+                    scope.launch {
+                        repository.setCalendarPref(
+                            calendarId, enabled, minutes,
+                            allDayMinutes = allDay,
+                            startAction = startA,
+                            reminderAction = reminderA,
                         )
-                        // 行の開閉状態は位置でなくカレンダーに結び付ける。アカウントの「使う」で行の数が変わると、
-                        // 位置のままでは別のカレンダーが開いた状態を引き継ぎ、別アカウントの設定を触れてしまう
-                        if (accountSetting.use) cals.forEach { cal -> key(cal.id) {
-                            CalendarRow(
-                                cal = cal,
-                                pref = calPrefs[cal.id],
-                                defaultMinutes = accountSetting.minutesBefore ?: prefs?.defaultMinutesBefore ?: 0,
-                                onChange = { enabled, minutes, allDay, startA, reminderA ->
-                                    scope.launch {
-                                        repository.setCalendarPref(
-                                            cal.id, enabled, minutes,
-                                            allDayMinutes = allDay,
-                                            startAction = startA,
-                                            reminderAction = reminderA,
-                                        )
-                                        calPrefs = repository.calendarPrefsFlowList().associateBy { it.calendarId }
-                                    }
-                                },
-                            )
-                        } }
+                        calendars.reloadPrefs(repository)
                     }
-                    AddGoogleAccountRow()
-                }
-            }
+                },
+                googleLinkBroken = prefs?.googleLinkBrokenEmails.orEmpty(),
+                followCalendarReminders = prefs?.followCalendarReminders == true,
+                defaultStartAction = prefs?.defaultStartAction ?: EventAction.ALARM,
+                defaultReminderAction = prefs?.defaultReminderAction ?: EventAction.ALARM,
+            )
         }
-        // ---- 予定ルール: 既定アクション / タイトルコード / 招待フィルタ / リマインダー取込 ----
-        item { Spacer(Modifier.height(12.dp)) }
-        item {
-            prefs?.let { p ->
-                EventRulesCard(p, settings, repository, scope)
-            }
-        }
+        CalendarActionsCard(
+            status = manualSync,
+            nowMillis = remember(resumeTick, manualSync) { System.currentTimeMillis() },
+            onAddAccount = { openAddAccount(context) },
+            onResync = withPressHaptic { repository.requestManualSync() },
+            onAbout = { showAboutImport = true },
+        )
+    }
+}
 
-        // ---- 鳴動: 音量/クレッシェンド/バイブ/一括ミュート ----
-        item { Spacer(Modifier.height(12.dp)) }
-        item {
-            prefs?.let { p ->
-                RingingCard(p, settings, scope)
-            }
-        }
 
-        item {
-            var showAccountHelp by remember { mutableStateOf(false) }
+@Composable
+private fun AuditLogCard(repository: AlarmRepository) {
+    val audit by repository.auditFlow(50).collectAsState(initial = emptyList())
+    var logExpanded by remember { mutableStateOf(false) }
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+    ) {
+        Column {
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { logExpanded = !logExpanded }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(
-                    onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Settings.ACTION_ADD_ACCOUNT)
-                                    .putExtra(
-                                        Settings.EXTRA_ACCOUNT_TYPES,
-                                        arrayOf(
-                                            "com.microsoft.exchange",
-                                            "com.android.exchange",
-                                            "com.exchange",
-                                            "com.google",
-                                            "com.microsoft.office.outlook.account",
-                                        ),
-                                    ),
-                            )
-                        }
+                Icon(
+                    Icons.Default.List,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    stringResource(R.string.settings_ring_log_title),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    if (audit.isEmpty()) {
+                        stringResource(R.string.settings_summary_none)
+                    } else {
+                        pluralStringResource(R.plurals.settings_ring_log_count, audit.size, audit.size)
                     },
-                ) {
-                    Icon(
-                        Icons.Default.PersonAdd,
-                        contentDescription = stringResource(R.string.settings_calendar_add_account),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                IconButton(onClick = { showAccountHelp = true }) {
-                    Icon(
-                        Icons.Default.Info,
-                        contentDescription = stringResource(R.string.settings_calendar_import_help),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = { scope.launch { repository.resync("manual") } }) {
-                    Icon(
-                        Icons.Default.Refresh,
-                        contentDescription = stringResource(R.string.settings_calendar_resync_now),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (showAccountHelp) {
-                androidx.compose.material3.AlertDialog(
-                    onDismissRequest = { showAccountHelp = false },
-                    confirmButton = {
-                        TextButton(onClick = { showAccountHelp = false }) { Text(stringResource(R.string.common_close)) }
-                    },
-                    text = {
-                        Text(
-                            stringResource(R.string.settings_calendar_import_help_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Icon(
+                    if (logExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = stringResource(if (logExpanded) R.string.common_collapse else R.string.common_expand),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        }
-
-        // ---- トラブルシューティング (許可と鳴動テストは先頭の「鳴動の状態」へ移した) ----
-        item { Spacer(Modifier.height(16.dp)) }
-        item {
-            Card(
-                Modifier.fillMaxWidth().clickable(onClick = onOpenTroubleshooting),
-                shape = RoundedCornerShape(22.dp),
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Default.Info, contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Text(stringResource(R.string.trouble_title), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Icon(
-                        Icons.Default.KeyboardArrowDown, contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.rotate(-90f),
-                    )
+            if (logExpanded) {
+                Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp)) {
+                    audit.forEach { log -> AuditRow(log) }
                 }
             }
         }
-
-        // ---- 監査ログ ----
-        item { Spacer(Modifier.height(16.dp)) }
-        item {
-            var logExpanded by remember { mutableStateOf(false) }
-            Card(
-                Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-            ) {
-                Column {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { logExpanded = !logExpanded }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Default.List,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            stringResource(R.string.settings_ring_log_title),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            if (audit.isEmpty()) "—" else "${audit.size}",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Icon(
-                            if (logExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                            contentDescription = stringResource(if (logExpanded) R.string.common_collapse else R.string.common_expand),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (logExpanded) {
-                        Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp)) {
-                            audit.forEach { log -> AuditRow(log) }
-                        }
-                    }
-                }
-            }
-        }
-        item { Spacer(Modifier.height(32.dp)) }
     }
 }
 
@@ -603,28 +392,6 @@ internal fun IconSettingRow(icon: ImageVector, content: @Composable () -> Unit) 
 }
 
 /**
- * [IconSettingRow] のチップ用。入りきらない時は次の行へ折り返す (#204)。
- * 1 行の Row だと、狭い画面や大きい文字で右端のチップが幅 0 に潰れて押せなかった。
- * 見出しとスイッチの行 (Spacer の weight で右へ寄せる行) には使わない
- */
-@Composable
-internal fun IconChipRow(icon: ImageVector, content: @Composable FlowRowScope.() -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(12.dp))
-        FlowRow(Modifier.weight(1f), itemVerticalAlignment = Alignment.CenterVertically) { content() }
-    }
-}
-
-/**
  * 設定の先頭「鳴動の状態」(#51 PR3)。前の権限カードをここへ移して名前を変えた。
  * 予定画面と同じ1行の状態、足りない許可と端末の設定、テストで鳴らす、最近の鳴動3件を1枚に置く。
  * 足りない物がある時だけ項目の一覧を開いておく。テストで鳴らすは全部 OK の時も押せる。
@@ -634,6 +401,7 @@ private fun RingStatusCard(
     context: Context,
     repository: AlarmRepository,
     onOpenPermissions: () -> Unit,
+    onOpenTroubleshooting: () -> Unit,
     muteAll: Boolean = false,
 ) {
     val activity = context as? Activity
@@ -746,26 +514,20 @@ private fun RingStatusCard(
                 onClick = onOpenPermissions,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
             ) { Text(stringResource(R.string.settings_health_open_permissions)) }
+            TextButton(
+                onClick = onOpenTroubleshooting,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            ) { Text(stringResource(R.string.trouble_title)) }
             // 鳴らない時の最終確認: 実際に10秒後に鳴らして経路全体を確かめる。全部 OK の時も出す
             val testScope = rememberCoroutineScope()
-            val testTitle = stringResource(R.string.ask_test_ring_label)
-            TextButton(
-                onClick = {
-                    testScope.launch {
-                        repository.scheduleAdhoc(
-                            AlarmExpander.timerInstance(
-                                durationMillis = 10_000L,
-                                now = Clock.System.now(),
-                            ).copy(title = testTitle),
-                        )
-                    }
+            val snackbar = LocalAppSnackbar.current
+            val screen = LocalLifecycleOwner.current
+            TestRingButton(
+                onRing = { onRefused ->
+                    testScope.launch { scheduleTestRing(repository, context, snackbar, screen, onRefused) }
                 },
                 modifier = Modifier.padding(horizontal = 6.dp),
-            ) {
-                Icon(Icons.Default.Alarm, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.settings_health_test_ring))
-            }
+            )
             Row(
                 Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -867,22 +629,23 @@ private fun RingLogRow(log: AuditLogEntity, end: RingRecord.Parsed? = null) {
 }
 
 @Composable
-private fun RingLogHead(log: AuditLogEntity) {
+internal fun RingLogHead(log: AuditLogEntity) {
     val (label, fg, bg) = when (log.action) {
         "DISMISS" -> Triple(stringResource(R.string.settings_ring_log_dismissed), StatusColors.ok, StatusColors.ok.copy(alpha = 0.14f))
         "MISS" -> Triple(stringResource(R.string.settings_ring_log_missed), StatusColors.warn, StatusColors.warnBackground)
         else -> Triple(stringResource(R.string.settings_ring_log_snoozed), MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.surfaceVariant)
     }
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val time = DateTimeText.dateTime(LocalContext.current, DatePattern.SHORT_DATE, log.triggerAtMillis ?: log.atMillis)
+    val timeText = @Composable {
         Text(
-            SimpleDateFormat("M/d H:mm", Locale.JAPAN).format(Date(log.triggerAtMillis ?: log.atMillis)),
+            time,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(88.dp),
+            // WHY: 12時間表記の「12/16 10:44 PM」は 88 に入らない
+            modifier = Modifier.widthIn(min = 88.dp).padding(end = 4.dp),
         )
+    }
+    val labelAndTitle = @Composable {
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
@@ -894,11 +657,29 @@ private fun RingLogHead(log: AuditLogEntity) {
         )
         Spacer(Modifier.width(8.dp))
         Text(
-            log.title.orEmpty(),
+            // WHY: null は題が分からない行。題の無い鳴動 (空) と違い、既定の題を出すと嘘になる
+            log.title?.let { alarmTitle(it, DefaultTitle.kindOfInstanceId(log.instanceId)) }.orEmpty(),
             style = MaterialTheme.typography.bodySmall,
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
+    }
+    val timeWidth = widestText(listOf(time), MaterialTheme.typography.bodySmall)
+    val labelWidth = widestText(listOf(label), MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        // WHY: 大きい文字では日時だけで行が埋まり、札が1文字ずつ折れて題が消える。題に 48 残らない時は日時を上の段に出す
+        val stacked = maxOf(88.dp, timeWidth + 4.dp) + labelWidth + 24.dp + 48.dp > maxWidth
+        if (stacked) {
+            Column {
+                timeText()
+                Row(verticalAlignment = Alignment.CenterVertically) { labelAndTitle() }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                timeText()
+                labelAndTitle()
+            }
+        }
     }
 }
 
@@ -954,8 +735,15 @@ internal fun CalendarRow(
     defaultMinutes: Int,
     onChange: (enabled: Boolean, minutesBefore: Int?, allDayMinutes: Int?,
                startAction: EventAction?, reminderAction: EventAction?) -> Unit,
+    /** 何分前を選んでいない時に「カレンダーの通知どおり」で鳴るか */
+    defaultFollowsCalendar: Boolean = false,
+    /** このカレンダーで選んでいない時に効く、アプリ全体の鳴らし方 */
+    defaultStartAction: EventAction = EventAction.ALARM,
+    defaultReminderAction: EventAction = EventAction.ALARM,
+    /** アカウントごと止めている間は、保存した状態を見せるだけで変えさせない */
+    accountStopped: Boolean = false,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     val enabled = pref?.enabled ?: true
     // 鳴らし方の3択の言葉は予定の詳細と両 OS でそろえる (#224)
     val actionLabels = listOf(
@@ -969,20 +757,22 @@ internal fun CalendarRow(
     val chosenMinutes = pref?.minutesBefore
     val minutes = chosenMinutes ?: defaultMinutes
     val allDay = pref?.allDayMinutes ?: 540
-    val startAction = pref?.startAction.toActionOr(EventAction.ALARM)
-    val reminderAction = pref?.reminderAction.toActionOr(EventAction.ALARM)
+    val startAction = pref?.startAction.toActionOr(defaultStartAction)
+    val reminderAction = pref?.reminderAction.toActionOr(defaultReminderAction)
 
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(
-            Modifier.fillMaxWidth().clickable { expanded = !expanded },
+            if (accountStopped) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().clickable { expanded = !expanded },
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // NOTE: スイッチは押せない時に自分で薄くなる。行ごと薄くすると二重に掛かり、ON か OFF かが見えなくなる
+            val dim = if (accountStopped) 0.5f else 1f
             Box(
-                Modifier.size(10.dp)
+                Modifier.size(10.dp).alpha(dim)
                     .background(Color(cal.color), CircleShape),
             )
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).padding(end = 8.dp).alpha(dim)) {
                 Text(cal.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                 Text(
                     buildString {
@@ -994,7 +784,7 @@ internal fun CalendarRow(
                             append(
                                 stringResource(
                                     R.string.settings_calendar_row_all_day,
-                                    if (allDay < 0) muteLabel else "%d:%02d".format(allDay / 60, allDay % 60),
+                                    if (allDay < 0) muteLabel else DateTimeText.clock(LocalContext.current, allDay),
                                 ),
                             )
                         }
@@ -1003,17 +793,26 @@ internal fun CalendarRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(
+            NightSwitch(
                 checked = enabled,
                 onCheckedChange = { onChange(it, chosenMinutes, null, null, null) },
+                modifier = if (accountStopped) {
+                    val stoppedLabel = stringResource(R.string.settings_calendar_switch_stopped, cal.name)
+                    Modifier.minimumInteractiveComponentSize().semantics { contentDescription = stoppedLabel }
+                } else {
+                    Modifier.minimumInteractiveComponentSize()
+                },
+                enabled = !accountStopped,
             )
-            Icon(
-                if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                contentDescription = stringResource(if (expanded) R.string.common_collapse else R.string.common_expand),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (!accountStopped) {
+                Icon(
+                    if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = stringResource(if (expanded) R.string.common_collapse else R.string.common_expand),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        AnimatedVisibility(enabled && expanded) {
+        AnimatedVisibility(enabled && expanded && !accountStopped) {
             Column(Modifier.padding(start = 20.dp, top = 6.dp)) {
                 FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically) {
                     MinutesBeforeLabel()
@@ -1022,7 +821,8 @@ internal fun CalendarRow(
                         selected = chosenMinutes == null,
                         onClick = { onChange(true, null, null, null, null) },
                         label = {
-                            Text(stringResource(R.string.settings_default_minutes_label, leadLabel(defaultMinutes)), maxLines = 1)
+                            // WHY: 英語と大きい文字では1行に入らない。行数を止めると「何分前」が切れるので折り返す
+                            Text(stringResource(R.string.settings_default_minutes_label, leadLabel(defaultMinutes)))
                         },
                         modifier = Modifier.padding(end = 4.dp),
                     )
@@ -1037,20 +837,23 @@ internal fun CalendarRow(
                 }
                 FlowRow(Modifier.padding(top = 4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        stringResource(R.string.agenda_all_day),
+                        stringResource(R.string.settings_calendar_all_day_title),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(end = 8.dp),
                     )
-                    listOf(-1 to muteLabel, 480 to "8:00", 540 to "9:00", 720 to "12:00").forEach { (v, label) ->
+                    listOf(-1, 480, 540, 720).forEach { v ->
                         FilterChip(
                             selected = allDay == v,
                             onClick = { onChange(true, chosenMinutes, v, null, null) },
-                            label = { Text(label, maxLines = 1) },
+                            label = { Text(if (v < 0) muteLabel else DateTimeText.clock(LocalContext.current, v), maxLines = 1) },
                             modifier = Modifier.padding(end = 4.dp),
                         )
                     }
                 }
+                // NOTE: 「カレンダーの通知どおり」の時、通知の無い予定は終日の時刻そのものに鳴る
+                val previewLead = if (chosenMinutes == null && defaultFollowsCalendar) 0 else minutes
+                if (startAction != EventAction.MUTE) AllDayPreview(allDay, previewLead, Modifier.padding(top = 8.dp))
                 // 開始時 / リマインダーそれぞれの既定アクション。見出しは役割が分かる名前にする (#224)
                 FlowRow(Modifier.padding(top = 4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -1092,85 +895,177 @@ internal fun CalendarRow(
 private fun String?.toActionOr(fallback: EventAction): EventAction =
     this?.let { runCatching { EventAction.valueOf(it) }.getOrNull() } ?: fallback
 
-/**
- * 予定ルールカード: 既定の開始/リマインダーアクション、タイトルコード、
- * 招待フィルタ、予定側リマインダー取込をまとめる。
- */
+/** 「鳴らし方」の中身。予定の開始と「○分前」の通知の既定と、止めた後の確認 (#483) */
 @Composable
-private fun EventRulesCard(
-    prefs: SettingsRepository.Settings,
+internal fun RingActionSettings(
+    p: SettingsRepository.Settings,
     settings: SettingsRepository,
-    repository: AlarmRepository,
-    scope: kotlinx.coroutines.CoroutineScope,
+    onOpenCalendars: () -> Unit,
 ) {
-    var showCodes by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     // 鳴らし方の3択の言葉は予定の詳細と両 OS でそろえる (#224)
     val actionLabels = listOf(
         EventAction.ALARM to stringResource(R.string.action_alarm),
         EventAction.NOTIFY to stringResource(R.string.action_notify),
         EventAction.MUTE to stringResource(R.string.action_mute),
     )
-    Card(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = androidx.compose.material3.CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsCard {
+            Column(
+                Modifier.padding(horizontal = 2.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ActionChoice(
+                    title = stringResource(R.string.action_label_start),
+                    actions = actionLabels,
+                    selected = p.defaultStartAction,
+                    onSelect = { scope.launch { settings.setDefaultStartAction(it) } },
+                )
+                ActionChoice(
+                    title = stringResource(R.string.action_label_reminder),
+                    actions = actionLabels,
+                    selected = p.defaultReminderAction,
+                    onSelect = { scope.launch { settings.setDefaultReminderAction(it) } },
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
+        ActionLegend()
+        ActionOverrideCard(onOpenCalendars)
+        SettingsCard {
+            // 予定のアラームを止めた後の確認と鳴り直し (#483)
+            ConfirmAfterStopRow(
+                checked = p.confirmAfterStop,
+                onChange = { on ->
+                    // 画面を閉じても保存と取り消しが途中で止まらないよう、アプリ寿命のスコープで行う
+                    val container = (context.applicationContext as? com.calendaralarm.CalendarAlarmApp)?.container
+                    (container?.appScope ?: scope).launch {
+                        settings.setConfirmAfterStop(on)
+                        // 切ったら、前に予約した鳴り直しも鳴らさない
+                        if (!on) container?.repository?.cancelStopConfirms()
+                    }
+                },
+            )
+        }
+    }
+}
+
+/** 鳴らし方の3択と、どの時刻に効くかの見出し */
+@Composable
+private fun ActionChoice(
+    title: String,
+    actions: List<Pair<EventAction, String>>,
+    selected: EventAction,
+    onSelect: (EventAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            title,
+            style = NightType.rowTitle,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.semantics { heading() },
+        )
+        NightSegment(
+            labels = actions.map { it.second },
+            selected = actions.indexOfFirst { it.first == selected },
+            onSelect = { onSelect(actions[it].first) },
+            modifier = Modifier.fillMaxWidth(),
+            stackWhenTight = true,
+        )
+    }
+}
+
+/** 3つの鳴らし方で何が起きるか (板 ⑤ の列3 の .prev) */
+@Composable
+private fun ActionLegend() {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(NightShapes.banner)
+            .background(NightTokens.raised)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-            // 既定アクション (予定の開始 / 「○分前」の通知)。どちらの行か分かる見出しを先頭に置く (#224)
-            IconChipRow(Icons.Default.Alarm) {
-                Text(
-                    stringResource(R.string.action_label_start),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(end = 8.dp),
-                )
-                actionLabels.forEach { (a, label) ->
-                    FilterChip(
-                        selected = prefs.defaultStartAction == a,
-                        onClick = { scope.launch { settings.setDefaultStartAction(a) } },
-                        label = { Text(label, maxLines = 1) },
-                        modifier = Modifier.padding(end = 4.dp),
-                    )
-                }
-            }
-            IconChipRow(Icons.Default.Notifications) {
-                Text(
-                    stringResource(R.string.action_label_reminder),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(end = 8.dp),
-                )
-                actionLabels.forEach { (a, label) ->
-                    FilterChip(
-                        selected = prefs.defaultReminderAction == a,
-                        onClick = { scope.launch { settings.setDefaultReminderAction(a) } },
-                        label = { Text(label, maxLines = 1) },
-                        modifier = Modifier.padding(end = 4.dp),
-                    )
-                }
-            }
-            // タイトルコード
-            IconSettingRow(Icons.Default.Label) {
-                val tc = prefs.titleCodes
-                Text(
-                    stringResource(R.string.settings_title_codes_title),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    if (tc.alwaysCodes.isEmpty() && tc.neverCodes.isEmpty()) "—"
-                    else "○${tc.alwaysCodes.size} ×${tc.neverCodes.size}",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                TextButton(onClick = { showCodes = true }) { Text(stringResource(R.string.settings_title_codes_edit)) }
-            }
+        LegendRow(R.string.action_alarm, R.string.settings_actions_legend_alarm, scheme.primary)
+        LegendRow(R.string.action_notify, R.string.settings_actions_legend_notify, NightTokens.google)
+        LegendRow(R.string.action_mute, R.string.settings_actions_legend_mute, scheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun LegendRow(@StringRes name: Int, @StringRes result: Int, color: Color) {
+    FlowRow(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(name), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = color)
+        Text(stringResource(result), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** ここで選んだ鳴らし方を、カレンダーや予定ごとに変える場所の案内 */
+@Composable
+private fun ActionOverrideCard(onOpenCalendars: () -> Unit) {
+    NightListCard {
+        OverrideRow(
+            R.string.settings_actions_per_calendar_title,
+            R.string.settings_actions_per_calendar_note,
+            Modifier.clickable(role = Role.Button, onClick = onOpenCalendars),
+        ) {
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        NightDivider()
+        OverrideRow(R.string.settings_actions_per_event_title, R.string.settings_actions_per_event_note)
+    }
+}
+
+@Composable
+private fun OverrideRow(
+    @StringRes title: Int,
+    @StringRes note: Int,
+    modifier: Modifier = Modifier,
+    trailing: @Composable () -> Unit = {},
+) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(title), style = NightType.rowTitle, color = MaterialTheme.colorScheme.onSurface)
+            Text(stringResource(note), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        trailing()
+    }
+}
+
+/** 「鳴らす予定」の中身。招待の返事・予定の種類・Google 連携 */
+@Composable
+internal fun RingTargetSettings(
+    prefs: SettingsRepository.Settings,
+    settings: SettingsRepository,
+    repository: AlarmRepository,
+) {
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsCard {
             // 招待予定フィルタ
             SettingHeading(stringResource(R.string.settings_invite_filter_title))
+            SettingHint(stringResource(R.string.settings_invite_filter_hint))
             InviteFilterRow(prefs.inviteFilter) { s ->
                 scope.launch { settings.toggleInviteStatus(s) }
             }
+        }
+        SettingsCard {
             // 鳴らす予定の種類と「予定なし」を一か所でまとめて切り替える (#79)
             EventTypeRingSwitches(
                 filter = prefs.eventTypeFilter,
@@ -1220,16 +1115,14 @@ private fun EventRulesCard(
             }
             // 連携は複数アカウント持てる (#74)。アカウントごとに解除できる
             prefs.googleAccountEmails.sorted().forEach { email ->
-                IconSettingRow(Icons.Default.AccountCircle) {
-                    Text(
-                        stringResource(R.string.settings_google_linked, email),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = {
-                        scope.launch { settings.removeGoogleAccount(email) }
-                    }) { Text(stringResource(R.string.settings_google_unlink)) }
-                }
+                GoogleLinkRow(
+                    email = email,
+                    broken = email.isIn(prefs.googleLinkBrokenEmails),
+                    onRelink = {
+                        googleChooserLauncher.launch(com.calendaralarm.data.calendar.GoogleCalendarTypes.accountChooserIntent())
+                    },
+                    onUnlink = { scope.launch { settings.removeGoogleAccount(email) } },
+                )
             }
             IconSettingRow(Icons.Default.AccountCircle) {
                 Text(
@@ -1242,188 +1135,6 @@ private fun EventRulesCard(
                     googleChooserLauncher.launch(com.calendaralarm.data.calendar.GoogleCalendarTypes.accountChooserIntent())
                 }) { Text(stringResource(R.string.settings_google_link)) }
             }
-            // 予定側リマインダーの取込 (既定ON: 元カレンダー通知の「何分前」で鳴らす)
-            IconSettingRow(Icons.Default.Email) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.settings_import_reminders),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        stringResource(R.string.settings_import_reminders_desc, prefs.defaultMinutesBefore),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = prefs.importEventReminders,
-                    onCheckedChange = {
-                        scope.launch { settings.setImportEventReminders(it) }
-                    },
-                )
-            }
-            // 全イベント共通の追加リマインダー (競合の Default Alarms, #143)。
-            // 日:時:分で登録し、個別予定の設定で上書き可能
-            var showAddReminder by remember { mutableStateOf(false) }
-            IconSettingRow(Icons.Default.AddAlert) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.settings_extra_reminders),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        stringResource(R.string.settings_extra_reminders_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                        prefs.extraReminderOffsets.forEach { minutes ->
-                            InputChip(
-                                selected = false,
-                                onClick = {
-                                    scope.launch {
-                                        settings.setExtraReminderOffsets(prefs.extraReminderOffsets - minutes)
-                                    }
-                                },
-                                label = { Text(reminderOffsetLabel(minutes)) },
-                                trailingIcon = {
-                                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_delete), modifier = Modifier.size(16.dp))
-                                },
-                                modifier = Modifier.padding(end = 6.dp),
-                            )
-                        }
-                        AssistChip(
-                            onClick = { showAddReminder = true },
-                            label = { Text(stringResource(R.string.common_add)) },
-                        )
-                    }
-                }
-            }
-            if (showAddReminder) {
-                ExtraReminderDialog(
-                    existing = prefs.extraReminderOffsets,
-                    onDismiss = { showAddReminder = false },
-                    onAdd = { minutes ->
-                        scope.launch {
-                            settings.setExtraReminderOffsets(prefs.extraReminderOffsets + minutes)
-                        }
-                        showAddReminder = false
-                    },
-                )
-            }
-        }
-    }
-    if (showCodes) {
-        TitleCodeDialog(
-            initial = prefs.titleCodes,
-            onDismiss = { showCodes = false },
-            onSave = { scope.launch { settings.setTitleCodes(it) }; showCodes = false },
-        )
-    }
-}
-
-/** タイトルコード編集: 「必ず鳴らす」「鳴らさない」コードリスト + 適用範囲。 */
-@Composable
-private fun TitleCodeDialog(
-    initial: TitleCodeSettings,
-    onDismiss: () -> Unit,
-    onSave: (TitleCodeSettings) -> Unit,
-) {
-    var always by remember { mutableStateOf(initial.alwaysCodes) }
-    var never by remember { mutableStateOf(initial.neverCodes) }
-    var scope by remember { mutableStateOf(initial.scopeValue()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = {
-                onSave(
-                    TitleCodeSettings(
-                        alwaysCodes = always,
-                        neverCodes = never,
-                        applyToStart = scope != 2,
-                        applyToReminders = scope != 1,
-                    ),
-                )
-            }) { Text(stringResource(R.string.common_save)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
-        title = { Text(stringResource(R.string.settings_title_codes_title)) },
-        text = {
-            Column {
-                CodeEditor(
-                    label = stringResource(R.string.settings_title_codes_always),
-                    codes = always,
-                    onChange = { always = it },
-                )
-                Spacer(Modifier.height(12.dp))
-                CodeEditor(
-                    label = stringResource(R.string.settings_title_codes_never),
-                    codes = never,
-                    onChange = { never = it },
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(stringResource(R.string.settings_title_codes_scope), style = MaterialTheme.typography.labelMedium)
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                    listOf(
-                        stringResource(R.string.settings_title_codes_scope_both),
-                        stringResource(R.string.settings_title_codes_scope_start),
-                        stringResource(R.string.settings_title_codes_scope_reminder),
-                    ).forEachIndexed { i, label ->
-                        SegmentedButton(
-                            selected = scope == i,
-                            onClick = { scope = i },
-                            shape = SegmentedButtonDefaults.itemShape(index = i, count = 3),
-                        ) { Text(label) }
-                    }
-                }
-            }
-        },
-    )
-}
-
-private fun TitleCodeSettings.scopeValue(): Int = when {
-    applyToStart && applyToReminders -> 0
-    applyToStart -> 1
-    else -> 2
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CodeEditor(
-    label: String,
-    codes: List<String>,
-    onChange: (List<String>) -> Unit,
-) {
-    var input by remember { mutableStateOf("") }
-    Text(label, style = MaterialTheme.typography.labelMedium)
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            value = input,
-            onValueChange = { input = it.take(20) },
-            modifier = Modifier.weight(1f),
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyMedium,
-        )
-        TextButton(
-            onClick = {
-                val v = input.trim()
-                if (v.isNotEmpty() && v !in codes && codes.size < 15) {
-                    onChange(codes + v)
-                    input = ""
-                }
-            },
-        ) { Text(stringResource(R.string.common_add)) }
-    }
-    FlowRow(
-        Modifier.fillMaxWidth().padding(top = 4.dp),
-    ) {
-        codes.forEach { code ->
-            FilterChip(
-                selected = true,
-                onClick = { onChange(codes - code) },
-                label = { Text(code) },
-                modifier = Modifier.padding(end = 4.dp),
-            )
         }
     }
 }
@@ -1435,7 +1146,7 @@ private fun AuditRow(log: AuditLogEntity) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            SimpleDateFormat("M/d HH:mm:ss", Locale.getDefault()).format(Date(log.atMillis)),
+            DateTimeText.dateTime(LocalContext.current, DatePattern.SHORT_DATE, log.atMillis, DatePattern.TIME_SECONDS),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(end = 8.dp),
@@ -1468,14 +1179,11 @@ internal fun SoundSelectionFailedBanner(visible: Boolean, modifier: Modifier = M
     )
 }
 
-// ---- 鳴動設定: 元アプリの音量系 (独立音量・徐々に音量UP・バイブ・持続時間) + 一括ミュート ----
+/** 「音」の中身。音量・音・徐々に上げる・バイブ・持続時間・おやすみモード・一括ミュート */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RingingCard(
-    p: SettingsRepository.Settings,
-    settings: SettingsRepository,
-    scope: kotlinx.coroutines.CoroutineScope,
-) {
+internal fun SoundSettings(p: SettingsRepository.Settings, settings: SettingsRepository) {
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     // 通知ポリシーへのアクセス許可は設定アプリで変わるので、画面に戻った時に読み直す
     val policyTick = rememberResumeTick()
@@ -1490,14 +1198,8 @@ private fun RingingCard(
             }
         }
     }
-    Card(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = androidx.compose.material3.CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsCard {
             // アラーム音量 (0 = 端末のアラーム音量に従う)
             IconSettingRow(Icons.Default.VolumeUp) {
                 Text(
@@ -1543,22 +1245,6 @@ private fun RingingCard(
                 }
             }
             SoundSelectionFailedBanner(soundSelectionFailed, Modifier.padding(top = 8.dp))
-            // スヌーズプリセット (鳴動画面の +N分 ボタンに出る一覧)
-            SettingHeading(stringResource(R.string.settings_snooze_presets_title))
-            IconChipRow(Icons.Default.Snooze) {
-                listOf(1, 5, 10, 15, 20, 30, 45, 60, 90).forEach { m ->
-                    val on = m in p.snoozePresets
-                    FilterChip(
-                        selected = on,
-                        onClick = {
-                            val next = if (on) p.snoozePresets - m else (p.snoozePresets + m).sorted()
-                            scope.launch { settings.setSnoozePresets(next) }
-                        },
-                        label = { Text(stringResource(R.string.unit_minutes_value, m), maxLines = 1) },
-                        modifier = Modifier.padding(end = 4.dp),
-                    )
-                }
-            }
             IconSettingRow(Icons.Default.TrendingUp) {
                 Text(
                     stringResource(R.string.settings_ring_crescendo),
@@ -1566,9 +1252,10 @@ private fun RingingCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                Switch(
+                NightSwitch(
                     checked = p.volumeCrescendo,
                     onCheckedChange = { scope.launch { settings.setVolumeCrescendo(it) } },
+                    modifier = Modifier.minimumInteractiveComponentSize(),
                 )
             }
             IconSettingRow(Icons.Default.Vibration) {
@@ -1578,9 +1265,10 @@ private fun RingingCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                Switch(
+                NightSwitch(
                     checked = p.vibrateWhileRinging,
                     onCheckedChange = { scope.launch { settings.setVibrateWhileRinging(it) } },
+                    modifier = Modifier.minimumInteractiveComponentSize(),
                 )
             }
             // 鳴動持続時間 (競合の Alarm Duration, #148)。時間切れで自動停止し
@@ -1614,6 +1302,52 @@ private fun RingingCard(
                 }
                 }
             }
+            // ON は通知チャンネルの bypassDnd。効くには通知ポリシーへのアクセス許可が要る。無い間はスイッチを押せなくして許可への道を下に置く (#149)
+            IgnoreDndRow(
+                checked = p.ignoreDnd,
+                policyGranted = policyGranted,
+                onCheckedChange = { scope.launch { settings.setIgnoreDnd(it) } },
+                onOpenPermission = {
+                    context.openSafely(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                },
+            )
+        }
+        SettingsCard {
+            // 全アラーム一括ミュート (通知・タイマーは止めない)
+            IconSettingRow(Icons.Default.VolumeOff) {
+                Text(
+                    stringResource(R.string.settings_mute_all),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                NightSwitch(
+                    checked = p.muteAll,
+                    onCheckedChange = { scope.launch { settings.setMuteAll(it) } },
+                    modifier = Modifier.minimumInteractiveComponentSize(),
+                )
+            }
+        }
+    }
+}
+
+/** 「スヌーズ」の中身。いつもの分数・鳴動画面の選択肢・放置した時 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SnoozeSettings(p: SettingsRepository.Settings, settings: SettingsRepository) {
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsCard {
+            DefaultSnoozeBlock(p.defaultSnoozeMinutes) { m ->
+                scope.launch { settings.setDefaultSnoozeMinutes(m) }
+            }
+        }
+        SettingsCard {
+            SnoozePresetBlock(p.snoozePresets, p.largeButtons) { next ->
+                scope.launch { settings.setSnoozePresets(next) }
+            }
+        }
+        SettingsCard {
             // 自動スヌーズ (競合の Auto-snooze, #145)。放置で鳴動上限に達した時、
             // ON なら既定分数で鳴り直し、OFF なら従来どおり「鳴らせなかった」扱い
             IconSettingRow(Icons.Default.Snooze) {
@@ -1623,9 +1357,10 @@ private fun RingingCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                Switch(
+                NightSwitch(
                     checked = p.autoSnooze,
                     onCheckedChange = { scope.launch { settings.setAutoSnooze(it) } },
+                    modifier = Modifier.minimumInteractiveComponentSize(),
                 )
             }
             // 自動スヌーズの回数上限。ON の時だけ出す。
@@ -1651,42 +1386,17 @@ private fun RingingCard(
                     }
                 }
             }
-            // ON は通知チャンネルの bypassDnd。効くには通知ポリシーへのアクセス許可が要る。無い間はスイッチを押せなくして許可への道を下に置く (#149)
-            IgnoreDndRow(
-                checked = p.ignoreDnd,
-                policyGranted = policyGranted,
-                onCheckedChange = { scope.launch { settings.setIgnoreDnd(it) } },
-                onOpenPermission = {
-                    context.openSafely(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
-                },
-            )
-            // 予定のアラームを止めた後の確認と鳴り直し (#483)
-            ConfirmAfterStopRow(
-                checked = p.confirmAfterStop,
-                onChange = { on ->
-                    // 画面を閉じても保存と取り消しが途中で止まらないよう、アプリ寿命のスコープで行う
-                    val container = (context.applicationContext as? com.calendaralarm.CalendarAlarmApp)?.container
-                    (container?.appScope ?: scope).launch {
-                        settings.setConfirmAfterStop(on)
-                        // 切ったら、前に予約した鳴り直しも鳴らさない
-                        if (!on) container?.repository?.cancelStopConfirms()
-                    }
-                },
-            )
-            // 全アラーム一括ミュート (通知・タイマーは止めない)
-            IconSettingRow(Icons.Default.VolumeOff) {
-                Text(
-                    stringResource(R.string.settings_mute_all),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                Switch(
-                    checked = p.muteAll,
-                    onCheckedChange = { scope.launch { settings.setMuteAll(it) } },
-                )
-            }
         }
+    }
+}
+
+/** 「見た目」の中身。大きいボタンは盤 p154 の 4 列目どおり、独立したカードで先頭に置く */
+@Composable
+internal fun AppearanceSettings(p: SettingsRepository.Settings, settings: SettingsRepository) {
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LargeButtonsCard(p.largeButtons) { scope.launch { settings.setLargeButtons(it) } }
+        AppearanceCard(p, settings, scope, LocalContext.current)
     }
 }
 
@@ -1735,11 +1445,53 @@ internal fun ThemeSwatchRow(
                 }
                 Text(
                     palette.label,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = NightType.caption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
+    }
+}
+
+internal const val TEST_RING_DELAY_MS = 10_000L
+
+/**
+ * 「テストで鳴らす」。押してから鳴るまでの10秒は押せず、待っている事を言葉で出す (#222)。
+ * [onRing] へ渡す関数は、断られた時に呼ぶ。次の回を押した後で、知らせると紛らわしい時は false を返す
+ */
+@Composable
+internal fun TestRingButton(onRing: (onRefused: () -> Boolean) -> Unit, modifier: Modifier = Modifier) {
+    // WHY: 設定は流せる一覧なので、remember だと行が外れて戻った時に、待っている間でも押せてしまう
+    var ringAtMillis by rememberSaveable { mutableStateOf(0L) }
+    // WHY: 待ち終わった印は 0 に戻るので、それだけでは遅れて断られた回が最後の回か分からない
+    var latestRingAtMillis by rememberSaveable { mutableStateOf(0L) }
+    androidx.compose.runtime.LaunchedEffect(ringAtMillis) {
+        // WHY: 端末の時計を戻された時に、10秒より長く押せないままにしない
+        delay((ringAtMillis - System.currentTimeMillis()).coerceAtMost(TEST_RING_DELAY_MS))
+        ringAtMillis = 0L
+    }
+    val waiting = ringAtMillis != 0L
+    TextButton(
+        onClick = {
+            val mine = System.currentTimeMillis() + TEST_RING_DELAY_MS
+            ringAtMillis = mine
+            latestRingAtMillis = mine
+            // WHY: 予約を断られたまま「10秒後に鳴ります」と出し続けると、鳴らない理由を探せない。
+            // 遅れて断られた前の回は、押し直した後の回の待ちを消さず、失敗したようにも見せない
+            onRing {
+                val latest = latestRingAtMillis == mine
+                if (latest) ringAtMillis = 0L
+                latest
+            }
+        },
+        enabled = !waiting,
+        // WHY: 待っている間の「10秒後に鳴ります」は読ませたい知らせなので、押せない時の薄い色にしない
+        colors = ButtonDefaults.textButtonColors(disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Icon(Icons.Default.Alarm, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(if (waiting) R.string.settings_test_ring_pending else R.string.settings_health_test_ring))
     }
 }
 
@@ -1752,6 +1504,7 @@ private fun AppearanceCard(
     scope: kotlinx.coroutines.CoroutineScope,
     context: Context,
 ) {
+    val snackbar = LocalAppSnackbar.current
     // 画像はアプリ領域にコピーして file:// で保持する (URI権限の寿命問題を避ける)
     val pickImage = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -1767,7 +1520,11 @@ private fun AppearanceCard(
                         } ?: false
                     }.getOrDefault(false)
                 }
-                if (ok) settings.setBackgroundImageUri("file://${dest.absolutePath}")
+                if (ok) {
+                    settings.setBackgroundImageUri("file://${dest.absolutePath}")
+                } else {
+                    snackbar?.showSnackbar(context.getString(R.string.settings_background_failed))
+                }
             }
         }
     }
@@ -1842,7 +1599,7 @@ private fun WeekDisplaySettings(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        Switch(checked = showWeekNumbers, onCheckedChange = onShowWeekNumbers)
+        NightSwitch(checked = showWeekNumbers, onCheckedChange = onShowWeekNumbers, modifier = Modifier.minimumInteractiveComponentSize())
     }
     // 競合の「Show upcoming event」相当 (#151)
     Row(
@@ -1855,7 +1612,7 @@ private fun WeekDisplaySettings(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        Switch(checked = showNextEvent, onCheckedChange = onShowNextEvent)
+        NightSwitch(checked = showNextEvent, onCheckedChange = onShowNextEvent, modifier = Modifier.minimumInteractiveComponentSize())
     }
     Text(
         stringResource(R.string.settings_first_weekday),
@@ -1868,7 +1625,7 @@ private fun WeekDisplaySettings(
             FilterChip(
                 selected = WeekCalendar.normalize(firstWeekday) == day.isoDayNumber,
                 onClick = { onFirstWeekday(day.isoDayNumber) },
-                label = { Text(day.jaShort(), maxLines = 1) },
+                label = { Text(weekdayShort(day), maxLines = 1) },
                 modifier = Modifier.padding(end = 4.dp),
             )
         }
@@ -1877,83 +1634,12 @@ private fun WeekDisplaySettings(
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         WeekCalendar.weekdayOrder(firstWeekday).forEach { day ->
             Text(
-                day.jaShort(),
+                weekdayShort(day),
                 Modifier.weight(1f),
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-    }
-}
-
-/**
- * 設定の先頭カード (決定8, デザイン正本 ⑤)。予定の前に鳴る時刻が2通りあることと、
- * 同じ時刻なら1回だけ鳴ることを、例の予定の時刻で見せる。
- */
-@Composable
-private fun RingTimesCard(appMinutesBefore: Int, useCalendarReminders: Boolean, followCalendarReminders: Boolean = false) {
-    Card(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = androidx.compose.material3.CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(stringResource(R.string.settings_ring_times_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text(
-                if (followCalendarReminders) {
-                    stringResource(R.string.settings_ring_times_follow_desc)
-                } else if (useCalendarReminders) {
-                    stringResource(R.string.settings_ring_times_with_calendar)
-                } else {
-                    stringResource(R.string.settings_ring_times_app_only)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(
-                        R.string.settings_preview_sample_event,
-                        SettingsPreview.clock(SettingsPreview.SAMPLE_EVENT_MINUTE),
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 6.dp).size(14.dp),
-                )
-                Text(
-                    if (followCalendarReminders) {
-                        SettingsPreview.ringClock(
-                            SettingsPreview.SAMPLE_EVENT_MINUTE, SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES,
-                        )
-                    } else {
-                        SettingsPreview.ringTimesLabel(
-                            SettingsPreview.SAMPLE_EVENT_MINUTE,
-                            appMinutesBefore,
-                            SettingsPreview.SAMPLE_GOOGLE_REMINDER_MINUTES.takeIf { useCalendarReminders },
-                        )
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            if (useCalendarReminders || followCalendarReminders) {
-                Text(
-                    stringResource(R.string.settings_ring_times_google_note),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
         }
     }
 }
@@ -1999,11 +1685,11 @@ internal fun IgnoreDndRow(
         }
         Spacer(Modifier.width(12.dp))
         val label = if (policyGranted) title else stringResource(R.string.settings_ignore_dnd_switch_needs_permission)
-        Switch(
+        NightSwitch(
             checked = checked && policyGranted,
             onCheckedChange = onCheckedChange,
             enabled = policyGranted,
-            modifier = Modifier.semantics { contentDescription = label },
+            modifier = Modifier.minimumInteractiveComponentSize().semantics { contentDescription = label },
         )
     }
     if (!policyGranted) {
@@ -2108,7 +1794,67 @@ internal fun LargeButtonsRow(checked: Boolean, onChange: (Boolean) -> Unit) {
         )
         // 切り替えは行が受ける。スイッチは状態を見せるだけ。
         // onCheckedChange が null だとスイッチは最小の押せる大きさ (48dp) を取らず行が低くなるので、明示して元の高さを保つ
-        Switch(checked = checked, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize())
+        NightSwitch(checked = checked, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize())
+    }
+}
+
+/** いつものスヌーズ。鳴動画面の大きいボタンと、新しいアラームの初期値になる1つを選ぶ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DefaultSnoozeBlock(selected: Int, onSelect: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        SettingHeading(stringResource(R.string.settings_snooze_title))
+        FlowRow {
+            listOf(5, 10, 15).forEach { m ->
+                FilterChip(
+                    selected = selected == m,
+                    onClick = { onSelect(m) },
+                    label = { Text(stringResource(R.string.unit_minutes_value, m), maxLines = 1) },
+                    modifier = Modifier.padding(end = 4.dp),
+                )
+            }
+        }
+        PreviewLine(
+            stringResource(
+                R.string.settings_preview_sample_snooze,
+                DateTimeText.clock(LocalContext.current, SettingsPreview.SAMPLE_ALARM_MINUTE),
+            ),
+            stringResource(
+                R.string.settings_preview_again_at,
+                DateTimeText.clock(
+                    LocalContext.current,
+                    SettingsPreview.snoozeMinute(SettingsPreview.SAMPLE_ALARM_MINUTE, selected),
+                ),
+            ),
+        )
+    }
+}
+
+/** 鳴動画面で選べるスヌーズ (#217)。選んだ分数が鳴動画面に出ない時は、その理由を札の下に出す */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SnoozePresetBlock(selected: List<Int>, largeButtons: Boolean, onChange: (List<Int>) -> Unit) {
+    val max = SnoozePresetChoices.MAX_ON_RINGING_SCREEN
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        SettingHeading(stringResource(R.string.settings_snooze_presets_title))
+        SettingHint(stringResource(R.string.settings_snooze_presets_note, max))
+        FlowRow {
+            SnoozePresetChoices.all.forEach { m ->
+                val on = m in selected
+                FilterChip(
+                    selected = on,
+                    onClick = { onChange(SnoozePresetChoices.toggled(selected, m)) },
+                    enabled = on || SnoozePresetChoices.canAdd(selected),
+                    label = { Text(stringResource(R.string.unit_minutes_value, m), maxLines = 1) },
+                    modifier = Modifier.padding(end = 4.dp),
+                )
+            }
+        }
+        if (selected.isEmpty()) SettingHint(stringResource(R.string.settings_snooze_presets_none))
+        if (SnoozePresetChoices.isOverLimit(selected)) {
+            SettingHint(stringResource(R.string.settings_snooze_presets_over, max))
+        }
+        if (largeButtons) SettingHint(stringResource(R.string.settings_snooze_presets_large))
     }
 }
 
@@ -2128,7 +1874,7 @@ internal fun ConfirmAfterStopRow(checked: Boolean, onChange: (Boolean) -> Unit) 
             .testTag(CONFIRM_AFTER_STOP_ROW_TAG),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
             Text(
                 stringResource(R.string.settings_confirm_after_stop_title),
                 style = MaterialTheme.typography.bodyMedium,
@@ -2142,14 +1888,14 @@ internal fun ConfirmAfterStopRow(checked: Boolean, onChange: (Boolean) -> Unit) 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(checked = checked, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize())
+        NightSwitch(checked = checked, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize())
     }
 }
 
 /** 招待予定のどの返事を鳴らすか。4 枚のチップ (出席・未定・未回答・辞退) を並べる */
 @Composable
 internal fun InviteFilterRow(filter: InviteFilter, onToggle: (InviteStatus) -> Unit) {
-    IconChipRow(Icons.Default.FilterList) {
+    FlowRow(Modifier.fillMaxWidth().padding(bottom = 6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         listOf(
             InviteStatus.ACCEPTED to stringResource(R.string.settings_invite_accepted),
             InviteStatus.TENTATIVE to stringResource(R.string.settings_invite_tentative),
@@ -2204,7 +1950,7 @@ private fun RingSwitchRow(label: String, on: Boolean, onToggle: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Switch(checked = on, onCheckedChange = { onToggle() })
+        NightSwitch(checked = on, onCheckedChange = { onToggle() }, modifier = Modifier.minimumInteractiveComponentSize())
     }
 }
 
@@ -2327,16 +2073,16 @@ private fun SettingHint(text: String) {
         text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 32.dp, bottom = 6.dp),
+        modifier = Modifier.padding(bottom = 6.dp),
     )
 }
 
 /** 例の1行。英語や大きい文字で入りきらない時は、文を潰さずに次の行へ折り返す (#288) */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PreviewLine(sample: String, result: String, note: String?) {
+private fun PreviewLine(sample: String, result: String) {
     FlowRow(
-        Modifier.fillMaxWidth().padding(start = 32.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
@@ -2354,9 +2100,6 @@ private fun PreviewLine(sample: String, result: String, note: String?) {
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
             )
-        }
-        note?.let {
-            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -2377,64 +2120,195 @@ private fun ThemePreview() {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.settings_next_alarm_sample_label), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                Text(SettingsPreview.clock(SettingsPreview.SAMPLE_ALARM_MINUTE), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                Text(DateTimeText.clock(LocalContext.current, SettingsPreview.SAMPLE_ALARM_MINUTE), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text(
                     stringResource(
                         R.string.settings_next_alarm_sample_event,
-                        SettingsPreview.clock(SettingsPreview.SAMPLE_NEXT_EVENT_MINUTE),
+                        DateTimeText.clock(LocalContext.current, SettingsPreview.SAMPLE_NEXT_EVENT_MINUTE),
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(checked = true, onCheckedChange = null)
+            NightSwitch(checked = true, onCheckedChange = null)
         }
     }
 }
 
-/** アカウントの見出し行: 使う / 鳴らす / 何分前 (アカウントの既定) (局長決定6, #74)。 */
+/** 連携したアカウント1つの行。切れている時は、その事と連携し直すボタンを出す */
+@Composable
+internal fun GoogleLinkRow(email: String, broken: Boolean, onRelink: () -> Unit, onUnlink: () -> Unit) {
+    IconSettingRow(Icons.Default.AccountCircle) {
+        if (broken) {
+            Column(Modifier.fillMaxWidth()) {
+                Text(
+                    stringResource(R.string.settings_google_link_broken, email),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                // WHY: 端末から消したアカウントは連携し直せないので、解除も残す。横に3つ並べると幅 360 でアドレスが潰れる
+                FlowRow {
+                    TextButton(onClick = onRelink) { Text(stringResource(R.string.settings_google_relink)) }
+                    TextButton(onClick = onUnlink) { Text(stringResource(R.string.settings_google_unlink)) }
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.settings_google_linked, email),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onUnlink) { Text(stringResource(R.string.settings_google_unlink)) }
+            }
+        }
+    }
+}
+
+private fun String.isIn(emails: Set<String>): Boolean = emails.any { it.equals(this, ignoreCase = true) }
+
+/** アカウントごとに1枚のカードにまとめたカレンダーの一覧。[groups] は [AccountRules.groupByAccount] の戻り値 */
+@Composable
+internal fun AccountCalendarCards(
+    groups: List<Pair<String, List<CalendarSource>>>,
+    accountSettings: Map<String, AccountSetting>,
+    calPrefs: Map<String, CalendarPrefEntity>,
+    appDefaultMinutes: Int,
+    onAccountChange: (account: String, next: AccountSetting) -> Unit,
+    onCalendarChange: (calendarId: String, enabled: Boolean, minutesBefore: Int?, allDayMinutes: Int?,
+                       startAction: EventAction?, reminderAction: EventAction?) -> Unit,
+    googleLinkBroken: Set<String> = emptySet(),
+    followCalendarReminders: Boolean = false,
+    defaultStartAction: EventAction = EventAction.ALARM,
+    defaultReminderAction: EventAction = EventAction.ALARM,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        groups.forEach { (account, cals) -> key(account) {
+            val setting = accountSettings[account] ?: AccountSetting()
+            var expanded by rememberSaveable { mutableStateOf(true) }
+            Card(
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+            ) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                    AccountHeader(
+                        accountName = account,
+                        setting = setting,
+                        appDefaultMinutes = appDefaultMinutes,
+                        calendarCount = cals.size,
+                        ringingCount = cals.count { calPrefs[it.id]?.enabled ?: true },
+                        expanded = expanded,
+                        onToggleExpanded = { expanded = !expanded },
+                        onChange = { onAccountChange(account, it) },
+                        linkBroken = account.isIn(googleLinkBroken),
+                    )
+                    if (!expanded) return@Column
+                    // 行の開閉状態は位置でなくカレンダーに結び付ける。アカウントの「使う」で行の数が変わると、
+                    // 位置のままでは別のカレンダーが開いた状態を引き継ぎ、別アカウントの設定を触れてしまう
+                    if (setting.use) cals.forEach { cal -> key(cal.id) {
+                        CalendarRow(
+                            cal = cal,
+                            pref = calPrefs[cal.id],
+                            defaultMinutes = setting.minutesBefore ?: appDefaultMinutes,
+                            defaultFollowsCalendar = followCalendarReminders && setting.minutesBefore == null,
+                            defaultStartAction = defaultStartAction,
+                            defaultReminderAction = defaultReminderAction,
+                            onChange = { enabled, minutes, allDay, startA, reminderA ->
+                                onCalendarChange(cal.id, enabled, minutes, allDay, startA, reminderA)
+                            },
+                            accountStopped = !setting.ring,
+                        )
+                    } }
+                    if (setting.use && !setting.ring) {
+                        Text(
+                            stringResource(R.string.settings_account_stopped_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 6.dp),
+                        )
+                    }
+                    AccountUseRow(setting.use) { onAccountChange(account, setting.copy(use = it)) }
+                }
+            }
+        } }
+    }
+}
+
+/** アカウントの見出し: 頭文字・名前・状態・開閉・鳴らすスイッチと、アカウントの既定の「何分前」 (局長決定6, #74)。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AccountHeader(
     accountName: String,
-    setting: com.calendaralarm.shared.model.AccountSetting,
+    setting: AccountSetting,
     appDefaultMinutes: Int,
-    onChange: (com.calendaralarm.shared.model.AccountSetting) -> Unit,
+    calendarCount: Int,
+    ringingCount: Int,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onChange: (AccountSetting) -> Unit,
+    linkBroken: Boolean = false,
 ) {
-    Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp)) {
+    val title = accountName.ifEmpty { stringResource(R.string.settings_account_device) }
+    val stopped = setting.use && !setting.ring
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                accountName.ifEmpty { stringResource(R.string.settings_account_device) },
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
-            )
-            Text(stringResource(R.string.settings_account_use), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Switch(
-                checked = setting.use,
-                onCheckedChange = { onChange(setting.copy(use = it)) },
-                modifier = Modifier.padding(start = 4.dp),
+            AccountAvatar(title)
+            Spacer(Modifier.width(10.dp))
+            val expandedLabel = stringResource(if (expanded) R.string.settings_account_expanded else R.string.settings_account_collapsed)
+            Row(
+                Modifier
+                    .weight(1f)
+                    .clickable(
+                        onClickLabel = stringResource(R.string.settings_account_toggle),
+                        role = Role.Button,
+                        onClick = onToggleExpanded,
+                    )
+                    .semantics { stateDescription = expandedLabel }
+                    .heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    // WHY: アドレスは後ろまで見えないと、似た名前のアカウントを見分けられない。1行に止めずに折り返す
+                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        when {
+                            !setting.use -> stringResource(R.string.settings_account_unused)
+                            stopped -> stringResource(R.string.settings_account_stopped)
+                            else -> stringResource(R.string.settings_account_ring_count, calendarCount, ringingCount)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (stopped) StatusColors.warn else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            val switchLabel = stringResource(R.string.settings_account_ring_switch, title)
+            NightSwitch(
+                checked = setting.ring,
+                onCheckedChange = { onChange(setting.copy(ring = it)) },
+                modifier = Modifier
+                    .padding(start = 4.dp)
+                    .minimumInteractiveComponentSize()
+                    .semantics { contentDescription = switchLabel },
+                enabled = setting.use,
             )
         }
-        if (!setting.use) {
+        if (linkBroken) {
             Text(
-                stringResource(R.string.settings_account_unused),
+                stringResource(R.string.settings_account_google_link_broken),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(vertical = 4.dp),
             )
-            return@Column
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.settings_account_ring),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            Switch(checked = setting.ring, onCheckedChange = { onChange(setting.copy(ring = it)) })
-        }
-        if (setting.ring) {
+        if (setting.use && setting.ring) {
             FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically) {
                 MinutesBeforeLabel()
                 val choices = listOf<Int?>(null, 0, 5, 10, 15, 30)
@@ -2448,7 +2322,6 @@ internal fun AccountHeader(
                                     null -> stringResource(R.string.settings_default_minutes_label, leadLabel(appDefaultMinutes))
                                     else -> leadLabel(m)
                                 },
-                                maxLines = 1,
                             )
                         },
                         modifier = Modifier.padding(end = 4.dp),
@@ -2459,20 +2332,40 @@ internal fun AccountHeader(
     }
 }
 
-/** 端末の「アカウントを追加」画面を Google に絞って開く (#74)。 */
+/** 頭文字の丸。隣に名前があるので読み上げない */
 @Composable
-private fun AddGoogleAccountRow() {
-    val context = LocalContext.current
-    TextButton(
-        onClick = {
-            val intent = Intent(Settings.ACTION_ADD_ACCOUNT)
-                .putExtra(Settings.EXTRA_ACCOUNT_TYPES, arrayOf("com.google"))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { context.startActivity(intent) }
-                .onFailure { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        },
-        modifier = Modifier.padding(top = 4.dp),
-    ) { Text(stringResource(R.string.settings_account_add_google)) }
+private fun AccountAvatar(title: String) {
+    Box(
+        Modifier
+            .size(32.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+            .clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(title.take(1).uppercase(), style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+/** アカウントのカードの一番下の行。行全体を切り替えの対象にして、読み上げでは見出しと状態を1つとして読む */
+@Composable
+private fun AccountUseRow(use: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = use, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.settings_account_use_title), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(R.string.settings_account_use_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        NightSwitch(checked = use, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp).minimumInteractiveComponentSize())
+    }
 }
 
 /** オフセットの表示名 (20分前 / 2時間前 / 1日前 など)。競合の D:H:M 表記と同じ粒度 (#143)。 */
@@ -2489,14 +2382,14 @@ internal fun reminderOffsetLabel(res: Resources, minutes: Int): String {
 }
 
 @Composable
-internal fun reminderOffsetLabel(minutes: Int): String = reminderOffsetLabel(LocalContext.current.resources, minutes)
+internal fun reminderOffsetLabel(minutes: Int): String = reminderOffsetLabel(LocalResources.current, minutes)
 
 /** 「何分前に鳴らすか」の札。0 は「開始時」 */
 internal fun leadLabel(res: Resources, minutes: Int): String =
     if (minutes == 0) res.getString(R.string.minutes_before_at_start) else reminderOffsetLabel(res, minutes)
 
 @Composable
-internal fun leadLabel(minutes: Int): String = leadLabel(LocalContext.current.resources, minutes)
+internal fun leadLabel(minutes: Int): String = leadLabel(LocalResources.current, minutes)
 
 /** 共通リマインダーの追加ダイアログ: 競合の DAYS:HRS:MIN ホイール相当を数値入力で (#143)。 */
 @Composable

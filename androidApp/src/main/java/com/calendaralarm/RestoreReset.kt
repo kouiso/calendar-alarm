@@ -7,6 +7,7 @@ import android.content.Context
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.room.withTransaction
+import com.calendaralarm.data.DeviceStorage
 import com.calendaralarm.data.db.AppDatabase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -23,7 +24,7 @@ private const val TAG = "RestoreReset"
  * バックアップから復元された事実の印 (#269)。
  *
  * DB は 1 ファイル (calendar-alarm.db) なので、表ごとにバックアップから外すことはできない。
- * そこで「復元された」ことを noBackupFilesDir (バックアップ対象外) の印で覚え、
+ * そこで「復元された」ことを端末保護領域の noBackupFilesDir (バックアップ対象外) の印で覚え、
  * 次の起動で予約の行と予定ごとの指定を捨てる。
  * 印は復元の完了通知 (BackupAgent.onRestoreFinished) だけが置く。
  * 「印が無く DB に行がある」で判定すると、この版へ更新しただけの端末でも行を捨ててしまう。
@@ -31,18 +32,24 @@ private const val TAG = "RestoreReset"
 object RestoreMarker {
     private const val NAME = "restored-from-backup"
 
-    private fun file(context: Context) = File(context.noBackupFilesDir, NAME)
+    private fun file(context: Context) = File(DeviceStorage.deviceContext(context).noBackupFilesDir, NAME)
+
+    /** #266 より前の版が印を置いた場所。ロック中は読めない */
+    private fun legacyFile(context: Context): File? =
+        if (DeviceStorage.isUserUnlocked(context)) File(context.noBackupFilesDir, NAME) else null
 
     fun mark(context: Context) {
         file(context).apply { parentFile?.mkdirs() }.writeText("1")
     }
 
-    fun isPending(context: Context): Boolean = file(context).exists()
+    fun isPending(context: Context): Boolean =
+        file(context).exists() || legacyFile(context)?.exists() == true
 
     fun consume(context: Context) {
-        val f = file(context)
-        // 消せないまま黙ると、毎回の起動で 2 表を消し続ける。せめて記録に残す
-        if (!f.delete() && f.exists()) Log.w(TAG, "復元の印を消せない: ${f.path}")
+        listOfNotNull(file(context), legacyFile(context)).forEach { f ->
+            // 消せないまま黙ると、毎回の起動で 2 表を消し続ける。せめて記録に残す
+            if (!f.delete() && f.exists()) Log.w(TAG, "復元の印を消せない: ${f.path}")
+        }
     }
 }
 
@@ -119,6 +126,8 @@ open class RestoreMarkerAgent : BackupAgent() {
 
     public override fun onRestoreFinished() {
         super.onRestoreFinished()
+        runCatching { DeviceStorage.onRestoreFinished(this) }
+            .onFailure { Log.w(TAG, "could not reset the database location", it) }
         // 置けないと復元されなかった扱いになり、古い行と指定が残る。黙らずに記録に残す
         runCatching { RestoreMarker.mark(this) }.onFailure { Log.w(TAG, "復元の印を置けない", it) }
     }

@@ -1,6 +1,10 @@
 package com.calendaralarm
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.os.Handler
@@ -13,12 +17,12 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.calendaralarm.data.AlarmRepository
+import com.calendaralarm.data.DeviceStorage
 import com.calendaralarm.data.SettingsRepository
 import com.calendaralarm.data.calendar.CalendarContractReader
 import com.calendaralarm.data.db.AppDatabase
 import com.calendaralarm.data.sync.SyncWorker
 import com.calendaralarm.engine.AlarmScheduler
-import com.calendaralarm.shared.weather.WeatherApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +31,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** 手動DIコンテナ。規模から見て DI フレームワークを入れる必要がない。 */
 class AppContainer(val app: Application) {
@@ -46,7 +51,7 @@ class AppContainer(val app: Application) {
     internal val restoreGate = CompletableDeferred<Unit>()
 
     val db: AppDatabase by lazy {
-        Room.databaseBuilder(app, AppDatabase::class.java, "calendar-alarm.db")
+        Room.databaseBuilder(DeviceStorage.databaseContext(app), AppDatabase::class.java, DeviceStorage.DB_NAME)
             .addMigrations(
                 object : androidx.room.migration.Migration(1, 2) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
@@ -73,7 +78,6 @@ class AppContainer(val app: Application) {
 
     val calendarReader: CalendarContractReader by lazy { CalendarContractReader(app) }
 
-    val weather: WeatherApi by lazy { WeatherApi() }
 
     val repository: AlarmRepository by lazy {
         AlarmRepository(
@@ -109,7 +113,7 @@ class AppContainer(val app: Application) {
         )
     }
 
-    /** 復元の印があれば行を捨てて再同期し、[restoreGate] を開ける (#269)。Application.onCreate から1回だけ呼ぶ */
+    /** 復元の印があれば行を捨てて再同期し、[restoreGate] を開ける (#269)。ロック解除の後の起動の処理から1回だけ呼ぶ */
     fun startRestoreReset(): Job = RestoreReset.launchAtStart(appScope, app, db, restoreGate) {
         repository.resync("restored from backup")
     }
@@ -122,9 +126,23 @@ class CalendarAlarmApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container
+        if (DeviceStorage.isUserUnlocked(this)) startUnlockedWork() else awaitUserUnlock()
+    }
+
+    private val unlockedWorkStarted = AtomicBoolean(false)
+
+    /**
+     * DB と設定に触る起動の処理。最初のロック解除の前は何もしない。何度呼んでも 1 回だけ走る。
+     * WHY: 解除の途中にもプロセスは起きる。その時に DB を開くと、移行前の端末では例外で起動ごと落ちる (#266)
+     */
+    internal fun startUnlockedWork() {
+        if (!DeviceStorage.isUserUnlocked(this)) return
+        // WHY: 作るのに失敗した時、印を先に付けていると誰もやり直せず、復元の門が閉じたまま残る
+        val repository = container.repository
+        if (!unlockedWorkStarted.compareAndSet(false, true)) return
         // 予約に効く設定の変更を、アプリが生きている間ずっと再同期へつなぐ (#231)。
         // 画面のスコープで呼ぶと、保存の直後に画面を閉じた時に再同期が消える
-        container.repository.watchScheduleSettings(container.appScope)
+        repository.watchScheduleSettings(container.appScope)
         // バックアップから復元された直後なら、端末と時刻に結びつく行を捨てて再同期する (#269)。
         // 削除が済むまで resync を待たせる門は、リポジトリを作る時に置いてある
         container.startRestoreReset()
@@ -138,9 +156,30 @@ class CalendarAlarmApp : Application() {
         // 確認を待つ鳴動が無ければ何もしない
         container.appScope.launch {
             runCatching {
-                if (!container.settings.flow.first().confirmAfterStop) container.repository.cancelStopConfirms()
+                if (!container.settings.flow.first().confirmAfterStop) repository.cancelStopConfirms()
             }
         }
+        container.settings.watchRingSnapshot(container.appScope)
+        // WHY: DB の版の移行は設定を読むので、ロック中に初めて開くと終わらない。解除の間に済ませる
+        container.appScope.launch(Dispatchers.IO) {
+            runCatching { container.db.openHelper.writableDatabase }
+                .onFailure { CrashReporter.record("CalendarAlarmApp.openDatabase", it) }
+        }
+    }
+
+    private fun awaitUserUnlock() {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                startUnlockedWork()
+                if (unlockedWorkStarted.get()) unregisterReceiver(this)
+            }
+        }
+        ContextCompat.registerReceiver(
+            this, receiver, IntentFilter(Intent.ACTION_USER_UNLOCKED), ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        // WHY: 登録の直前に解除されていたら知らせは届かない
+        startUnlockedWork()
+        if (unlockedWorkStarted.get()) unregisterReceiver(receiver)
     }
 
     private var calendarObserverRegistered = false
@@ -154,7 +193,10 @@ class CalendarAlarmApp : Application() {
      * Application.onCreate ごと落ちる (権限なし初回起動で実害が出た)。
      * そのため権限がある時だけ登録し、オンボーディングや設定アプリで
      * 後から権限が付いたケースは MainActivity.onResume からの呼び出しで拾う。
+     *
+     * WHY: SyncWorker の裏スレッドと画面から同時に呼ばれうる。排他にしないと二重に登録する (#266)
      */
+    @Synchronized
     fun ensureCalendarObserver() {
         if (calendarObserverRegistered) return
         if (ContextCompat.checkSelfPermission(

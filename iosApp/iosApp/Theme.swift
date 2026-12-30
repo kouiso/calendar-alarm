@@ -10,6 +10,9 @@ enum NightTheme {
     static let nightBg = adaptive(dark: 0x0A0C11, light: 0xF4F5F8)
     static let nightSurface = adaptive(dark: 0x12151C, light: 0xFFFFFF)
     static let nightSurfaceHigh = adaptive(dark: 0x161A23, light: 0xFFFFFF)
+    static let raised = adaptive(dark: 0x1A1F2A, light: 0xEDEFF4)
+    /// 板 --gg
+    static let google = adaptive(dark: 0x8AB4F8, light: 0x1A56C4)
     static let onNight = adaptive(dark: 0xECEEF3, light: 0x14171F)
     static let muted = adaptive(dark: 0x9AA3B2, light: 0x5B6372)
     static let divider = adaptive(dark: 0x1F2430, light: 0xE6E8EE)
@@ -27,7 +30,12 @@ enum NightTheme {
     static let statusWarn = adaptive(dark: 0xFF8A80, light: 0xB3261E)
     static let statusWarnBackground = Color(UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor(red: 1, green: 138 / 255, blue: 128 / 255, alpha: 0.10) : UIColor(Color(hex: 0xFDECEA))
+            ? UIColor(red: 1, green: 138 / 255, blue: 128 / 255, alpha: 0.12) : UIColor(Color(hex: 0xFDECEA))
+    })
+    static let statusOkBackground = Color(UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 111 / 255, green: 214 / 255, blue: 166 / 255, alpha: 0.13)
+            : UIColor(red: 24 / 255, green: 115 / 255, blue: 75 / 255, alpha: 0.10)
     })
     /// 時間軸の今の時刻の線
     static let nowLine = adaptive(dark: 0xFF6B6B, light: 0xD32F2F)
@@ -52,6 +60,7 @@ enum NightTheme {
     }
 
     /// 時刻・数字専用書体: Outfit (Thin系幾何学サンセリフ、OFL)。PostScript名で参照。
+    /// WHY: 太さを変えられる1つのファイルを名前で呼ぶと、どの名前でも初めの太さ 100 で描かれる。太さごとに固定したファイルを置く
     static func numFont(_ size: CGFloat, weight: Font.Weight = .light) -> Font {
         let name: String
         switch weight {
@@ -75,8 +84,18 @@ extension View {
 /// Night UI セグメントコントロール (track r16 / item r12 h40)。
 /// iOS標準Picker(segmented)は見た目が違うためスペック通りに自前実装する。
 struct NightSegment: View {
-    let labels: [String]
+    let labels: [Text]
+    /// どれも選ばない時は -1
     @Binding var selected: Int
+
+    init(labels: [Text], selected: Binding<Int>) {
+        self.labels = labels
+        _selected = selected
+    }
+
+    init(labels: [String], selected: Binding<Int>) {
+        self.init(labels: labels.map { Text($0) }, selected: selected)
+    }
 
     var body: some View {
         HStack(spacing: 2) {
@@ -84,7 +103,7 @@ struct NightSegment: View {
                 Button {
                     selected = i
                 } label: {
-                    Text(labels[i])
+                    labels[i]
                         .font(NightTheme.font(14, weight: selected == i ? .semibold : .medium))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -95,8 +114,11 @@ struct NightSegment: View {
                             in: RoundedRectangle(cornerRadius: 12)
                         )
                         .foregroundStyle(selected == i ? NightTheme.onNight : NightTheme.muted)
+                        // NOTE: 見た目は40のまま、押せる所を44にする
+                        .contentShape(Rectangle().inset(by: -2))
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selected == i ? .isSelected : [])
             }
         }
         .padding(2)
@@ -109,18 +131,20 @@ struct NightSegment: View {
 enum AppPalette: String, CaseIterable {
     case indigo, amber, forest, ocean, rose, violet, mono, sky, orange, sakura
 
-    var label: String {
+    var label: String { name() }
+
+    func name(bundle: Bundle = .main) -> String {
         switch self {
-        case .indigo: return "インディゴ"
-        case .amber: return "琥珀"
-        case .forest: return "森"
-        case .ocean: return "海"
-        case .rose: return "薔薇"
-        case .violet: return "紫"
-        case .mono: return "墨"
-        case .sky: return "空"
-        case .orange: return "橙"
-        case .sakura: return "桜"
+        case .indigo: return String(localized: "インディゴ", bundle: bundle)
+        case .amber: return String(localized: "琥珀", bundle: bundle)
+        case .forest: return String(localized: "森", bundle: bundle)
+        case .ocean: return String(localized: "海", bundle: bundle)
+        case .rose: return String(localized: "薔薇", bundle: bundle)
+        case .violet: return String(localized: "紫", bundle: bundle)
+        case .mono: return String(localized: "墨", bundle: bundle)
+        case .sky: return String(localized: "空", bundle: bundle)
+        case .orange: return String(localized: "橙", bundle: bundle)
+        case .sakura: return String(localized: "桜", bundle: bundle)
         }
     }
 

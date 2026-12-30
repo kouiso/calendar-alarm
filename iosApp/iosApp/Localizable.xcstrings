@@ -22,26 +22,6 @@
         }
       }
     },
-    "%@ に鳴る": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rings at %@"
-          }
-        }
-      }
-    },
-    "%@ に鳴る（5分前の通知の場合）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rings at %@ (with a 5-minute notification)"
-          }
-        }
-      }
-    },
     "%@（%@）": {
       "localizations": {
         "en": {
@@ -52,22 +32,12 @@
         }
       }
     },
-    "%lld/%lld(%@) %@ に鳴ります": {
+    "%@ %@ に鳴ります": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rings %3$@ %1$lld/%2$lld at %4$@"
-          }
-        }
-      }
-    },
-    "%lld:00": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld:00"
+            "value": "Rings %1$@ at %2$@"
           }
         }
       }
@@ -248,6 +218,16 @@
         }
       }
     },
+    "3日": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 days"
+          }
+        }
+      }
+    },
     "5分前": {
       "localizations": {
         "en": {
@@ -258,22 +238,22 @@
         }
       }
     },
-    "6:30 に鳴ってスヌーズ": {
+    "iPhone に登録したアカウントのカレンダーを全部読みます。予定の変更は、アプリを開いた時と開いている間に取り込みます。使っていない間は、iPhone が許した時に裏で取り込みます。すぐ反映したい時は「今すぐ取り込み直す」を押してください。iCloud や Microsoft（Outlook・Exchange）のアカウントは、iPhone の「設定」のカレンダーのアカウントから足します。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rings at 6:30, then snoozed"
+            "value": "All calendars of the accounts registered on your iPhone are read. Changes to events are imported when you open the app and while it is open. When you are not using it, they are imported in the background when your iPhone allows it. To apply a change right away, tap “Import again now”. Add iCloud or Microsoft (Outlook / Exchange) accounts from the calendar accounts in the iPhone Settings."
           }
         }
       }
     },
-    "9:00 の予定": {
+    "iPhone のロックを解除してから、アプリを開き直してください。変わらない時は、iPhone を再起動してください。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A 9:00 event"
+            "value": "Unlock your iPhone, then reopen the app. If this does not change, restart your iPhone."
           }
         }
       }
@@ -284,6 +264,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "iPhone default"
+          }
+        }
+      }
+    },
+    "default-title-ALARM": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アラーム"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarm"
+          }
+        }
+      }
+    },
+    "default-title-TIMER": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タイマー"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timer"
+          }
+        }
+      }
+    },
+    "default-title-UNTITLED_EVENT": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(タイトルなし)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(No title)"
           }
         }
       }
@@ -450,6 +478,16 @@
         }
       }
     },
+    "この予定は鳴らさない": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turned off for this event"
+          }
+        }
+      }
+    },
     "この音声は使えませんでした: %@": {
       "localizations": {
         "en": {
@@ -510,6 +548,16 @@
         }
       }
     },
+    "まもなく開始": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting soon"
+          }
+        }
+      }
+    },
     "もう一度設定を開く": {
       "localizations": {
         "en": {
@@ -540,22 +588,32 @@
         }
       }
     },
-    "アカウントを追加": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add an account"
-          }
-        }
-      }
-    },
     "アプリの設定": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "app setting"
+          }
+        }
+      }
+    },
+    "アプリを開いていなくても、予定の変更を定期的に取り込みます。最後に裏で取り込んだのは %@（直近24時間で %lld 回）。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar changes are imported regularly even when the app is closed. Last background import: %@ (%lld in the last 24 hours). While iOS is not running background imports, new events are not added until you open the app."
+          }
+        }
+      }
+    },
+    "アプリを開いていなくても、予定の変更を定期的に取り込みます。裏で取り込んだ記録はまだありません。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar changes are imported regularly even when the app is closed. No background import has been recorded yet. While iOS is not running background imports, new events are not added until you open the app."
           }
         }
       }
@@ -570,12 +628,28 @@
         }
       }
     },
-    "アラームが鳴っている画面に、天気を出します": {
+    "アラーム追加": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shows the weather on the ringing alarm screen"
+            "value": "Add alarm"
+          }
+        }
+      }
+    },
+    "アラーム（鳴らし方）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarm"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アラーム"
           }
         }
       }
@@ -586,6 +660,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No alarms"
+          }
+        }
+      }
+    },
+    "アラームの予約の確認": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarm booking check"
           }
         }
       }
@@ -655,17 +739,17 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Follow calendar notifications"
+            "value": "Calendar times only"
           }
         }
       }
     },
-    "カレンダーの通知の時刻にだけ鳴ります。通知の無い予定は開始時刻に鳴ります。": {
+    "カレンダーの鳴らし方が「鳴らさない」": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rings only at your calendar notification times. Events with no notification ring at the start time."
+            "value": "Calendar is set to \"Don't ring\""
           }
         }
       }
@@ -690,16 +774,6 @@
         }
       }
     },
-    "キャンセル": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cancel"
-          }
-        }
-      }
-    },
     "ストップウォッチ": {
       "localizations": {
         "en": {
@@ -720,42 +794,22 @@
         }
       }
     },
-    "スヌーズの長さ": {
+    "いつものスヌーズ": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Snooze length"
+            "value": "Usual snooze"
           }
         }
       }
     },
-    "スヌーズ時間を選ぶ ▴": {
+    "スライドして停止": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose snooze time ▴"
-          }
-        }
-      }
-    },
-    "スヌーズ時間を選ぶ ▾": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose snooze time ▾"
-          }
-        }
-      }
-    },
-    "スライドして停止 ›": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Slide to stop ›"
+            "value": "Slide to stop"
           }
         }
       }
@@ -770,12 +824,52 @@
         }
       }
     },
-    "タイトルコード": {
+    "「タイトルコード」の設定": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Title codes"
+            "value": "Your title codes"
+          }
+        }
+      }
+    },
+    "鳴らす言葉: %@\nこの言葉で鳴っていた予定は、カレンダーを「鳴らさない」にしていると鳴らなくなり、「通知のみ」にしていると通知だけになります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Words that rang: %@\nEvents with these words won't ring if their calendar is set to \"Don't ring\", and only send a notification if it's set to \"Notify only\"."
+          }
+        }
+      }
+    },
+    "鳴らさない言葉: %@\nこの言葉で止めていた予定は、これから鳴ることがあります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Words that didn't ring: %@\nEvents with these words may now ring."
+          }
+        }
+      }
+    },
+    "アプリを開いて、カレンダーの予定を取り込めているか確かめてください": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the app and check that your calendar events are being imported."
+          }
+        }
+      }
+    },
+    "この言葉での鳴らし分けは無くなりました。これからはカレンダーごとの設定のとおりに鳴ります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These words no longer change how events ring. From now on, events ring as set for each calendar."
           }
         }
       }
@@ -880,6 +974,16 @@
         }
       }
     },
+    "ラップ %lld:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lap %lld:"
+          }
+        }
+      }
+    },
     "ラベル": {
       "localizations": {
         "en": {
@@ -920,12 +1024,12 @@
         }
       }
     },
-    "両方": {
+    "一覧": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Both"
+            "value": "List"
           }
         }
       }
@@ -950,22 +1054,12 @@
         }
       }
     },
-    "予定の何分前に鳴らすか": {
+    "予定の種類で対象外": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "How early to ring before an event"
-          }
-        }
-      }
-    },
-    "予定の画面の上に、今日の天気を出します": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shows today’s weather at the top of the events screen"
+            "value": "Excluded by event type"
           }
         }
       }
@@ -990,6 +1084,16 @@
         }
       }
     },
+    "予定を検索": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search events"
+          }
+        }
+      }
+    },
     "予定を読んで、前もって鳴らす": {
       "localizations": {
         "en": {
@@ -1010,12 +1114,22 @@
         }
       }
     },
-    "今すぐ再同期": {
+    "今すぐ取り込み直す": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sync now"
+            "value": "Import again now"
+          }
+        }
+      }
+    },
+    "今日": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today"
           }
         }
       }
@@ -1050,6 +1164,16 @@
         }
       }
     },
+    "休止日を足す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a skipped date"
+          }
+        }
+      }
+    },
     "何分前に鳴らすか": {
       "localizations": {
         "en": {
@@ -1070,22 +1194,32 @@
         }
       }
     },
-    "例: -w": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "e.g. -w"
-          }
-        }
-      }
-    },
     "保存": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Save"
+          }
+        }
+      }
+    },
+    "保存したアラームと設定は消していません。鳴っているアラームは、iPhone のアラームの表示から止められます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your saved alarms and settings have not been deleted. You can stop a ringing alarm from the iPhone alarm display."
+          }
+        }
+      }
+    },
+    "保存したアラームと設定を読めません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved alarms and settings cannot be read"
           }
         }
       }
@@ -1180,12 +1314,202 @@
         }
       }
     },
-    "取り込みの説明": {
+    "取り込み直しました。アラームを更新しました。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "About calendar import"
+            "value": "Imported again. Alarms were updated."
+          }
+        }
+      }
+    },
+    "取り込み直しました。変更はありません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported again. Nothing changed."
+          }
+        }
+      }
+    },
+    "変更は保存しましたが、アラームに反映できていません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your change was saved, but your alarms are not updated yet."
+          }
+        }
+      }
+    },
+    "予約できなかったアラームがあります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some alarms could not be scheduled."
+          }
+        }
+      }
+    },
+    "予約できなかったアラームがあります。許可を確かめてください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some alarms could not be scheduled. Check the permissions."
+          }
+        }
+      }
+    },
+    "カレンダーが鳴らさない設定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar is set not to ring"
+          }
+        }
+      }
+    },
+    "カレンダーの許可が無いので、予定を取り込めません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar permission is missing, so events cannot be imported."
+          }
+        }
+      }
+    },
+    "取り込みに時間がかかっています。終わったら知らせます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importing is taking a while. You will be told when it finishes."
+          }
+        }
+      }
+    },
+    "予定を取り込めていません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Events aren't being imported"
+          }
+        }
+      }
+    },
+    "予定を取り込み直す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import events again"
+          }
+        }
+      }
+    },
+    "取り込み直しています": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importing"
+          }
+        }
+      }
+    },
+    "10秒後に鳴ります": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings in 10 seconds"
+          }
+        }
+      }
+    },
+    "テストを予約できませんでした。許可を確かめてから、もう一度押してください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not schedule the test. Check the permissions, then tap again."
+          }
+        }
+      }
+    },
+    "テストを予約できませんでした。もう一度押してください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not schedule the test. Tap again."
+          }
+        }
+      }
+    },
+    "地点を保存しました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Location saved"
+          }
+        }
+      }
+    },
+    "原因を見る": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See why"
+          }
+        }
+      }
+    },
+    "取り込みについて": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About importing"
+          }
+        }
+      }
+    },
+    "取り込み直しています…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importing…"
+          }
+        }
+      }
+    },
+    "取り込み直しました（%@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported again (%@)"
+          }
+        }
+      }
+    },
+    "取り込み直せませんでした。もう一度押してください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not import. Tap again."
           }
         }
       }
@@ -1230,46 +1554,6 @@
         }
       }
     },
-    "天気のデータ: Open-Meteo.com": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Weather data by Open-Meteo.com"
-          }
-        }
-      }
-    },
-    "天気の地点": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Weather location"
-          }
-        }
-      }
-    },
-    "天気を出す": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show weather"
-          }
-        }
-      }
-    },
-    "必ず鳴らすコード": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codes that always ring"
-          }
-        }
-      }
-    },
     "戻る": {
       "localizations": {
         "en": {
@@ -1286,6 +1570,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reading failed: %@"
+          }
+        }
+      }
+    },
+    "招待の返事で対象外": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluded by your invite response"
           }
         }
       }
@@ -1330,6 +1624,16 @@
         }
       }
     },
+    "明日": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomorrow"
+          }
+        }
+      }
+    },
     "明日 %@ に鳴ります": {
       "localizations": {
         "en": {
@@ -1350,12 +1654,32 @@
         }
       }
     },
+    "時間軸": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timeline"
+          }
+        }
+      }
+    },
     "曜日": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Weekly"
+          }
+        }
+      }
+    },
+    "月": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Month"
           }
         }
       }
@@ -1400,12 +1724,12 @@
         }
       }
     },
-    "次 %lld/%lld(%@) %@": {
+    "次 %@ %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Next %3$@ %1$lld/%2$lld %4$@"
+            "value": "Next %1$@ %2$@"
           }
         }
       }
@@ -1430,12 +1754,32 @@
         }
       }
     },
+    "次のアラーム %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next alarm %@ %@"
+          }
+        }
+      }
+    },
     "止める": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Stop"
+          }
+        }
+      }
+    },
+    "毎週 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weekly %@"
           }
         }
       }
@@ -1466,6 +1810,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Day of month"
+          }
+        }
+      }
+    },
+    "直す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix"
           }
         }
       }
@@ -1522,12 +1876,12 @@
         }
       }
     },
-    "編集": {
+    "終日の予定は鳴らさない設定": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Edit"
+            "value": "All-day events are set not to ring"
           }
         }
       }
@@ -1568,6 +1922,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose a background image"
+          }
+        }
+      }
+    },
+    "見本の予定を入れる（開発用）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert sample events (debug)"
+          }
+        }
+      }
+    },
+    "権限": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permissions"
+          }
+        }
+      }
+    },
+    "全部許可する": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow all"
+          }
+        }
+      }
+    },
+    "すべて許可済み": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All allowed"
+          }
+        }
+      }
+    },
+    "オフにする時は iPhone の設定が開きます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning one off opens iPhone Settings."
           }
         }
       }
@@ -1617,6 +2021,28 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld permissions are missing. Alarms may not ring"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "許可が%lldつ足りません。鳴らない・止められないことがあります": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld permission is missing. Alarms may not ring or may not stop"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld permissions are missing. Alarms may not ring or may not stop"
                 }
               }
             }
@@ -1756,16 +2182,6 @@
         }
       }
     },
-    "通知分のみ": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reminders only"
-          }
-        }
-      }
-    },
     "週ごと": {
       "localizations": {
         "en": {
@@ -1782,16 +2198,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "First day of week"
-          }
-        }
-      }
-    },
-    "適用範囲": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Applies to"
           }
         }
       }
@@ -1822,16 +2228,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Start (YYYY-MM-DDTHH:mm)"
-          }
-        }
-      }
-    },
-    "開始のみ": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start only"
           }
         }
       }
@@ -1886,12 +2282,12 @@
         }
       }
     },
-    "鳴らさないコード": {
+    "鳴らせなかったアラームを見る": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codes that never ring"
+            "value": "See missed alarms"
           }
         }
       }
@@ -1966,12 +2362,2256 @@
         }
       }
     },
-    "＋ カレンダーの通知（重なれば1回）": {
+    "鳴った時に、あと何分後にもう一度鳴らすかを選べます（%lldつまで）。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "+ calendar notifications (once if they overlap)"
+            "value": "When an alarm rings, you can choose how many minutes until it rings again (up to %lld)."
+          }
+        }
+      }
+    },
+    "鳴動画面に出るのは、小さい方から%lldつです。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ringing screen shows the %lld shortest."
+          }
+        }
+      }
+    },
+    "1つも選んでいない時は、鳴動画面に「スヌーズ時間を選ぶ」を出しません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With none selected, the ringing screen does not show \"Choose snooze time\"."
+          }
+        }
+      }
+    },
+    "%@ の予定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event at %@"
+          }
+        }
+      }
+    },
+    "%@ に鳴ってスヌーズ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings at %@, then snooze"
+          }
+        }
+      }
+    },
+    "%@ に鳴る予定でした": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was due to ring at %@"
+          }
+        }
+      }
+    },
+    "止めた後に予定を確認する": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm the event after stopping"
+          }
+        }
+      }
+    },
+    "予定のアラームを止めると予定名と開始までの残りを出し、「確認した」を押すまで2分おきに最大3回鳴り直します。目覚ましのアラームは変わりません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you stop an event alarm, it shows the event and the time left, and rings again every 2 minutes, up to 3 times, until you tap “Got it”. Wake-up alarms don’t change"
+          }
+        }
+      }
+    },
+    "予定一覧に週番号を出す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show week numbers in the agenda"
+          }
+        }
+      }
+    },
+    "メイン画面に次のアラームを出す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the next alarm on the main screen"
+          }
+        }
+      }
+    },
+    "例: 東京": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. Tokyo"
+          }
+        }
+      }
+    },
+    "鳴らす予定の種類": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event types that ring"
+          }
+        }
+      }
+    },
+    "種類は予定のタイトルから推定します（誕生日カレンダーの予定は誕生日として扱います）。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The type is guessed from the event title (events in a birthday calendar count as birthdays)."
+          }
+        }
+      }
+    },
+    "「予定なし」にした予定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Events marked “Free”"
+          }
+        }
+      }
+    },
+    "カレンダー権限が必要": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar access needed"
+          }
+        }
+      }
+    },
+    "鳴動の状態": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ringing status"
+          }
+        }
+      }
+    },
+    "鳴動の状態: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ringing status: %@"
+          }
+        }
+      }
+    },
+    "足りない": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing"
+          }
+        }
+      }
+    },
+    "未許可": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not allowed"
+          }
+        }
+      }
+    },
+    "権限画面を開く": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open permissions"
+          }
+        }
+      }
+    },
+    "鳴らない時の診断": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarm diagnosis"
+          }
+        }
+      }
+    },
+    "テスト鳴動": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test alarm"
+          }
+        }
+      }
+    },
+    "最近の鳴動": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent alarms"
+          }
+        }
+      }
+    },
+    "すべて見る": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See all"
+          }
+        }
+      }
+    },
+    "まだ記録がありません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No records yet"
+          }
+        }
+      }
+    },
+    "鳴動の記録": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ring history"
+          }
+        }
+      }
+    },
+    "端末のカレンダー": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device calendar"
+          }
+        }
+      }
+    },
+    "このアプリでは使っていません（iPhone からは消していません）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not used in this app (still on the iPhone)"
+          }
+        }
+      }
+    },
+    "%lldつのうち%lldつで鳴らす": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings for %2$lld of %1$lld calendars"
+          }
+        }
+      }
+    },
+    "このアカウントは止めています": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account is paused"
+          }
+        }
+      }
+    },
+    "戻すと、カレンダーごとの設定は前のまま戻ります。iCloud や Google 側の通知やメールは変えません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning it back on restores each calendar's settings. iCloud's and Google's own notifications and emails are not changed."
+          }
+        }
+      }
+    },
+    "%@ の予定で鳴らす": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ring for events in %@"
+          }
+        }
+      }
+    },
+    "%@ で鳴らす（アカウントを止めている）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ring for %@ (account is paused)"
+          }
+        }
+      }
+    },
+    "このアカウントを使う": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use this account"
+          }
+        }
+      }
+    },
+    "オフにすると、このアカウントの予定を予定画面にも出しません。iPhone からは消しません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When off, this account's events are also hidden from the agenda. Nothing is removed from your iPhone."
+          }
+        }
+      }
+    },
+    "開いています": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expanded"
+          }
+        }
+      }
+    },
+    "畳んでいます": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapsed"
+          }
+        }
+      }
+    },
+    "カレンダーの一覧を開閉する": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show or hide calendars"
+          }
+        }
+      }
+    },
+    "画像を読み込めませんでした": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not load the image"
+          }
+        }
+      }
+    },
+    "鳴らず": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missed"
+          }
+        }
+      }
+    },
+    "アカウントが鳴らさない設定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account is set not to ring"
+          }
+        }
+      }
+    },
+    "アプリ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App"
+          }
+        }
+      }
+    },
+    "鳴る時刻": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When it rings"
+          }
+        }
+      }
+    },
+    "%lld分後に開始": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Starts in %lld minute"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Starts in %lld minutes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld日": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld d"
+          }
+        }
+      }
+    },
+    "%lld時間": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld h"
+          }
+        }
+      }
+    },
+    "%@前": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ before"
+          }
+        }
+      }
+    },
+    "%@%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@"
+          }
+        }
+      }
+    },
+    "日": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Days"
+          }
+        }
+      }
+    },
+    "時間": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hours"
+          }
+        }
+      }
+    },
+    "同じ時刻はすでに登録済みです": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That time is already added"
+          }
+        }
+      }
+    },
+    "追加リマインダー": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra reminder"
+          }
+        }
+      }
+    },
+    "停止（記録）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止"
+          }
+        }
+      }
+    },
+    "スヌーズ時間を選ぶ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose snooze time"
+          }
+        }
+      }
+    },
+    "スヌーズ（記録）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snoozed"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スヌーズ"
+          }
+        }
+      }
+    },
+    "・（時刻の区切り）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " · "
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "・"
+          }
+        }
+      }
+    },
+    "・（出どころの区切り）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", "
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "・"
+          }
+        }
+      }
+    },
+    "インディゴ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indigo"
+          }
+        }
+      }
+    },
+    "琥珀": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amber"
+          }
+        }
+      }
+    },
+    "森": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forest"
+          }
+        }
+      }
+    },
+    "海": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocean"
+          }
+        }
+      }
+    },
+    "薔薇": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rose"
+          }
+        }
+      }
+    },
+    "紫": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Violet"
+          }
+        }
+      }
+    },
+    "墨": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ink"
+          }
+        }
+      }
+    },
+    "空": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sky"
+          }
+        }
+      }
+    },
+    "橙": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orange"
+          }
+        }
+      }
+    },
+    "桜": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sakura"
+          }
+        }
+      }
+    },
+    "テストで鳴らす（10秒後）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test ring (in 10 seconds)"
+          }
+        }
+      }
+    },
+    "確認した": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Got it"
+          }
+        }
+      }
+    },
+    "もう始まっています。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already started."
+          }
+        }
+      }
+    },
+    "開始まであと%lld分。": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Starts in %lld minute."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Starts in %lld minutes."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "「予定なし」の予定は対象外": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluded because it's marked free"
+          }
+        }
+      }
+    },
+    "「確認した」を押すまで、%lld分後にもう一度鳴ります": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "If you don’t tap “Got it”, it rings again in %lld minute"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "If you don’t tap “Got it”, it rings again in %lld minutes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "予定（種類）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予定"
+          }
+        }
+      }
+    },
+    "タスク": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task"
+          }
+        }
+      }
+    },
+    "不在": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Out of office"
+          }
+        }
+      }
+    },
+    "サイレントモード": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focus time"
+          }
+        }
+      }
+    },
+    "勤務場所": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working location"
+          }
+        }
+      }
+    },
+    "誕生日": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Birthday"
+          }
+        }
+      }
+    },
+    "予定を読んで、前もって鳴らす（許可の行）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reads your events to ring ahead of time"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予定を読んで、前もって鳴らす"
+          }
+        }
+      }
+    },
+    "マナー中でも時刻ちょうどに鳴らす（許可の行）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings right on time, even in silent mode"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マナー中でも時刻ちょうどに鳴らす"
+          }
+        }
+      }
+    },
+    "鳴らせなかった時に知らせる（許可の行）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tells you when an alarm could not ring"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鳴らせなかった時に知らせる"
+          }
+        }
+      }
+    },
+    "鳴らせなかったアラーム": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missed alarm"
+          }
+        }
+      }
+    },
+    "開始時刻です": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting now"
+          }
+        }
+      }
+    },
+    "%lld分前です": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %lld min"
+          }
+        }
+      }
+    },
+    "10月28日 (水) 終日「出張」なら": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For an all-day “Business trip” on Wed, Oct 28"
+          }
+        }
+      }
+    },
+    "10月28日 %@ に鳴る": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings at %@ on Oct 28"
+          }
+        }
+      }
+    },
+    "最終取り込み %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last import %@"
+          }
+        }
+      }
+    },
+    "まだ予定を取り込んでいません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No events imported yet"
+          }
+        }
+      }
+    },
+    "記録を共有": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share the log"
+          }
+        }
+      }
+    },
+    "鳴動の記録と端末の状態を文字にまとめて送れます。予定の題は伏せます。サーバーには送りません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sends the ring log and device status as text. Event titles are hidden. Nothing goes to a server"
+          }
+        }
+      }
+    },
+    "共有する": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share"
+          }
+        }
+      }
+    },
+    "記録をまとめられませんでした": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not prepare the log"
+          }
+        }
+      }
+    },
+    "タイトルで絞り込み": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter by title"
+          }
+        }
+      }
+    },
+    "この先2週間の予定はありません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No events in the next 2 weeks"
+          }
+        }
+      }
+    },
+    "カレンダーに予定を入れると、ここに並んで前もって鳴ります": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add events to your calendar and they appear here and ring ahead of time"
+          }
+        }
+      }
+    },
+    "次のアラーム": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next alarm"
+          }
+        }
+      }
+    },
+    "なし": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        }
+      }
+    },
+    "直近24時間に鳴らせなかったアラームはありません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No missed alarms in the last 24 hours"
+          }
+        }
+      }
+    },
+    "端末の電源が切れていた、通知の許可が外れていた、などで鳴らせなかった分です": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These could not ring, for example because the device was off or notifications were not allowed"
+          }
+        }
+      }
+    },
+    "第%lld週": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Week %lld"
+          }
+        }
+      }
+    },
+    "カレンダーが鳴らさない設定です。設定のカレンダー欄で変えられます": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This calendar is set not to ring. Change it under Calendars in Settings"
+          }
+        }
+      }
+    },
+    "このアカウントは鳴らさない設定です。設定のカレンダー欄のアカウントで変えられます": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account is set not to ring. Change it under its account in Settings > Calendars"
+          }
+        }
+      }
+    },
+    "このカレンダーは終日の予定を鳴らさない設定です。設定のカレンダー欄で変えられます": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This calendar doesn't ring for all-day events. Change it under Calendars in Settings"
+          }
+        }
+      }
+    },
+    "アラームをすべてミュート中です。設定で解除できます": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All alarms are muted. You can turn this off in Settings"
+          }
+        }
+      }
+    },
+    "%@で鳴らす": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ring for %@"
+          }
+        }
+      }
+    },
+    "今 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now %@"
+          }
+        }
+      }
+    },
+    "アラーム権限がありません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarms are not allowed"
+          }
+        }
+      }
+    },
+    "スヌーズ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snooze"
+          }
+        }
+      }
+    },
+    "アラームを止める": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop alarm"
+          }
+        }
+      }
+    },
+    "鳴っているアラームを止めて、止めたことを記録します": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stops the ringing alarm and records that it was stopped"
+          }
+        }
+      }
+    },
+    "予定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenda"
+          }
+        }
+      }
+    },
+    "設定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        }
+      }
+    },
+    "既定に戻す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset to default"
+          }
+        }
+      }
+    },
+    "%lld秒": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld s"
+          }
+        }
+      }
+    },
+    "ゆで卵": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boiled egg"
+          }
+        }
+      }
+    },
+    "パスタ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasta"
+          }
+        }
+      }
+    },
+    "紅茶": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tea"
+          }
+        }
+      }
+    },
+    "ピザ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pizza"
+          }
+        }
+      }
+    },
+    "仮眠": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nap"
+          }
+        }
+      }
+    },
+    "集中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focus"
+          }
+        }
+      }
+    },
+    "筋トレ休憩": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workout break"
+          }
+        }
+      }
+    },
+    "（スヌーズ中）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (snoozed)"
+          }
+        }
+      }
+    },
+    "予定を変えた後は、一度アプリを開くとアラームが入り直します。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After changing an event, open the app once to update its alarms."
+          }
+        }
+      }
+    },
+    "カレンダーを読めます": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendars can be read"
+          }
+        }
+      }
+    },
+    "カレンダーを読めません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendars can't be read"
+          }
+        }
+      }
+    },
+    "予定を読めないと、予定の前のアラームが入りません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without your events, alarms before them can't be set."
+          }
+        }
+      }
+    },
+    "アラームを鳴らせます": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarms can ring"
+          }
+        }
+      }
+    },
+    "アラームが許可されていません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarms are not allowed"
+          }
+        }
+      }
+    },
+    "iPhone のアラーム機能 (AlarmKit) で鳴らします。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings with iPhone's alarm feature (AlarmKit)."
+          }
+        }
+      }
+    },
+    "この iOS では通知で鳴らします。通知の許可がアラームの許可になります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This iOS version rings with notifications. Allowing notifications also allows alarms."
+          }
+        }
+      }
+    },
+    "通知のサウンドがオフです": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notification sounds are off"
+          }
+        }
+      }
+    },
+    "この iOS では通知の音で鳴らします。設定でこのアプリのサウンドをオンにしてください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This iOS version rings with the notification sound. Turn on Sounds for this app in Settings."
+          }
+        }
+      }
+    },
+    "見逃しを知らせられます": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missed alarms can be reported"
+          }
+        }
+      }
+    },
+    "通知が許可されていません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications are not allowed"
+          }
+        }
+      }
+    },
+    "鳴らせなかったアラームを後から知らせるのに使います。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used to tell you later about alarms that could not ring."
+          }
+        }
+      }
+    },
+    "サイレントスイッチがオンだと音が出ません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sound while silent mode is on"
+          }
+        }
+      }
+    },
+    "この iOS では通知で鳴らすためです。iOS 26 以降はアラーム機能で鳴り、スイッチに関係なく鳴ります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This iOS version rings with notifications. On iOS 26 and later, alarms ring even in silent mode."
+          }
+        }
+      }
+    },
+    "裏で予定の変更を取り込めます": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event changes can be imported in the background"
+          }
+        }
+      }
+    },
+    "Appのバックグラウンド更新がオフです": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background App Refresh is off"
+          }
+        }
+      }
+    },
+    "低電力モードがオンです": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low Power Mode is on"
+          }
+        }
+      }
+    },
+    "裏での予定の取り込みが止まります。入っているアラームはそのまま鳴ります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background imports are paused. Alarms already set still ring."
+          }
+        }
+      }
+    },
+    "このままでは鳴りません。上の許可を直してアプリを開き直すと、入れ直します。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They won't ring as is. Fix the permissions above and reopen the app to schedule them again."
+          }
+        }
+      }
+    },
+    "次のアラーム %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next alarm %@"
+          }
+        }
+      }
+    },
+    "カレンダーの「鳴らす」設定と、予定の種類の設定を確かめてください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check which calendars and event types are set to ring."
+          }
+        }
+      }
+    },
+    "最後に鳴ったのは %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last rang %@"
+          }
+        }
+      }
+    },
+    "最後にアラームの通知が届いたのは %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last alarm notification arrived %@"
+          }
+        }
+      }
+    },
+    "まだ鳴った記録がありません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No alarm has rung yet"
+          }
+        }
+      }
+    },
+    "まだアラームの通知が届いた記録がありません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No alarm notification has arrived yet"
+          }
+        }
+      }
+    },
+    "下の「10秒後に鳴動テスト」で、鳴るか確かめられます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use \"Test ring in 10 seconds\" below to check that it rings."
+          }
+        }
+      }
+    },
+    "通知センターから消された時や、その時刻に通知がオフだった時はこうなります。鳴らなかった覚えがあれば、通知の設定を確かめてください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This happens when a notification was cleared from Notification Center or notifications were off at that time. If you remember an alarm that didn't ring, check the notification settings."
+          }
+        }
+      }
+    },
+    "直近の記録に予約の失敗・見逃しはありません": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recent scheduling failures or missed alarms"
+          }
+        }
+      }
+    },
+    "記録は設定の一番下（直近 %lld 件）で見られます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See the log (latest %lld) at the bottom of Settings."
+          }
+        }
+      }
+    },
+    "上の許可を直してから、設定の一番下の記録で内容を確かめてください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix the permissions above, then check the log at the bottom of Settings."
+          }
+        }
+      }
+    },
+    "アプリの外で止めた扱いにした回数: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Counted as stopped outside the app: %lld"
+          }
+        }
+      }
+    },
+    "OS の予約だけが消えていた行を「止めた」と数えた累計です。鳴らなかった覚えがあるのにここが増えていたら、記録の「DISMISS_OFFAPP」を確かめてください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total alarms counted as stopped because only their iOS schedule had disappeared. If this grows although alarms did not ring, check DISMISS_OFFAPP in the log."
+          }
+        }
+      }
+    },
+    "集中モード中も鳴ります": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings even during Focus"
+          }
+        }
+      }
+    },
+    "アラーム機能 (AlarmKit) は集中モードとサイレントスイッチを越えて鳴ります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The alarm feature (AlarmKit) rings through Focus and silent mode."
+          }
+        }
+      }
+    },
+    "集中モード中は鳴らないことがあります": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "May not ring during Focus"
+          }
+        }
+      }
+    },
+    "通知の「即時通知」がオフです。設定でオンにすると集中モードでも届きます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time Sensitive Notifications are off. Turn them on in Settings to get alarms during Focus."
+          }
+        }
+      }
+    },
+    "集中モードの設定を確かめてください": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check your Focus settings"
+          }
+        }
+      }
+    },
+    "通知で鳴らしているため、集中モード中は届かないことがあります。「設定 > 集中モード」でこのアプリを許可してください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarms ring with notifications, so they may not arrive during Focus. Allow this app in Settings > Focus."
+          }
+        }
+      }
+    },
+    "10秒後に鳴動テスト": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test ring in 10 seconds"
+          }
+        }
+      }
+    },
+    "10秒後に鳴ります。鳴らなければ上の項目を直してください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings in 10 seconds. If it doesn't, fix the items above."
+          }
+        }
+      }
+    },
+    "テストを予約できませんでした。上の要対応の項目を直してから、もう一度押してください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not schedule the test. Fix the items marked above, then try again."
+          }
+        }
+      }
+    },
+    "実際に鳴らして、予約から鳴動までを確かめます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings for real to check everything from scheduling to ringing."
+          }
+        }
+      }
+    },
+    "設定を開く": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings"
+          }
+        }
+      }
+    },
+    "予約できていないアラームが%lld件あります": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld alarm is not scheduled"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld alarms are not scheduled"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "届いたか分からない通知が%lld件あります": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld notification may not have arrived"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld notifications may not have arrived"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "直近の記録に予約の失敗・見逃しが%lld件": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld recent scheduling failure or missed alarm"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld recent scheduling failures or missed alarms"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "鳴らす時刻": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ring times"
+          }
+        }
+      }
+    },
+    "カレンダーの通知に従う": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow calendar notifications"
+          }
+        }
+      }
+    },
+    "予定に付いている「○分前」の通知の時刻で鳴ります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings at the times of the notifications set on each event."
+          }
+        }
+      }
+    },
+    "このアプリで足す時刻": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Times added by this app"
+          }
+        }
+      }
+    },
+    "カレンダーの通知とは別に、この時刻でも鳴ります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also rings at these times, separately from calendar notifications."
+          }
+        }
+      }
+    },
+    "予定ごとに1つ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One per event"
+          }
+        }
+      }
+    },
+    "全部の予定に足す（いくつでも）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to every event (any number)"
+          }
+        }
+      }
+    },
+    "%@ の予定なら": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For an event at %@"
+          }
+        }
+      }
+    },
+    "（%@ にも鳴る）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (also rings at %@)"
+          }
+        }
+      }
+    },
+    "「鳴らさない」の設定やミュートで鳴らない時刻は、ここに出しません。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Times that are set not to ring or are muted are not shown here."
+          }
+        }
+      }
+    },
+    "同じ時刻なら1回だけ鳴ります。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings once when two times are the same."
+          }
+        }
+      }
+    },
+    "Google": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google"
+          }
+        }
+      }
+    },
+    "前日 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ the day before"
+          }
+        }
+      }
+    },
+    "%lld日前 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@, %1$lld days before"
+          }
+        }
+      }
+    },
+    "%@ に鳴る（%@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings at %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "%@ を消す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@"
+          }
+        }
+      }
+    },
+    "予定（出どころ）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予定"
+          }
+        }
+      }
+    },
+    "鳴らし方": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How it rings"
+          }
+        }
+      }
+    },
+    "鳴らす予定": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which events ring"
+          }
+        }
+      }
+    },
+    "音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sound"
+          }
+        }
+      }
+    },
+    "見た目": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance"
+          }
+        }
+      }
+    },
+    "招待は出席だけ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accepted invitations only"
+          }
+        }
+      }
+    },
+    "招待は全部": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All invitations"
+          }
+        }
+      }
+    },
+    "招待は鳴らさない": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No invitations"
+          }
+        }
+      }
+    },
+    "招待は一部": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some invitations"
+          }
+        }
+      }
+    },
+    "標準の音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default sound"
+          }
+        }
+      }
+    },
+    "選んだ音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom sound"
+          }
+        }
+      }
+    },
+    "カレンダー（設定の入口）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendars"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カレンダー"
+          }
+        }
+      }
+    },
+    "%lldアカウント": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld account"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld accounts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "全画面で鳴らす": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rings full screen"
+          }
+        }
+      }
+    },
+    "通知だけ出す（全画面にはしない）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows a notification only, not full screen"
+          }
+        }
+      }
+    },
+    "何もしない": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Does nothing"
+          }
+        }
+      }
+    },
+    "カレンダーごとに変える": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change per calendar"
+          }
+        }
+      }
+    },
+    "設定の「カレンダー」で、行を開く": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a row in Settings > Calendars"
+          }
+        }
+      }
+    },
+    "予定ごとに変える": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change per event"
+          }
+        }
+      }
+    },
+    "予定画面で、予定を押す": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap an event on the agenda"
+          }
+        }
+      }
+    },
+    "いくつでも選べます": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose any number"
+          }
+        }
+      }
+    },
+    "終日の予定を鳴らす時刻": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When all-day events ring"
+          }
+        }
+      }
+    },
+    "選ぶ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose"
+          }
+        }
+      }
+    },
+    "背景: 設定済み": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background: set"
+          }
+        }
+      }
+    },
+    "すべてのアラームをミュート": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mute all alarms"
           }
         }
       }

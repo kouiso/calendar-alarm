@@ -2,8 +2,10 @@ package com.calendaralarm
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.os.UserManager
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.calendaralarm.data.DeviceStorage
 import com.calendaralarm.data.db.AppDatabase
 import com.calendaralarm.data.db.CalendarPrefEntity
 import com.calendaralarm.data.db.EventOverrideEntity
@@ -23,7 +25,9 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.File
 
 /**
  * バックアップから復元された端末では、予約の行と予定ごとの指定を捨てて再同期する (#269)。
@@ -34,6 +38,7 @@ import org.robolectric.annotation.Config
 class RestoreResetTest {
 
     private lateinit var context: Context
+    private lateinit var app: CalendarAlarmApp
     private lateinit var db: AppDatabase
 
     @Before
@@ -41,7 +46,7 @@ class RestoreResetTest {
         context = ApplicationProvider.getApplicationContext()
         // アプリ本体の起動 (onCreate) が走らせる後始末が印を見終わるまで待つ。
         // 待たないと、この試験が置いた印をアプリ本体の後始末が先に消費しうる
-        val app = ApplicationProvider.getApplicationContext<CalendarAlarmApp>()
+        app = ApplicationProvider.getApplicationContext()
         runBlocking { withTimeout(10_000) { app.container.restoreGate.await() } }
         RestoreMarker.consume(context)
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
@@ -141,7 +146,43 @@ class RestoreResetTest {
     @Test
     fun markerLivesInNoBackupDir() {
         RestoreMarker.mark(context)
-        assertTrue(java.io.File(context.noBackupFilesDir, "restored-from-backup").exists())
+        val device = DeviceStorage.deviceContext(context)
+        assertTrue(File(device.noBackupFilesDir, "restored-from-backup").exists())
+        assertFalse(File(context.noBackupFilesDir, "restored-from-backup").exists())
+    }
+
+    @Test
+    fun legacyMarkerIsReadWhenUnlocked() {
+        val legacy = File(context.noBackupFilesDir, "restored-from-backup").apply { writeText("1") }
+        val userManager = shadowOf(context.getSystemService(UserManager::class.java))
+        try {
+            userManager.setUserUnlocked(false)
+            assertFalse("ロック中は通常の領域を見ない", RestoreMarker.isPending(context))
+        } finally {
+            userManager.setUserUnlocked(true)
+        }
+        assertTrue(RestoreMarker.isPending(context))
+
+        RestoreMarker.mark(context)
+        RestoreMarker.consume(context)
+        assertFalse(legacy.exists())
+        assertFalse(File(DeviceStorage.deviceContext(context).noBackupFilesDir, "restored-from-backup").exists())
+        assertFalse(RestoreMarker.isPending(context))
+    }
+
+    @Test
+    fun restoreFinished_withOldLayoutDatabase_reopensMigration() {
+        // アプリの起動で移行済みの印が付いている
+        app.container.db
+        assertTrue(DeviceStorage.isReady(context))
+        val restored = context.getDatabasePath(DeviceStorage.DB_NAME).apply { parentFile!!.mkdirs() }
+        restored.writeText("restored by an old version backup")
+
+        TestAgent().also { it.attach(context) }.onRestoreFinished()
+
+        assertFalse("次の起動で写し直す", DeviceStorage.isReady(context))
+        assertTrue(restored.exists())
+        assertTrue(RestoreMarker.isPending(context))
     }
 
     @Test

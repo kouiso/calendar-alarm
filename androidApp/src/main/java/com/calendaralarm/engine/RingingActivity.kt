@@ -29,20 +29,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,12 +68,20 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,16 +90,14 @@ import androidx.compose.ui.unit.sp
 import com.calendaralarm.CalendarAlarmApp
 import com.calendaralarm.R
 import com.calendaralarm.shared.logic.SlideToStopRule
-import com.calendaralarm.shared.model.CurrentWeather
-import com.calendaralarm.ui.WeatherBackdrop
+import com.calendaralarm.shared.logic.SnoozePresetChoices
 import com.calendaralarm.ui.theme.OutfitFontFamily
 import com.calendaralarm.ui.theme.CalendarAlarmTheme
 import com.calendaralarm.shared.logic.RingRecord
+import com.calendaralarm.ui.DatePattern
+import com.calendaralarm.ui.DateTimeText
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * 鳴動画面。ロック・消灯の上に全面表示し、停止かスヌーズのどちらかを取るまで残る。
@@ -110,7 +121,7 @@ class RingingActivity : ComponentActivity() {
         RingingOverlay.hide(this)
 
         setContent {
-            val settings by app.container.settings.flow.collectAsState(initial = null)
+            val settings by app.container.settings.ringFlow.collectAsState(initial = null)
             // 鳴動画面は端末設定に依らず常時ダーク固定 (半睡状態で眩しくしないため)
             CalendarAlarmTheme(themeId = settings?.themeId ?: "default", darkTheme = true) {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -142,24 +153,13 @@ class RingingActivity : ComponentActivity() {
                             finish()
                         }
                     }
-                    val presets by app.container.settings.flow
-                        .map { it.snoozePresets }
-                        .collectAsState(initial = listOf(instance?.snoozeMinutes ?: 10))
-                    val largeButtons by app.container.settings.flow
-                        .map { it.largeButtons }
-                        .collectAsState(initial = false)
-                    // 鳴動画面の天気演出: 地点設定がある時だけ引く。
-                    // 鳴動画面でネットが遅くても鳴動自体を待たせないよう非同期読み。
-                    var weather by androidx.compose.runtime.remember {
-                        androidx.compose.runtime.mutableStateOf<CurrentWeather?>(null)
-                    }
-                    androidx.compose.runtime.LaunchedEffect(settings?.weatherLocation) {
-                        val loc = settings?.weatherLocation.orEmpty()
-                        if (settings?.weatherOnAlarmScreen == true && loc.isNotBlank()) {
-                            // WHY: 圏外だと通信の例外が飛ぶ。受け止めないと、鳴っている最中に画面ごと落ちる
-                            weather = runCatching { app.container.weather.nowForLocation(loc)?.current }.getOrNull()
-                        }
-                    }
+                    val presets by androidx.compose.runtime.remember {
+                        app.container.settings.ringFlow.map { it.snoozePresets }
+                    // WHY: 読み終わるまでの間に「スヌーズ時間を選ぶ」を出すと、全部外した人の画面にも一瞬出て押せてしまう
+                    }.collectAsState(initial = emptyList())
+                    val largeButtons by androidx.compose.runtime.remember {
+                        app.container.settings.ringFlow.map { it.largeButtons }
+                    }.collectAsState(initial = false)
                     // 通知アラーム由来なら「元の通知を開く」を出す
                     val instKind = instance?.kind
                     val canOpenSource = instKind ==
@@ -180,8 +180,7 @@ class RingingActivity : ComponentActivity() {
                             )
                         }
                         RingingScreen(
-                            weather = weather,
-                            title = instance?.title ?: "アラーム",
+                            title = instance?.let { alarmTitle(resources, it) } ?: getString(R.string.alarm_title_default),
                             triggerAtMillis = instance?.triggerAtMillis ?: System.currentTimeMillis(),
                             eventStartMillis = instance?.eventStartMillis,
                             snoozeMinutes = instance?.snoozeMinutes ?: 10,
@@ -339,14 +338,14 @@ class RingingActivity : ComponentActivity() {
     }
 }
 
+@androidx.annotation.VisibleForTesting
 @Composable
-private fun RingingScreen(
+internal fun RingingScreen(
     title: String,
     triggerAtMillis: Long,
     eventStartMillis: Long?,
     snoozeMinutes: Int,
     snoozePresets: List<Int>,
-    weather: CurrentWeather?,
     largeButtons: Boolean = false,
     canOpenSource: Boolean = false,
     onOpenSource: () -> Unit = {},
@@ -354,19 +353,16 @@ private fun RingingScreen(
     onSnooze: () -> Unit,
     onSnoozeAt: (Int) -> Unit,
 ) {
-    val time = SimpleDateFormat(RingingSlideSpec.TIME_PATTERN, Locale.getDefault()).format(Date(triggerAtMillis))
-    // 日付の書式は Locale.JAPAN のまま (端末の地域に従わせるのは別の仕事)。書式の文字だけ資源から引く
-    val date = SimpleDateFormat(stringResource(R.string.date_pattern_month_day_weekday), Locale.JAPAN)
-        .format(Date(triggerAtMillis))
+    val context = LocalContext.current
+    val time = DateTimeText.format(context, DatePattern.TIME, triggerAtMillis)
+    val timeFit = remember(time) { ringTimeFit(context, time) }
+    val date = DateTimeText.format(context, DatePattern.MONTH_DAY_WEEKDAY, triggerAtMillis)
     val accent = MaterialTheme.colorScheme.primary
     val onAccent = MaterialTheme.colorScheme.onPrimary
+    val pillColor = Color(RingingSlideSpec.SUB_TEXT_ARGB)
     // 鳴動画面はテーマに依らず常時ダーク (Night UI spec: bg #0A0C11 フラット)
     Box(Modifier.fillMaxSize()) {
-        if (weather != null) {
-            WeatherBackdrop(weatherCode = weather.weatherCode, isDay = weather.isDay)
-        } else {
-            Box(Modifier.fillMaxSize().background(Color(RingingSlideSpec.BACKGROUND_ARGB)))
-        }
+        Box(Modifier.fillMaxSize().background(Color(RingingSlideSpec.BACKGROUND_ARGB)))
         // AlarmKit 同様、小画面でも停止操作が隠れないよう上部 (日付/時刻/件名) は
         // スクロール領域、下部の操作群 (スヌーズ/スライド停止) はピン留めする構造。
         Column(
@@ -375,8 +371,10 @@ private fun RingingScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(
-                    horizontal = RingingSlideSpec.SCREEN_PAD_H_DP.dp,
-                    vertical = RingingSlideSpec.SCREEN_PAD_V_DP.dp,
+                    start = RingingSlideSpec.SCREEN_PAD_H_DP.dp,
+                    end = RingingSlideSpec.SCREEN_PAD_H_DP.dp,
+                    top = RingingSlideSpec.SCREEN_PAD_TOP_DP.dp,
+                    bottom = RingingSlideSpec.SCREEN_PAD_BOTTOM_DP.dp,
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -393,29 +391,14 @@ private fun RingingScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
             // 日付チップ
-            // 高さは固定: 重ねて出す停止画面 (View) と位置を合わせるため、文字の行の高さに任せない
-            Surface(
-                modifier = Modifier.height(RingingSlideSpec.DATE_HEIGHT_DP.dp).testTag(RING_DATE_TAG),
-                color = Color(RingingSlideSpec.DATE_FILL_ARGB),
-                shape = RoundedCornerShape(RingingSlideSpec.DATE_CORNER_DP.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(RingingSlideSpec.DATE_STROKE_ARGB)),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        date,
-                        fontSize = RingingSlideSpec.DATE_TEXT_SP.sp,
-                        color = Color(RingingSlideSpec.SUB_TEXT_ARGB),
-                        modifier = Modifier.padding(horizontal = RingingSlideSpec.DATE_PAD_H_DP.dp),
-                    )
-                }
-            }
+            RingingPill(AnnotatedString(date), pillColor, Modifier.testTag(RING_DATE_TAG))
             // 時計〜タイトルは残りの高さに収める。下の停止/スヌーズは固定高で先に確保され、
             // 小さい画面や大きい文字サイズでも画面外に押し出されない
             BoxWithConstraints(
                 modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
                 contentAlignment = Alignment.Center,
             ) {
-                // 本来の高さ (リング 290 + 下の文字群) に足りない分だけリングと時刻を縮める
+                // 本来の高さ (リング + 下の文字群) に足りない分だけリングと時刻を縮める
                 // 大きいボタンモードの文字盤は盤の dial.sm (176) に縮める (#154)
                 // 式は RingingSlideSpec に置き、重ねて出す停止画面 (View) と同じ大きさにする
                 val ringScale = RingingSlideSpec.dialScale(maxHeight.value, largeButtons)
@@ -424,7 +407,7 @@ private fun RingingScreen(
                 val timeRatio = RingingSlideSpec.dialTimeRatio(largeButtons)
                 val density = LocalDensity.current
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    // アクセントリング 2重 (290/230) + 大時刻
+                    // アクセントリング 2重 + 大時刻
                     Box(contentAlignment = Alignment.Center) {
                         Box(
                             Modifier.size(ringOuter).testTag(RING_DIAL_TAG).border(
@@ -444,10 +427,10 @@ private fun RingingScreen(
                         Text(
                             text = time,
                             modifier = Modifier.testTag(RING_TIME_TAG),
-                            fontSize = with(density) { (ringOuter * timeRatio).toSp() },
+                            fontSize = with(density) { (ringOuter * timeRatio * timeFit).toSp() },
                             fontFamily = OutfitFontFamily,
                             fontWeight = FontWeight.ExtraLight,
-                            letterSpacing = with(density) { (ringOuter * RingingSlideSpec.DIAL_TIME_LETTER_SPACING_PER_DIAL).toSp() },
+                            letterSpacing = with(density) { (ringOuter * RingingSlideSpec.DIAL_TIME_LETTER_SPACING_PER_DIAL * timeFit).toSp() },
                             color = Color(RingingSlideSpec.TEXT_ARGB),
                             maxLines = 1,
                             softWrap = false,
@@ -475,7 +458,7 @@ private fun RingingScreen(
                     val titleLineHeightSp = if (largeButtons) {
                         RingingSlideSpec.LARGE_TITLE_LINE_SP
                     } else {
-                        RingingSlideSpec.TITLE_LINE_SP.toFloat()
+                        RingingSlideSpec.TITLE_LINE_SP
                     }
                     var titleLines by remember { mutableStateOf(1) }
                     // 高さを固定した枠の中で、文字には高さの上限を渡さない (wrapContentHeight の unbounded)。
@@ -495,22 +478,6 @@ private fun RingingScreen(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (weather != null) {
-                        Spacer(Modifier.height(14.dp))
-                        Surface(
-                            color = Color.White.copy(alpha = 0.06f),
-                            shape = RoundedCornerShape(14.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
-                        ) {
-                            Text(
-                                "${com.calendaralarm.shared.weather.WeatherApi.describe(weather.weatherCode)}" +
-                                    " ${weather.temperature.toInt()}°",
-                                fontSize = 14.sp,
-                                color = Color(0xFFB7BECB),
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            )
-                        }
-                    }
                 }
             }
                     }
@@ -530,12 +497,12 @@ private fun RingingScreen(
                 color = Color(RingingSlideSpec.BUTTON_FILL_ARGB),
                 shape = RoundedCornerShape(
                     if (largeButtons) RingingSlideSpec.LARGE_BUTTON_CORNER_DP.dp
-                    else RingingSlideSpec.TRACK_CORNER_DP.dp,
+                    else RingingSlideSpec.SNOOZE_CORNER_DP.dp,
                 ),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
-                        "スヌーズ ${snoozeMinutes}分",
+                        stringResource(R.string.ring_snooze_minutes, snoozeMinutes),
                         fontSize = if (largeButtons) RingingSlideSpec.LARGE_BUTTON_TEXT_SP.sp else RingingSlideSpec.SNOOZE_TEXT_SP.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(RingingSlideSpec.BUTTON_TEXT_ARGB),
@@ -546,41 +513,49 @@ private fun RingingScreen(
             if (!largeButtons && snoozePresets.isNotEmpty()) {
                 // 別分数スヌーズは開閉式: 「スヌーズ時間を選ぶ」タップ時のみチップを展開
                 var presetsOpen by remember { mutableStateOf(false) }
+                Spacer(Modifier.height(RingingSlideSpec.ACTS_GAP_DP.dp))
                 Surface(
                     onClick = { presetsOpen = !presetsOpen },
-                    modifier = Modifier.height(RingingSlideSpec.SNOOZE_CHOOSE_HEIGHT_DP.dp).testTag(SNOOZE_CHOOSE_TAG),
+                    modifier = Modifier.height(RingingSlideSpec.SNOOZE_CHOOSE_HEIGHT_DP.dp).testTag(SNOOZE_CHOOSE_TAG).semantics {
+                        if (presetsOpen) {
+                            collapse { presetsOpen = false; true }
+                        } else {
+                            expand { presetsOpen = true; true }
+                        }
+                    },
                     color = Color.Transparent,
                     shape = RoundedCornerShape(14.dp),
                 ) {
                     // 高さは固定で文字は縦中央: 重ねて出す停止画面 (View) と位置を合わせるため
-                    Box(contentAlignment = Alignment.Center) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = RingingSlideSpec.SNOOZE_CHOOSE_PAD_H_DP.dp),
+                        horizontalArrangement = Arrangement.spacedBy(RingingSlideSpec.SNOOZE_CHOOSE_ICON_GAP_DP.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
-                            if (presetsOpen) "スヌーズ時間を選ぶ ▴" else "スヌーズ時間を選ぶ ▾",
+                            stringResource(R.string.ring_snooze_choose),
                             fontSize = RingingSlideSpec.SNOOZE_CHOOSE_TEXT_SP.sp,
+                            fontWeight = FontWeight.Medium,
                             color = Color(RingingSlideSpec.SUB_TEXT_ARGB),
-                            modifier = Modifier.padding(horizontal = 12.dp),
+                            // WHY: 狭い幅で文字が大きいと、文字が幅を使い切って印の幅が 0 になる。印の幅を先に取る
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Icon(
+                            painterResource(if (presetsOpen) R.drawable.ic_ring_chevron_up else R.drawable.ic_ring_chevron_down),
+                            contentDescription = null,
+                            tint = Color(RingingSlideSpec.SUB_TEXT_ARGB),
+                            modifier = Modifier.testTag(
+                                if (presetsOpen) SNOOZE_CHOOSE_OPEN_ICON_TAG else SNOOZE_CHOOSE_CLOSED_ICON_TAG,
+                            ),
                         )
                     }
                 }
                 if (presetsOpen) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        snoozePresets.take(6).forEach { m ->
-                            Surface(
-                                onClick = { onSnoozeAt(m) },
-                                modifier = Modifier.weight(1f).height(40.dp),
-                                color = Color(RingingSlideSpec.BUTTON_FILL_ARGB),
-                                shape = RoundedCornerShape(14.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text("+${m}分", fontSize = 14.sp, color = Color(RingingSlideSpec.BUTTON_TEXT_ARGB))
-                                }
-                            }
-                        }
-                    }
+                    Spacer(Modifier.height(RingingSlideSpec.ACTS_GAP_DP.dp))
+                    SnoozeChips(SnoozePresetChoices.onRingingScreen(snoozePresets), onSnoozeAt)
                 }
             }
-            Spacer(Modifier.height(RingingSlideSpec.STOP_GAP_DP.dp))
+            Spacer(Modifier.height(if (largeButtons) RingingSlideSpec.LARGE_BUTTON_GAP_DP.dp else RingingSlideSpec.STOP_GAP_DP.dp))
             // 停止は既定でスライド式: 誤タップで止まらないよう左端の丸を右へドラッグ。
             // 大ボタンモード (#154) ではスライドを止めて、盤の .bb.p (高さ124・角丸32・24px・太さ600) にする
             if (largeButtons) {
@@ -608,11 +583,11 @@ private fun RingingScreen(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Calendar Alarm", fontSize = RingingSlideSpec.FOOT_TEXT_SP.sp, color = Color(RingingSlideSpec.FOOT_TEXT_ARGB))
+                Text(stringResource(R.string.app_name), fontSize = RingingSlideSpec.FOOT_TEXT_SP.sp, color = Color(RingingSlideSpec.FOOT_TEXT_ARGB))
                 if (canOpenSource) {
-                    Text("・", fontSize = RingingSlideSpec.FOOT_TEXT_SP.sp, color = Color(RingingSlideSpec.FOOT_TEXT_ARGB))
+                    Text(stringResource(R.string.ring_footer_separator), fontSize = RingingSlideSpec.FOOT_TEXT_SP.sp, color = Color(RingingSlideSpec.FOOT_TEXT_ARGB))
                     TextButton(onClick = onOpenSource) {
-                        Text("通知元を開く", fontSize = 12.sp, color = accent)
+                        Text(stringResource(R.string.ring_open_source), fontSize = 12.sp, color = accent)
                     }
                 }
             }
@@ -628,6 +603,11 @@ internal const val LARGE_STOP_TAG = "large-stop-button"
 /** スヌーズの大ボタン・「スヌーズ時間を選ぶ」・文字盤の目印。大きいボタンモードの寸法と出し分けをテストで確かめる */
 internal const val SNOOZE_BUTTON_TAG = "snooze-button"
 internal const val SNOOZE_CHOOSE_TAG = "snooze-choose"
+
+/** 「選ぶ」の開閉は文字に出ないので、印の目印で見分ける (#346) */
+internal const val SNOOZE_CHOOSE_CLOSED_ICON_TAG = "snooze-choose-closed-icon"
+internal const val SNOOZE_CHOOSE_OPEN_ICON_TAG = "snooze-choose-open-icon"
+
 internal const val RING_DIAL_TAG = "ring-dial"
 internal const val TITLE_TAG = "ring-title"
 
@@ -636,6 +616,71 @@ internal const val RING_DATE_TAG = "ring-date"
 internal const val RING_TIME_TAG = "ring-time"
 internal const val RING_STARTS_IN_TAG = "ring-starts-in"
 internal const val SLIDE_TRACK_TAG = "slide-stop-track"
+
+/** 日付の札。高さは固定: 重ねて出す停止画面 (View) と位置を合わせるため、文字の行の高さに任せない */
+@Composable
+private fun RingingPill(text: AnnotatedString, color: Color, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.height(RingingSlideSpec.DATE_HEIGHT_DP.dp),
+        color = Color(RingingSlideSpec.DATE_FILL_ARGB),
+        shape = RoundedCornerShape(RingingSlideSpec.DATE_CORNER_DP.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(RingingSlideSpec.DATE_STROKE_ARGB)),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            // WHY: 文字を2倍にすると行の高さが札を超える。高さの上限を渡すと文字の下が切れるので、渡さず中央に置く
+            Text(
+                text,
+                fontSize = RingingSlideSpec.DATE_TEXT_SP.sp,
+                color = color,
+                modifier = Modifier
+                    .padding(horizontal = RingingSlideSpec.DATE_PAD_H_DP.dp)
+                    .wrapContentHeight(unbounded = true),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SnoozeChips(presets: List<Int>, onSnoozeAt: (Int) -> Unit) {
+    val labels = presets.map { stringResource(R.string.ring_snooze_chip, it) }
+    val style = LocalTextStyle.current.copy(
+        fontSize = RingingSlideSpec.CHIP_TEXT_SP.sp,
+        letterSpacing = RingingSlideSpec.TEXT_LETTER_SPACING_SP.sp,
+        color = Color(RingingSlideSpec.BUTTON_TEXT_ARGB),
+    )
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val density = LocalDensity.current
+        val gapPx = with(density) { RingingSlideSpec.CHIP_GAP_DP.dp.roundToPx() }
+        val widths = RingingSlideSpec.chipWidths(
+            rowPx = constraints.maxWidth,
+            gapPx = gapPx,
+            padPx = with(density) { RingingSlideSpec.CHIP_PAD_H_DP.dp.roundToPx() },
+            textPx = labels.map { measurer.measure(it, style, maxLines = 1).size.width },
+        )
+        // WHY: 48dp より細い札は、押せる大きさの補正で右へ約1dp ずれて描かれる。収まる時まで送れるようにすると、右端がそこで切れる
+        val fits = widths.sum() + gapPx * (widths.size - 1) <= constraints.maxWidth
+        Row(
+            if (fits) Modifier else Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(RingingSlideSpec.CHIP_GAP_DP.dp),
+        ) {
+            presets.forEachIndexed { i, m ->
+                Surface(
+                    onClick = { onSnoozeAt(m) },
+                    modifier = Modifier.width(with(density) { widths[i].toDp() }).height(RingingSlideSpec.CHIP_HEIGHT_DP.dp),
+                    color = Color(RingingSlideSpec.BUTTON_FILL_ARGB),
+                    shape = RoundedCornerShape(RingingSlideSpec.CHIP_CORNER_DP.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        // WHY: 文字を2倍にすると行の高さ (48dp) が札の高さを超える。札を伸ばすと重ねて出す停止画面とずれるので、
+                        // 高さの上限を渡さず中央に置く。文字そのものは札に収まる
+                        Text(labels[i], Modifier.wrapContentHeight(unbounded = true), style = style, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
 
 /**
  * 「スライドして停止」トラック。左端の丸を右へドラッグし、トラック幅の80%を
@@ -656,6 +701,8 @@ private fun SlideToStop(
     val thumbPx = with(density) { RingingSlideSpec.THUMB_DP.dp.toPx() }
     val padPx = with(density) { RingingSlideSpec.PAD_DP.dp.toPx() }
     val travel = (trackWidthPx - thumbPx - padPx * 2).coerceAtLeast(1f)
+    val slideLabel = stringResource(R.string.ring_slide_to_stop)
+    val stopLabel = stringResource(R.string.common_stop)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -670,8 +717,8 @@ private fun SlideToStop(
             )
             .onSizeChanged { trackWidthPx = it.width.toFloat() }
             .semantics(mergeDescendants = true) {
-                contentDescription = "スライドして停止"
-                onClick(label = "停止", action = { onStop(); true })
+                contentDescription = slideLabel
+                onClick(label = stopLabel, action = { onStop(); true })
             }
             .pointerInput(Unit) {
                 // onDragStart はタッチスロップを越えた後の位置しか渡さない。速いスワイプだと
@@ -717,9 +764,13 @@ private fun SlideToStop(
         // 掴み判定とドラッグ量は左端起点・右向きの物理座標なので、丸の配置も RTL で反転させない
         contentAlignment = AbsoluteAlignment.CenterLeft,
     ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        // つまみは RTL でも左なので、文字の左の余白も左右を反転させない
+        Box(
+            Modifier.fillMaxSize().absolutePadding(left = RingingSlideSpec.TRACK_LABEL_START_DP.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             Text(
-                "スライドして停止 ›",
+                slideLabel,
                 fontSize = RingingSlideSpec.SLIDE_LABEL_SP.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Color(RingingSlideSpec.BUTTON_TEXT_ARGB).copy(alpha = (1f - progress.value).coerceIn(0f, 1f)),

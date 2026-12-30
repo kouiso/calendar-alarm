@@ -40,7 +40,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * サービスは実コード (IO コルーチン + Robolectric の MediaPlayer/通知/WindowManager) で動かす。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "ja")
 class AlarmServiceStopTest {
 
     private lateinit var app: CalendarAlarmApp
@@ -629,6 +629,19 @@ class AlarmServiceStopTest {
     }
 
     // ---- WARN audit for degraded states ----
+
+    /** 板 d68/ring.dc.html の列3 (#346)。面の形は OS が描くので、中身だけを固定する */
+    @Test
+    fun `鳴動の通知は題と説明の1行と停止のボタン1つだけ`() {
+        seed("nt-board", title = "定例ミーティング")
+        startService("nt-board")
+        // WHY: 前面化の期限に間に合わせるため、行を読む前に仮の題の通知が出る。予定の題に替わった物を見る
+        fun title() = ringingNotification()?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+        assertTrue("予定の題になること: ${title()}", waitUntil { title() == "定例ミーティング" })
+        val n = ringingNotification()!!
+        assertEquals("「停止」でそのまま止められます", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals(listOf("停止"), n.actions.map { it.title.toString() })
+    }
 
     @Test
     fun `オーバーレイ未許可で鳴るとWARN監査が残る (FSI許可でも)`() {

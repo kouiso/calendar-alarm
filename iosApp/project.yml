@@ -28,6 +28,8 @@ schemes:
       config: Debug
     test:
       config: Debug
+      # WHY: 日本語の simulator だと、題の既定が日本語の直書きに戻っても試験が通ってしまう
+      language: en
       targets:
         - iosAppTests
 
@@ -39,6 +41,10 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - path: unit-test
+      # WHY: ウィジェットは別のアプリの部品なので、試験からそのまま描けるように見た目だけを試験にも入れる
+      - path: Widget/NextAlarmWidgetView.swift
+      - path: ../testdata/shared-decisions.json
+        buildPhase: resources
     dependencies:
       - target: iosApp
     settings:
@@ -100,8 +106,10 @@ targets:
           - outfit_semibold.ttf
         BGTaskSchedulerPermittedIdentifiers:
           - com.calendaralarm.resync
+          - com.calendaralarm.refresh
         UIBackgroundModes:
           - processing
+          - fetch
         # 共有拡張から本体アプリを開くカスタムスキーム (メール→予定の受け渡し)
         CFBundleURLTypes:
           - CFBundleURLSchemes:

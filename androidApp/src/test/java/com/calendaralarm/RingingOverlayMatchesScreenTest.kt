@@ -3,7 +3,9 @@ package com.calendaralarm
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.provider.Settings
 import android.view.View
+import android.view.WindowManager
 import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.TextView
@@ -24,6 +26,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import com.calendaralarm.engine.SNOOZE_CHOOSE_TAG
 import com.calendaralarm.data.db.ScheduledInstanceEntity
 import com.calendaralarm.engine.AlarmService
 import com.calendaralarm.engine.LARGE_STOP_TAG
@@ -60,12 +63,12 @@ import kotlin.math.roundToInt
  * 重ねて出す停止画面 (View の RingingOverlay) が、鳴動画面 (Compose の RingingActivity) と
  * 同じ位置・大きさ・色になっていること (#336)。2つは作りが違うので、同じ画面の大きさ (360x740dp) で両方を作って比べる。
  * mdpi なので 1px = 1dp。比べる許容は 2dp (dp を整数の px に丸める差と、輪の大きさの小数の丸めの差)。
- * 天気の背景と札は重ねて出す停止画面に無いので、天気なしで比べる。
+ * 重ねて出す停止画面と同じ見た目で比べる。
  * 文字を持つ部品 (日付・時刻・「○分後に開始」・題) は、文字の幅が描画の書体で変わるので、
  * 左右ではなく中心の横位置と上下で比べる。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w360dp-h740dp-mdpi")
+@Config(sdk = [34], qualifiers = "ja-w360dp-h740dp-mdpi")
 class RingingOverlayMatchesScreenTest {
 
     @OptIn(ExperimentalTestApi::class)
@@ -111,8 +114,8 @@ class RingingOverlayMatchesScreenTest {
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText(TITLE).fetchSemanticsNodes().isNotEmpty() &&
                 compose.onAllNodesWithTag(RING_DATE_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
-                // 大きいボタンの設定は DataStore から非同期に届くので、反映後にだけ出る目印まで待つ
-                compose.onAllNodesWithTag(if (large) LARGE_STOP_TAG else SLIDE_TRACK_TAG, useUnmergedTree = true)
+                // 大きいボタンの設定と選べる分数は DataStore から非同期に届くので、反映後にだけ出る目印まで待つ
+                compose.onAllNodesWithTag(if (large) LARGE_STOP_TAG else SNOOZE_CHOOSE_TAG, useUnmergedTree = true)
                     .fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
@@ -251,11 +254,11 @@ class RingingOverlayMatchesScreenTest {
         val date = screenBounds(RING_DATE_TAG)
         val snooze = screenBounds(SNOOZE_BUTTON_TAG)
         val stop = screenBounds(stopTag)
-        val top = (date.top - RingingSlideSpec.SCREEN_PAD_V_DP).roundToInt()
+        val top = (date.top - RingingSlideSpec.SCREEN_PAD_TOP_DP).roundToInt()
         val left = (snooze.left - RingingSlideSpec.SCREEN_PAD_H_DP).roundToInt()
         val right = (WIDTH - snooze.right - RingingSlideSpec.SCREEN_PAD_H_DP).roundToInt()
         val bottom = (
-            HEIGHT - RingingSlideSpec.SCREEN_PAD_V_DP - RingingSlideSpec.FOOT_HEIGHT_DP - footGapDp - stop.bottom
+            HEIGHT - RingingSlideSpec.SCREEN_PAD_BOTTOM_DP - RingingSlideSpec.FOOT_HEIGHT_DP - footGapDp - stop.bottom
             ).roundToInt()
         val insets = Insets.of(left.coerceAtLeast(0), top.coerceAtLeast(0), right.coerceAtLeast(0), bottom.coerceAtLeast(0))
         notes += "鳴動画面の大きさ: ${size.width}x${size.height}"
@@ -339,6 +342,33 @@ class RingingOverlayMatchesScreenTest {
         assertEquals("11月16日 (月)", (root.findViewWithTag<View>(RING_DATE_TAG) as TextView).text.toString())
     }
 
+    /** 12時間表記は文字が長いので、内の輪に収まるまで縮める。24時間表記の大きさは変えない (#293) */
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h740dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `12時間表記の時刻は両方の画面で輪に収まる`() {
+        Settings.System.putString(app.contentResolver, Settings.System.TIME_12_24, "12")
+        val triggerAt = Calendar.getInstance().apply { clear(); set(2026, Calendar.NOVEMBER, 16, 22, 44) }.timeInMillis
+        launchScreen("default", large = false, triggerAt = triggerAt, eventStart = triggerAt + 15 * 60_000L)
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithTag(RING_TIME_TAG, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val screen = layouts.single()
+        assertEquals("10:44 PM", screen.layoutInput.text.text)
+        val inner = RingingSlideSpec.dialInnerRatio(largeButtons = false)
+        val screenDial = screenBounds(RING_DIAL_TAG).width * inner
+        assertTrue("鳴動画面: 時刻 ${screen.size.width} 内の輪 $screenDial", screen.size.width <= screenDial)
+
+        val root = overlay(triggerAt = triggerAt)
+        val time = root.findViewWithTag<TextView>(RING_TIME_TAG)
+        assertEquals("10:44 PM", time.text.toString())
+        assertEquals("Mon, Nov 16", root.findViewWithTag<TextView>(RING_DATE_TAG).text.toString())
+        val overlayWidth = time.paint.measureText(time.text.toString())
+        val overlayDial = viewBounds(root, RING_DIAL_TAG).width * inner
+        assertTrue("重ねて出す側: 時刻 $overlayWidth 内の輪 $overlayDial", overlayWidth <= overlayDial)
+        assertEquals("字の大きさの割合", screen.layoutInput.style.fontSize.value / screenDial, time.textSize / overlayDial, 0.01f)
+    }
+
     @Test
     fun `開始の時刻が無い時はまもなく開始`() {
         val root = overlay(eventStart = null)
@@ -379,13 +409,13 @@ class RingingOverlayMatchesScreenTest {
         launchScreen("default", large = false, triggerAt = now, eventStart = now + 15 * 60_000L)
         // トラックが子の意味情報をまとめるので、まとめる前の木から文字を探す
         val layouts = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText("スライドして停止 ›", useUnmergedTree = true)
+        compose.onNodeWithText("スライドして停止", useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         val expected = checkNotNull(layouts.single().layoutInput.style.fontWeight) { "鳴動画面の文字に太さの指定が無い" }
 
         val track = overlay().findViewWithTag<ViewGroup>(SLIDE_TRACK_TAG)
         val label = track.getChildAt(0) as TextView
-        assertEquals("スライドして停止 ›", label.text.toString())
+        assertEquals("スライドして停止", label.text.toString())
         // 書体の指定が無い TextView は typeface が null になり、既定の太さで描かれる
         assertEquals(expected.weight, (label.typeface ?: Typeface.DEFAULT).weight)
     }
@@ -401,5 +431,45 @@ class RingingOverlayMatchesScreenTest {
     fun 重ねて出す停止画面の時刻は鳴動画面と同じ太さ200で描く() {
         val time = overlay().findViewWithTag<TextView>(RING_TIME_TAG)
         assertEquals("'wght' 200", time.fontVariationSettings)
+    }
+
+    private fun allTexts(root: View): List<TextView> = when (root) {
+        is TextView -> listOf(root)
+        is ViewGroup -> (0 until root.childCount).flatMap { allTexts(root.getChildAt(it)) }
+        else -> emptyList()
+    }
+
+    /** 書体か字間が違うと文字の幅がずれる (#337) */
+    private fun assertTextWidthsMatch(large: Boolean, texts: List<String>) {
+        val now = System.currentTimeMillis()
+        launchScreen("default", large = large, triggerAt = now, eventStart = now + 15 * 60_000L)
+        val views = allTexts(overlay(large = large, triggerAt = now, eventStart = now + 15 * 60_000L))
+        for (text in texts + views.first { it.tag == RING_DATE_TAG }.text.toString()) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(text, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val screen = layouts.single()
+            val expected = screen.multiParagraph.getLineWidth(0)
+            val view = views.first { it.text.toString() == text }
+            assertEquals("「$text」の幅", expected, view.paint.measureText(text), 1f)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `文字の幅が鳴動画面と同じになる`() =
+        assertTextWidthsMatch(large = false, listOf(TITLE, "15分後に開始", "スヌーズ 10分", "スヌーズ時間を選ぶ", "スライドして停止", app.getString(R.string.app_name)))
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `大きいボタンでも文字の幅が鳴動画面と同じになる`() =
+        assertTextWidthsMatch(large = true, listOf(TITLE, "スヌーズ 10分", app.getString(R.string.common_stop)))
+
+    /** 既定のままだと窓がナビゲーションバーの上で終わり、下の端に別のアプリの画面が見える (#337) */
+    @Test
+    fun `窓は端末のバーの裏まで広がる`() {
+        val params = RingingOverlay.windowParams()
+        assertEquals(0, params.fitInsetsTypes)
+        assertEquals(WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS, params.layoutInDisplayCutoutMode)
     }
 }

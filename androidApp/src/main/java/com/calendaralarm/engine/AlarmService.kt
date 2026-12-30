@@ -296,7 +296,7 @@ class AlarmService : Service() {
                     android.util.Log.e(TAG, "おやすみモード中の見逃しを DB に書けなかった: $instanceId", e)
                     true
                 }
-                if (marked) MissedNotifier.post(this@AlarmService, instance.title, instanceId)
+                if (marked) MissedNotifier.post(this@AlarmService, alarmTitle(resources, instance), instanceId)
             }
             dndSilentIds -= instanceId
             requestInputs.remove(instanceId)
@@ -430,13 +430,14 @@ class AlarmService : Service() {
         val plan = StopUiPlan.of(
             StopUiPermissions.probe(this, ringSettings.vibrateWhileRinging, ringSettings.ignoreDnd),
             forceFullScreen = ringSettings.forceFullScreen,
+            lockedOrScreenOff = lockedOrScreenOff(),
         )
         if (plan.showOverlay) {
             // 表示自体はメインスレッドで行い、成否はオーバーレイ側が鳴動ログへ記録する。
             // stillValid は addView 直前にメインスレッド上で評価される: 停止の hide が
             // 先に走っていたら attach を抑止し、ゾンビオーバーレイを防ぐ
             RingingOverlay.show(
-                this, instance.id, instance.title,
+                this, instance.id, alarmTitle(resources, instance),
                 instance.snoozeMinutes.takeIf { it > 0 } ?: ringSettings.defaultSnoozeMinutes,
                 ringSettings.snoozePresets,
                 largeButtons = ringSettings.largeButtons,
@@ -447,6 +448,7 @@ class AlarmService : Service() {
                 stillValid = { synchronized(ringLock) { !destroyed && ringGen == gen } },
             )
         }
+        if (plan.openScreen) openRingingScreen(instance.id, gen)
         // 停止経路が欠けた状態を鳴動ログに残し、次の「止まらない」報告をログだけで切り分ける。
         // 監査の失敗で鳴動処理ごと落とさない
         plan.warnings.forEach { w ->
@@ -509,7 +511,7 @@ class AlarmService : Service() {
                             runCatching {
                                 app.container.repository.audit("ERROR", "${instance.id}: 鳴動上限到達で自動停止")
                             }
-                            MissedNotifier.post(this@AlarmService, instance.title, instance.id)
+                            MissedNotifier.post(this@AlarmService, alarmTitle(resources, instance), instance.id)
                         }
                     }
                     recordRingEndDetached(instance.id, end)
@@ -604,7 +606,7 @@ class AlarmService : Service() {
         val overdueBy = System.currentTimeMillis() - instance.triggerAtMillis
         if (overdueBy > AlarmExpander.FIRE_GRACE.inWholeMilliseconds) {
             if (repo.markMissed(id = instanceId, detail = "鳴動時刻から${overdueBy / 60_000}分経過")) {
-                MissedNotifier.post(this, instance.title, instanceId)
+                MissedNotifier.post(this, alarmTitle(resources, instance), instanceId)
             }
             return null
         }
@@ -617,11 +619,14 @@ class AlarmService : Service() {
             runCatching { repo.audit("DEFER", "${instance.id}: ロック解除まで鳴動を遅延") }
             return null
         }
-        val ringSettings = app.container.settings.flow.first()
+        val ringSettings = app.container.settings.forRing()
         // PENDING→FIRED のみ遷移 (DISMISSED を FIRED に戻さない atomic 制限)。
         // 座席を取る前に FIRED にしておくと、この後に押し出されても行は FIRED のまま残り、
         // 鳴動が片付いた後の鳴らし直しが確実に拾える
-        repo.onFired(instanceId)
+        // WHY: 上で状態を確かめてからここまでの間に、確認・停止などで行が終わる事がある (#483)。
+        // 行が消えた・状態を読めない (null) 時は終わったと言い切れないので鳴らす
+        val fired = repo.onFired(instanceId)
+        if (fired != null && fired != AlarmState.PENDING && fired != AlarmState.FIRED) return null
         return instance to ringSettings
     }
 
@@ -737,8 +742,8 @@ class AlarmService : Service() {
         val channel = if (dndSilent) CHANNEL_ID_NOVIB_DND else ringChannelId(inputs.vibrate, inputs.ignoreDnd)
         return NotificationCompat.Builder(this, channel)
             .setSmallIcon(R.drawable.ic_alarm)
-            .setContentTitle(currentInstance?.title ?: "アラーム")
-            .setContentText("「停止」でそのまま止められます")
+            .setContentTitle(currentInstance?.let { alarmTitle(resources, it) } ?: getString(R.string.alarm_title_default))
+            .setContentText(getString(R.string.ring_notification_body))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
@@ -756,7 +761,7 @@ class AlarmService : Service() {
             .setContentIntent(fullScreen)
             .setDeleteIntent(swiped)
             // 鳴動画面に辿り着けなくても通知シェードから必ず止められる退路
-            .addAction(0, "停止", stopButton)
+            .addAction(0, getString(R.string.common_stop), stopButton)
             .build()
     }
 
@@ -770,8 +775,7 @@ class AlarmService : Service() {
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
         ).distinct()
-        // 0以下はシステムのアラーム音量に追従 (setVolume しない)
-        val target = if (volumePercent > 0) volumePercent / 100f else -1f
+        val plan = RingVolume.plan(volumePercent, crescendo)
         for (uri in candidates) {
             val player = MediaPlayer()
             if (destroyed || ringGen != gen) { player.release(); return }
@@ -784,10 +788,7 @@ class AlarmService : Service() {
                 )
                 player.setDataSource(this@AlarmService, uri)
                 player.isLooping = true
-                if (target >= 0f) {
-                    // クレッシェンド開始はほぼ無音から、そうでなければ即目標音量
-                    player.setVolume(if (crescendo) CRESCENDO_START else target, if (crescendo) CRESCENDO_START else target)
-                }
+                plan.start?.let { player.setVolume(it, it) }
                 player.prepare()
                 player.start()
             }.isSuccess
@@ -800,7 +801,9 @@ class AlarmService : Service() {
                 // 代入が新世代のジョブ参照を上書きし、停止時にキャンセルされなくなる)
                 if (!adoptIfCurrent(gen) {
                     mediaPlayer = player
-                    if (crescendo && target >= 0f) crescendoJob = startCrescendo(player, target)
+                    if (plan.start != null && plan.rampTo != null) {
+                        crescendoJob = startCrescendo(player, plan.start, plan.rampTo)
+                    }
                 }) {
                     // 世代が進んだ/破棄済み: 全体停止は新鳴動を殺すので
                     // 呼ばず、自分のプレイヤーだけ局所参照で畳む
@@ -824,13 +827,14 @@ class AlarmService : Service() {
     }
 
     /** 30秒かけて音量を目標値まで滑らかに上げる。 */
-    private fun startCrescendo(player: MediaPlayer, target: Float): kotlinx.coroutines.Job {
+    private fun startCrescendo(player: MediaPlayer, from: Float, target: Float): kotlinx.coroutines.Job {
         val steps = 20
         return scope.launch {
             repeat(steps) { i ->
-                kotlinx.coroutines.delay(CRESCENDO_MS / steps)
-                if (mediaPlayer !== player || !player.isPlaying) return@launch
-                val v = CRESCENDO_START + (target - CRESCENDO_START) * (i + 1) / steps
+                kotlinx.coroutines.delay(crescendoMs / steps)
+                // WHY: 再生が一瞬止まっただけで抜けると、小さい音のまま上がらなくなる。やめるのは鳴動が入れ替わった時だけ
+                if (mediaPlayer !== player) return@launch
+                val v = from + (target - from) * (i + 1) / steps
                 runCatching { player.setVolume(v, v) }
             }
         }
@@ -863,6 +867,31 @@ class AlarmService : Service() {
         } catch (e: Exception) {
             scope.launch { app.container.repository.audit("ERROR", "バイブ開始失敗: ${e.message}") }
             null
+        }
+    }
+
+    private fun lockedOrScreenOff(): Boolean = runCatching {
+        !getSystemService(PowerManager::class.java).isInteractive ||
+            getSystemService(KeyguardManager::class.java).isKeyguardLocked
+    }.getOrDefault(false)
+
+    private fun openRingingScreen(instanceId: String, gen: Int) {
+        // WHY: オーバーレイの表示と同じメインスレッドに後から積み、画面が開いた時にオーバーレイを畳ませる。
+        //      止めた後や、ロックを解いて使い始めた後に開かないよう、開く直前にもう一度確かめる
+        Handler(Looper.getMainLooper()).post {
+            // NOTE: 端末への問い合わせは、止める処理が待つ ringLock の外で済ませる
+            if (!lockedOrScreenOff()) return@post
+            val result = synchronized(ringLock) {
+                if (destroyed || ringGen != gen) return@post
+                runCatching { startActivity(RingingActivity.intent(this, instanceId)) }
+            }
+            scope.launch {
+                app.container.repository.audit(
+                    if (result.isSuccess) "SCREEN_REQUESTED" else "ERROR",
+                    result.exceptionOrNull()?.let { "$instanceId: 鳴動画面を開けない: ${it.javaClass.simpleName}" }
+                        ?: "$instanceId: ロック中か消灯中のため鳴動画面を直接開く",
+                )
+            }
         }
     }
 
@@ -996,7 +1025,7 @@ class AlarmService : Service() {
     private suspend fun readRingChannelSettings(instanceId: String): Boolean {
         val st = try {
             withTimeoutOrNull(settingsReadTimeoutMs) {
-                app.container.settings.flow.first()
+                app.container.settings.forRing()
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -1117,9 +1146,10 @@ class AlarmService : Service() {
             else -> CHANNEL_ID_NOVIB_DND
         }
         private val VIBRATION_PATTERN = longArrayOf(0, 800, 400, 800, 400)
-        /** クレッシェンドの立ち上がり時間と開始音量。 */
+        /** クレッシェンドの立ち上がり時間。 */
         private const val CRESCENDO_MS = 30_000L
-        private const val CRESCENDO_START = 0.05f
+        /** 試験用: 30 秒待たずに上がり切る所まで見る */
+        @Volatile internal var crescendoMs = CRESCENDO_MS
         // AlarmReceiver が DISMISS 受信時に通知を直接畳むため公開
         const val NOTIFICATION_ID = 1
         /** 停止後に遅れて着弾した鳴動通知を掃除するまでの待ち。NMS の投稿遅延 (~200ms) より十分長く。 */
@@ -1153,7 +1183,7 @@ class AlarmService : Service() {
             mgr.deleteNotificationChannel(LEGACY_CHANNEL_ID)
             fun channel(id: String, label: String, vibrate: Boolean, bypassDnd: Boolean) =
                 NotificationChannel(id, label, NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "アラーム鳴動時のフルスクリーン通知"
+                    description = context.getString(R.string.ring_channel_desc)
                     // 音は MediaPlayer が出すのでチャンネルは無音
                     setSound(null, null)
                     enableVibration(vibrate)
@@ -1163,8 +1193,8 @@ class AlarmService : Service() {
                 }
             mgr.createNotificationChannels(
                 listOf(
-                    channel(CHANNEL_ID, "アラーム", vibrate = true, bypassDnd = true),
-                    channel(CHANNEL_ID_NOVIB, "アラーム（バイブなし）", vibrate = false, bypassDnd = true),
+                    channel(CHANNEL_ID, context.getString(R.string.ring_channel_name), vibrate = true, bypassDnd = true),
+                    channel(CHANNEL_ID_NOVIB, context.getString(R.string.ring_channel_name_no_vibration), vibrate = false, bypassDnd = true),
                     channel(CHANNEL_ID_VIB_DND, context.getString(R.string.alarm_channel_vib_dnd), vibrate = true, bypassDnd = false),
                     channel(CHANNEL_ID_NOVIB_DND, context.getString(R.string.alarm_channel_novib_dnd), vibrate = false, bypassDnd = false),
                 ),

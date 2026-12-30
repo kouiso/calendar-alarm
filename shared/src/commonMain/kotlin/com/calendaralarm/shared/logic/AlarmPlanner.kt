@@ -1,7 +1,7 @@
 package com.calendaralarm.shared.logic
 
 import com.calendaralarm.shared.model.AlarmInstance
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 
 /**
  * 「DB に記録済みの予約」と「今回展開した理想状態」の差分から

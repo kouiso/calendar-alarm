@@ -11,13 +11,13 @@ import com.calendaralarm.shared.model.EventTypeFilter
 import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.RepeatMode
 import com.calendaralarm.shared.model.StandaloneAlarm
-import com.calendaralarm.shared.model.TitleCodeSettings
 import com.calendaralarm.shared.model.resolveEventType
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -58,7 +58,6 @@ object AlarmExpander {
         // calendar_prefs 行が無いカレンダー用の既定ルール。
         // グローバル設定の「N分前」をここで効かせ、UI表示と実際の鳴動を一致させる。
         defaultRule: AlarmRule = AlarmRule(),
-        titleCodes: TitleCodeSettings = TitleCodeSettings(),
         inviteFilter: InviteFilter = InviteFilter(),
         /** イベント種別ごとの鳴動ON/OFF (誕生日/不在/勤務場所/タスク/予定)。 */
         eventTypeFilter: EventTypeFilter = EventTypeFilter(),
@@ -86,10 +85,10 @@ object AlarmExpander {
             if (!rule.enabled || override?.action == EventAction.MUTE) continue
             if (!passesEventFilters(event, override, inviteFilter, eventTypeFilter)) continue
             val plan = planRings(
-                event, rule, override, titleCodes, commonExtraOffsets,
+                event, rule, override, commonExtraOffsets,
                 importEventReminders, defaultReminderMinutes, zone,
             ) ?: continue
-            val title = event.title.ifBlank { "(タイトルなし)" }
+            val title = event.title.ifBlank { "" }
             // triggerAt 重複を避けるため時刻単位で集約 (並びの先、開始オフセットを優先)
             val seenTriggers = mutableSetOf<Long>()
             for (ring in plan.rings) {
@@ -140,7 +139,11 @@ object AlarmExpander {
         /** 終日なら鳴動時刻 (allDayMinutes) に倒した開始 */
         val eventStartMillis: Long,
         val rings: List<PlannedRing>,
-    )
+    ) {
+        /** 開始の動作で鳴らす時刻があるか。「カレンダーの通知どおり」で通知の付いた予定には無い */
+        val hasStartTrigger: Boolean
+            get() = rings.any { it.source == RingSource.APP_OFFSET || it.source == RingSource.START_WITHOUT_CALENDAR_REMINDER }
+    }
 
     /**
      * この予定を「カレンダーの通知どおり」で鳴らすか (#482)。
@@ -163,7 +166,6 @@ object AlarmExpander {
         event: CalendarEvent,
         rule: AlarmRule,
         override: EventOverride?,
-        titleCodes: TitleCodeSettings,
         commonExtraOffsets: List<Int>,
         importEventReminders: Boolean,
         defaultReminderMinutes: Int,
@@ -177,10 +179,10 @@ object AlarmExpander {
             if (allDaySuppressed(event, rule)) return null
             val day = Instant.fromEpochMilliseconds(event.startMillis)
                 .toLocalDateTime(TimeZone.UTC).date
-            allDayDayStart = LocalDateTime(day.year, day.month, day.dayOfMonth, 0, 0)
+            allDayDayStart = LocalDateTime(day.year, day.month, day.day, 0, 0)
                 .toInstant(zone)
             LocalDateTime(
-                day.year, day.month, day.dayOfMonth,
+                day.year, day.month, day.day,
                 rule.allDayMinutes / 60, rule.allDayMinutes % 60,
             ).toInstant(zone).toEpochMilliseconds()
         } else {
@@ -190,7 +192,7 @@ object AlarmExpander {
         val follow = followsCalendarReminders(rule, override)
         val minutesBefore = override?.minutesBefore ?: rule.minutesBefore
         val extras = effectiveExtraOffsets(override?.extraOffsets, rule, commonExtraOffsets)
-        val (startAction, reminderAction) = resolveActions(event, rule, override, titleCodes)
+        val (startAction, reminderAction) = resolveActions(rule, override)
         val rings = mutableListOf<PlannedRing>()
         fun add(minutes: Int, action: EventAction, source: RingSource, anchor: Instant = startInstant, mark: String = "b") {
             rings += PlannedRing(
@@ -263,10 +265,22 @@ object AlarmExpander {
         override: EventOverride?,
         inviteFilter: InviteFilter,
         eventTypeFilter: EventTypeFilter,
-    ): Boolean {
-        if (override?.action == EventAction.MUTE) return false
-        if (override?.action == EventAction.ALARM) return true
-        return inviteFilter.allows(event.inviteStatus) && eventTypeFilter.allows(event)
+    ): Boolean =
+        filterReason(event, override, inviteFilter, eventTypeFilter) == null
+
+    /** [passesEventFilters] を通らない理由。通るなら null */
+    fun filterReason(
+        event: CalendarEvent,
+        override: EventOverride?,
+        inviteFilter: InviteFilter,
+        eventTypeFilter: EventTypeFilter,
+    ): SilenceReason? = when {
+        override?.action == EventAction.MUTE -> SilenceReason.EVENT_OFF
+        override?.action == EventAction.ALARM -> null
+        !inviteFilter.allows(event.inviteStatus) -> SilenceReason.INVITE
+        !eventTypeFilter.allows(resolveEventType(event)) -> SilenceReason.EVENT_TYPE
+        event.availability == Availability.FREE && !eventTypeFilter.free -> SilenceReason.FREE_TIME
+        else -> null
     }
 
     /**
@@ -358,7 +372,7 @@ object AlarmExpander {
 
     private fun triggerAt(alarm: StandaloneAlarm, date: LocalDate, zone: TimeZone): Instant? =
         runCatching {
-            LocalDateTime(date.year, date.month, date.dayOfMonth, alarm.hour, alarm.minute)
+            LocalDateTime(date.year, date.month, date.day, alarm.hour, alarm.minute)
                 .toInstant(zone)
         }.getOrNull()
 
@@ -367,7 +381,7 @@ object AlarmExpander {
     private fun StandaloneAlarm.toInstance(date: LocalDate, triggerAt: Instant) = AlarmInstance(
         id = "sa:$id:$date:${hour.toString().padStart(2, '0')}${minute.toString().padStart(2, '0')}",
         triggerAtMillis = triggerAt.toEpochMilliseconds(),
-        title = label.ifBlank { "アラーム" },
+        title = label.ifBlank { "" },
         kind = AlarmKind.STANDALONE,
         standaloneAlarmId = id,
         snoozeMinutes = snoozeMinutes,
@@ -403,51 +417,32 @@ object AlarmExpander {
         runCatching {
             when (mode) {
                 RepeatMode.MONTHLY ->
-                    plusMonthsClamped(from.plus(1, DateTimeUnit.MONTH), anchor.dayOfMonth)
+                    plusMonthsClamped(from.plus(1, DateTimeUnit.MONTH), anchor.day)
                 RepeatMode.INTERVAL_DAYS -> from.plus(interval.coerceAtLeast(1), DateTimeUnit.DAY)
                 RepeatMode.INTERVAL_WEEKS -> from.plus(interval.coerceAtLeast(1) * 7, DateTimeUnit.DAY)
                 RepeatMode.INTERVAL_MONTHS ->
-                    plusMonthsClamped(from.plus(interval.coerceAtLeast(1), DateTimeUnit.MONTH), anchor.dayOfMonth)
+                    plusMonthsClamped(from.plus(interval.coerceAtLeast(1), DateTimeUnit.MONTH), anchor.day)
                 else -> null
             }
         }.getOrNull()
 
     /** [month] の中で dayOfMonth に丸めた日 (月末越えは月末日)。 */
     private fun plusMonthsClamped(month: LocalDate, dayOfMonth: Int): LocalDate {
-        val lastDay = when (month.monthNumber) {
+        val lastDay = when (month.month.number) {
             1, 3, 5, 7, 8, 10, 12 -> 31
             4, 6, 9, 11 -> 30
             else -> if (month.year % 4 == 0 && (month.year % 100 != 0 || month.year % 400 == 0)) 29 else 28
         }
-        return LocalDate(month.year, month.monthNumber, minOf(dayOfMonth, lastDay))
+        return LocalDate(month.year, month.month.number, minOf(dayOfMonth, lastDay))
     }
 
     /**
      * イベントの開始/リマインダーそれぞれの鳴動アクションを解決する。
-     * 優先順位: 明示上書き > neverコード > alwaysコード > ルール既定。
-     * never を always より優先する (抑止を破る方が危ない)。
+     * 優先順位: 明示上書き > ルール既定。
      * アジェンダ表示側も同じ解決を使い、UIと実鳴動を一致させる。
      */
-    fun resolveActions(
-        event: CalendarEvent,
-        rule: AlarmRule,
-        override: EventOverride?,
-        titleCodes: TitleCodeSettings,
-    ): Pair<EventAction, EventAction> {
-        val startAction = override?.action
-            ?: when {
-                titleCodes.applyToStart && titleCodes.neverMatch(event.title) -> EventAction.MUTE
-                titleCodes.applyToStart && titleCodes.alwaysMatch(event.title) -> EventAction.ALARM
-                else -> rule.startAction
-            }
-        val reminderAction = override?.action
-            ?: when {
-                titleCodes.applyToReminders && titleCodes.neverMatch(event.title) -> EventAction.MUTE
-                titleCodes.applyToReminders && titleCodes.alwaysMatch(event.title) -> EventAction.ALARM
-                else -> rule.reminderAction
-            }
-        return startAction to reminderAction
-    }
+    fun resolveActions(rule: AlarmRule, override: EventOverride?): Pair<EventAction, EventAction> =
+        (override?.action ?: rule.startAction) to (override?.action ?: rule.reminderAction)
 
     /**
      * 予定ごとの指定を外した時に、何も鳴らない状態か。一覧の行のスイッチを ON にする時の分かれ目:
@@ -456,63 +451,55 @@ object AlarmExpander {
      * 全画面のアラームに格上げされてしまう。
      * [hasReminderTriggers] は指定を外した後のリマインダー側の時刻の有無 (追加の何分前・取り込んだカレンダーの通知)。
      * [muteAll] が true の時は、すべてミュートで外れるアラームも鳴らない側に数える (通知は残る)。
-     * 行のスイッチを押せるかの判定に使う: ON で戻る動作がミュートで外れるなら、押しても鳴らないので押せなくする
+     * 行のスイッチを押せるかの判定に使う: ON で戻る動作がミュートで外れるなら、押しても鳴らないので押せなくする。
+     * [hasStartTrigger] は [EventRingPlan.hasStartTrigger]
      */
     fun silencedWithoutOverride(
         event: CalendarEvent,
         rule: AlarmRule,
-        titleCodes: TitleCodeSettings,
         inviteFilter: InviteFilter,
         eventTypeFilter: EventTypeFilter,
         hasReminderTriggers: Boolean,
         muteAll: Boolean = false,
+        hasStartTrigger: Boolean = true,
     ): Boolean {
         if (!passesEventFilters(event, null, inviteFilter, eventTypeFilter)) return true
-        val (start, reminder) = resolveActions(event, rule, null, titleCodes)
+        val (start, reminder) = resolveActions(rule, null)
         fun EventAction.silenced() = this == EventAction.MUTE || (muteAll && this == EventAction.ALARM)
-        return start.silenced() && (reminder.silenced() || !hasReminderTriggers)
+        return (start.silenced() || !hasStartTrigger) && (reminder.silenced() || !hasReminderTriggers)
     }
 
     /**
      * 予定一覧で、この予定が鳴らない理由 (#315)。鳴るなら null。AgendaItem.muted と必ず一致する。
      * 2つ以上当てはまる時は [SilenceReason] の並びの強い方を返す。1〜7 は並びのとおり先に当たった物を返し、
-     * 8〜10 は「1つ外すと鳴るか」で原因を切り分ける (すべてミュート → 題の言葉 → カレンダーの鳴らし方の順)。
+     * 8・9 は「すべてミュートを外すと鳴るか」で原因を切り分ける。
      * 鳴る・鳴らないの判定は expandEvents・passesEventFilters・resolveActions と同じ
      */
     fun silenceReason(
         event: CalendarEvent,
         rule: AlarmRule,
         override: EventOverride?,
-        titleCodes: TitleCodeSettings,
         inviteFilter: InviteFilter,
         eventTypeFilter: EventTypeFilter,
         hasReminderTriggers: Boolean,
         muteAll: Boolean,
         calendarOff: Boolean,
         accountOff: Boolean,
+        hasStartTrigger: Boolean = true,
     ): SilenceReason? {
         if (calendarOff) return SilenceReason.CALENDAR_OFF
         if (accountOff) return SilenceReason.ACCOUNT_OFF
         if (allDaySuppressed(event, rule)) return SilenceReason.ALL_DAY_OFF
-        if (override?.action == EventAction.MUTE) return SilenceReason.EVENT_OFF
-        // 予定ごとに「アラーム」を指定した予定は絞り込みを通す (passesEventFilters と同じ)
-        if (override?.action != EventAction.ALARM) {
-            if (!inviteFilter.allows(event.inviteStatus)) return SilenceReason.INVITE
-            if (!eventTypeFilter.allows(resolveEventType(event))) return SilenceReason.EVENT_TYPE
-            if (event.availability == Availability.FREE && !eventTypeFilter.free) return SilenceReason.FREE_TIME
-        }
-        // 何も鳴らないか。リマインダーの動作はリマインダー側の時刻がある時だけ鳴る
-        fun silent(codes: TitleCodeSettings, mute: Boolean): Boolean {
-            val (start, reminder) = resolveActions(event, rule, override, codes)
+        filterReason(event, override, inviteFilter, eventTypeFilter)?.let { return it }
+        // 何も鳴らないか。開始とリマインダーの動作は、それぞれの時刻がある時だけ鳴る
+        fun silent(mute: Boolean): Boolean {
+            val (start, reminder) = resolveActions(rule, override)
             fun EventAction.off() = this == EventAction.MUTE || (mute && this == EventAction.ALARM)
-            return start.off() && (reminder.off() || !hasReminderTriggers)
+            return (start.off() || !hasStartTrigger) && (reminder.off() || !hasReminderTriggers)
         }
-        if (!silent(titleCodes, muteAll)) return null
+        if (!silent(muteAll)) return null
         // すべてミュートだけを外して鳴るなら、原因はすべてミュート
-        if (muteAll && !silent(titleCodes, false)) return SilenceReason.MUTE_ALL
-        // すべてミュートを外したまま、題の言葉の「鳴らさない」だけを空にして鳴るなら、原因は題の言葉。
-        // 「鳴らす」の言葉は残す (鳴る側に上げた予定をカレンダーの既定へ戻して取り違えないため)
-        if (!silent(titleCodes.copy(neverCodes = emptyList()), false)) return SilenceReason.TITLE_CODE
+        if (muteAll && !silent(false)) return SilenceReason.MUTE_ALL
         return SilenceReason.CALENDAR_ACTION_OFF
     }
 
@@ -550,7 +537,7 @@ object AlarmExpander {
     }
 
     /** タイマー用の単発インスタンスを作る。 */
-    fun timerInstance(durationMillis: Long, now: Instant, label: String = "タイマー"): AlarmInstance =
+    fun timerInstance(durationMillis: Long, now: Instant, label: String = ""): AlarmInstance =
         AlarmInstance(
             id = "tm:${now.toEpochMilliseconds()}",
             triggerAtMillis = now.toEpochMilliseconds() + durationMillis,

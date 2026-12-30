@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
  * スヌーズも停止と同じ大きさ、「スヌーズ時間を選ぶ」は出さない、予定名は 22 (mdpi なので 1px = 1dp = 1sp)。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w360dp-h740dp-mdpi")
+@Config(sdk = [34], qualifiers = "ja-w360dp-h740dp-mdpi")
 class RingingOverlayLargeLayoutTest {
 
     private val app: CalendarAlarmApp = ApplicationProvider.getApplicationContext()
@@ -38,6 +38,7 @@ class RingingOverlayLargeLayoutTest {
         assertEquals(124, RingingSlideSpec.LARGE_BUTTON_HEIGHT_DP)
         assertEquals(124, snooze.layoutParams.height)
         assertEquals("スヌーズと停止は同じ高さ", snooze.layoutParams.height, stop.layoutParams.height)
+        assertEquals("スヌーズと停止の間", 12, (stop.layoutParams as android.view.ViewGroup.MarginLayoutParams).topMargin)
         assertNull("スヌーズ時間を選ぶは出さない", root.findViewWithTag<View>(SNOOZE_CHOOSE_TAG))
         val chips = ArrayList<View>()
         root.findViewsWithText(chips, "+5分", View.FIND_VIEWS_WITH_TEXT)
@@ -64,10 +65,11 @@ class RingingOverlayLargeLayoutTest {
     }
 
     @Test
-    fun `通常のスヌーズは80のまま、スヌーズ時間を選ぶが出る`() {
+    fun `通常のスヌーズは大きくせず、スヌーズ時間を選ぶが出る`() {
         val root = build(large = false)
         assertEquals(RingingSlideSpec.SNOOZE_HEIGHT_DP, root.findViewWithTag<View>(SNOOZE_BUTTON_TAG).layoutParams.height)
         assertNotNull(root.findViewWithTag<View>(SNOOZE_CHOOSE_TAG))
-        assertEquals(32f, (root.findViewWithTag<View>(TITLE_TAG) as TextView).textSize, 0.01f)
+        assertEquals(25f, (root.findViewWithTag<View>(TITLE_TAG) as TextView).textSize, 0.01f)
+        assertEquals(19f, (root.findViewWithTag<View>(SNOOZE_BUTTON_TAG) as TextView).textSize, 0.01f)
     }
 }

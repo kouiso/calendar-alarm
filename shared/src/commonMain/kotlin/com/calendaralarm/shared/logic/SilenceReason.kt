@@ -9,7 +9,6 @@ enum class SilenceReason {
     INVITE,
     EVENT_TYPE,
     FREE_TIME,
-    TITLE_CODE,
     CALENDAR_ACTION_OFF,
     MUTE_ALL,
 }

@@ -1,6 +1,7 @@
 package com.calendaralarm.ui
 
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,7 +39,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -72,12 +72,12 @@ import com.calendaralarm.ui.theme.NightIconButton
 import com.calendaralarm.ui.theme.NightListCard
 import com.calendaralarm.ui.theme.NightSwitch
 import com.calendaralarm.ui.theme.NightTopBar
+import kotlin.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.calendaralarm.shared.model.RepeatMode
 import kotlin.time.Clock
 import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
@@ -114,6 +114,7 @@ fun AlarmEditScreen(
     var exceptions by remember { mutableStateOf(setOf<LocalDate>()) }
     var snooze by remember { mutableIntStateOf(10) }
     var soundUri by remember { mutableStateOf<String?>(null) }
+    var soundSelectionFailed by remember { mutableStateOf(false) }
     var muteUntilUnlock by remember { mutableStateOf(false) }
     var enabled by remember { mutableStateOf(true) }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -125,7 +126,7 @@ fun AlarmEditScreen(
         }
     }
 
-    val timeState = rememberTimePickerState(initialHour = hour, initialMinute = minute, is24Hour = true)
+    val timeState = rememberTimePickerState(initialHour = hour, initialMinute = minute, is24Hour = DateTimeText.is24Hour(context))
 
     LaunchedEffect(existing?.id) {
         if (!loaded && existing != null) {
@@ -155,11 +156,12 @@ fun AlarmEditScreen(
     val soundPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        uri?.let {
-            context.contentResolver.takePersistableUriPermission(
-                it, Intent.FLAG_GRANT_READ_URI_PERMISSION,
-            )
-            soundUri = it.toString()
+        if (uri != null) {
+            val picked = persistPickedSound(uri) {
+                context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            if (picked != null) soundUri = picked
+            soundSelectionFailed = picked == null
         }
     }
 
@@ -187,7 +189,7 @@ fun AlarmEditScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // WHY: 時計の針の向きは部品を作った時の時刻で決まるので、保存済みの時刻を読み込んだら作り直す
-            key(loaded) { TimePicker(state = timeState) }
+            key(loaded) { DeviceTimePicker(state = timeState) }
 
             OutlinedTextField(
                 value = label,
@@ -238,8 +240,8 @@ fun AlarmEditScreen(
                     // 起点日: 毎月=この日付の「日」、周期=この日から数える
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            if (repeatMode == RepeatMode.MONTHLY) stringResource(R.string.repeat_monthly_day, anchorDate.dayOfMonth)
-                            else stringResource(R.string.alarm_edit_anchor, "${anchorDate.monthNumber}/${anchorDate.dayOfMonth}"),
+                            if (repeatMode == RepeatMode.MONTHLY) stringResource(R.string.repeat_monthly_day, anchorDate.day)
+                            else stringResource(R.string.alarm_edit_anchor, DateTimeText.format(context, DatePattern.SHORT_DATE, anchorDate)),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -276,7 +278,7 @@ fun AlarmEditScreen(
                             InputChip(
                                 selected = false,
                                 onClick = { exceptions -= d },
-                                label = { Text("${d.monthNumber}/${d.dayOfMonth}") },
+                                label = { Text(DateTimeText.format(context, DatePattern.SHORT_DATE, d)) },
                                 trailingIcon = {
                                     Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_delete), Modifier.width(16.dp))
                                 },
@@ -310,7 +312,10 @@ fun AlarmEditScreen(
                         NightIconButton(
                             Icons.Default.Close,
                             stringResource(R.string.alarm_edit_sound_reset),
-                            onClick = { soundUri = null },
+                            onClick = {
+                                soundUri = null
+                                soundSelectionFailed = false
+                            },
                         )
                     }
                     NightIconButton(
@@ -320,6 +325,7 @@ fun AlarmEditScreen(
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 }
+                SoundSelectionFailedBanner(soundSelectionFailed, Modifier.padding(bottom = 8.dp))
                 NightDivider()
                 // 「ロック解除までミュート」: 寝ている間に鳴らしたくない用途
                 EditRow(Icons.Default.Lock, iconDescription = null) {
@@ -356,12 +362,13 @@ fun AlarmEditScreen(
                             enabled = alarm.enabled,
                             muteAll = settings.flow.first().muteAll,
                             nextTriggerAtMillis = repository.nextStandaloneTriggerAt(id),
+                            hasOccurrence = repository.hasStandaloneOccurrence(id),
                             nowMillis = System.currentTimeMillis(),
                         )
                         // WHY: この画面は直後に閉じるので、画面をまたいで残る Toast で知らせる
                         Toast.makeText(
                             context.applicationContext,
-                            alarmSavedNoticeText(context.resources, notice),
+                            alarmSavedNoticeText(context, notice),
                             Toast.LENGTH_LONG,
                         ).show()
                         onDone()
@@ -451,3 +458,8 @@ private fun RowScope.EditRowText(text: String) {
         color = MaterialTheme.colorScheme.onSurface,
     )
 }
+
+/** 続けて読む許可が取れた時だけ URI の文字列を返す。許可を出さない提供元のファイルは null (#146) */
+internal fun persistPickedSound(uri: Uri, grantReadPermission: (Uri) -> Unit): String? =
+    // WHY: 許可を出さない提供元は例外を投げる。受けないと画面ごと落ち、編集中の内容も消える
+    if (runCatching { grantReadPermission(uri) }.isSuccess) uri.toString() else null

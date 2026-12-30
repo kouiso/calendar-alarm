@@ -18,6 +18,7 @@ import com.calendaralarm.data.db.AppDatabase
 import com.calendaralarm.data.db.Migration5To6
 import com.calendaralarm.data.settingsDataStore
 import com.calendaralarm.engine.AlarmScheduler
+import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.shared.model.AccountSetting
 import com.calendaralarm.shared.model.AlarmState
 import kotlinx.coroutines.CoroutineScope
@@ -147,6 +148,19 @@ class AccountDefaultMinutesTest {
     }
 
     @Test
+    fun `全体の既定が鳴らさないなら、カレンダーの終日の時刻を変えても鳴らないまま`() = runBlocking {
+        settings.setDefaultStartAction(EventAction.MUTE)
+        settings.setDefaultReminderAction(EventAction.NOTIFY)
+        repository.resync("mute by default")
+        assertEquals(emptySet<Int>(), pendingOffsets())
+
+        repository.setCalendarPref("1", enabled = true, minutesBefore = null, allDayMinutes = 480)
+        assertEquals(emptySet<Int>(), pendingOffsets())
+        val saved = db.calendarPrefs().all().single()
+        assertEquals(listOf("MUTE", "NOTIFY"), listOf(saved.startAction, saved.reminderAction))
+    }
+
+    @Test
     fun `予定はあるのにカレンダー一覧が空の時は、前回の予約をそのまま残す`() = runBlocking {
         settings.setAccountSetting("work@example.com", AccountSetting(minutesBefore = 15))
         repository.resync("account 15")
@@ -208,7 +222,7 @@ class AccountDefaultMinutesTest {
     fun `v5のDBをアプリと同じ移行一覧で開くとRoomのスキーマ検査を通って読める`() = runBlocking {
         val name = "migration-5-6-room.db"
         context.deleteDatabase(name)
-        // いったん今の版で作り、calendar_prefs と audit_log を v5 の形へ戻して版を 5 にする (v6→v7 も続けて通す)
+        // いったん今の版で作り、calendar_prefs と audit_log と event_overrides を v5 の形へ戻して版を 5 にする (v6→v7 も続けて通す)
         Room.databaseBuilder(context, AppDatabase::class.java, name).build().also { it.openHelper.writableDatabase }.close()
         val file = context.getDatabasePath(name)
         android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { raw ->
@@ -226,6 +240,7 @@ class AccountDefaultMinutesTest {
             )
             raw.execSQL("INSERT INTO calendar_prefs (calendarId, enabled, minutesBefore) VALUES ('1', 1, 0)")
             raw.execSQL("INSERT INTO calendar_prefs (calendarId, enabled, minutesBefore) VALUES ('2', 1, 30)")
+            raw.dropOriginKeyColumn()
             raw.version = 5
         }
         val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)

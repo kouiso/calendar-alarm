@@ -1,18 +1,22 @@
 package com.calendaralarm
 
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import com.calendaralarm.engine.SNOOZE_CHOOSE_TAG
 import com.calendaralarm.data.db.ScheduledInstanceEntity
 import com.calendaralarm.engine.AlarmService
 import com.calendaralarm.engine.RingingActivity
+import com.calendaralarm.engine.SNOOZE_CHOOSE_OPEN_ICON_TAG
 import com.calendaralarm.shared.model.AlarmInstance
 import com.calendaralarm.shared.model.AlarmKind
 import kotlinx.coroutines.runBlocking
@@ -33,7 +37,7 @@ import org.robolectric.annotation.Config
  * 画面外に押し出されて押せなくなる (エミュレータ E2E の locked_screen_on で実測)。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w320dp-h640dp-mdpi")
+@Config(sdk = [34], qualifiers = "ja-w320dp-h640dp-mdpi")
 class RingingScreenLayoutTest {
 
     // 既定の UnconfinedTestDispatcher だと、Room/DataStore のスレッドから emit された
@@ -76,7 +80,9 @@ class RingingScreenLayoutTest {
         }
         scenario = ActivityScenario.launch(RingingActivity.intent(app, id))
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()
+            // WHY: 選べる分数は設定から非同期に届くので、「選ぶ」が出るまで待つ
+            compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithTag(SNOOZE_CHOOSE_TAG).fetchSemanticsNodes().isNotEmpty()
         }
     }
 
@@ -98,10 +104,10 @@ class RingingScreenLayoutTest {
     @Test
     fun `スヌーズ時間を開いた状態でも停止ボタンが画面内に収まる`() {
         launch("tm:open", "EmuStop_presets_open")
-        compose.onNodeWithText("スヌーズ時間を選ぶ ▾").performClick()
+        compose.onNodeWithText("スヌーズ時間を選ぶ").performClick()
         compose.waitForIdle()
         // 展開できていなければ閉じた状態と同じ配置で緑になってしまうので、開いたこととチップの存在を確かめる
-        compose.onNodeWithText("スヌーズ時間を選ぶ ▴").assertExists()
+        compose.onNodeWithTag(SNOOZE_CHOOSE_OPEN_ICON_TAG, useUnmergedTree = true).assertExists()
         assertTrue(
             "プリセットのチップが1つ以上出ること",
             compose.onAllNodesWithText("+", substring = true).fetchSemanticsNodes().isNotEmpty(),

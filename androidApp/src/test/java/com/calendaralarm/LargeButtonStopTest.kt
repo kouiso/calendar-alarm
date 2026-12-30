@@ -32,7 +32,7 @@ import org.robolectric.annotation.Config
  * 押すとその鳴動の停止 (DISMISS) を送ることを、鳴動画面を実際に開いて確かめる。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w360dp-h740dp-mdpi")
+@Config(sdk = [34], qualifiers = "ja-w360dp-h740dp-mdpi")
 class LargeButtonStopTest {
 
     @OptIn(ExperimentalTestApi::class)

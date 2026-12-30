@@ -2,6 +2,10 @@ package com.calendaralarm
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -36,7 +40,12 @@ class PermissionsBoardShotTest {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val activity = controller.get()
         activity.setContent {
-            CalendarAlarmTheme(darkTheme = dark) { PermissionsScreen(onBack = {}, probe = { state }) }
+            CalendarAlarmTheme(darkTheme = dark) {
+                // 背景はアプリでは MainActivity が敷く。画面だけ描くと、板と比べる絵の背景が白く抜ける
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    PermissionsScreen(onBack = {}, probe = { state })
+                }
+            }
         }
         compose.waitForIdle()
         compose.onNodeWithTag(permRowTag(AppPermission.CALENDAR)).assertExists()

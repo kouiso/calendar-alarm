@@ -54,7 +54,6 @@ internal object NightTabBarSpec {
     const val ICON_DP = 22
     const val ICON_LABEL_GAP_DP = 4
     const val LABEL_SP = 11
-    const val INDICATOR_ALPHA = 0.15f
 }
 
 internal const val NIGHT_TAB_BAR_TAG = "night-tab-bar"
@@ -110,7 +109,7 @@ internal fun NightTabBar(
                             .size(NightTabBarSpec.INDICATOR_WIDTH_DP.dp, NightTabBarSpec.INDICATOR_HEIGHT_DP.dp)
                             .testTag(nightTabIndicatorTag(item.route))
                             .background(
-                                if (sel) scheme.primary.copy(alpha = NightTabBarSpec.INDICATOR_ALPHA) else Color.Transparent,
+                                if (sel) NightTokens.accentSoft else Color.Transparent,
                                 RoundedCornerShape(NightTabBarSpec.INDICATOR_CORNER_DP.dp),
                             ),
                         contentAlignment = Alignment.Center,

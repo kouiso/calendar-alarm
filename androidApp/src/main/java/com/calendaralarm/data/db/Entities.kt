@@ -126,6 +126,8 @@ data class EventOverrideEntity(
     val minutesBefore: Int?,
     /** null=カレンダー既定、空文字=追加なし、"15,60"=追加リマインダー。 */
     val extraOffsetsCsv: String? = null,
+    /** 指定を付けた回の印。null は instanceKey と同じ (#243) */
+    val originKey: String? = null,
 )
 
 /** 鳴動・予約・キャンセルの監査ログ。「鳴るはずが鳴らなかった」の検証材料。 */

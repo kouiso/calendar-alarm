@@ -21,7 +21,7 @@ object StatusColors {
         @Composable get() = if (isSystemInDarkTheme()) Color(0xFFFF8A80) else Color(0xFFB3261E)
 
     val warnBackground: Color
-        @Composable get() = if (isSystemInDarkTheme()) Color(0x1AFF8A80) else Color(0xFFFDECEA)
+        @Composable get() = if (isSystemInDarkTheme()) Color(0x1FFF8A80) else Color(0xFFFDECEA)
 
     /** 時間軸の今の時刻の線 */
     val nowLine: Color

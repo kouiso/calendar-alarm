@@ -55,16 +55,14 @@ struct DiagnosisInput {
     var recentFailures: Int
     /// 書き残し無しで「起動し続けた + 予約だけ消えた」を停止とみなした累計 (#136)
     var offAppBootDismissed: Int = 0
+    /// 最後まで走った裏の取り込みのうち、最後の回の時刻
+    var lastBackgroundRunMillis: Int64? = nil
+    var backgroundRunsLastDay: Int = 0
     var nowMillis: Int64
 }
 
 enum DiagnosisPlan {
-    /// 画面の外 (MainActor 以外) からも呼べるよう、Engine.hm と同じ書式を自前で持つ
-    static func hm(_ millis: Int64) -> String {
-        let f = DateFormatter()
-        f.dateFormat = "M/d HH:mm"
-        return f.string(from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000))
-    }
+    static func hm(_ millis: Int64) -> String { DateText.dateTime(.shortDate, millis: millis) }
 
     /// 通知で鳴らす iOS で、予約から消えたが届いた証拠の無い通知の記録の種類
     static let unconfirmedType = "FIRED_UNCONFIRMED"
@@ -109,7 +107,7 @@ enum DiagnosisPlan {
             var inst = rec.instance
             // 記録が古くて消えていても、スヌーズ分より後になることはない
             inst.triggerAtMillis = (snoozedAt ?? nowMillis) + Int64(inst.snoozeMinutes) * 60_000
-            inst.title += "（スヌーズ中）"
+            inst.title += String(localized: "（スヌーズ中）")
             candidates.append(inst)
         }
         return candidates.min { $0.triggerAtMillis < $1.triggerAtMillis }
@@ -119,75 +117,87 @@ enum DiagnosisPlan {
         scheduled.filter { $0.state == .pending && $0.alarmKitId == nil && $0.instance.triggerAtMillis > nowMillis }.count
     }
 
-    static func capacityDetail(reservedThroughMillis: Int64?, zone: TimeZone = .current,
-                               language: String = Bundle.main.preferredLocalizations.first ?? "ja") -> String {
+    static func capacityDetail(reservedThroughMillis: Int64?, zone: TimeZone = .current, locale: Locale = .current) -> String {
         // NOTE: 枠が空いても、次の再同期までは予約されない。必ず走るのはアプリを開いた時なので、それだけを伝える
         guard let through = reservedThroughMillis else {
             return String(localized: "近いものから先に予約しています。アプリを開くと予約を更新します。")
         }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: language)
-        f.timeZone = zone
-        f.setLocalizedDateFormatFromTemplate("MMMdHmm")
-        let at = f.string(from: Date(timeIntervalSince1970: TimeInterval(through) / 1000))
+        let at = DateText.dateTime(.monthDay, millis: through, time: .time, locale: locale, timeZone: zone)
         return String(localized: "\(at) の分まで予約済みです。アプリを開くと予約を更新します。")
+    }
+
+    /// NOTE: 途中で打ち切られた回 (finished = false) は、予定を取り込めたとは言えないので数えない
+    /// 時計を戻すと、前の回の時刻の方が大きくなる。記録は古い順なので並びで選ぶ
+    static func lastBackgroundRun(_ runs: [BackgroundRun]) -> Int64? {
+        runs.last { $0.finished }?.atMillis
+    }
+
+    static func backgroundRunCount(_ runs: [BackgroundRun], nowMillis: Int64) -> Int {
+        let since = nowMillis - 24 * 60 * 60 * 1000
+        return runs.filter { $0.finished && $0.atMillis >= since }.count
+    }
+
+    static func backgroundDetail(_ i: DiagnosisInput) -> String {
+        guard i.backgroundRefreshAvailable else { return String(localized: "予定を変えた後は、一度アプリを開くとアラームが入り直します。") }
+        guard let last = i.lastBackgroundRunMillis else {
+            return String(localized: "アプリを開いていなくても、予定の変更を定期的に取り込みます。裏で取り込んだ記録はまだありません。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。")
+        }
+        return String(localized: "アプリを開いていなくても、予定の変更を定期的に取り込みます。最後に裏で取り込んだのは \(hm(last))（直近24時間で \(i.backgroundRunsLastDay) 回）。iOS が裏の取り込みを走らせない間は、アプリを開くまで新しい予定は入りません。")
     }
 
     static func items(_ i: DiagnosisInput) -> [DiagnosisItem] {
         var out: [DiagnosisItem] = []
         out.append(DiagnosisItem(
             id: "calendar", state: i.calendar == .granted ? .ok : .ng,
-            title: i.calendar == .granted ? "カレンダーを読めます" : "カレンダーを読めません",
-            detail: "予定を読めないと、予定の前のアラームが入りません。",
+            title: i.calendar == .granted ? String(localized: "カレンダーを読めます") : String(localized: "カレンダーを読めません"),
+            detail: String(localized: "予定を読めないと、予定の前のアラームが入りません。"),
             fix: i.calendar == .granted ? nil : .permission(.calendar)))
         out.append(DiagnosisItem(
             id: "alarm", state: i.alarm == .granted ? .ok : .ng,
-            title: i.alarm == .granted ? "アラームを鳴らせます" : "アラームが許可されていません",
+            title: i.alarm == .granted ? String(localized: "アラームを鳴らせます") : String(localized: "アラームが許可されていません"),
             detail: i.usesRealAlarms
-                ? "iPhone のアラーム機能 (AlarmKit) で鳴らします。"
-                : "この iOS では通知で鳴らします。通知の許可がアラームの許可になります。",
+                ? String(localized: "iPhone のアラーム機能 (AlarmKit) で鳴らします。")
+                : String(localized: "この iOS では通知で鳴らします。通知の許可がアラームの許可になります。"),
             fix: i.alarm == .granted ? nil : .permission(.alarm)))
         if !i.usesRealAlarms && i.alarm == .granted && i.notificationSoundEnabled == false {
             // 通知は許可されていても、サウンドを切られていると通知で鳴らすアラームは無音になる
             out.append(DiagnosisItem(
                 id: "sound", state: .ng,
-                title: "通知のサウンドがオフです",
-                detail: "この iOS では通知の音で鳴らします。設定でこのアプリのサウンドをオンにしてください。",
+                title: String(localized: "通知のサウンドがオフです"),
+                detail: String(localized: "この iOS では通知の音で鳴らします。設定でこのアプリのサウンドをオンにしてください。"),
                 fix: .openSettings))
         }
         out.append(DiagnosisItem(
             id: "notify", state: i.notify == .granted ? .ok : .ng,
-            title: i.notify == .granted ? "見逃しを知らせられます" : "通知が許可されていません",
-            detail: "鳴らせなかったアラームを後から知らせるのに使います。",
+            title: i.notify == .granted ? String(localized: "見逃しを知らせられます") : String(localized: "通知が許可されていません"),
+            detail: String(localized: "鳴らせなかったアラームを後から知らせるのに使います。"),
             fix: i.notify == .granted ? nil : .permission(.notify)))
         out.append(focusItem(i))
         if !i.usesRealAlarms {
             // サイレントスイッチの状態を読む公開 API は無いので、注意だけ出す
             out.append(DiagnosisItem(
                 id: "silent", state: .info,
-                title: "サイレントスイッチがオンだと音が出ません",
-                detail: "この iOS では通知で鳴らすためです。iOS 26 以降はアラーム機能で鳴り、スイッチに関係なく鳴ります。",
+                title: String(localized: "サイレントスイッチがオンだと音が出ません"),
+                detail: String(localized: "この iOS では通知で鳴らすためです。iOS 26 以降はアラーム機能で鳴り、スイッチに関係なく鳴ります。"),
                 fix: nil))
         }
         out.append(DiagnosisItem(
             id: "background", state: i.backgroundRefreshAvailable ? .ok : .info,
-            title: i.backgroundRefreshAvailable ? "裏で予定の変更を取り込めます" : "Appのバックグラウンド更新がオフです",
-            detail: i.backgroundRefreshAvailable
-                ? "アプリを開いていなくても、予定の変更を定期的に取り込みます。"
-                : "予定を変えた後は、一度アプリを開くとアラームが入り直します。",
+            title: i.backgroundRefreshAvailable ? String(localized: "裏で予定の変更を取り込めます") : String(localized: "Appのバックグラウンド更新がオフです"),
+            detail: backgroundDetail(i),
             fix: i.backgroundRefreshAvailable ? nil : .openSettings))
         if i.lowPowerMode {
             out.append(DiagnosisItem(
                 id: "lowpower", state: .info,
-                title: "低電力モードがオンです",
-                detail: "裏での予定の取り込みが止まります。入っているアラームはそのまま鳴ります。",
+                title: String(localized: "低電力モードがオンです"),
+                detail: String(localized: "裏での予定の取り込みが止まります。入っているアラームはそのまま鳴ります。"),
                 fix: nil))
         }
         if i.unreservedCount > 0 {
             out.append(DiagnosisItem(
                 id: "unreserved", state: .ng,
-                title: "予約できていないアラームが\(i.unreservedCount)件あります",
-                detail: "このままでは鳴りません。上の許可を直してアプリを開き直すと、入れ直します。",
+                title: String(localized: "予約できていないアラームが\(i.unreservedCount)件あります"),
+                detail: String(localized: "このままでは鳴りません。上の許可を直してアプリを開き直すと、入れ直します。"),
                 fix: nil))
         }
         // NOTE: 許可が無い間は予約済みの分も鳴らないので、許可の項目だけを出す
@@ -207,41 +217,41 @@ enum DiagnosisPlan {
         if let next = i.nextAlarm {
             out.append(DiagnosisItem(
                 id: "next", state: .ok,
-                title: "次のアラーム \(hm(next.triggerAtMillis))",
+                title: String(localized: "次のアラーム \(hm(next.triggerAtMillis))"),
                 detail: next.title, fix: nil))
         } else {
             out.append(DiagnosisItem(
                 id: "next", state: .info,
-                title: "予約中のアラームはありません",
-                detail: "カレンダーの「鳴らす」設定と、予定の種類の設定を確かめてください。",
+                title: String(localized: "予約中のアラームはありません"),
+                detail: String(localized: "カレンダーの「鳴らす」設定と、予定の種類の設定を確かめてください。"),
                 fix: nil))
         }
         out.append(DiagnosisItem(
             id: "last", state: .info,
             // 通知で鳴らす iOS で分かるのは通知が届いたことまで (集中モードやサイレントで音が出ない場合がある)
             title: i.lastFired.map {
-                i.usesRealAlarms ? "最後に鳴ったのは \(hm($0.atMillis))" : "最後にアラームの通知が届いたのは \(hm($0.atMillis))"
-            } ?? (i.usesRealAlarms ? "まだ鳴った記録がありません" : "まだアラームの通知が届いた記録がありません"),
-            detail: i.lastFired?.detail ?? "下の「10秒後に鳴動テスト」で、鳴るか確かめられます。",
+                i.usesRealAlarms ? String(localized: "最後に鳴ったのは \(hm($0.atMillis))") : String(localized: "最後にアラームの通知が届いたのは \(hm($0.atMillis))")
+            } ?? (i.usesRealAlarms ? String(localized: "まだ鳴った記録がありません") : String(localized: "まだアラームの通知が届いた記録がありません")),
+            detail: i.lastFired?.detail ?? String(localized: "下の「10秒後に鳴動テスト」で、鳴るか確かめられます。"),
             fix: nil))
         if !i.usesRealAlarms && i.unconfirmedCount > 0 {
             out.append(DiagnosisItem(
                 id: "unconfirmed", state: .info,
-                title: "届いたか分からない通知が\(i.unconfirmedCount)件あります",
-                detail: "通知センターから消された時や、その時刻に通知がオフだった時はこうなります。鳴らなかった覚えがあれば、通知の設定を確かめてください。",
+                title: String(localized: "届いたか分からない通知が\(i.unconfirmedCount)件あります"),
+                detail: String(localized: "通知センターから消された時や、その時刻に通知がオフだった時はこうなります。鳴らなかった覚えがあれば、通知の設定を確かめてください。"),
                 fix: nil))
         }
         out.append(DiagnosisItem(
             id: "failures", state: i.recentFailures == 0 ? .ok : .ng,
-            title: i.recentFailures == 0 ? "直近の記録に予約の失敗・見逃しはありません" : "直近の記録に予約の失敗・見逃しが\(i.recentFailures)件",
-            detail: i.recentFailures == 0 ? "記録は設定の一番下（直近 \(i.auditCount) 件）で見られます。" : "上の許可を直してから、設定の一番下の記録で内容を確かめてください。",
+            title: i.recentFailures == 0 ? String(localized: "直近の記録に予約の失敗・見逃しはありません") : String(localized: "直近の記録に予約の失敗・見逃しが\(i.recentFailures)件"),
+            detail: i.recentFailures == 0 ? String(localized: "記録は設定の一番下（直近 \(i.auditCount) 件）で見られます。") : String(localized: "上の許可を直してから、設定の一番下の記録で内容を確かめてください。"),
             fix: nil))
         // via=boot の累計 (#136)。0の時は出さない。増え続けるなら OS が予約を捨てている疑いがある
         if i.offAppBootDismissed > 0 {
             out.append(DiagnosisItem(
                 id: "boot_dismiss", state: .info,
-                title: "アプリの外で止めた扱いにした回数: \(i.offAppBootDismissed)",
-                detail: "OS の予約だけが消えていた行を「止めた」と数えた累計です。鳴らなかった覚えがあるのにここが増えていたら、記録の「DISMISS_OFFAPP」を確かめてください。",
+                title: String(localized: "アプリの外で止めた扱いにした回数: \(i.offAppBootDismissed)"),
+                detail: String(localized: "OS の予約だけが消えていた行を「止めた」と数えた累計です。鳴らなかった覚えがあるのにここが増えていたら、記録の「DISMISS_OFFAPP」を確かめてください。"),
                 fix: nil))
         }
         return out
@@ -251,23 +261,23 @@ enum DiagnosisPlan {
         if i.usesRealAlarms {
             return DiagnosisItem(
                 id: "focus", state: .ok,
-                title: "集中モード中も鳴ります",
-                detail: "アラーム機能 (AlarmKit) は集中モードとサイレントスイッチを越えて鳴ります。",
+                title: String(localized: "集中モード中も鳴ります"),
+                detail: String(localized: "アラーム機能 (AlarmKit) は集中モードとサイレントスイッチを越えて鳴ります。"),
                 fix: nil)
         }
         // 「即時通知」のスイッチは設定に出ている時 (.disabled) だけ直せる。出ていない時は nil で来る
         if i.timeSensitiveEnabled == false {
             return DiagnosisItem(
                 id: "focus", state: .ng,
-                title: "集中モード中は鳴らないことがあります",
-                detail: "通知の「即時通知」がオフです。設定でオンにすると集中モードでも届きます。",
+                title: String(localized: "集中モード中は鳴らないことがあります"),
+                detail: String(localized: "通知の「即時通知」がオフです。設定でオンにすると集中モードでも届きます。"),
                 fix: .openSettings)
         }
         // 集中モードの許可は「設定 > 集中モード」にあり、アプリの設定画面からは開けないので案内だけにする
         return DiagnosisItem(
             id: "focus", state: .info,
-            title: "集中モードの設定を確かめてください",
-            detail: "通知で鳴らしているため、集中モード中は届かないことがあります。「設定 > 集中モード」でこのアプリを許可してください。",
+            title: String(localized: "集中モードの設定を確かめてください"),
+            detail: String(localized: "通知で鳴らしているため、集中モード中は届かないことがあります。「設定 > 集中モード」でこのアプリを許可してください。"),
             fix: nil)
     }
 }
@@ -281,6 +291,7 @@ struct DiagnosticsView: View {
     @State private var items: [DiagnosisItem] = []
     /// nil = まだ押していない、true = 予約できた、false = 予約できなかった
     @State private var testScheduled: Bool? = nil
+    @State private var showShare = false
 
     var body: some View {
         List {
@@ -289,10 +300,19 @@ struct DiagnosticsView: View {
                     row(item)
                 }
             }
+            // NOTE: 元は予定の画面の帯の件数と同じ鳴動の記録。件数で消える監査ログからは取らない (#404)
+            let missed = RingHistory.recentMissed(store.state.ringHistory, nowMillis: Engine.nowMillis)
+            if !missed.isEmpty {
+                Section {
+                    NavigationLink { MissedAlarmsView(records: missed) } label: {
+                        Text("鳴らせなかったアラームを見る").font(NightTheme.font(14, weight: .medium))
+                    }
+                }
+            }
             Section {
                 Button {
                     Task {
-                        testScheduled = await engine.scheduleTimer(durationMillis: 10_000, label: "テスト鳴動")
+                        testScheduled = await engine.scheduleTimer(durationMillis: 10_000, label: String(localized: "テスト鳴動"))
                         // テストの予約結果 (失敗の記録や次のアラーム) を項目に反映する
                         await reload()
                     }
@@ -306,7 +326,15 @@ struct DiagnosticsView: View {
                 case nil: Text("実際に鳴らして、予約から鳴動までを確かめます。")
                 }
             }
+            Section {
+                Button { showShare = true } label: {
+                    Label("記録を共有", systemImage: "square.and.arrow.up")
+                }
+            } footer: {
+                Text("鳴動の記録と端末の状態を文字にまとめて送れます。予定の題は伏せます。サーバーには送りません")
+            }
         }
+        .sheet(isPresented: $showShare) { DiagnosticShareSheet(report: SharedDomain.diagnosticReport(shareInput)) }
         .navigationTitle("鳴らない時の診断")
         .task { await reload() }
         // 開いている間に鳴った・予約が変わった時も、項目を作り直す
@@ -315,6 +343,16 @@ struct DiagnosticsView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await reload() } }
         }
+    }
+
+    private var shareInput: DiagnosticReportInput {
+        let now = Engine.nowMillis
+        let missing = PermissionPlan.missingForRinging(center.states,
+                                                       notifyDeliveryAhead: store.displayEvents(nowMillis: now).contains { $0.notifies },
+                                                       alarmMirrorsNotify: !engine.usesRealAlarms)
+        let status = RingStatusSummary(missingPermissions: missing, recentMissed: store.recentMissedCount(nowMillis: now),
+                                       hasNextAlarm: store.state.nextBooked(after: now) != nil, allMuted: store.state.muteAll)
+        return DiagnosticShare.collect(state: store.state, items: items, ringStatus: status, usesRealAlarms: engine.usesRealAlarms, nowMillis: now)
     }
 
     private func row(_ item: DiagnosisItem) -> some View {
@@ -354,8 +392,8 @@ struct DiagnosticsView: View {
 
     private func fixLabel(_ f: DiagnosisFix) -> String {
         switch f {
-        case .permission: return "許可する"
-        case .openSettings: return "設定を開く"
+        case .permission: return String(localized: "許可する")
+        case .openSettings: return String(localized: "設定を開く")
         }
     }
 
@@ -372,6 +410,7 @@ struct DiagnosticsView: View {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         let now = Engine.nowMillis
         let rows = Array(store.state.scheduled.values)
+        let runs = BackgroundRunLog().entries
         let input = DiagnosisInput(
             calendar: center.states[.calendar] ?? .notDetermined,
             alarm: center.states[.alarm] ?? .notDetermined,
@@ -394,6 +433,8 @@ struct DiagnosticsView: View {
             auditCount: store.state.audit.count,
             recentFailures: DiagnosisPlan.recentFailures(store.state.audit, ringHistory: store.state.ringHistory, nowMillis: now),
             offAppBootDismissed: store.state.offAppBootDismissedCount,
+            lastBackgroundRunMillis: DiagnosisPlan.lastBackgroundRun(runs),
+            backgroundRunsLastDay: DiagnosisPlan.backgroundRunCount(runs, nowMillis: now),
             nowMillis: now)
         items = DiagnosisPlan.items(input)
     }

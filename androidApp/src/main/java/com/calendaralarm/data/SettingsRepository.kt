@@ -10,16 +10,27 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.core.DataMigration
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
+import com.calendaralarm.CrashReporter.retryAfterRecording
 import com.calendaralarm.R
+import com.calendaralarm.shared.logic.SnoozePresetChoices
 import com.calendaralarm.shared.logic.WeekCalendar
 import com.calendaralarm.shared.model.EventAction
 import com.calendaralarm.shared.model.InviteFilter
 import com.calendaralarm.shared.model.EventType
 import com.calendaralarm.shared.model.EventTypeFilter
 import com.calendaralarm.shared.model.InviteStatus
-import com.calendaralarm.shared.model.TitleCodeSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 
 // テストから旧キーの残存を確かめるため internal にしている
 internal val Context.settingsDataStore by preferencesDataStore(
@@ -109,12 +120,6 @@ class SettingsRepository(private val context: Context) {
     /** タイマープリセット。90秒のような分未満の長さも表せるよう秒で持つ。 */
     data class TimerPreset(val label: String, val seconds: Int) {
         val minutes: Int get() = seconds / 60
-        /** 表示用: 60の倍数なら「5分」、端数ありなら「1分30秒」/「90秒」。 */
-        fun durationLabel(): String = when {
-            seconds % 60 == 0 -> "${seconds / 60}分"
-            seconds >= 60 -> "${seconds / 60}分${seconds % 60}秒"
-            else -> "${seconds}秒"
-        }
     }
 
     data class Settings(
@@ -124,20 +129,19 @@ class SettingsRepository(private val context: Context) {
          *  新しく入れた人には [FollowCalendarDefaultMigration] が true を書く */
         val followCalendarReminders: Boolean = false,
         val defaultSnoozeMinutes: Int = 10,
-        val weatherEnabled: Boolean = true,
         val onboardingDone: Boolean = false,
         /** 既定の開始時アクション。 */
         val defaultStartAction: EventAction = EventAction.ALARM,
         /** 既定のリマインダーアクション。 */
         val defaultReminderAction: EventAction = EventAction.ALARM,
-        /** タイトルコード設定。 */
-        val titleCodes: TitleCodeSettings = TitleCodeSettings(),
         /** 招待予定フィルタ。 */
         val inviteFilter: InviteFilter = InviteFilter(),
         val eventTypeFilter: EventTypeFilter = EventTypeFilter(),
         /** Googleカレンダー連携のアカウントメール (複数可, #74)。連携済みのアカウントごとに
          *  Calendar API の eventType を取りに行く。空ならタイトル判定にフォールバック。 */
         val googleAccountEmails: Set<String> = emptySet(),
+        /** 連携したアカウントのうち、鍵が切れたか端末から消えた物。連携し直すか、読めたら外れる */
+        val googleLinkBrokenEmails: Set<String> = emptySet(),
         /** アカウント単位の設定 (使う / 鳴らす / 何分前)。キーはカレンダーのアカウント名 (#74) */
         val accountSettings: Map<String, com.calendaralarm.shared.model.AccountSetting> = emptyMap(),
         /** 予定側リマインダーを鳴動対象にするか。既定は ON —
@@ -146,7 +150,7 @@ class SettingsRepository(private val context: Context) {
         /** 全イベント共通の追加リマインダー (開始何分前かの分数リスト, #143)。 */
         val extraReminderOffsets: List<Int> = emptyList(),
         /** 鳴動画面のスヌーズプリセット (分)。 */
-        val snoozePresets: List<Int> = listOf(5, 10, 15, 30, 45, 60),
+        val snoozePresets: List<Int> = SnoozePresetChoices.defaults,
         /** アラーム音量。0以下はシステムの音量に追従、1〜100はアプリ固定音量。 */
         val alarmVolumePercent: Int = 0,
         /** 徐々に音量を上げるか。 */
@@ -187,12 +191,6 @@ class SettingsRepository(private val context: Context) {
         val largeButtons: Boolean = false,
         /** カスタム背景画像 URI (鳴動画面/テーマ)。 */
         val backgroundImageUri: String? = null,
-        /** 鳴動画面に天気を表示するか。 */
-        val weatherOnAlarmScreen: Boolean = true,
-        /** 予定一覧ヘッダーに現在の天気を出すか。 */
-        val weatherHeaderEnabled: Boolean = true,
-        /** 天気の地点 (地名)。空なら非表示にする (権限不要にするため現在地は取らない)。 */
-        val weatherLocation: String = "",
         /** 停止後に次のアラームを表示するか。 */
         val showNextAlarmAfterDismiss: Boolean = false,
         /** タイマープリセット。 */
@@ -208,18 +206,11 @@ class SettingsRepository(private val context: Context) {
             defaultMinutesBefore = p[KEY_MINUTES] ?: 0,
             followCalendarReminders = p[KEY_FOLLOW_CALENDAR] ?: false,
             defaultSnoozeMinutes = p[KEY_SNOOZE] ?: 10,
-            weatherEnabled = p[KEY_WEATHER] ?: true,
             onboardingDone = p[KEY_ONBOARDED] ?: false,
             defaultStartAction = p[KEY_DEF_START_ACTION]
                 ?.let { runCatching { EventAction.valueOf(it) }.getOrNull() } ?: EventAction.ALARM,
             defaultReminderAction = p[KEY_DEF_REM_ACTION]
                 ?.let { runCatching { EventAction.valueOf(it) }.getOrNull() } ?: EventAction.ALARM,
-            titleCodes = TitleCodeSettings(
-                alwaysCodes = p[KEY_ALWAYS_CODES].toCsvList(),
-                neverCodes = p[KEY_NEVER_CODES].toCsvList(),
-                applyToStart = (p[KEY_CODE_SCOPE] ?: 0) != 2,
-                applyToReminders = (p[KEY_CODE_SCOPE] ?: 0) != 1,
-            ),
             // キー未保存 (一度も触っていない) 人の既定は元アプリと同じ「承諾した招待のみ」(#155)。
             // 保存済みの選択はそのまま残る
             inviteFilter = InviteFilter(
@@ -230,11 +221,12 @@ class SettingsRepository(private val context: Context) {
             ),
             eventTypeFilter = eventTypeFilterOf(p),
             googleAccountEmails = googleAccountsOf(p),
+            googleLinkBrokenEmails = googleLinkBrokenOf(p),
             accountSettings = accountSettingsOf(p),
             importEventReminders = p[KEY_IMPORT_REMINDERS] ?: true,
             extraReminderOffsets = p[KEY_COMMON_REMINDERS].toCsvIntList(),
-            snoozePresets = (p[KEY_SNOOZE_PRESETS] ?: "5,10,15,30,45,60")
-                .toCsvList().mapNotNull { it.toIntOrNull() }.ifEmpty { listOf(10) },
+            // WHY: キーがあって空なのは、全部外した人。既定に戻すと、外した選択肢が鳴動画面に出る (#217)
+            snoozePresets = p[KEY_SNOOZE_PRESETS]?.toCsvIntList() ?: SnoozePresetChoices.defaults,
             alarmVolumePercent = p[KEY_ALARM_VOLUME] ?: 0,
             volumeCrescendo = p[KEY_VOL_CRESCENDO] ?: false,
             vibrateWhileRinging = p[KEY_VIBRATE] ?: true,
@@ -256,9 +248,6 @@ class SettingsRepository(private val context: Context) {
             themeId = p[KEY_THEME_ID] ?: "default",
             largeButtons = p[KEY_LARGE_BUTTONS] ?: false,
             backgroundImageUri = p[KEY_BG_IMAGE_URI],
-            weatherOnAlarmScreen = p[KEY_WEATHER_ALARM] ?: true,
-            weatherHeaderEnabled = p[KEY_WEATHER_HEADER] ?: true,
-            weatherLocation = p[KEY_WEATHER_LOCATION] ?: "",
             showNextAlarmAfterDismiss = p[KEY_NEXT_ALARM_MSG] ?: false,
             timerPresets = (p[KEY_TIMER_PRESETS]
                 ?: defaultTimerPresets(context).joinToString(";") { "${it.label}|sec:${it.seconds}" })
@@ -289,28 +278,55 @@ class SettingsRepository(private val context: Context) {
         )
     }
 
+    private val ringSnapshot by lazy { RingSettingsSnapshot(context) }
+
+    /** 鳴動の経路用。ロック解除済みなら [flow] の今の値、最初のロック解除の前は写し (#266) */
+    suspend fun forRing(): Settings =
+        if (DeviceStorage.isUserUnlocked(context)) flow.first() else ringSnapshot.read()
+
+    /** 鳴動画面用。ロック解除済みなら [flow] と同じ。最初のロック解除の前は写しを 1 回だけ流す */
+    val ringFlow: Flow<Settings> = flow {
+        if (DeviceStorage.isUserUnlocked(context)) emitAll(this@SettingsRepository.flow) else emit(ringSnapshot.read())
+    }
+
+    /** 鳴動に要る欄が変わるたびに写しを書く。最初の値も書く。読み取りに失敗したら記録して読み直す */
+    fun watchRingSnapshot(scope: CoroutineScope): Job = scope.launch(Dispatchers.IO) {
+        flow.map { RingSettingsSnapshot.Fields.of(it) }
+            .distinctUntilChanged()
+            .onEach { check(ringSnapshot.write(it)) { "ring settings snapshot was not written" } }
+            .retryAfterRecording("SettingsRepository.watchRingSnapshot")
+            .collect()
+    }
+
     /** アプリの「何分前」を選ぶ。選んだら「カレンダーの通知どおり」は外す (同じ行の選択肢なので, #482) */
     suspend fun setDefaultMinutesBefore(v: Int) = edit {
+        // WHY: 「通知どおり」の間は取り込みが OFF でも通知で鳴り、スイッチも入って見える。外した途端に通知が鳴らなくなるのを防ぐ (#207)
+        if (it[KEY_FOLLOW_CALENDAR] == true) it[KEY_IMPORT_REMINDERS] = true
         it[KEY_MINUTES] = v
         it[KEY_FOLLOW_CALENDAR] = false
     }
 
     /** 「カレンダーの通知どおり」を選ぶ・外す (#482)。保存済みの「何分前」は残す (外した時に戻る) */
-    suspend fun setFollowCalendarReminders(v: Boolean) = edit { it[KEY_FOLLOW_CALENDAR] = v }
+    suspend fun setFollowCalendarReminders(v: Boolean) = edit {
+        it[KEY_FOLLOW_CALENDAR] = v
+        // WHY: 「何分前」を選んだカレンダーは「通知どおり」でも取り込みの値を見る。OFF のまま残すと、スイッチは入って見えるのに通知で鳴らない (#207)
+        if (v) it[KEY_IMPORT_REMINDERS] = true
+    }
+
+    /**
+     * 設定の「カレンダーの通知に従う」(#207)。
+     * WHY: 「カレンダーの通知どおり」は取り込みの保存値を見ないので、残すと切ってもカレンダーの通知で鳴る。
+     * 入れ直しても「通知どおり」には戻さない。切っている間に見えていた「何分前」の札が、黙って外れるため
+     */
+    suspend fun setUseCalendarNotifications(v: Boolean) = edit {
+        it[KEY_IMPORT_REMINDERS] = v
+        if (!v) it[KEY_FOLLOW_CALENDAR] = false
+    }
+
     suspend fun setDefaultSnoozeMinutes(v: Int) = edit { it[KEY_SNOOZE] = v }
-    suspend fun setWeatherEnabled(v: Boolean) = edit { it[KEY_WEATHER] = v }
     suspend fun setOnboardingDone(v: Boolean) = edit { it[KEY_ONBOARDED] = v }
     suspend fun setDefaultStartAction(v: EventAction) = edit { it[KEY_DEF_START_ACTION] = v.name }
     suspend fun setDefaultReminderAction(v: EventAction) = edit { it[KEY_DEF_REM_ACTION] = v.name }
-    suspend fun setTitleCodes(v: TitleCodeSettings) = edit {
-        it[KEY_ALWAYS_CODES] = v.alwaysCodes.joinToString(",")
-        it[KEY_NEVER_CODES] = v.neverCodes.joinToString(",")
-        it[KEY_CODE_SCOPE] = when {
-            v.applyToStart && v.applyToReminders -> 0
-            v.applyToStart -> 1
-            else -> 2
-        }
-    }
     suspend fun setInviteFilter(v: InviteFilter) = edit {
         it[KEY_INVITE_MASK] =
             (if (v.accepted) 1 else 0) +
@@ -352,6 +368,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setExtraReminderOffsets(v: List<Int>) = edit {
         it[KEY_COMMON_REMINDERS] = v.sorted().distinct().joinToString(",")
     }
+    /** WHY: 画面の一覧から引いて保存すると、続けて消した時に先に消した物が戻る。保存してある値から引く */
+    suspend fun removeExtraReminderOffset(minutes: Int) = edit {
+        it[KEY_COMMON_REMINDERS] = (it[KEY_COMMON_REMINDERS].toCsvIntList() - minutes).joinToString(",")
+    }
     suspend fun setSnoozePresets(v: List<Int>) = edit { it[KEY_SNOOZE_PRESETS] = v.joinToString(",") }
     suspend fun setAlarmVolumePercent(v: Int) = edit { it[KEY_ALARM_VOLUME] = v }
     suspend fun setVolumeCrescendo(v: Boolean) = edit { it[KEY_VOL_CRESCENDO] = v }
@@ -375,14 +395,39 @@ class SettingsRepository(private val context: Context) {
         val next = if (current.any { e -> e.equals(email, ignoreCase = true) }) current else current + email
         it[KEY_GOOGLE_ACCOUNTS] = next.sorted().joinToString(",")
         it.remove(KEY_GOOGLE_ACCOUNT)
+        setGoogleLinkBroken(it, googleLinkBrokenOf(it).without(setOf(email)))
+        it[KEY_GOOGLE_LINK_GENERATION] = (it[KEY_GOOGLE_LINK_GENERATION] ?: 0) + 1
     }
+
+    /** 連携するたびに変わる番号。読み取りの前に控え、[updateGoogleLinkBroken] へ渡す */
+    suspend fun googleLinkGeneration(): Int = context.settingsDataStore.data.first()[KEY_GOOGLE_LINK_GENERATION] ?: 0
 
     /** Googleカレンダー連携を1アカウントだけ外す (端末のアカウントは消さない) */
     suspend fun removeGoogleAccount(email: String) = edit {
         val next = googleAccountsOf(it).filterNot { e -> e.equals(email, ignoreCase = true) }
         if (next.isEmpty()) it.remove(KEY_GOOGLE_ACCOUNTS) else it[KEY_GOOGLE_ACCOUNTS] = next.sorted().joinToString(",")
         it.remove(KEY_GOOGLE_ACCOUNT)
+        setGoogleLinkBroken(it, googleLinkBrokenOf(it).without(setOf(email)))
     }
+
+    /** [broken] を切れた一覧に足し、[ok] を外す。どちらにも無いアドレスは前のまま */
+    suspend fun updateGoogleLinkBroken(broken: Set<String>, ok: Set<String>, generation: Int) = edit {
+        // WHY: 読み取りの間に連携し直されると、前の連携の結果で「切れた」に戻してしまう。連携の後は必ず読み直すので捨ててよい
+        if ((it[KEY_GOOGLE_LINK_GENERATION] ?: 0) != generation) return@edit
+        // WHY: 読み取りの間に連携を解除されると、もう無い連携が切れた一覧に残る
+        val linked = googleAccountsOf(it)
+        val added = broken.filter { e -> linked.any { l -> l.equals(e, ignoreCase = true) } }
+        setGoogleLinkBroken(it, googleLinkBrokenOf(it).without(ok + added) + added)
+    }
+
+    private fun googleLinkBrokenOf(p: Preferences): Set<String> = p[KEY_GOOGLE_LINK_BROKEN].toCsvList().toSet()
+
+    private fun setGoogleLinkBroken(p: androidx.datastore.preferences.core.MutablePreferences, emails: Set<String>) {
+        if (emails.isEmpty()) p.remove(KEY_GOOGLE_LINK_BROKEN) else p[KEY_GOOGLE_LINK_BROKEN] = emails.sorted().joinToString(",")
+    }
+
+    private fun Set<String>.without(emails: Set<String>): Set<String> =
+        filterNot { e -> emails.any { it.equals(e, ignoreCase = true) } }.toSet()
 
     /** アカウント単位の設定を1件書き換える (#74) */
     suspend fun setAccountSetting(accountName: String, setting: com.calendaralarm.shared.model.AccountSetting) = edit {
@@ -416,14 +461,26 @@ class SettingsRepository(private val context: Context) {
     suspend fun setBackgroundImageUri(v: String?) = edit {
         if (v == null) it.remove(KEY_BG_IMAGE_URI) else it[KEY_BG_IMAGE_URI] = v
     }
-    suspend fun setWeatherOnAlarmScreen(v: Boolean) = edit { it[KEY_WEATHER_ALARM] = v }
-    suspend fun setWeatherHeaderEnabled(v: Boolean) = edit { it[KEY_WEATHER_HEADER] = v }
-    suspend fun setWeatherLocation(v: String) = edit { it[KEY_WEATHER_LOCATION] = v.trim() }
     suspend fun setShowNextAlarmAfterDismiss(v: Boolean) = edit { it[KEY_NEXT_ALARM_MSG] = v }
     suspend fun setTimerPresets(v: List<TimerPreset>) = edit {
         // 旧版と同じキーで秒を保持。読み取り側は `sec:` 接頭辞で新形式と判別する
         it[KEY_TIMER_PRESETS] = v.joinToString(";") { p -> "${p.label}|sec:${p.seconds}" }
     }
+    /** 消したタイトルコードの設定 (#203) に登録されていた言葉。知らせを閉じるまで残し、鳴らし方の判定には使わない */
+    data class RemovedTitleWords(val ringing: List<String> = emptyList(), val silent: List<String> = emptyList()) {
+        val isEmpty: Boolean get() = ringing.isEmpty() && silent.isEmpty()
+    }
+
+    val removedTitleWords: Flow<RemovedTitleWords> = context.settingsDataStore.data.map { p ->
+        RemovedTitleWords(ringing = p[KEY_ALWAYS_CODES].toCsvList(), silent = p[KEY_NEVER_CODES].toCsvList())
+    }.distinctUntilChanged()
+
+    suspend fun clearRemovedTitleWords() = edit {
+        it.remove(KEY_ALWAYS_CODES)
+        it.remove(KEY_NEVER_CODES)
+        it.remove(KEY_CODE_SCOPE)
+    }
+
     /** 入力欄を廃止した旧版で保存されたキーを端末に残さない。 */
     suspend fun dropLegacyAiKey() = edit {
         it.remove(KEY_OPENROUTER_KEY)
@@ -461,7 +518,6 @@ class SettingsRepository(private val context: Context) {
         val KEY_FOLLOW_CALENDAR = booleanPreferencesKey("follow_calendar_reminders")
         val KEY_FOLLOW_CALENDAR_MIGRATED = booleanPreferencesKey("follow_calendar_default_migrated")
         val KEY_SNOOZE = intPreferencesKey("default_snooze_minutes")
-        val KEY_WEATHER = booleanPreferencesKey("weather_enabled")
         val KEY_ONBOARDED = booleanPreferencesKey("onboarding_done")
         val KEY_DEF_START_ACTION = stringPreferencesKey("default_start_action")
         val KEY_DEF_REM_ACTION = stringPreferencesKey("default_reminder_action")
@@ -519,6 +575,8 @@ class SettingsRepository(private val context: Context) {
         /** 旧版 (1アカウントだけ) の連携キー。読むだけで、書く時は [KEY_GOOGLE_ACCOUNTS] へ移す */
         val KEY_GOOGLE_ACCOUNT = stringPreferencesKey("google_account_email")
         val KEY_GOOGLE_ACCOUNTS = stringPreferencesKey("google_account_emails")
+        val KEY_GOOGLE_LINK_BROKEN = stringPreferencesKey("google_link_broken_emails")
+        val KEY_GOOGLE_LINK_GENERATION = intPreferencesKey("google_link_generation")
         val KEY_ACCOUNT_SETTINGS = stringPreferencesKey("account_settings")
         private val accountSettingsSerializer = kotlinx.serialization.builtins.MapSerializer(
             kotlinx.serialization.serializer<String>(),
@@ -544,9 +602,6 @@ class SettingsRepository(private val context: Context) {
         val KEY_THEME_ID = stringPreferencesKey("theme_id")
         val KEY_LARGE_BUTTONS = booleanPreferencesKey("large_buttons")
         val KEY_BG_IMAGE_URI = stringPreferencesKey("background_image_uri")
-        val KEY_WEATHER_ALARM = booleanPreferencesKey("weather_on_alarm_screen")
-        val KEY_WEATHER_HEADER = booleanPreferencesKey("weather_header_enabled")
-        val KEY_WEATHER_LOCATION = stringPreferencesKey("weather_location")
         val KEY_NEXT_ALARM_MSG = booleanPreferencesKey("show_next_alarm_after_dismiss")
         val KEY_TIMER_PRESETS = stringPreferencesKey("timer_presets")
         val KEY_OPENROUTER_KEY = stringPreferencesKey("openrouter_api_key")
