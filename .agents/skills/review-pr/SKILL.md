@@ -1490,7 +1490,7 @@ gh pr view <PR_NUMBER> --repo <OWNER/REPO> --json headRefOid
 ```
 
 Compare against the `headRefOid` captured in Phase 1. If different: the PR head moved while we were
-building comments, so re-fetch the diff, re-run Phase 3 + 4a-build against it, and report in one
+building comments, so re-fetch the diff, redo the review from Phase 2 and 2d against it, and report in one
 line — `head が <old>→<new> に動いたので作り直した`. Stop and report only when the new diff no longer
 contains the file the finding points at.
 
@@ -1525,7 +1525,7 @@ If SHA matches → proceed.
    never in an Approve body.
    例外は、SUGGEST 以下の指摘を今回新しく出す時だけ。画像の下に「インライン N件・本文 N件」の1行を足し、付ける行が無い指摘はその下に1件2行までで足す（Step build-h）。今回新しく出す指摘が1件も無ければ（既存スレッドへの返信だけの時も）、件数の行は書かない。2e の見落としがある時は「見落とし N件」の1行も足す。
    Devin の PR の時は、本文の先頭に `@devin` の行も書く。
-3. **Post**: `POST /repos/<O>/<R>/pulls/<N>/reviews` with `event: APPROVE`, `body: <approve_body>`, `commit_id: <Step 0 で照合した head の SHA>`（Approve の前にも 4a-post の Step 0 を行う。head が動いていたら Approve せず、新しい head で Phase 2 と 2d からやり直す）。SUGGEST 以下の指摘が残っていれば、同じ呼び出しの `comments[]` に載せる。自分の PR など `APPROVE` が使えない時は `COMMENT`。この時だけ、画像のすぐ下に結論の行（`must 0 件・should 0 件。自分の PR のため承認は出さない`。自分の PR でない時は、承認を使えない理由）を1行足す。
+3. **Post**: `POST /repos/<O>/<R>/pulls/<N>/reviews` with `event: APPROVE`, `body: <approve_body>`, `commit_id: <Step 0 で照合した head の SHA>`（Approve の前にも 4a-post の Step 0 を行う。head が動いていたら Approve せず、Step 0 の決まりでやり直す）。SUGGEST 以下の指摘が残っていれば、同じ呼び出しの `comments[]` に載せる。自分の PR など `APPROVE` が使えない時は `COMMENT`。この時だけ、画像のすぐ下に結論の行（`must 0 件・should 0 件。自分の PR のため承認は出さない`。自分の PR でない時は、承認を使えない理由）を1行足す。
 4. **Confirm**: 4a-post の Post-post verification を同じように行う。返事に書くのは、PR の URL、結論1行（Approve した旨）、照合した head SHA、確信度、マージ可否の4つと、投稿しなかった指摘（リリース順の相談など。ある時だけ）。投稿した body は、返事でもそのまま書き写すだけにする。build-v のコードブロックは、Approve の時は書かん。残った指摘を載せた時は、件数を1行で書く。
 
 **Prohibited in 4b**:
