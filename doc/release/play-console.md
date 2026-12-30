@@ -14,7 +14,7 @@
 ## 2. 短い説明（80字まで）
 
 - 日本語の案「カレンダーの予定の前に、鳴り続けて知らせるアラーム。予定を入れるだけで自動で鳴ります。」
-- 英語の案「An alarm that rings before your calendar events and keeps ringing so you don't miss them.」
+- 英語の案「Rings before your calendar events and keeps ringing to alert you.」
 
 ## 3. 詳しい説明
 
