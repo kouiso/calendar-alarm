@@ -7,6 +7,7 @@ import com.calendaralarm.CalendarAlarmApp
 import com.calendaralarm.engine.AlarmReceiver
 import com.calendaralarm.engine.AlarmService
 import com.calendaralarm.shared.logic.AlarmExpander
+import com.calendaralarm.shared.model.NotificationRuleSpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -23,6 +24,7 @@ import kotlin.time.Duration.Companion.milliseconds
  *   N 秒後の鳴動を予約し、インスタンス id を放送の結果データで返す
  * - DISMISS: 鳴動通知/オーバーレイの「停止」と同じ放送 (AlarmReceiver 宛) を送る
  * - SNOOZE: 鳴動画面の「スヌーズ」と同じく AlarmService へ直接送る (AlarmReceiver は SNOOZE を受けない)
+ * - RULE: 通知アラームを ON にし、本文に "code" を含む通知で鳴るルールを 1 つ保存する (#384)
  *
  * 既存のアプリ API だけを使うので、修正前のコミットにも同じものを差し込める。
  */
@@ -84,6 +86,24 @@ class EmuHarnessReceiver : BroadcastReceiver() {
                     resultData = "${e.javaClass.simpleName}: ${e.message}"
                 }
             }
+            ACTION_RULE -> {
+                val pending = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val settings = (context.applicationContext as CalendarAlarmApp).container.settings
+                        settings.setNotificationRules(
+                            listOf(NotificationRuleSpec(name = "emu384", anyKeywords = listOf("code"))),
+                        )
+                        settings.setNotificationAlarmEnabled(true)
+                        pending.resultCode = 1
+                    } catch (e: Exception) {
+                        pending.resultCode = 2
+                        pending.resultData = "${e.javaClass.simpleName}: ${e.message}"
+                    } finally {
+                        pending.finish()
+                    }
+                }
+            }
         }
     }
 
@@ -91,6 +111,7 @@ class EmuHarnessReceiver : BroadcastReceiver() {
         const val ACTION_SCHEDULE = "com.calendaralarm.emu.SCHEDULE"
         const val ACTION_DISMISS = "com.calendaralarm.emu.DISMISS"
         const val ACTION_SNOOZE = "com.calendaralarm.emu.SNOOZE"
+        const val ACTION_RULE = "com.calendaralarm.emu.RULE"
         const val EXTRA_SECONDS = "seconds"
         const val EXTRA_LABEL = "label"
         const val EXTRA_ID = "id"
