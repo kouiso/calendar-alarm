@@ -1140,8 +1140,8 @@ Compare each finding against all existing review comments fetched in Phase 1.
 旧運用で pending review（下書き）が残っていた時（Phase 1 step 4）は、次の手順で消化する。1人1PRに pending は1つまでで、残っていると新しい review の投稿が 422 で失敗するため。
 
 1. pending の各コメントと本文の指摘を今回の指摘と突き合わせる。今も当たり、提出済みの review にまだ無い物だけを、今回の投稿の `comments[]`（行が無い物は `body`）に取り込む（文面と行は今回のコードで作り直す）。提出済みの review にある指摘は、上の表と 2e のとおりに扱い、書き直さない。当たらなくなった物は取り込まない。
-2. 取り込みを終えてから、その pending を `DELETE /repos/<O>/<R>/pulls/<N>/reviews/<REVIEW_ID>` で消す。
-3. 今回の review を投稿する。pending の指摘が消えて見えなくなることはない（取り込んだ物が確定 review に載る）。
+2. ここでは消さない。取り込みを終え、Step 0 が一致した後の投稿の直前に、その pending を `DELETE /repos/<O>/<R>/pulls/<N>/reviews/<REVIEW_ID>` で消す。
+3. 続けて今回の review を投稿する。pending の指摘が消えて見えなくなることはない（取り込んだ物が確定 review に載る）。
 
 Phase 3d の要約の行:
 
@@ -1216,7 +1216,7 @@ Branch based on Phase 3e gate ②.
 
 Execution order within Phase 4a:
 
-1. **First**: 旧 pending の取り込みと削除（Phase 3c の手順。pending が無ければ飛ばす）。
+1. **First**: 旧 pending の取り込み（Phase 3c の手順1。ここでは消さない。pending が無ければ飛ばす）。
 2. **Then**: build every comment in catalog order (MUST → SHOULD → SUGGEST → Q → IMO → NITS).
 3. **Then**: pre-post SHA drift check (Step 0 below)
 4. **Then**: post them all as one review, plus reply-reserved entries to bot threads.
@@ -1296,11 +1296,12 @@ An omission with no stated reason is not allowed.
 | Fix spans non-contiguous lines | Omit + state that in the body |
 | Fix lives in another file or repo | Omit + name where it goes |
 | Direction only, no settled code | Omit + say the shape is still open |
+| `LEFT`（削除行）の指摘 | Omit + 理由を1句（head に無い行は置き換えられない） |
 
-Detection: a finding with a contiguous concrete fix posted without a suggestion block = VIOLATION.
+Detection: a finding with a contiguous concrete fix posted without a suggestion block = VIOLATION（`LEFT` は除く）.
 Detection: a comment with no suggestion block and no stated reason for its absence = VIOLATION.
 Detection: the post set for one PR has zero suggestion blocks AND ≥1 finding whose fix is
-  contiguous = VIOLATION.
+  contiguous = VIOLATION（`LEFT` は除く）.
 
 Origin: 2026-07-30 kouiso 「フランクにするのと簡潔単純明快にするのと、suggestion 入れられる
 ところにはsuggestion いれるのと、インラインコメントにできないやつは基本的にはupしないのと、
@@ -1388,7 +1389,7 @@ For every suggestion block:
 | No catalog code in body | No `(BUG)` / `(CATEGORY-CODE)` appears anywhere in the posted text |
 | No tag in body | No `[MUST]` / `[SHOULD]` / `[SUGGEST]` / `[Q]` / `[IMO]` / `[NITS]` in the posted text |
 | Inline-anchorable | The comment has `path` + `startLine`/`line`; 行が無い指摘は `comments[]` に無い（Step build-h のとおり `body` か返事へ） |
-| Suggestion present or excused | Contiguous concrete fix → suggestion block; otherwise the body states why not |
+| Suggestion present or excused | Contiguous concrete fix → suggestion block; otherwise the body states why not（`LEFT` は付けず理由を1句） |
 | Hedge present when needed | Every finding under 90% code-confidence carries one own-fallibility sentence |
 | Length limits met | Counted on this exact body (200 / 80 / 3), before posting |
 | No Kansai dialect | All sentences in standard Japanese |
@@ -1476,7 +1477,7 @@ build-v は、返事に書くレビュー本文のコードブロックの組み
 3. PR ごとのマージ可否: `はい` / `いいえ`（何が残るか）/ `はい（ただし<PR>のマージが先）`。赤い `reviewDecision`・失敗チェック・古い Approve だけを理由に `いいえ` と書かない（Phase 4c の3手で確かめる）。
 
 **投稿規則の確認（各コメント）.** 投稿する各コメントに4つの規則を当てる: (1) 差分の行に付けられる指摘は全部インライン、付ける行が無い指摘は Step build-h のとおり,
-(2) a single-location fix of ≤10 lines carries a `suggestion` block and the `修正案つき` tag
+(2) a single-location fix of ≤10 lines (`LEFT` excepted) carries a `suggestion` block and the `修正案つき` tag
 agrees with it, (3) a finding under 90% confidence carries fallible framing inside the body,
 (4) prose stays under ~350 chars, casual standard Japanese, 🙏 at most once.
 
@@ -1494,7 +1495,7 @@ gh pr view <PR_NUMBER> --repo <OWNER/REPO> --json headRefOid
 
 Compare against the last head whose diff you read in full (the first time, the `headRefOid` captured in
 Phase 1). If different: the PR head moved while we were
-building comments, so re-fetch the diff, redo the review from Phase 2 and 2d against it, and report in one
+building comments, so re-fetch the diff and the existing comments and reviews, redo the review from Phase 2 and 2d against them, and report in one
 line — `head が <old>→<new> に動いたので作り直した`. Stop and report only when the new diff no longer
 contains the file the finding points at.
 
@@ -1503,6 +1504,7 @@ If SHA matches → proceed.
 **Step 1 — Return the review text.** Step build-v のコードブロックを返事に1回だけ書く。`投稿する文面` は、Step 2 で投稿する文と同じ物にする。
 
 **Step 2 — Post.**
+- 旧 pending があれば、投稿の直前にここで消す（Phase 3c の手順2）。
 - New threads: one `POST /repos/<O>/<R>/pulls/<N>/reviews`。`body` は build-v のとおり、1の行（推奨するマージ順は除く）・件数（インライン N件・本文 N件）・付ける行が無い指摘（UI が未確認なら、その旨と確かめる道筋も1文足す。未解決の異議があれば、それも本文に書く）。`commit_id` は Step 0 で照合した head の SHA。`comments[]` は path / line / side / body（複数行は start_line / start_side も）。`event` は MUST か SHOULD があれば `REQUEST_CHANGES`、無ければ `COMMENT`。自分の PR など `REQUEST_CHANGES` が使えない時は `COMMENT`。pending にしない。422 で断られたら、行を差分と照らし直し、付かない物だけ `body` へ移して1回出し直す。
 - 判定に数える must・should が、付ける行が無く本文だけに書く新しい指摘・重複で drop した分・新しいスレッドを立てなかった分・bot のスレッドへの返信に回した分・前の review の本文だけに書いてある、行が無い分（ほかの人や bot が書いた分も。2e）だけで、新しいスレッドが 0 件の時も、review は出す（`comments[]` は空、`event` は上と同じ規則）。既存スレッドがある分は、新しいスレッドの有無に関わらず、1件以上あれば本文に `must N 件・should N 件（既存スレッドと重複: <thread URL>）` と書く。前の review の本文だけに書いてある、行が無い分はこの N に入れず、2e の1行（題と前の review の URL）で書く。返信でできる review は本文が空なので、返信だけでは判定が残らない。
 - Reply to an existing bot thread (from Phase 3b.5): REST `POST /repos/<O>/<R>/pulls/<N>/comments/<COMMENT_ID>/replies` with `@<author>` mention.
@@ -1529,7 +1531,7 @@ If SHA matches → proceed.
    never in an Approve body.
    例外は、SUGGEST 以下の指摘を今回新しく出す時だけ。画像の下に「インライン N件・本文 N件」の1行を足し、付ける行が無い指摘はその下に1件2行までで足す（Step build-h）。今回新しく出す指摘が1件も無ければ（既存スレッドへの返信だけの時も）、件数の行は書かない。2e の見落としがある時は「見落とし N件」の1行も足す。
    Devin の PR の時は、本文の先頭に `@devin` の行も書く。
-3. **Post**: `POST /repos/<O>/<R>/pulls/<N>/reviews` with `event: APPROVE`, `body: <approve_body>`, `commit_id: <Step 0 で照合した head の SHA>`（Approve の前にも 4a-post の Step 0 を行う。head が動いていたら Approve せず、Step 0 の決まりでやり直す）。SUGGEST 以下の指摘が残っていれば、同じ呼び出しの `comments[]` に載せる。自分の PR など `APPROVE` が使えない時は `COMMENT`。この時だけ、画像のすぐ下に結論の行（`must 0 件・should 0 件。自分の PR のため承認は出さない`。自分の PR でない時は、承認を使えない理由）を1行足す。
+3. **Post**: `POST /repos/<O>/<R>/pulls/<N>/reviews` with `event: APPROVE`, `body: <approve_body>`, `commit_id: <Step 0 で照合した head の SHA>`（Approve の前にも 4a-post の Step 0 を行う。head が動いていたら Approve せず、Step 0 の決まりでやり直す）。旧 pending があれば、Step 0 が一致した後、投稿の直前に消す（Phase 3c の手順2）。SUGGEST 以下の指摘が残っていれば、同じ呼び出しの `comments[]` に載せる。自分の PR など `APPROVE` が使えない時は `COMMENT`。この時だけ、画像のすぐ下に結論の行（`must 0 件・should 0 件。自分の PR のため承認は出さない`。自分の PR でない時は、承認を使えない理由）を1行足す。
 4. **Confirm**: 4a-post の Post-post verification を同じように行う。返事に書くのは、PR の URL、結論1行（Approve した旨）、照合した head SHA、確信度、マージ可否の4つと、投稿しなかった指摘（リリース順の相談など。ある時だけ）。投稿した body は、返事でもそのまま書き写すだけにする。build-v のコードブロックは、Approve の時は書かん。残った指摘を載せた時は、件数を1行で書く。
 
 **Prohibited in 4b**:
@@ -1624,7 +1626,7 @@ Fix any issues immediately（投稿済みコメントは書き換えず、返信
 
 Posting uses `gh api`:
 
-- 旧運用で残った pending review を GraphQL `reviews(states: PENDING)` で確かめ、取り込み後に `DELETE /pulls/<N>/reviews/<REVIEW_ID>` で消す（Phase 3c）
+- 旧運用で残った pending review を GraphQL `reviews(states: PENDING)` で確かめ、取り込み、Step 0 が一致した後の投稿の直前に `DELETE /pulls/<N>/reviews/<REVIEW_ID>` で消す（Phase 3c）
 - Posting a review with inline comments: `POST /repos/<O>/<R>/pulls/<N>/reviews` (`event`, `comments[]`)
 - Replying to existing threads with REST `/pulls/<N>/comments/<COMMENT_ID>/replies`
 
