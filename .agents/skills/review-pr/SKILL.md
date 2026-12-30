@@ -1008,7 +1008,7 @@ say in the first line that the previous round missed them. Do not present a drip
 前の回に自分が投稿した指摘と、ほかの人や bot がもう書いた指摘は見落としではない。この2つのラベルを付けず、Phase 3b.5・3c・3e の扱いに従う（まだ直っていない MUST・SHOULD は 3e の件数に残す）。前の review の本文だけに書いてある指摘（自分の分も、ほかの人や bot の分も。自分の1回目のレビューでも行う）のうち、今の head でまだ当てはまり、差分の行に付けられるのに行のスレッドが無い物は、重さを問わずインラインで付け、今回新しく出す指摘に1回だけ数える。
 round-1-miss も重さを問わず、今回の1つの review の `comments[]` にインラインで入れ、Phase 3e の件数にも数える。review の `body` に「見落とし N件」（round-1-miss の合計）と書く。
 この2つのラベルは差分の行への指摘だけに付ける。行が無い指摘（PR の本文・タイトル・紐づけ・証跡など）は今の状態への指摘なので、いつ気付いても投稿し、Phase 3e の件数にも本文の件数にも入れる。
-ただし、前の review の本文だけに書いてある、行が無い指摘は、書いたのが自分でもほかの人や bot でも、新しい指摘として書き直さない（3b.5 はファイルと行で照らすので、ここは中身が同じかで照らす。自分の1回目のレビューでも行う）。前の本文は `gh api --paginate repos/<O>/<R>/pulls/<N>/reviews` で読む。今の head でまだ当てはまると確かめた MUST・SHOULD は Phase 3e の件数に残し、今回の `body` に題と前の review の URL を1行で書く（今回新しく出す件数には入れない）。
+ただし、前の review の本文だけに書いてある、行が無い指摘は、書いたのが自分でもほかの人や bot でも、新しい指摘として書き直さない（3b.5 はファイルと行で照らすので、ここは中身が同じかで照らす。自分の1回目のレビューでも行う）。前の本文は `gh api --paginate repos/<O>/<R>/pulls/<N>/reviews` で読む。`state` が `PENDING` の review は未提出で PR の作者に見えていないので、前の review に数えない（その本文の指摘は、今も当てはまれば今回の新しい指摘として投稿する）。今の head でまだ当てはまると確かめた MUST・SHOULD は Phase 3e の件数に残し、今回の `body` に題と前の review の URL を1行で書く（今回新しく出す件数には入れない）。
 
 ### Phase 3: Classification, Filtering, Summary
 
@@ -1137,7 +1137,7 @@ Compare each finding against all existing review comments fetched in Phase 1.
 
 旧運用で pending review（下書き）が残っていた時（Phase 1 step 4）は、次の手順で消化する。1人1PRに pending は1つまでで、残っていると新しい review の投稿が 422 で失敗するため。
 
-1. pending の各コメントを今回の指摘と突き合わせる。今も当たる物は今回の投稿の `comments[]` に取り込む（文面と行は今回のコードで作り直す）。当たらなくなった物は取り込まない。
+1. pending の各コメントと本文の指摘を今回の指摘と突き合わせる。今も当たる物は今回の投稿の `comments[]`（行が無い物は `body`）に取り込む（文面と行は今回のコードで作り直す）。当たらなくなった物は取り込まない。
 2. 取り込みを終えてから、その pending を `DELETE /repos/<O>/<R>/pulls/<N>/reviews/<REVIEW_ID>` で消す。
 3. 今回の review を投稿する。pending の指摘が消えて見えなくなることはない（取り込んだ物が確定 review に載る）。
 
