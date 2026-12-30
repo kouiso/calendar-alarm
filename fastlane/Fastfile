@@ -82,6 +82,51 @@ platform :ios do
     )
   end
 
+  desc "Apple 側の登録の状態を見るだけ（何も書かない。ログは公開なので、出すのは有無と ID だけ）"
+  lane :asc_check do
+    app_store_connect_api_key(
+      key_id: ENV["ASC_KEY_ID"],
+      issuer_id: ENV["ASC_ISSUER_ID"],
+      key_content: ENV["ASC_KEY_P8"],
+      is_key_content_base64: false,
+    )
+
+    [APP_IDENTIFIER, WIDGET_IDENTIFIER, SHAREEXT_IDENTIFIER].each do |identifier|
+      found = Spaceship::ConnectAPI::BundleId.find(identifier)
+      UI.message("App ID #{identifier}: #{found ? 'あり' : 'なし'}")
+    end
+
+    # 前の ID のアプリが App Store Connect に残っていれば、作り直さずに使えるかを調べられる。
+    [APP_IDENTIFIER, "com.calendaralarm.ios"].each do |identifier|
+      found = Spaceship::ConnectAPI::App.find(identifier)
+      UI.message("App Store Connect のアプリ #{identifier}: #{found ? 'あり' : 'なし'}")
+    end
+  end
+
+  desc "新しい App ID を Apple に登録し、App Groups を使える状態にする（ある物は飛ばす。グループの割り当ては Developer の画面でしかできない）"
+  lane :register_ids do
+    app_store_connect_api_key(
+      key_id: ENV["ASC_KEY_ID"],
+      issuer_id: ENV["ASC_ISSUER_ID"],
+      key_content: ENV["ASC_KEY_P8"],
+      is_key_content_base64: false,
+    )
+
+    {
+      APP_IDENTIFIER => "Calendar Alarm",
+      WIDGET_IDENTIFIER => "Calendar Alarm Widget",
+      SHAREEXT_IDENTIFIER => "Calendar Alarm Share",
+    }.each do |identifier, name|
+      if Spaceship::ConnectAPI::BundleId.find(identifier)
+        UI.message("App ID #{identifier}: 登録済み")
+        next
+      end
+      bundle_id = Spaceship::ConnectAPI::BundleId.create(name: name, platform: "IOS", identifier: identifier)
+      bundle_id.create_capability("APP_GROUPS")
+      UI.success("App ID #{identifier}: 登録した")
+    end
+  end
+
   desc "AppStore 用の証明書と profile を Apple と保管庫に作る（新しい Bundle ID の最初の1回だけ。App ID と App Group の登録が先に要る）"
   lane :store_profile do
     setup_ci

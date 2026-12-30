@@ -7,11 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: 作る物 (ios-profile は新しい Bundle ID の最初の1回だけ)
+        description: 作る物 (ios-check は見るだけ。ios-register と ios-profile は新しい Bundle ID の最初の1回だけ)
         required: true
         type: choice
         options:
           - android
+          - ios-check
+          - ios-register
           - ios-profile
           - ios-ipa
           - ios-upload
@@ -84,9 +86,37 @@ jobs:
           path: androidApp/build/outputs/bundle/release/androidApp-release.aab
           retention-days: 14
 
+  ios-id:
+    name: Apple の登録 (${{ inputs.target }})
+    if: inputs.target == 'ios-check' || inputs.target == 'ios-register'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+
+      - name: Install fastlane
+        run: gem install fastlane --no-document
+
+      - name: Run fastlane
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          case "$TARGET" in
+            ios-check) fastlane ios asc_check ;;
+            ios-register) fastlane ios register_ids ;;
+          esac
+
   ios:
     name: iOS (${{ inputs.target }})
-    if: startsWith(inputs.target, 'ios-')
+    if: contains(fromJSON('["ios-profile", "ios-ipa", "ios-upload"]'), inputs.target)
     runs-on: macos-latest
     timeout-minutes: 60
     steps:

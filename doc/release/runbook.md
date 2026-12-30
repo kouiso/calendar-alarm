@@ -31,8 +31,8 @@
 
 #214 の子 I3 の順どおり:
 
-1. 持ち主が App Store Connect にアプリ（`com.app.calendar-alarm`）を登録し、App Store 用の証明書と3つの profile を保管庫に作る
-2. Mac で `fastlane ios testflight_upload build_number:$(date -u +%y%m%d%H%M) upload:false` を流して IPA を作る。GitHub Actions の「Store build」の `ios-ipa` でも作れる。証明書と profile の最初の1回は `ios-profile`
+1. GitHub Actions の「Store build」の `ios-check` で今の登録を見て、`ios-register` で3つの App ID を作る。持ち主が Apple Developer の画面で App Group（`group.com.calendaralarm.ios`）を3つの App ID に割り当て、App Store Connect にアプリ（`com.app.calendar-alarm`）を登録する（この2つは API ではできない）。その後、`ios-profile` で App Store 用の証明書と3つの profile を保管庫に作る
+2. Mac で `fastlane ios testflight_upload build_number:$(date -u +%y%m%d%H%M) upload:false` を流して IPA を作る。GitHub Actions の「Store build」の `ios-ipa` でも作れる
 3. IPA の中身を確かめる
 4. TestFlight へ上げる
 5. TestFlight の版を実機で確かめる
