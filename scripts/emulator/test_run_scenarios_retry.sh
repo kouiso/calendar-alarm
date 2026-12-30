@@ -194,7 +194,8 @@ check_gate "端末の API が期待と同じなら、アプリを入れる" 36 0
 # ---------- snooze / reboot (#356) ----------
 # NOTE: 時計と端末を差し替えて、シナリオを最初から最後まで流す。時計は sleep でだけ進む
 SCENARIO_FNS=(schedule harness_dismiss harness_snooze boot_id wait_boot wait_user_unlocked wait_fire wait_stopped record
-  probes_ringing cleanup_ring confirm_ringing apply_device_setup boot_rearm_check pull_audit_db scenario_snooze scenario_reboot)
+  probes_ringing cleanup_ring confirm_ringing apply_device_setup boot_rearm_check pull_audit_db scenario_snooze scenario_reboot
+  post_notification repost_ring_and_stop confirm_silent scenario_repost)
 for fn in "${SCENARIO_FNS[@]}"; do
   extract "$fn" > "$work/$fn.sh"
   # NOTE: 1 行で書いた関数は extract が拾えない
@@ -218,6 +219,12 @@ for name, rows in {
     con.execute("INSERT INTO audit_log (atMillis, action, detail) VALUES (1015000, 'RESYNC', 'via=before_reboot')")
     con.executemany("INSERT INTO audit_log (atMillis, action, detail) VALUES (1100000, ?, ?)", rows)
     con.commit()
+# repost の合格の形 (落とした出し直し 1 行、内容が変わって鳴らした 2 行)。500 秒の行は通しより前の物で、数えない
+con = sqlite3.connect(f"{sys.argv[1]}/audit.repost.db")
+con.execute("CREATE TABLE audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, atMillis INTEGER, action TEXT, detail TEXT)")
+con.executemany("INSERT INTO audit_log (atMillis, action, detail) VALUES (?, ?, 'x')",
+                [(500000, "NF_REPOST_SKIP"), (9100000, "NF_REPOST_SKIP"), (9100000, "NF_NEW_CONTENT"), (9100000, "NF_NEW_CONTENT")])
+con.commit()
 PY
 
 fake_now() { echo "$(<"$work/clock")"; }
@@ -229,6 +236,17 @@ fake_ringing() { local at; at=$(fake_get ring_at); [ -n "$at" ] && [ "$(fake_now
 fake_adb() {
   local now; now=$(fake_now)
   case "$*" in
+    *"cmd notification post"*)
+      local n all="$*" tag
+      n=$(($(fake_get posts) + 1))
+      fake_set posts "$n"
+      tag=${all#*-t CATEST }
+      tag=${tag%% *}
+      echo "${tag//\'/}" >> "$work/tags"
+      [ "${POST_FAILS:-}" != "$n" ] || return 1
+      [[ " ${RINGS-1 3 4} " != *" $n "* ]] || fake_after ring_at 1 ;;
+    *emu.RULE*) echo 'Broadcast completed: result=1' ;;
+    "shell date +%s") echo "$now" ;;
     *emu.SCHEDULE*)
       fake_after ring_at "${FIRST_RING-$(sed 's/.*--ei seconds \([0-9]*\).*/\1/' <<<"$*")}"
       echo 'Broadcast completed: result=1, data="tm:1"' ;;
@@ -256,9 +274,10 @@ fake_adb() {
 check_scenario() { # scenario want_result want_code want_detail [VAR=値 ...]
   local sc=$1 want=$2 code=$3 detail=$4 got
   shift 4
-  echo 1000 > "$work/clock"
+  echo "${START_AT:-1000}" > "$work/clock"
   : > "$work/dev.ring_at"; : > "$work/dev.boot_done"; echo 0 > "$work/dev.boot_at"; : > "$work/results.tsv"; : > "$work/setup"
-  rm -rf "$work/reboot.db"
+  echo 0 > "$work/dev.posts"; : > "$work/tags"
+  rm -rf "$work/reboot.db" "$work/repost.db"
   (
     for v in "$@"; do declare "$v"; done
     # shellcheck disable=SC1091
@@ -274,8 +293,12 @@ check_scenario() { # scenario want_result want_code want_detail [VAR=値 ...]
     timeout() { shift; "$@"; }
     adb() { fake_adb "$@"; }
     sh_() { fake_adb shell "$@"; }
-    service_alive() { fake_ringing; }
-    stop_state() { if fake_ringing; then echo "${RING_STATE:-1 1 1}"; else echo "0 0 0"; fi; }
+    # NOTE: BLIND_POST の回の後は、鳴動サービスを見る adb だけが失敗したふりをする
+    service_alive() { [ "${BLIND_POST:-}" != "$(fake_get posts)" ] && fake_ringing; }
+    stop_state() {
+      if [ -n "${BLIND_STATE:-}" ] && [ "${BLIND_POST:-}" = "$(fake_get posts)" ]; then echo "$BLIND_STATE"
+      elif fake_ringing; then echo "${RING_STATE:-1 1 1}"; else echo "0 0 0"; fi
+    }
     unlock_screen() { :; }; capture() { :; }; start_recording() { :; }; stop_recording() { :; }
     "scenario_$sc"
   ) >/dev/null 2>"$work/scenario.err"
@@ -329,6 +352,30 @@ check_scenario reboot PASS OK "BOOT_REARM NOT CHECKED" "RUN_AS=run-as: package n
 check_scenario reboot FAIL INFRA_ERROR "run-as failed: error: closed" "RUN_AS=error: closed"
 check_scenario reboot FAIL INFRA_ERROR "audit DB export failed" AUDIT=no_such_file
 check_scenario reboot PASS OK "BOOT_REARM armed=1 before the first RESYNC" OLD_DB_PLACE=1
+
+# ---------- repost (#384) ----------
+check_scenario repost PASS OK "NF_REPOST_SKIP=1 NF_NEW_CONTENT=2" AUDIT=repost
+tags=$(sort -u "$work/tags" | tr '\n' ' ')
+START_AT=2000 check_scenario repost PASS OK "NF_REPOST_SKIP=1" AUDIT=repost
+tags2=$(sort -u "$work/tags" | tr '\n' ' ')
+# NOTE: 1 回の通しは同じ札 (同じ通知キー)、通しごとには別の札。同じ札だと前の通しの印が残って結果が狂う
+if [ "$(wc -w <<<"$tags")" = 1 ] && [ "$(wc -w <<<"$tags2")" = 1 ] && [ "$tags" != "$tags2" ]; then
+  echo "ok   repost: 札は通しの中で同じ、通しごとに別 ($tags/ $tags2)"
+else
+  echo "FAIL repost: 札が通しごとに変わらない: '$tags' '$tags2'" >&2
+  fail=1
+fi
+check_scenario repost PASS OK "audit NOT CHECKED" "RUN_AS=run-as: package not debuggable: com.calendaralarm"
+check_scenario repost FAIL REPOSTED "post 2" AUDIT=repost "RINGS=1 2 3 4"
+check_scenario repost FAIL NO_FIRE "post 3" AUDIT=repost "RINGS=1 4"
+check_scenario repost FAIL AUDIT "NF_REPOST_SKIP=0" AUDIT=first
+# 投稿そのものの失敗は「鳴らなかった」と数えない。記録を読めない R8 後の APK でも落ちる
+for n in 1 2 3 4; do
+  check_scenario repost FAIL INFRA_ERROR "post $n failed" POST_FAILS=$n "RUN_AS=run-as: package not debuggable: com.calendaralarm"
+done
+# 鳴動を見る adb が失敗した間を「鳴らなかった」と数えない
+check_scenario repost FAIL INFRA_ERROR "err err err" BLIND_POST=2 "BLIND_STATE=err err err" "RUN_AS=run-as: package not debuggable: com.calendaralarm"
+check_scenario repost FAIL REPOSTED "1 1 1" BLIND_POST=2 "RINGS=1 2 3 4" "RUN_AS=run-as: package not debuggable: com.calendaralarm"
 
 # ---------- pull_audit_db (#266) ----------
 # NOTE: 偽の端末のファイルを置いて、取り出しが本体と WAL を同じ置き場から取るかを見る。

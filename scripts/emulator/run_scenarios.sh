@@ -868,14 +868,19 @@ device_sdk_ok() {
   [ -z "$want" ] || [ "$got" = "$want" ]
 }
 
-# NOTE: $1 = 本文。同じ札 (ca384) で出すので、何回出しても同じ通知キーになる
+# NOTE: $1 = 何回目の投稿か、$2 = 札 (同じ札で出すと同じ通知キーになる)、$3 = 本文。
+# 投稿できなかった回を「鳴らなかった」と数えないよう、失敗は結果を記録して 1 を返す
 post_notification() {
-  log "repost: post '$1': $(sh_ "cmd notification post -t CATEST ca384 '$1'" | tr '\n' ' ')"
+  local out rc=0
+  out=$(sh_ "cmd notification post -t CATEST '$2' '$3'") || rc=$?
+  log "repost: post $1 '$3' (exit $rc): $(tr '\n' ' ' <<<"$out")"
+  [ "$rc" = 0 ] || { record repost FAIL INFRA_ERROR "post $1 failed (exit $rc)"; return 1; }
 }
 
 # NOTE: $1 = 何回目の投稿か。鳴動を 3 つの検出器で確かめてから止める。失敗は結果を記録して 1 を返す
 repost_ring_and_stop() {
   if ! wait_fire 15; then
+    capture "$OUT/repost.ring$1.no_fire"
     record repost FAIL NO_FIRE "post $1 did not ring within 15s"; return 1
   fi
   if ! confirm_ringing repost "$OUT/repost.ring$1"; then
@@ -889,10 +894,24 @@ repost_ring_and_stop() {
   log "repost: post $1 rang and stopped"
 }
 
+# 鳴らないはずの 2 回目の後。wait_fire は adb が失敗した時も「出ていない」と返すので、
+# 状態を採れて何も無い時だけ「鳴らなかった」と読む。それ以外は結果を記録して 1 を返す
+confirm_silent() {
+  local st
+  st=$(stop_state_retry)
+  # shellcheck disable=SC2086
+  case "$("${CHECK[@]}" start-state $st)" in
+    clean) return 0 ;;
+    unknown) record repost FAIL INFRA_ERROR "could not capture state after post 2 (players service notif)=$st" ;;
+    *) cleanup_ring; record repost FAIL REPOSTED "post 2 (same content) rang (players service notif)=$st" ;;
+  esac
+  return 1
+}
+
 # 止めて 10 分以内の同じ通知キーの投稿が、内容が変わった時だけ鳴るか (#384)。
 # 2 回目は 60 秒の間隔を過ぎてから出す (間隔の中だと、10 分の窓の判定まで届かない)。4 回目は間隔の中で出す
 scenario_repost() {
-  local name=repost since who tsv="$OUT/repost_audit.tsv" skip new _
+  local name=repost since who tag tsv="$OUT/repost_audit.tsv" skip new _
   local rang="posts 1,3,4 rang and post 2 did not"
   unlock_screen
   sh_ cmd notification allow_listener "$PKG/$PKG.engine.NotificationAlarmService"
@@ -901,23 +920,26 @@ scenario_repost() {
   fi
   sleep 5
   since=$(( $(sh_ date +%s) * 1000 ))
+  # NOTE: 通しごとに札を変える。同じ端末で 10 分以内に流し直すと、前の通しの印が残って 1 回目の結果が狂う
+  tag="ca384-$(now_ms)"
   # NOTE: screenrecord は 175 秒で切れるので、2 本に分ける
   start_recording "$name"
-  post_notification 'code 111111'
+  post_notification 1 "$tag" 'code 111111' || { stop_recording "$name"; return; }
   repost_ring_and_stop 1 || { stop_recording "$name"; return; }
   sleep 70
-  post_notification 'code 111111'
+  post_notification 2 "$tag" 'code 111111' || { stop_recording "$name"; return; }
   if wait_fire 15; then
     cleanup_ring; stop_recording "$name"
     record "$name" FAIL REPOSTED "post 2 (same content) rang"; return
   fi
+  confirm_silent || { stop_recording "$name"; return; }
   stop_recording "$name"
   start_recording "${name}2"
   sleep 55
-  post_notification 'code 222222'
+  post_notification 3 "$tag" 'code 222222' || { stop_recording "${name}2"; return; }
   repost_ring_and_stop 3 || { stop_recording "${name}2"; return; }
   sleep 20
-  post_notification 'code 333333'
+  post_notification 4 "$tag" 'code 333333' || { stop_recording "${name}2"; return; }
   repost_ring_and_stop 4 || { stop_recording "${name}2"; return; }
   stop_recording "${name}2"
   # NOTE: R8 後の APK は debuggable でなく記録を読めない。鳴った・鳴らないは上で確かめ済み
