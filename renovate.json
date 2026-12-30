@@ -19,6 +19,11 @@
       "matchUpdateTypes": ["minor", "patch"],
       "matchPackageNames": ["org.jetbrains.kotlin{/,}**", "org.jetbrains.kotlinx{/,}**", "com.google.devtools.ksp{/,}**", "io.ktor{/,}**"],
       "groupName": "kotlin-toolchain"
+    },
+    {
+      "description": "古い API 向けの互換版は、新しい版として扱わない",
+      "matchPackageNames": ["org.jetbrains.kotlinx:kotlinx-datetime"],
+      "allowedVersions": "!/-compat$/"
     }
   ]
 }
