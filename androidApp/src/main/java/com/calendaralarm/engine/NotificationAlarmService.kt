@@ -38,6 +38,7 @@ class NotificationAlarmService : NotificationListenerService() {
     @Volatile private var rules: List<NotificationRuleSpec> = emptyList()
 
     override fun onListenerConnected() {
+        android.util.Log.i("DIAG384", "connected")
         val settings = (application as CalendarAlarmApp).container.settings
         // 再接続のたびに collector が増殖しないよう前回分を止める
         collector?.cancel()
@@ -45,6 +46,7 @@ class NotificationAlarmService : NotificationListenerService() {
             settings.flow.retryAfterRecording("NotificationAlarmService.settings").collect { p ->
                 enabled = p.notificationAlarmEnabled
                 rules = p.notificationRules
+                android.util.Log.i("DIAG384", "settings enabled=$enabled rules=${rules.size}")
             }
         }
     }
@@ -55,6 +57,15 @@ class NotificationAlarmService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (sbn.packageName == "com.android.shell") {
+            val e = sbn.notification.extras
+            android.util.Log.i(
+                "DIAG384",
+                "posted key=${sbn.key} enabled=$enabled rules=${rules.size} ongoing=${sbn.isOngoing} " +
+                    "flags=${sbn.notification.flags} title=${e.getCharSequence(Notification.EXTRA_TITLE)} " +
+                    "text=${e.getCharSequence(Notification.EXTRA_TEXT)}",
+            )
+        }
         if (!enabled || rules.isEmpty()) return
         // 自分の通知は絶対拾わない (鳴動通知→再鳴動の無限ループ防止)
         if (sbn.packageName == packageName) return

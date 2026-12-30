@@ -97,7 +97,7 @@ jobs:
             fi
             lanes=$(jq -cn --arg ref "${INPUT_APP_REF:-$HEAD_SHA}" --arg exp "$INPUT_EXPECT" --arg sc "$INPUT_SCENARIOS" --argjson mn "${INPUT_MINIFY:-false}" \
               --argjson api "$EMULATOR_API_LEVEL" \
-              '[{name: "dispatch", app_ref: $ref, expect: $exp, scenarios: $sc, minify: $mn, api: $api}]')
+              '[range(1; 7) | {name: "dispatch-\(.)", app_ref: $ref, expect: $exp, scenarios: $sc, minify: $mn, api: $api}]')
           else
             lanes=$(jq -cn --arg head "$HEAD_SHA" --arg ctl "$CONTROL_SHA" --argjson api "$EMULATOR_API_LEVEL" --argjson prev "$EMULATOR_API_LEVEL_PREV" \
               '[{name: "fix", app_ref: $head, expect: "pass", scenarios: "unlocked race locked locked_screen_on snooze reboot repost", minify: false, api: $api},
