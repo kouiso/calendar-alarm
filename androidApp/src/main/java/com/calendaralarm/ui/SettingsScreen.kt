@@ -182,6 +182,9 @@ fun SettingsScreen(
         // ---- 監査ログ ----
         item { Spacer(Modifier.height(12.dp)) }
         item { AuditLogCard(repository) }
+        // ---- プライバシーポリシー。Google Play がアプリの中にもリンクを求める ----
+        item { Spacer(Modifier.height(12.dp)) }
+        item { PrivacyPolicyCard() }
         item { Spacer(Modifier.height(32.dp)) }
     }
 }
@@ -317,6 +320,39 @@ internal fun CalendarSettings(
     }
 }
 
+
+/** プライバシーポリシーのページをブラウザで開く行 */
+@Composable
+internal fun PrivacyPolicyCard() {
+    val context = LocalContext.current
+    val url = stringResource(R.string.settings_privacy_policy_url)
+    NightListCard {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button) {
+                    // WHY: ブラウザの無い端末では startActivity が例外を投げる。設定の画面ごと落とさない
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                        .onFailure { Log.w("SettingsScreen", "プライバシーポリシーを開けない: ${it.javaClass.simpleName}") }
+                }
+                .heightIn(min = 56.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.settings_privacy_policy),
+                Modifier.weight(1f),
+                style = NightType.rowTitle,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
 
 @Composable
 private fun AuditLogCard(repository: AlarmRepository) {

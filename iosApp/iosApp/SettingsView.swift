@@ -15,6 +15,7 @@ struct SettingsView: View {
     @State private var showRingLog = false
     /// 見逃しの24時間の窓を、設定を開いたままでも1分ごとに進める (予定画面と同じ)
     @State private var clockTick = Date()
+    private static let privacyPolicyURL = URL(string: "https://calendar-alarm.ritmo.co.jp/privacy/")!
     private static let minuteTimer = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -53,6 +54,20 @@ struct SettingsView: View {
                                     .padding(.vertical, 2)
                                 }
                             }
+                        }
+                    }
+
+                    // プライバシーポリシー。App Store と Google Play がアプリの中にもリンクを求める
+                    Card {
+                        Link(destination: Self.privacyPolicyURL) {
+                            HStack {
+                                Image(systemName: "hand.raised").frame(width: 22).foregroundStyle(NightTheme.muted)
+                                Text("プライバシーポリシー").font(NightTheme.font(13)).foregroundStyle(.primary)
+                                    .multilineTextAlignment(.leading)
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(NightTheme.muted)
+                            }
+                            .contentShape(Rectangle())
                         }
                     }
                 }

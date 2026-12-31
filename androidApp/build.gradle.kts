@@ -17,6 +17,14 @@ if (file("google-services.json").exists()) {
     apply(plugin = libs.plugins.firebase.crashlytics.get().pluginId)
 }
 
+// WHY: com.calendaralarm は Google Play で他者が使用済みのため、ストアへ出す release だけ別の ID にする。
+// debug (FAD で配る版) と e2eMinified は、入っている端末と E2E のスクリプトのため com.calendaralarm のまま
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.applicationId.set("com.app.calendar_alarm")
+    }
+}
+
 android {
     namespace = "com.calendaralarm"
     compileSdk {

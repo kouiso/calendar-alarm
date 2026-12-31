@@ -4,7 +4,7 @@
 
 ## 1. アプリの基本
 
-- package: `com.calendaralarm`
+- package: `com.app.calendar_alarm`（ストアへ出す release だけ。`com.calendaralarm` は Play で使用済み。2026-12-31 に持ち主が決定）
 - アプリ名: `Calendar Alarm`（`res/values/strings.xml`）
 - カテゴリの案: 仕事効率化
 - 広告なし。アプリ内課金なし
@@ -51,7 +51,7 @@ README の「機能」を利用者の言葉で1項目1行にした案。通知�
 
 | 質問 | 案 | 根拠 |
 |---|---|---|
-| 端末の外へ送るデータ | クラッシュの記録（エラーの内容と発生箇所・端末の機種・OS とアプリの版。Android 版だけ）。Google 連携を使った時は、予定の種類の問い合わせが Google Calendar API へ出る | `CrashReporter.kt`・`data/calendar/GoogleCalendarTypes.kt`。アプリの側から送る予定の文章や場所は無い |
+| 端末の外へ送るデータ | クラッシュログ、診断情報（機種・OS とアプリの版・起動の情報・通信の種類）、デバイスまたはその他の ID（入れ直しごとに変わる番号）。目的は「分析」。ストア用の版は `google-services.json` を入れないので今は送らないが、ポリシーの文に合わせて多めに申告する。Google 連携を使った時は、予定の種類の問い合わせが Google Calendar API へ出る | `CrashReporter.kt`・`data/calendar/GoogleCalendarTypes.kt`。アプリの側から送る予定の文章や場所は無い |
 | 開発者のサーバーへの保存 | 無い | 自前のサーバーが無い。通信先は Google Calendar API・Firebase Crashlytics・（鍵のあるビルドだけ）OpenRouter |
 | 第三者への共有 | 無い | 同上 |
 | 通信の暗号化 | している | 通信先は全部 `https://` |

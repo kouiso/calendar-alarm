@@ -16,7 +16,7 @@ The app sends only the following three kinds of information off your device:
 
 1. Only when you use Google sign-in on Android, the app queries the Google Calendar API for event types. The requested scope is read-only access to events
 2. There is a feature that sends the body of shared or printed emails to OpenRouter, but **it is not used in the distributed version** (it only works in builds that include an AI key, and the distributed build contains no key)
-3. On Android, when the app crashes or catches an internal error, a report (the error and where it happened, device model, OS and app versions) is sent to Google Firebase Crashlytics. Event contents, names, and email addresses are not sent. The iOS version sends no such reports
+3. On Android, when the app crashes or catches an internal error, a report (the error and where it happened, the app state at that moment, device manufacturer and model, OS and app versions) is sent to Google Firebase Crashlytics. To count how many installations are affected, an ID created for each installation (it does not identify you or your device) and app start information (session start and network type) are sent as well. Event contents, names, and email addresses are not sent. The iOS version sends no such reports
 
 ## 3. Destinations and purposes
 
@@ -58,4 +58,4 @@ On Android, only when you grant "notification access", the app reads notificatio
 
 - The app is not directed at children
 - Contact: [GitHub issues](https://github.com/kouiso/calendar-alarm/issues)
-- Revised: 2026-12-13 (first version)
+- Revised: 2026-12-31 (added the installation ID and app start information sent with crash reports), 2026-12-13 (first version)

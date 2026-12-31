@@ -904,6 +904,16 @@
         }
       }
     },
+    "プライバシーポリシー": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy policy"
+          }
+        }
+      }
+    },
     "プリセットを追加": {
       "localizations": {
         "en": {

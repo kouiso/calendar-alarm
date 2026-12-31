@@ -542,6 +542,7 @@
     <string name="settings_invite_filter_title">Which invitations ring, by your reply</string>
     <string name="settings_minutes_before_title">How early to ring</string>
     <string name="settings_ring_log_title">Alarm log</string>
+    <string name="settings_privacy_policy">Privacy policy</string>
     <!-- When each event rings and where the time comes from (#482) -->
     <string name="agenda_ring_times">Rings: %1$s</string>
     <string name="agenda_ring_source_app">app setting</string>

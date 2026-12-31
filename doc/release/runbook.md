@@ -19,8 +19,8 @@
 
 ## 3. 出す手順（Android）
 
-1. 手元で `./gradlew :androidApp:bundleRelease`（署名の4つの環境変数と `-PversionCode`・`-PversionName` を渡す。子 D の入口）を回して AAB を作る
-2. 成果物の AAB を持ち主が Play Console の内部テストへ上げる
+1. 手元で `./gradlew :androidApp:bundleRelease`（署名の4つの環境変数と `-PversionCode`・`-PversionName` を渡す。子 D の入口）を回して AAB を作る。GitHub Actions の「Store build」（手動）でも作れる。アップロード鍵の secret が無い時は署名なしになる
+2. 成果物の AAB を持ち主が Play Console の内部テストへ上げる。最初の1回は、上げた後に Play Console の「アプリの署名」の SHA-1 で、Google Cloud に `com.app.calendar_alarm` の Android 用 OAuth クライアントを作る。無いと、設定の Google 連携はアカウントを選んでも何も起きない（連携を使わなければ影響しない）
 3. 内部テストの版を実機に入れて確かめる（#421 の release の版の行）
 4. 最初の公開だけ: 個人のアカウントで 2023-11-13 より後に作った物なら、クローズドテストを12人以上で14日間続ける。内部テストに入れた人は、先に内部テストを抜けてから参加してもらう（`play-console.md` の 10）。始める時期は 10 を見る（未決定）
 5. 4 をした時だけ: 12人以上がテストに参加したままのうちに製品版の利用を申請し、審査に通るのを待つ（ふつう7日以内。長引くことや、テストの続きを求められることがある）
@@ -31,12 +31,24 @@
 
 #214 の子 I3 の順どおり:
 
-1. 持ち主が App Store Connect にアプリ（`com.calendaralarm.ios`）を登録し、App Store 用の証明書と3つの profile を保管庫に作る
-2. Mac で `fastlane ios testflight_upload build_number:$(date -u +%y%m%d%H%M) upload:false` を流して IPA を作る
+1. GitHub Actions の「Store build」の `ios-check` で今の登録を見て、`ios-register` で3つの App ID を作る。持ち主が Apple Developer の画面で App Group（`group.com.calendaralarm.ios`）を3つの App ID に割り当て、App Store Connect にアプリ（`com.app.calendar-alarm`）を登録する（この2つは API ではできない）。その後、`ios-profile` で App Store 用の証明書と3つの profile を保管庫に作る
+2. Mac で `fastlane ios testflight_upload build_number:$(date -u +%y%m%d%H%M) upload:false` を流して IPA を作る。GitHub Actions の「Store build」の `ios-ipa` でも作れる
 3. IPA の中身を確かめる
 4. TestFlight へ上げる
 5. TestFlight の版を実機で確かめる
 6. 持ち主が申請する
+
+### Bundle ID を `com.app.calendar-alarm` に変えた後、FAD の iOS 配布を戻す（1回だけ）
+
+`fad.yml` の iOS は、次が全部済むまで通らない。
+
+1. 「Store build」の `ios-register` を動かし、App Group を3つの App ID に割り当てる（4 の 1）
+2. Firebase に iOS アプリ（`com.app.calendar-alarm`）を足し、secret `FIREBASE_IOS_APP_ID` を差し替える
+3. `fad.yml` の iOS を手で1回動かす。1と2の間に `ios-device-sync.yml` が見つけた端末は、自動では配り直されない
+
+### 前の版が入っている端末
+
+ID が違うので、前の版（iPhone の `com.calendaralarm.ios`、Android の FAD 版 `com.calendaralarm`）とは別のアプリとして入る。両方あると同じ予定で2回鳴るので、先に前の版を消してもらう。設定と記録は移らない。
 
 ## 5. 出した後に不具合が出た
 
