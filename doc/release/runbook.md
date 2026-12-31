@@ -54,13 +54,14 @@ Play へは最初は下書きで送る。Play の初期設定が終わるまで 
 
 ID は Android が `com.calendar_alarm.app`、iOS が `com.calendar-alarm.app`（Apple の ID には下線を使えない）。
 
-`deliver.yml` の Android は、Firebase に Android アプリ（`com.calendar_alarm.app`）を足すまで通らない。secret の差し替えは要らない（行き先と `google-services.json` は ID から引く）。
+`deliver.yml` は、アプリの ID から Firebase のアプリを探し、Android の `google-services.json` もその場で取る。人が入れ替える secret は無い（使うのは前からある `FIREBASE_TOKEN` だけ）。両方のアプリは 2026-12-31 に Firebase へ登録済み。
 
-`deliver.yml` の iOS は、次が全部済むまで通らない。
+Android は、そのまま `deliver.yml` を手で動かせば配れる。
+
+iOS は、次が済むまで通らない。
 
 1. 「Store build」の `ios-register` を動かし、App Group を3つの App ID に割り当てる（4 の 1）
-2. Firebase に iOS アプリ（`com.calendar-alarm.app`）を足す
-3. `deliver.yml` の iOS を手で1回動かす。1と2の間に `ios-device-sync.yml` が見つけた端末は、自動では配り直されない
+2. `deliver.yml` の iOS を手で1回動かす。それまでに `ios-device-sync.yml` が見つけた端末は、自動では配り直されない
 
 ### 前の版が入っている端末
 

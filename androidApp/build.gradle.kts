@@ -9,7 +9,7 @@ plugins {
 }
 
 // google-services.json は Git に入れない (.gitignore)。配布 (deliver.yml) は Firebase から取ってから組み、
-// 戻せなければ配布を止める。PR の CI・手元・クラウドのビルドにはこのファイルが無く、
+// 取れなければ配布を止める。PR の CI・手元・クラウドのビルドにはこのファイルが無く、
 // google-services plugin はファイルが無いとビルドを落とすため、ある時だけ Firebase の plugin を掛ける。
 // ファイルが無いビルドでは Firebase が初期化されず、Crashlytics へは何も送られない
 if (file("google-services.json").exists()) {
