@@ -5,7 +5,7 @@
 ## 1. アプリの基本
 
 - 名前: `Calendar Alarm`（`iosApp/project.yml` の CFBundleDisplayName）
-- Bundle ID: `com.calendar-alarm.app`
+- Bundle ID: `jp.calendaralarm.app`
 - カテゴリの案: 仕事効率化
 - 価格: 有料で売る予定。金額は未定（持ち主の決定 2026-12-31）。アプリ内課金なし
 - 年齢区分の案: 4+

@@ -8,8 +8,8 @@ enum BackgroundResync {
     /// Info.plist (project.yml) の BGTaskSchedulerPermittedIdentifiers と同じ値。無い識別子を登録すると起動で落ちる
     static func identifier(_ kind: Kind) -> String {
         switch kind {
-        case .refresh: return "com.calendaralarm.refresh"
-        case .processing: return "com.calendaralarm.resync"
+        case .refresh: return "jp.calendaralarm.app.refresh"
+        case .processing: return "jp.calendaralarm.app.resync"
         }
     }
 

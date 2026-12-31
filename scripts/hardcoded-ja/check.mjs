@@ -36,23 +36,23 @@ export const ALLOWLIST = [
   {
     // 通知ルールのクイックテンプレート。anyKeywords などは通知本文との照合キーワードで、
     // 画面に出す文言ではない (表示名は strings.xml の getString で出している)。
-    pattern: /^androidApp\/src\/main\/java\/com\/calendaralarm\/engine\/NotificationRuleTemplates\.kt$/,
+    pattern: /^androidApp\/src\/main\/java\/jp\/calendaralarm\/app\/engine\/NotificationRuleTemplates\.kt$/,
   },
   {
     // 停止手段の警告文 (StopUiPlan の診断メッセージ)。設定の「鳴動ログ」にそのまま出るが、
     // 診断ログの文面であり、このフェーズの対象外とする (プロダクト判定 #289)。
-    pattern: /^androidApp\/src\/main\/java\/com\/calendaralarm\/engine\/StopUiPlan\.kt$/,
+    pattern: /^androidApp\/src\/main\/java\/jp\/calendaralarm\/app\/engine\/StopUiPlan\.kt$/,
   },
   {
     // 予定タイプの判定 (EventType 推定)。hit("誕生日", ...) の引数は予定タイトルとの照合キーワードで、
     // 画面に出す文言ではない。このファイルでは hit( の直接引数だけを数えない。
-    pattern: /^shared\/src\/commonMain\/kotlin\/com\/calendaralarm\/shared\/model\/Models\.kt$/,
+    pattern: /^shared\/src\/commonMain\/kotlin\/jp\/calendaralarm\/app\/shared\/model\/Models\.kt$/,
     callees: ["hit", "wholeTitle"],
   },
   {
     // 診断レポート (#286)。TITLE_DETAIL_TAIL の `通知` は iOS が記録に書く決まった書式との照合用で、
     // 画面に出す文言ではない。ファイル全体は許さず、照合の Regex( の直接引数だけを数えない。
-    pattern: /^shared\/src\/commonMain\/kotlin\/com\/calendaralarm\/shared\/logic\/DiagnosticReport\.kt$/,
+    pattern: /^shared\/src\/commonMain\/kotlin\/jp\/calendaralarm\/app\/shared\/logic\/DiagnosticReport\.kt$/,
     callees: ["Regex"],
   },
 ];

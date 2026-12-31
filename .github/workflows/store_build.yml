@@ -75,8 +75,8 @@ jobs:
           set -euo pipefail
           AAB=androidApp/build/outputs/bundle/release/androidApp-release.aab
           [ -f "$AAB" ] || { echo "::error::AAB が無い: $AAB"; exit 1; }
-          unzip -p "$AAB" base/manifest/AndroidManifest.xml | grep -aq 'com\.calendar_alarm\.app' || {
-            echo "::error::AAB の ID が com.calendar_alarm.app ではない"
+          unzip -p "$AAB" base/manifest/AndroidManifest.xml | grep -aq 'jp\.calendaralarm\.app' || {
+            echo "::error::AAB の ID が jp.calendaralarm.app ではない"
             exit 1
           }
 

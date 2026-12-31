@@ -1,13 +1,13 @@
-package com.calendaralarm.emu
+package jp.calendaralarm.app.emu
 
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.calendaralarm.CalendarAlarmApp
-import com.calendaralarm.engine.AlarmReceiver
-import com.calendaralarm.engine.AlarmService
-import com.calendaralarm.shared.logic.AlarmExpander
-import com.calendaralarm.shared.model.NotificationRuleSpec
+import jp.calendaralarm.app.CalendarAlarmApp
+import jp.calendaralarm.app.engine.AlarmReceiver
+import jp.calendaralarm.app.engine.AlarmService
+import jp.calendaralarm.app.shared.logic.AlarmExpander
+import jp.calendaralarm.app.shared.model.NotificationRuleSpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -108,10 +108,10 @@ class EmuHarnessReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val ACTION_SCHEDULE = "com.calendaralarm.emu.SCHEDULE"
-        const val ACTION_DISMISS = "com.calendaralarm.emu.DISMISS"
-        const val ACTION_SNOOZE = "com.calendaralarm.emu.SNOOZE"
-        const val ACTION_RULE = "com.calendaralarm.emu.RULE"
+        const val ACTION_SCHEDULE = "jp.calendaralarm.app.emu.SCHEDULE"
+        const val ACTION_DISMISS = "jp.calendaralarm.app.emu.DISMISS"
+        const val ACTION_SNOOZE = "jp.calendaralarm.app.emu.SNOOZE"
+        const val ACTION_RULE = "jp.calendaralarm.app.emu.RULE"
         const val EXTRA_SECONDS = "seconds"
         const val EXTRA_LABEL = "label"
         const val EXTRA_ID = "id"

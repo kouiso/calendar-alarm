@@ -8,7 +8,7 @@
 
 ### アプリが何に使うか
 
-`androidApp/src/main/java/com/calendaralarm/data/calendar/GoogleCalendarTypes.kt` の1機能だけ:
+`androidApp/src/main/java/jp/calendaralarm/app/data/calendar/GoogleCalendarTypes.kt` の1機能だけ:
 
 - 予定の種別（誕生日・外出中・勤務場所など Google カレンダーの正規の `eventType`）を読み、種別ごとに鳴らすかどうかを決める
 - 読む項目は `iCalUID` と `eventType` の2つだけ（`fields=items(iCalUID,eventType)` を指定。タイトル・場所・参加者は読まない）

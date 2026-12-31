@@ -54,15 +54,15 @@ jobs:
         # --rerun: キャッシュから復元されると画像が書かれない
         run: |
           ./gradlew :androidApp:testDebugUnitTest --rerun --stacktrace \
-            --tests com.calendaralarm.AskSheetBoardShotTest \
-            --tests com.calendaralarm.NightTabBarBoardShotTest \
-            --tests com.calendaralarm.AgendaViewsDesignTest \
-            --tests com.calendaralarm.AgendaDayHeaderAndEmptyTest \
-            --tests com.calendaralarm.SoundSelectionFailedBannerTest \
-            --tests com.calendaralarm.TimerBoardShotTest \
-            --tests com.calendaralarm.TroubleshootBoardShotTest \
-            --tests com.calendaralarm.AlarmsBoardShotTest \
-            --tests com.calendaralarm.AgendaBoardShotTest
+            --tests jp.calendaralarm.app.AskSheetBoardShotTest \
+            --tests jp.calendaralarm.app.NightTabBarBoardShotTest \
+            --tests jp.calendaralarm.app.AgendaViewsDesignTest \
+            --tests jp.calendaralarm.app.AgendaDayHeaderAndEmptyTest \
+            --tests jp.calendaralarm.app.SoundSelectionFailedBannerTest \
+            --tests jp.calendaralarm.app.TimerBoardShotTest \
+            --tests jp.calendaralarm.app.TroubleshootBoardShotTest \
+            --tests jp.calendaralarm.app.AlarmsBoardShotTest \
+            --tests jp.calendaralarm.app.AgendaBoardShotTest
 
       - name: Check the number of images
         # ask 12 + tab 8 + design407 6 + design408 4 + sound-failed 2 + timer 4 + trouble 4 + alarms 6 + agenda 22

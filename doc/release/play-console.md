@@ -4,7 +4,7 @@
 
 ## 1. アプリの基本
 
-- package: `com.calendar_alarm.app`（FAD もストアも同じ。HorseManager の `com.horsemanager.app` と同じ形。2026-12-31 に持ち主が決定。Play の package は作った後に変えられない）
+- package: `jp.calendaralarm.app`（FAD もストアも iPhone も同じ。2026-12-31 に持ち主が決定。Play の package は作った後に変えられない）
 - アプリ名: `Calendar Alarm`（`res/values/strings.xml`）
 - カテゴリの案: 仕事効率化
 - 価格: **有料で作る。「無料」にしない**（持ち主の決定 2026-12-31。金額は未定）。一度無料で出したアプリは有料に変えられない（[公式](https://support.google.com/googleplay/android-developer/answer/6334373)）

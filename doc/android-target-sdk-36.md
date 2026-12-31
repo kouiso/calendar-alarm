@@ -15,7 +15,7 @@ Android 16（API 36）の挙動変更が、アラームの動きに影響する�
 
 - `影響なし`・`影響あり（直した。PR 番号）`・`影響あり（別 issue。番号）` の3つのどれかで書く。
 - まだ決められない行は `未決` と書き、何を待っているかを添える。待ちが済んだら3つのどれかへ直す。
-- パスは `androidApp/src/main/java/com/calendaralarm/` から書く。`AndroidManifest.xml` は `androidApp/src/main/` にある。
+- パスは `androidApp/src/main/java/jp/calendaralarm/app/` から書く。`AndroidManifest.xml` は `androidApp/src/main/` にある。
 
 ## 確認の表
 

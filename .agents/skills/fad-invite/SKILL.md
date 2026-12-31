@@ -11,8 +11,8 @@ description: Firebase App Distribution (FAD) のテスターを追加・削除�
 
 | 環境 | Firebase プロジェクト | OS | アプリ ID | テスター |
 | --- | --- | --- | --- | --- |
-| 単一 (prod/stg の分離は見つからない) | `calendar-alarm-kouiso` (番号 `452308374396`) | Android | unknown (アプリは `android:com.calendar_alarm.app`（前は `com.calendaralarm`）。2026-12-31 に登録済み。完全な ID は `deliver.yml` が実行のたびにパッケージ名で Firebase から引く) | `deliver.yml` で `--testers kouiso@ritmo.co.jp` に固定。グループなし |
-| 単一 | `calendar-alarm-kouiso` (番号 `452308374396`。`ios-device-sync.yml` の `FAD_PROJECT_NUMBER`) | iOS | unknown (アプリは `ios:com.calendar-alarm.app`（前は `com.calendaralarm.ios`）。2026-12-31 に登録済み。完全な ID は `deliver.yml` が実行のたびにバンドル ID で Firebase から引く) | `deliver.yml`: `--testers` で直接配布。`ios-device-sync.yml`: `testers:batchAdd` の後、`groups/…:batchJoin` で `beta-testers` (`FAD_GROUP`) に追加 |
+| 単一 (prod/stg の分離は見つからない) | `calendar-alarm-kouiso` (番号 `452308374396`) | Android | unknown (アプリは `android:jp.calendaralarm.app`（前は `com.calendaralarm`）。2026-12-31 に登録済み。完全な ID は `deliver.yml` が実行のたびにパッケージ名で Firebase から引く) | `deliver.yml` で `--testers kouiso@ritmo.co.jp` に固定。グループなし |
+| 単一 | `calendar-alarm-kouiso` (番号 `452308374396`。`ios-device-sync.yml` の `FAD_PROJECT_NUMBER`) | iOS | unknown (アプリは `ios:jp.calendaralarm.app`（前は `com.calendaralarm.ios`）。2026-12-31 に登録済み。完全な ID は `deliver.yml` が実行のたびにバンドル ID で Firebase から引く) | `deliver.yml`: `--testers` で直接配布。`ios-device-sync.yml`: `testers:batchAdd` の後、`groups/…:batchJoin` で `beta-testers` (`FAD_GROUP`) に追加 |
 
 - プロジェクト ID とアプリ名は、過去の配布の実行ログ (Firebase CLI が出す `console.firebase.google.com/project/<ID>/appdistribution/app/<OS>:<パッケージ>` の URL) で確認した。
   コミット済みの `google-services.json` は無い (`.gitignore` 対象) ので、完全なアプリ ID は unknown のままにする。

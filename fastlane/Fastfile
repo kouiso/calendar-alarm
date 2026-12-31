@@ -1,9 +1,9 @@
 # テスターへの配布とストアへの送信。署名は match で証明書の保管庫から取り、gym で手動署名する。
 
-APP_IDENTIFIER = "com.calendar-alarm.app"
-WIDGET_IDENTIFIER = "com.calendar-alarm.app.widget"
-SHAREEXT_IDENTIFIER = "com.calendar-alarm.app.shareext"
-ANDROID_APPLICATION_ID = "com.calendar_alarm.app"
+APP_IDENTIFIER = "jp.calendaralarm.app"
+WIDGET_IDENTIFIER = "jp.calendaralarm.app.widget"
+SHAREEXT_IDENTIFIER = "jp.calendaralarm.app.shareext"
+ANDROID_APPLICATION_ID = "jp.calendaralarm.app"
 TEAM_ID = "ZZ4FA7NLUY"
 MATCH_GIT_URL = "git@github.com:ritmo-inc/apple-certificate.git"
 MATCH_GIT_BRANCH = "master"

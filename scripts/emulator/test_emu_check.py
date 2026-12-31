@@ -19,7 +19,7 @@ def dump(title=None):
             f'<node text="{title}" resource-id="android:id/alertTitle" package="android" bounds="[40,246][280,292]" />'
             '<node text="Wait" resource-id="android:id/aerr_wait" package="android" bounds="[16,355][304,403]" />'
         )
-    return f'<?xml version="1.0"?><hierarchy rotation="0">{nodes}<node text="停止" package="com.calendar_alarm.app" bounds="[0,0][10,10]" /></hierarchy>'
+    return f'<?xml version="1.0"?><hierarchy rotation="0">{nodes}<node text="停止" package="jp.calendaralarm.app" bounds="[0,0][10,10]" /></hierarchy>'
 
 
 def dialog(title, bounds="[16,355][304,403]", wrap=True):

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { countJapaneseLiterals, countAll, compare, formatError, scanDirs } from "./check.mjs";
 
-const UI = "androidApp/src/main/java/com/calendaralarm/ui/Foo.kt";
+const UI = "androidApp/src/main/java/jp/calendaralarm/app/ui/Foo.kt";
 
 // 一時ディレクトリに Kotlin ファイルを置き、countAll で数える
 function fixture(files) {
@@ -144,7 +144,7 @@ test("base に無い新規ファイルの baseline 追加は失敗する", () =>
 });
 
 test("失敗文の案内は androidApp と shared で分かれる", () => {
-  const sh = "shared/src/commonMain/kotlin/com/calendaralarm/shared/logic/Baz.kt";
+  const sh = "shared/src/commonMain/kotlin/jp/calendaralarm/app/shared/logic/Baz.kt";
   const android = formatError({ file: UI, was: 0, now: 1 });
   assert.match(android, /strings\.xml/);
   assert.match(android, /values-en/);
@@ -164,8 +164,8 @@ test("CJK 拡張B (サロゲートペア) だけの文字列も数える", () =>
 });
 
 test("許可リストのファイルは数えない (照合キーワード)", () => {
-  const tpl = "androidApp/src/main/java/com/calendaralarm/engine/NotificationRuleTemplates.kt";
-  const models = "shared/src/commonMain/kotlin/com/calendaralarm/shared/model/Models.kt";
+  const tpl = "androidApp/src/main/java/jp/calendaralarm/app/engine/NotificationRuleTemplates.kt";
+  const models = "shared/src/commonMain/kotlin/jp/calendaralarm/app/shared/model/Models.kt";
   const root = fixture({
     [tpl]: 'val k = listOf("重要", "緊急")\n',
     [models]: 'hit("誕生日", "birthday")\nval label = "表示"\n',
@@ -192,7 +192,7 @@ test("shared/src が無いだけなら scanDirs は androidApp だけを返す",
 });
 
 test("許可リストは engine/NotificationRuleTemplates.kt だけ。同名の別の置き場は数える", () => {
-  const other = "androidApp/src/main/java/com/calendaralarm/ui/NotificationRuleTemplates.kt";
+  const other = "androidApp/src/main/java/jp/calendaralarm/app/ui/NotificationRuleTemplates.kt";
   const root = fixture({ [other]: 'val label = "表示"\n' });
   try {
     assert.deepEqual(countAll(root), { [other]: 1 });
@@ -200,8 +200,8 @@ test("許可リストは engine/NotificationRuleTemplates.kt だけ。同名の�
 });
 
 test("androidApp 全体と shared/commonMain を見る (ui 以外も対象)", () => {
-  const eng = "androidApp/src/main/java/com/calendaralarm/engine/Bar.kt";
-  const sh = "shared/src/commonMain/kotlin/com/calendaralarm/shared/logic/Baz.kt";
+  const eng = "androidApp/src/main/java/jp/calendaralarm/app/engine/Bar.kt";
+  const sh = "shared/src/commonMain/kotlin/jp/calendaralarm/app/shared/logic/Baz.kt";
   const other = "shared/src/jvmTest/kotlin/X.kt";
   const root = fixture({ [eng]: 'val a = "あ"\n', [sh]: 'val a = "い"\n', [other]: 'val a = "う"\n' });
   try {
@@ -252,7 +252,7 @@ test("rename されたファイルは旧パスの base の数を上限として�
 test("scan root の中に dangling symlink があると黙って飛ばさず例外を投げる", () => {
   const root = fixture({ [UI]: 'val a = "あ"\n' });
   try {
-    symlinkSync(join(root, "no-such-target.kt"), join(root, "androidApp/src/main/java/com/calendaralarm/ui/Dangling.kt"));
+    symlinkSync(join(root, "no-such-target.kt"), join(root, "androidApp/src/main/java/jp/calendaralarm/app/ui/Dangling.kt"));
     assert.throws(() => countAll(root), /ENOENT/);
   } finally { rmSync(root, { recursive: true }); }
 });

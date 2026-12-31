@@ -9,7 +9,7 @@ final class BackgroundResyncTests: XCTestCase {
     func testRefreshRequestUsesItsOwnIdentifierAndFifteenMinutes() {
         let req = BackgroundResync.request(.refresh, now: now)
         XCTAssertTrue(req is BGAppRefreshTaskRequest)
-        XCTAssertEqual(req.identifier, "com.calendaralarm.refresh")
+        XCTAssertEqual(req.identifier, "jp.calendaralarm.app.refresh")
         XCTAssertEqual(req.earliestBeginDate, now.addingTimeInterval(900))
     }
 
@@ -17,7 +17,7 @@ final class BackgroundResyncTests: XCTestCase {
     func testProcessingRequestKeepsItsIdentifierAndSixHours() {
         let req = BackgroundResync.request(.processing, now: now)
         XCTAssertTrue(req is BGProcessingTaskRequest)
-        XCTAssertEqual(req.identifier, "com.calendaralarm.resync")
+        XCTAssertEqual(req.identifier, "jp.calendaralarm.app.resync")
         XCTAssertEqual(req.earliestBeginDate, now.addingTimeInterval(21_600))
     }
 

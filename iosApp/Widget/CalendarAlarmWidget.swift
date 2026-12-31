@@ -17,7 +17,7 @@ struct Provider: TimelineProvider {
     }
 
     private func load() -> NextAlarmEntry {
-        guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.calendar-alarm.app"),
+        guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.jp.calendaralarm.app"),
               let data = try? Data(contentsOf: container.appendingPathComponent("next_alarm.json")),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return NextAlarmEntry(date: .now, title: String(localized: "次のアラームなし"), triggerAtMillis: 0)

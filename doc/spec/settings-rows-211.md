@@ -3,7 +3,7 @@
 SBI/PBI GitHub Issue #211（設定画面の不明瞭な機能群の棚卸し）と #203（タイトルコードの必要性）の成果物。コードの変更は含まない。
 基準は master `3d251e4`（初版は `89af2d1`。その間に変わった設定・鳴動・共有ロジック・iOS・板のファイルは `AgendaScreen.kt` の1行だけで、引いた行番号は動いていない）、作成日 2026-11-14。コードとデザインの板を読んで確認した行だけを根拠にした。実機・エミュレータでは動かしていない（未確認と書いた所は読み切れていない）。
 
-パスは `A` = `androidApp/src/main/java/com/calendaralarm/`、`I` = `iosApp/iosApp/`、`S` = `shared/src/commonMain/kotlin/com/calendaralarm/shared/`、`D` = `design/project/`。
+パスは `A` = `androidApp/src/main/java/jp/calendaralarm/app/`、`I` = `iosApp/iosApp/`、`S` = `shared/src/commonMain/kotlin/jp/calendaralarm/app/shared/`、`D` = `design/project/`。
 `A:ui/SettingsScreen.kt` は長いので、以下の表では `SS` と略す（`A:ui/SettingsScreen.kt` のこと）。iOS の設定画面は `I:SettingsView.swift`（`SV` と略す）。
 
 ## 0. 先に結論
@@ -155,7 +155,7 @@ iOS は、アラーム音・スヌーズ・ミュート以外を持たない。`
 | 編集画面 | `SS:1093` `TitleCodeDialog`（見出し「タイトルコード」、「必ず鳴らすコード」「鳴らさないコード」、「適用範囲」の3分割ボタン `SS:1132-1141`） | `I:TitleCodesSheet.swift`（同じ構造。コメントに「Android TitleCodeDialog と同じ構造」） |
 | 保存 | `A:data/SettingsRepository.kt:158-163,236-` | `I:Store.swift:19,166,455` |
 | 鳴動判定への入力 | `A:data/AlarmRepository.kt:309,329,335,846` | `I:Models.swift:587,606,620`、`Engine.swift:309` |
-| テスト | `shared/src/commonTest/kotlin/com/calendaralarm/shared/AlarmExpanderTest.kt:432,446,461` の3件（鳴らさない優先、適用範囲「開始のみ」で追加リマインダーを強制しない 等）。`EventFilterTest.kt:30,70` は既定の `TitleCodeSettings()` を引数に渡すだけで、タイトルコードのテストではない | iOS 専用のテストは確認できず（未確認） |
+| テスト | `shared/src/commonTest/kotlin/jp/calendaralarm/app/shared/AlarmExpanderTest.kt:432,446,461` の3件（鳴らさない優先、適用範囲「開始のみ」で追加リマインダーを強制しない 等）。`EventFilterTest.kt:30,70` は既定の `TitleCodeSettings()` を引数に渡すだけで、タイトルコードのテストではない | iOS 専用のテストは確認できず（未確認） |
 
 保存の形式に注意（**Android だけ**。iOS は配列で保存する `I:Store.swift:455` ので割れない）: Android ではコードはカンマ区切りの文字列として保存される（`SettingsRepository.kt:237-238` `joinToString(",")`）。入力欄は「,」を弾かない（`SS:1164` は `take(20)` だけ）ので、**カンマを含む言葉を登録すると、再読み込み後に2つの言葉に割れる**（コードの読みで確認。実機未確認）。
 
