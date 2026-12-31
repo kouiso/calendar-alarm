@@ -42,16 +42,14 @@
 
 ID は Android が `com.calendar_alarm.app`、iOS が `com.calendar-alarm.app`（Apple の ID には下線を使えない）。
 
-`fad.yml` の Android は、次が済むまで通らない。
+`fad.yml` は、アプリの ID から Firebase のアプリを探し、Android の `google-services.json` もその場で取る。人が入れ替える secret は無い（使うのは前からある `FIREBASE_TOKEN` だけ）。両方のアプリは 2026-12-31 に Firebase へ登録済み。
 
-1. Firebase に Android アプリ（`com.calendar_alarm.app`）を足す
-2. secret `FIREBASE_ANDROID_APP_ID` と `GOOGLE_SERVICES_JSON_B64` を、そのアプリの物に差し替える
+Android は、そのまま `fad.yml` を手で動かせば配れる。
 
-`fad.yml` の iOS は、次が全部済むまで通らない。
+iOS は、次が済むまで通らない。
 
 1. 「Store build」の `ios-register` を動かし、App Group を3つの App ID に割り当てる（4 の 1）
-2. Firebase に iOS アプリ（`com.calendar-alarm.app`）を足し、secret `FIREBASE_IOS_APP_ID` を差し替える
-3. `fad.yml` の iOS を手で1回動かす。1と2の間に `ios-device-sync.yml` が見つけた端末は、自動では配り直されない
+2. `fad.yml` の iOS を手で1回動かす。それまでに `ios-device-sync.yml` が見つけた端末は、自動では配り直されない
 
 ### 前の版が入っている端末
 
