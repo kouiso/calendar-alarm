@@ -332,7 +332,7 @@ extension View {
 /// 共有拡張が App Group に置いた mail-share.txt の受け取り。返した本文を RootView が確認シートに出す
 struct SharedMailInbox {
     private var file: () -> URL? = {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.calendaralarm.ios")?
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.jp.calendaralarm.app")?
             .appendingPathComponent("mail-share.txt")
     }
     /// 保存データを読めない間に、共有拡張から開かれた

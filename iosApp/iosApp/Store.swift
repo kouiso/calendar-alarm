@@ -679,7 +679,7 @@ final class Store: ObservableObject {
 
     /// ウィジェットが読む「次のアラーム」スナップショットを共有コンテナに書く。
     func writeWidgetSnapshot() {
-        guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.calendaralarm.ios") else { return }
+        guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.jp.calendaralarm.app") else { return }
         let next = state.nextBooked(after: Int64(Date().timeIntervalSince1970 * 1000))
         let payload = Self.widgetPayload(next: next, importedAtMillis: state.lastImportedAtMillis)
         let url = container.appendingPathComponent("next_alarm.json")

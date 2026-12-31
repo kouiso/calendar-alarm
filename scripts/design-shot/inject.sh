@@ -10,7 +10,7 @@ if [ -e "$DEBUG_DIR/AndroidManifest.xml" ]; then
   echo "debug manifest already exists in $DEBUG_DIR; refusing to overwrite" >&2
   exit 1
 fi
-mkdir -p "$DEBUG_DIR/java/com/calendaralarm/designshot"
+mkdir -p "$DEBUG_DIR/java/jp/calendaralarm/app/designshot"
 cp "$HERE/harness/AndroidManifest.xml" "$DEBUG_DIR/AndroidManifest.xml"
-cp "$HERE"/harness/*.kt "$DEBUG_DIR/java/com/calendaralarm/designshot/"
+cp "$HERE"/harness/*.kt "$DEBUG_DIR/java/jp/calendaralarm/app/designshot/"
 echo "harness injected into $DEBUG_DIR"

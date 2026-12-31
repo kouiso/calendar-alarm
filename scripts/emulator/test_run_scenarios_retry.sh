@@ -264,8 +264,8 @@ fake_adb() {
     *get-started-user-state*) echo "${USER_STATE_AFTER:-RUNNING_UNLOCKED}" ;;
     "shell echo "*"date +%s"*"/proc/uptime"*)
       echo "$([ -n "${CLOCK_UNREADABLE:-}" ] || echo "$now") $([ -n "${UPTIME_UNREADABLE:-}" ] || echo "$((now - $(fake_get boot_at))).25 9.00")" ;;
-    *"run-as com.calendaralarm id"*) echo "${RUN_AS:-uid=10190(u0_a190) gid=10190(u0_a190)}" ;;
-    *"cat '/data/user_de/0/com.calendaralarm/databases/calendar-alarm.db' 2>/dev/null")
+    *"run-as jp.calendaralarm.app id"*) echo "${RUN_AS:-uid=10190(u0_a190) gid=10190(u0_a190)}" ;;
+    *"cat '/data/user_de/0/jp.calendaralarm.app/databases/calendar-alarm.db' 2>/dev/null")
       [ -n "${OLD_DB_PLACE:-}" ] || cat "$work/audit.${AUDIT:-first}.db" 2>/dev/null ;;
     *"cat 'databases/calendar-alarm.db' 2>/dev/null")
       [ -z "${OLD_DB_PLACE:-}" ] || cat "$work/audit.${AUDIT:-first}.db" 2>/dev/null ;;
@@ -286,7 +286,7 @@ check_scenario() { # scenario want_result want_code want_detail [VAR=値 ...]
       # shellcheck disable=SC1090
       . "$work/$f.sh"
     done
-    OUT=$work PKG=com.calendaralarm HARNESS=h
+    OUT=$work PKG=jp.calendaralarm.app HARNESS=h
     date() { if [ "$1" = +%s ]; then fake_now; else echo "$(fake_now)000"; fi; }
     now_ms() { date +%s%3N; }
     sleep() { local s=${1%%.*}; [ "$s" -gt 0 ] || s=1; echo $(($(fake_now) + s)) > "$work/clock"; }
@@ -348,7 +348,7 @@ check_scenario reboot FAIL INFRA_ERROR DEVICE_CLOCK_UNREADABLE UPTIME_UNREADABLE
 check_scenario reboot FAIL REARM_NOT_PROVEN "RESYNC came before" AUDIT=after_resync
 check_scenario reboot FAIL REARM_NOT_PROVEN "no BOOT_REARM" AUDIT=missing
 check_scenario reboot FAIL REARM_NOT_PROVEN "RESYNC came before" AUDIT=zero
-check_scenario reboot PASS OK "BOOT_REARM NOT CHECKED" "RUN_AS=run-as: package not debuggable: com.calendaralarm"
+check_scenario reboot PASS OK "BOOT_REARM NOT CHECKED" "RUN_AS=run-as: package not debuggable: jp.calendaralarm.app"
 check_scenario reboot FAIL INFRA_ERROR "run-as failed: error: closed" "RUN_AS=error: closed"
 check_scenario reboot FAIL INFRA_ERROR "audit DB export failed" AUDIT=no_such_file
 check_scenario reboot PASS OK "BOOT_REARM armed=1 before the first RESYNC" OLD_DB_PLACE=1
@@ -365,17 +365,17 @@ else
   echo "FAIL repost: 札が通しごとに変わらない: '$tags' '$tags2'" >&2
   fail=1
 fi
-check_scenario repost PASS OK "audit NOT CHECKED" "RUN_AS=run-as: package not debuggable: com.calendaralarm"
+check_scenario repost PASS OK "audit NOT CHECKED" "RUN_AS=run-as: package not debuggable: jp.calendaralarm.app"
 check_scenario repost FAIL REPOSTED "post 2" AUDIT=repost "RINGS=1 2 3 4"
 check_scenario repost FAIL NO_FIRE "post 3" AUDIT=repost "RINGS=1 4"
 check_scenario repost FAIL AUDIT "NF_REPOST_SKIP=0" AUDIT=first
 # 投稿そのものの失敗は「鳴らなかった」と数えない。記録を読めない R8 後の APK でも落ちる
 for n in 1 2 3 4; do
-  check_scenario repost FAIL INFRA_ERROR "post $n failed" POST_FAILS=$n "RUN_AS=run-as: package not debuggable: com.calendaralarm"
+  check_scenario repost FAIL INFRA_ERROR "post $n failed" POST_FAILS=$n "RUN_AS=run-as: package not debuggable: jp.calendaralarm.app"
 done
 # 鳴動を見る adb が失敗した間を「鳴らなかった」と数えない
-check_scenario repost FAIL INFRA_ERROR "err err err" BLIND_POST=2 "BLIND_STATE=err err err" "RUN_AS=run-as: package not debuggable: com.calendaralarm"
-check_scenario repost FAIL REPOSTED "1 1 1" BLIND_POST=2 "RINGS=1 2 3 4" "RUN_AS=run-as: package not debuggable: com.calendaralarm"
+check_scenario repost FAIL INFRA_ERROR "err err err" BLIND_POST=2 "BLIND_STATE=err err err" "RUN_AS=run-as: package not debuggable: jp.calendaralarm.app"
+check_scenario repost FAIL REPOSTED "1 1 1" BLIND_POST=2 "RINGS=1 2 3 4" "RUN_AS=run-as: package not debuggable: jp.calendaralarm.app"
 
 # ---------- pull_audit_db (#266) ----------
 # NOTE: 偽の端末のファイルを置いて、取り出しが本体と WAL を同じ置き場から取るかを見る。
@@ -384,18 +384,18 @@ check_pull() { # 説明 want [端末のファイル ...]
   local name=$1 want=$2 got f
   shift 2
   rm -rf "$work/device" "$work/pulled"
-  mkdir -p "$work/device/data/user_de/0/com.calendaralarm/databases" "$work/device/databases" "$work/pulled"
+  mkdir -p "$work/device/data/user_de/0/jp.calendaralarm.app/databases" "$work/device/databases" "$work/pulled"
   for f in "$@"; do echo "$f" > "$work/device/$f"; done
   # NOTE: 前の取り出しの残りも混ざらない
   echo stale > "$work/pulled/calendar-alarm.db-shm"
   (
     # shellcheck disable=SC1091
     . "$work/pull_audit_db.sh"
-    PKG=com.calendaralarm
+    PKG=jp.calendaralarm.app
     adb() {
       shift
       local cmd="$*"
-      cmd=${cmd/#run-as com.calendaralarm /}
+      cmd=${cmd/#run-as jp.calendaralarm.app /}
       cmd=$(sed "s#'/data/#'data/#" <<<"$cmd")
       ( cd "$work/device" && sh -c "$cmd" 2>&1; true )
     }
@@ -409,7 +409,7 @@ check_pull() { # 説明 want [端末のファイル ...]
     fail=1
   fi
 }
-DE=data/user_de/0/com.calendaralarm/databases/calendar-alarm.db
+DE=data/user_de/0/jp.calendaralarm.app/databases/calendar-alarm.db
 CE=databases/calendar-alarm.db
 check_pull "DB は端末保護領域から取り、通常の領域に残った WAL を混ぜない" \
   "calendar-alarm.db=$DE " "$DE" "$CE" "$CE-wal"

@@ -4,7 +4,7 @@
 
 ## 1. アプリの基本
 
-- package: `com.app.calendar_alarm`（ストアへ出す release だけ。`com.calendaralarm` は Play で使用済み。2026-12-31 に持ち主が決定）
+- package: `jp.calendaralarm.app`（FAD もストアも iPhone も同じ。2026-12-31 に持ち主が決定。Play の package は作った後に変えられない）
 - アプリ名: `Calendar Alarm`（`res/values/strings.xml`）
 - カテゴリの案: 仕事効率化
 - 広告なし。アプリ内課金なし

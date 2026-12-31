@@ -1,4 +1,4 @@
-package com.calendaralarm.designshot
+package jp.calendaralarm.app.designshot
 
 import android.app.Activity
 import android.content.Intent

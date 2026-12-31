@@ -27,6 +27,7 @@ on:
 
 env:
   RELEASE_NOTES: ${{ inputs.release_notes || format('main {0}', github.sha) }}
+  FIREBASE_PROJECT: calendar-alarm-kouiso
 
 jobs:
   android:
@@ -59,21 +60,28 @@ jobs:
           echo "$ANDROID_DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
           ls -la ~/.android/debug.keystore
 
-      - name: Restore google-services.json
-        # Crashlytics へ送るための Firebase の設定。Git には入れず secret から戻す。
+      - name: Fetch google-services.json
+        # Crashlytics へ送るための Firebase の設定。Git には入れず、毎回 Firebase から取る
+        # (secret に写しを置くと、ID を変えるたびに人の手で入れ替えが要るため)。
         # 無いまま組むと Firebase の plugin が掛からず、落ちても何も届かない APK を配るので止める
         env:
-          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+          APP_PACKAGE: jp.calendaralarm.app
         run: |
-          if [ -z "$GOOGLE_SERVICES_JSON_B64" ]; then
-            echo "::error::secret GOOGLE_SERVICES_JSON_B64 が無い。Firebase コンソールで Android アプリ (com.calendaralarm) の google-services.json を落とし、base64 にして登録する"
-            exit 1
-          fi
-          printf '%s' "$GOOGLE_SERVICES_JSON_B64" | base64 -d > androidApp/google-services.json
-          grep -Eq '"package_name": *"com\.calendaralarm"' androidApp/google-services.json || {
-            echo "::error::google-services.json に package_name com.calendaralarm が無い (別のアプリの設定か、base64 が壊れている)"
+          set -euo pipefail
+          app_id="$(npx -y firebase-tools@14.16.0 apps:list ANDROID \
+            --project "$FIREBASE_PROJECT" --token "$FIREBASE_TOKEN" --json \
+            | jq -r --arg id "$APP_PACKAGE" '[.result[] | select(.packageName == $id) | .appId][0] // empty')"
+          [ -n "$app_id" ] || { echo "::error::Firebase に Android アプリ $APP_PACKAGE が無い"; exit 1; }
+          npx -y firebase-tools@14.16.0 apps:sdkconfig ANDROID "$app_id" \
+            --out androidApp/google-services.json --token "$FIREBASE_TOKEN"
+          jq -e --arg id "$APP_PACKAGE" \
+            'any(.client[]; .client_info.android_client_info.package_name == $id)' \
+            androidApp/google-services.json > /dev/null || {
+            echo "::error::google-services.json に package_name $APP_PACKAGE が無い"
             exit 1
           }
+          echo "FIREBASE_ANDROID_APP_ID=$app_id" >> "$GITHUB_ENV"
 
       - name: Build debug APK
         # versionCode は run number で上げる（FAD の新旧判別のため。iOS の CFBundleVersion と同じ番号）
@@ -90,7 +98,6 @@ jobs:
       - name: Distribute to Firebase App Distribution
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-          FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
         run: |
           # 配布先は kouiso@ritmo.co.jp 固定 (ユーザー指示: 他者は FAD に追加しない)。
           # グループ経由にするとグループへの追加で他者へ届くため、テスター直指定にする
@@ -179,13 +186,18 @@ jobs:
       - name: Distribute to Firebase App Distribution
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-          FIREBASE_IOS_APP_ID: ${{ secrets.FIREBASE_IOS_APP_ID }}
+          APP_BUNDLE_ID: jp.calendaralarm.app
         run: |
+          set -euo pipefail
+          app_id="$(npx -y firebase-tools@14.16.0 apps:list IOS \
+            --project "$FIREBASE_PROJECT" --token "$FIREBASE_TOKEN" --json \
+            | jq -r --arg id "$APP_BUNDLE_ID" '[.result[] | select(.bundleId == $id) | .appId][0] // empty')"
+          [ -n "$app_id" ] || { echo "::error::Firebase に iOS アプリ $APP_BUNDLE_ID が無い"; exit 1; }
           IPA=$(ls build/ios/*.ipa | head -1)
           # 配布先は kouiso@ritmo.co.jp 固定 (ユーザー指示: 他者は FAD に追加しない)
           npx -y firebase-tools@14.16.0 appdistribution:distribute \
             "$IPA" \
-            --app "$FIREBASE_IOS_APP_ID" \
+            --app "$app_id" \
             --token "$FIREBASE_TOKEN" \
             --testers "kouiso@ritmo.co.jp" \
             --release-notes "$RELEASE_NOTES"

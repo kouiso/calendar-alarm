@@ -19,7 +19,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
-PKG = "com.calendaralarm"
+PKG = "jp.calendaralarm.app"
 # 360x740dp を density 480 で撮るので 1dp = 3px
 TAB_HEIGHT_PX = 72 * 3
 TIMER_BUTTON_PX = 64 * 3

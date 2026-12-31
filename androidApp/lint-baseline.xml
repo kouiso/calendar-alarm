@@ -7,7 +7,7 @@
         errorLine1="        if (id in now) prefs.edit().putStringSet(KEY, now - id).commit()"
         errorLine2="                                                                ~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/data/WaitingRingStore.kt"
+            file="src/main/java/jp/calendaralarm/app/data/WaitingRingStore.kt"
             line="20"
             column="65"/>
     </issue>
@@ -18,7 +18,7 @@
         errorLine1="                        NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS) != 0"
         errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/ui/TroubleshootingScreen.kt"
+            file="src/main/java/jp/calendaralarm/app/ui/TroubleshootingScreen.kt"
             line="145"
             column="25"/>
     </issue>
@@ -29,7 +29,7 @@
         errorLine1="                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkgUri),"
         errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/ui/TroubleshootingScreen.kt"
+            file="src/main/java/jp/calendaralarm/app/ui/TroubleshootingScreen.kt"
             line="199"
             column="24"/>
     </issue>
@@ -40,7 +40,7 @@
         errorLine1="                Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkgUri),"
         errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/ui/TroubleshootingScreen.kt"
+            file="src/main/java/jp/calendaralarm/app/ui/TroubleshootingScreen.kt"
             line="205"
             column="24"/>
     </issue>
@@ -72,7 +72,7 @@
         errorLine1="        Build.VERSION.SDK_INT &lt; 23 || Settings.canDrawOverlays(context)"
         errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/RingingOverlay.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/RingingOverlay.kt"
             line="54"
             column="9"/>
     </issue>
@@ -83,7 +83,7 @@
         errorLine1="        if (Build.VERSION.SDK_INT >= 26) {"
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/data/sync/SyncWorker.kt"
+            file="src/main/java/jp/calendaralarm/app/data/sync/SyncWorker.kt"
             line="50"
             column="13"/>
     </issue>
@@ -101,7 +101,7 @@
         errorLine1="/**"
         errorLine2="^">
         <location
-            file="src/main/java/com/calendaralarm/engine/RingingOverlay.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/RingingOverlay.kt"
             line="27"
             column="1"/>
     </issue>
@@ -112,7 +112,7 @@
         errorLine1="    // メインスレッドで更新・任意スレッドで読む。stale read で hide が"
         errorLine2="    ^">
         <location
-            file="src/main/java/com/calendaralarm/engine/RingingOverlay.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/RingingOverlay.kt"
             line="42"
             column="5"/>
     </issue>
@@ -123,7 +123,7 @@
         errorLine1="    var forecastAtMillis by remember { mutableStateOf(0L) }"
         errorLine2="                                       ~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/ui/AgendaScreen.kt"
+            file="src/main/java/jp/calendaralarm/app/ui/AgendaScreen.kt"
             line="651"
             column="40"/>
     </issue>
@@ -134,7 +134,7 @@
         errorLine1="    var trackWidthPx by remember { mutableStateOf(0f) }"
         errorLine2="                                   ~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/RingingActivity.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/RingingActivity.kt"
             line="541"
             column="36"/>
     </issue>
@@ -145,7 +145,7 @@
         errorLine1="    var downX by remember { mutableStateOf(0f) }"
         errorLine2="                            ~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/RingingActivity.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/RingingActivity.kt"
             line="542"
             column="29"/>
     </issue>
@@ -156,7 +156,7 @@
         errorLine1="    var tick by remember { mutableStateOf(0) }"
         errorLine2="                           ~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/ui/TroubleshootingScreen.kt"
+            file="src/main/java/jp/calendaralarm/app/ui/TroubleshootingScreen.kt"
             line="226"
             column="28"/>
     </issue>
@@ -224,7 +224,7 @@
         errorLine1="            data = Uri.parse(&quot;alarm://instance/$instanceId&quot;)"
         errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/AlarmReceiver.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/AlarmReceiver.kt"
             line="139"
             column="20"/>
     </issue>
@@ -235,7 +235,7 @@
         errorLine1="            data = Uri.parse(&quot;alarm://instance/$instanceId&quot;)"
         errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/AlarmReceiver.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/AlarmReceiver.kt"
             line="139"
             column="20"/>
     </issue>
@@ -246,7 +246,7 @@
         errorLine1="            data = Uri.parse(&quot;alarm://instance/$instanceId&quot;)"
         errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/AlarmScheduler.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/AlarmScheduler.kt"
             line="59"
             column="20"/>
     </issue>
@@ -257,7 +257,7 @@
         errorLine1="            data = Uri.parse(&quot;alarm://instance/$instanceId&quot;)"
         errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/AlarmScheduler.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/AlarmScheduler.kt"
             line="59"
             column="20"/>
     </issue>
@@ -268,7 +268,7 @@
         errorLine1="                data = android.net.Uri.parse(&quot;alarm://instance/${instance.id}&quot;)"
         errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/EventNotifier.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/EventNotifier.kt"
             line="40"
             column="24"/>
     </issue>
@@ -279,7 +279,7 @@
         errorLine1="                data = android.net.Uri.parse(&quot;alarm://instance/${instance.id}&quot;)"
         errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/EventNotifier.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/EventNotifier.kt"
             line="40"
             column="24"/>
     </issue>
@@ -290,7 +290,7 @@
         errorLine1="    val pkg = Uri.parse(&quot;package:${activity.packageName}&quot;)"
         errorLine2="              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/ui/Permissions.kt"
+            file="src/main/java/jp/calendaralarm/app/ui/Permissions.kt"
             line="149"
             column="15"/>
     </issue>
@@ -301,7 +301,7 @@
         errorLine1="        val accent = Color.parseColor(&quot;#BDBDFF&quot;)"
         errorLine2="                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/RingingOverlay.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/RingingOverlay.kt"
             line="150"
             column="22"/>
     </issue>
@@ -312,7 +312,7 @@
         errorLine1="        val fg = Color.parseColor(&quot;#F4F5F8&quot;)"
         errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/RingingOverlay.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/RingingOverlay.kt"
             line="151"
             column="18"/>
     </issue>
@@ -323,7 +323,7 @@
         errorLine1="        val sub = Color.parseColor(&quot;#B7BECB&quot;)"
         errorLine2="                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/RingingOverlay.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/RingingOverlay.kt"
             line="152"
             column="19"/>
     </issue>
@@ -334,7 +334,7 @@
         errorLine1="            setBackgroundColor(Color.parseColor(&quot;#F20A0C11&quot;))"
         errorLine2="                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/RingingOverlay.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/RingingOverlay.kt"
             line="170"
             column="32"/>
     </issue>
@@ -345,7 +345,7 @@
         errorLine1="        val snooze = pill(&quot;スヌーズ ${snoozeMinutes}分&quot;, Color.parseColor(&quot;#14FFFFFF&quot;), fg)"
         errorLine2="                                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/RingingOverlay.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/RingingOverlay.kt"
             line="215"
             column="53"/>
     </issue>
@@ -356,7 +356,7 @@
         errorLine1="                        setColor(Color.parseColor(&quot;#14FFFFFF&quot;))"
         errorLine2="                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/RingingOverlay.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/RingingOverlay.kt"
             line="267"
             column="34"/>
     </issue>
@@ -367,7 +367,7 @@
         errorLine1="                        setColor(Color.parseColor(&quot;#14FFFFFF&quot;))"
         errorLine2="                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/RingingOverlay.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/RingingOverlay.kt"
             line="267"
             column="34"/>
     </issue>
@@ -378,7 +378,7 @@
         errorLine1="                setColor(Color.parseColor(&quot;#14FFFFFF&quot;))"
         errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/RingingOverlay.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/RingingOverlay.kt"
             line="348"
             column="26"/>
     </issue>
@@ -389,7 +389,7 @@
         errorLine1="                setColor(Color.parseColor(&quot;#14FFFFFF&quot;))"
         errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/RingingOverlay.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/RingingOverlay.kt"
             line="348"
             column="26"/>
     </issue>
@@ -400,7 +400,7 @@
         errorLine1="                setColor(Color.parseColor(&quot;#26247A&quot;))"
         errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/RingingOverlay.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/RingingOverlay.kt"
             line="374"
             column="26"/>
     </issue>
@@ -411,7 +411,7 @@
         errorLine1="                setColor(Color.parseColor(&quot;#26247A&quot;))"
         errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/engine/RingingOverlay.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/RingingOverlay.kt"
             line="374"
             column="26"/>
     </issue>
@@ -422,7 +422,7 @@
         errorLine1="                            val pkg = Uri.parse(&quot;package:${context.packageName}&quot;)"
         errorLine2="                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/ui/SettingsScreen.kt"
+            file="src/main/java/jp/calendaralarm/app/ui/SettingsScreen.kt"
             line="574"
             column="39"/>
     </issue>
@@ -433,7 +433,7 @@
         errorLine1="                                Uri.parse(&quot;package:${context.packageName}&quot;),"
         errorLine2="                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/ui/SettingsScreen.kt"
+            file="src/main/java/jp/calendaralarm/app/ui/SettingsScreen.kt"
             line="598"
             column="33"/>
     </issue>
@@ -444,7 +444,7 @@
         errorLine1="        val pkgUri = Uri.parse(&quot;package:$pkg&quot;)"
         errorLine2="                     ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/ui/TroubleshootingScreen.kt"
+            file="src/main/java/jp/calendaralarm/app/ui/TroubleshootingScreen.kt"
             line="92"
             column="22"/>
     </issue>
@@ -455,7 +455,7 @@
         errorLine1="                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse(&quot;package:$packageName&quot;))"
         errorLine2="                                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/ui/TroubleshootingScreen.kt"
+            file="src/main/java/jp/calendaralarm/app/ui/TroubleshootingScreen.kt"
             line="298"
             column="70"/>
     </issue>
@@ -466,7 +466,7 @@
         errorLine1="        prefs.edit().putStringSet(KEY, all() + id).commit()"
         errorLine2="        ~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/data/WaitingRingStore.kt"
+            file="src/main/java/jp/calendaralarm/app/data/WaitingRingStore.kt"
             line="15"
             column="9"/>
     </issue>
@@ -477,7 +477,7 @@
         errorLine1="        if (id in now) prefs.edit().putStringSet(KEY, now - id).commit()"
         errorLine2="                       ~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/calendaralarm/data/WaitingRingStore.kt"
+            file="src/main/java/jp/calendaralarm/app/data/WaitingRingStore.kt"
             line="20"
             column="24"/>
     </issue>
@@ -499,7 +499,7 @@
         errorLine1="        slider.setOnTouchListener { v, ev ->"
         errorLine2="        ^">
         <location
-            file="src/main/java/com/calendaralarm/engine/RingingOverlay.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/RingingOverlay.kt"
             line="389"
             column="9"/>
     </issue>
@@ -510,7 +510,7 @@
         errorLine1="        slider.setOnTouchListener { v, ev ->"
         errorLine2="                                  ^">
         <location
-            file="src/main/java/com/calendaralarm/engine/RingingOverlay.kt"
+            file="src/main/java/jp/calendaralarm/app/engine/RingingOverlay.kt"
             line="389"
             column="35"/>
     </issue>

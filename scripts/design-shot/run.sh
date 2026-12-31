@@ -31,7 +31,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 SHOT=(python3 "$HERE/shot.py")
 # E2E の判定の小道具を読むだけで使う (応答なしダイアログ・重ねた窓の数)
 EMU=(python3 "$HERE/../emulator/emu_check.py")
-PKG=com.calendaralarm
+PKG=jp.calendaralarm.app
 RECEIVER="$PKG/.designshot.DesignShotReceiver"
 SLIDE_DESC="スライドして停止"
 PIN=1111
@@ -261,7 +261,7 @@ grant_all() {
 harness() {
   local action=$1 out
   shift
-  out=$(sh_ am broadcast --include-stopped-packages -n "$RECEIVER" -a "com.calendaralarm.designshot.$action" "$@")
+  out=$(sh_ am broadcast --include-stopped-packages -n "$RECEIVER" -a "jp.calendaralarm.app.designshot.$action" "$@")
   if ! grep -q "result=1," <<< "$out"; then
     log "harness $action failed: $out"
     return 1

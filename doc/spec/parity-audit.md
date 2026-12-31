@@ -5,7 +5,7 @@ SBI GitHub Issue #76（決定4）。対象は `doc/spec/kmp-replacement.md` の 
 
 凡例: あり = 該当コードを確認 / なし = grep で見つからない / 未確認 = 読み切れていない / 対象外 = 仕様で対象外
 
-パスは `A` = `androidApp/src/main/java/com/calendaralarm/`、`I` = `iosApp/iosApp/`、`S` = `shared/src/commonMain/kotlin/com/calendaralarm/shared/`。
+パスは `A` = `androidApp/src/main/java/jp/calendaralarm/app/`、`I` = `iosApp/iosApp/`、`S` = `shared/src/commonMain/kotlin/jp/calendaralarm/app/shared/`。
 
 ## 1. 機能要件（F-1〜F-13）
 

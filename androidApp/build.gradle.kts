@@ -8,8 +8,8 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-// google-services.json は Git に入れない (.gitignore)。配布 (fad.yml) は secret から戻してから組み、
-// 戻せなければ配布を止める。PR の CI・手元・クラウドのビルドにはこのファイルが無く、
+// google-services.json は Git に入れない (.gitignore)。配布 (fad.yml) は Firebase から取ってから組み、
+// 取れなければ配布を止める。PR の CI・手元・クラウドのビルドにはこのファイルが無く、
 // google-services plugin はファイルが無いとビルドを落とすため、ある時だけ Firebase の plugin を掛ける。
 // ファイルが無いビルドでは Firebase が初期化されず、Crashlytics へは何も送られない
 if (file("google-services.json").exists()) {
@@ -17,16 +17,8 @@ if (file("google-services.json").exists()) {
     apply(plugin = libs.plugins.firebase.crashlytics.get().pluginId)
 }
 
-// WHY: com.calendaralarm は Google Play で他者が使用済みのため、ストアへ出す release だけ別の ID にする。
-// debug (FAD で配る版) と e2eMinified は、入っている端末と E2E のスクリプトのため com.calendaralarm のまま
-androidComponents {
-    onVariants(selector().withBuildType("release")) { variant ->
-        variant.applicationId.set("com.app.calendar_alarm")
-    }
-}
-
 android {
-    namespace = "com.calendaralarm"
+    namespace = "jp.calendaralarm.app"
     compileSdk {
         version = release(libs.versions.compileSdk.get().toInt()) {
             minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
@@ -34,7 +26,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.calendaralarm"
+        // FAD もストアも iPhone も同じ ID。namespace（コードの置き場）とも同じ綴り
+        applicationId = "jp.calendaralarm.app"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         // 配布のたびに上がる番号 (#309)。配布の workflow が -PversionCode=<run_number> で渡す。
@@ -95,7 +88,7 @@ android {
         // 停止 E2E 専用 (#220)。release と同じ R8 (縮小・難読化・最適化・リソース縮小) で作る。
         // debuggable な variant では R8 が debug モードで動き、名前が変わらない。そのため debuggable にせず、
         // release を初期値にして署名だけ debug 鍵にする (CI に release 鍵は無い。配布物にはならない)。
-        // applicationId は変えない (E2E のスクリプトが com.calendaralarm を前提にするため)
+        // applicationId は変えない (FAD やストアと同じ ID で確かめるため)
         create("e2eMinified") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")

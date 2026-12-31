@@ -55,7 +55,13 @@ case "$*" in
 esac
 GRADLE
 chmod +x "$fixture/gradlew"
-cp "$fixture/gradlew" "$fixture/app under test/gradlew"
+# 組む側のアプリ。操作口の置き場は namespace から決まるので、実物と同じ行を1つ置く
+fixture_app() { # dir namespace
+  mkdir -p "$1/androidApp"
+  printf 'android {\n    namespace = "%s"\n}\n' "$2" > "$1/androidApp/build.gradle.kts"
+  cp "$fixture/gradlew" "$1/gradlew"
+}
+fixture_app "$fixture/app under test" jp.calendaralarm.app
 cat > "$fixture/scripts/emulator/run_scenarios.sh" <<'DEVICE'
 #!/usr/bin/env bash
 printf '%s\n' "run-scenarios $*" >> "$COMMAND_LOG"
@@ -161,14 +167,14 @@ if (cd "$fixture"; GRADLE_FAIL=true bash scripts/ci.sh all) > "$fixture/output" 
 : > "$COMMAND_LOG"
 (cd "$fixture"; bash scripts/ci.sh emulator-build "$fixture/app under test") > "$fixture/output" 2>&1
 test -f "$fixture/app under test/androidApp/src/debug/AndroidManifest.xml"
+test -f "$fixture/app under test/androidApp/src/debug/java/jp/calendaralarm/app/emu/EmuHarnessReceiver.kt"
 test "$(cat "$COMMAND_LOG")" = 'gradlew :androidApp:assembleDebug --stacktrace'
 : > "$COMMAND_LOG"
 if (cd "$fixture"; bash scripts/ci.sh emulator-build "$fixture/app under test") > "$fixture/output" 2>&1; then expected_failure; fi
 test ! -s "$COMMAND_LOG"
 # R8 後の停止 E2E 用 variant (#220): E2E_MINIFIED=true は e2eMinified をビルドし、harness も同じ variant に入れる。debug には入れない
 min_app="$fixture/minified app"
-mkdir -p "$min_app"
-cp "$fixture/gradlew" "$min_app/gradlew"
+fixture_app "$min_app" jp.calendaralarm.app
 : > "$COMMAND_LOG"
 (cd "$fixture"; E2E_MINIFIED=true bash scripts/ci.sh emulator-build "$min_app") > "$fixture/output" 2>&1
 test -f "$min_app/androidApp/src/e2eMinified/AndroidManifest.xml"
@@ -176,6 +182,7 @@ test ! -e "$min_app/androidApp/src/debug"
 test "$(cat "$COMMAND_LOG")" = 'gradlew :androidApp:assembleE2eMinified --stacktrace'
 # mapping.txt が無い (R8 が動いていない) なら門を落とす
 rm -rf "$min_app/androidApp"
+fixture_app "$min_app" jp.calendaralarm.app
 : > "$COMMAND_LOG"
 if (cd "$fixture"; FAKE_NO_MAPPING=true E2E_MINIFIED=true bash scripts/ci.sh emulator-build "$min_app") > "$fixture/output" 2>&1; then expected_failure; fi
 grep -q 'R8 did not run' "$fixture/output"
@@ -210,10 +217,12 @@ if (cd "$fixture"; DEVICE_RC=42 task ci:emulator) > "$fixture/output" 2>&1; then
 printf 'unlocked\tFAIL\tSTOP_UI_MISSING\n' > "$fixture/device-report.tsv"
 (cd "$fixture"; SCENARIOS=unlocked EXPECT=stop-ui-missing DEVICE_RC=42 task ci:emulator) > "$fixture/output" 2>&1
 unset DEVICE_REPORT
-mkdir -p "$fixture/verifier/scripts" "$fixture/cloud app"
+mkdir -p "$fixture/verifier/scripts"
 cp "$fixture/scripts/ci.sh" "$fixture/verifier/scripts/ci.sh"
 cp -R "$fixture/scripts/emulator" "$fixture/verifier/scripts/emulator"
-cp "$fixture/gradlew" "$fixture/cloud app/gradlew"
+# 陰性対照の古いコミットは namespace が違う。操作口もそちらに合わせて入る
+fixture_app "$fixture/cloud app" com.calendaralarm
 (cd "$fixture"; bash verifier/scripts/ci.sh emulator-build 'cloud app') > "$fixture/output" 2>&1
-test -f "$fixture/cloud app/androidApp/src/debug/AndroidManifest.xml"
+grep -q '"com.calendaralarm.emu.EmuHarnessReceiver"' "$fixture/cloud app/androidApp/src/debug/AndroidManifest.xml"
+grep -q '^package com.calendaralarm.emu$' "$fixture/cloud app/androidApp/src/debug/java/com/calendaralarm/emu/EmuHarnessReceiver.kt"
 echo 'OK actual Task profiles, one Gradle invocation, harness overwrite rejection, scenario arguments and real evaluator safety, ios-test destination, ios-logic order'

@@ -53,7 +53,7 @@ tasks.withType<Test>().configureEach {
 }
 
 android {
-    namespace = "com.calendaralarm.shared"
+    namespace = "jp.calendaralarm.app.shared"
     compileSdk {
         version = release(libs.versions.compileSdk.get().toInt()) {
             minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
