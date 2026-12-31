@@ -46,6 +46,8 @@ ID は Android が `com.calendar_alarm.app`、iOS が `com.calendar-alarm.app`�
 
 Android は、そのまま `fad.yml` を手で動かせば配れる。
 
+FAD の版で設定の Google 連携を使うには、`com.calendar_alarm.app` と固定の debug 鍵の SHA-1 で、Android 用 OAuth クライアントが別に要る（ストアの版とは署名が違う）。2026-12-31 の時点で `calendar-alarm-kouiso` にはクライアントが1つも無い。無くても予定のアラームは鳴り、種類はタイトルから推測する。
+
 iOS は、次が済むまで通らない。
 
 1. 「Store build」の `ios-register` を動かし、App Group を3つの App ID に割り当てる（4 の 1）
@@ -57,7 +59,8 @@ ID が違うので、前の版（iPhone の `com.calendaralarm.ios`、Android �
 
 1. 新しい版を入れ、カレンダー・通知・アラームを許可する
 2. 設定の「テストで鳴らす（10秒後）」で、新しい版が鳴る事を確かめる
-3. 前の版を消す
+3. 前の版で自分で足したアラーム（予定から作られていない物）と、変えてある設定を、新しい版で作り直す。前の版を消すと戻せない
+4. 前の版を消す
 
 Android の FAD 版とストアの版は、ID が同じで署名が違う。入れ替える時は、先に入っている方を消す。
 
