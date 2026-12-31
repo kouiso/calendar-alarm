@@ -9,6 +9,7 @@
 #     locked_screen_on : 同上をロック画面点灯中に鳴動させる
 #     snooze   : 鳴動中に 1 分のスヌーズ → 3秒以内に止まるか → 約 1 分後にもう一度鳴って停止できるか
 #     reboot   : 予約してから端末を再起動 → ロック解除の後、時刻どおり鳴って停止できるか
+#     repost   : 同じキーの通知を 4 回出す → 1・3・4 回目 (内容が変わった) は鳴り、2 回目 (同じ内容) は鳴らないか (#384)
 #
 # 結果: <out_dir>/results.tsv (scenario<TAB>PASS|FAIL<TAB>理由コード<TAB>詳細), summary.md, 採取物一式。
 # 1 つでも FAIL なら exit 1。
@@ -865,6 +866,108 @@ device_sdk_ok() {
   got=$(sh_ getprop ro.build.version.sdk)
   log "device sdk=$got (expected: ${want:-any})"
   [ -z "$want" ] || [ "$got" = "$want" ]
+}
+
+# NOTE: $1 = 何回目の投稿か、$2 = 札 (同じ札で出すと同じ通知キーになる)、$3 = 本文。
+# 投稿できなかった回を「鳴らなかった」と数えないよう、失敗は結果を記録して 1 を返す
+post_notification() {
+  local out rc=0
+  out=$(sh_ "cmd notification post -t CATEST '$2' '$3'") || rc=$?
+  log "repost: post $1 '$3' (exit $rc): $(tr '\n' ' ' <<<"$out")"
+  [ "$rc" = 0 ] || { record repost FAIL INFRA_ERROR "post $1 failed (exit $rc)"; return 1; }
+}
+
+# NOTE: $1 = 何回目の投稿か。鳴動を 3 つの検出器で確かめてから止める。失敗は結果を記録して 1 を返す
+repost_ring_and_stop() {
+  if ! wait_fire 15; then
+    capture "$OUT/repost.ring$1.no_fire"
+    record repost FAIL NO_FIRE "post $1 did not ring within 15s"; return 1
+  fi
+  if ! confirm_ringing repost "$OUT/repost.ring$1"; then
+    cleanup_ring; return 1
+  fi
+  harness_dismiss
+  if ! wait_stopped "$(now_ms)" 3000; then
+    cleanup_ring
+    record repost FAIL NOT_STOPPED "post $1: state after stop (players service notif)=${LAST_STATE}"; return 1
+  fi
+  log "repost: post $1 rang and stopped"
+}
+
+# 鳴らないはずの 2 回目の後。wait_fire は adb が失敗した時も「出ていない」と返すので、
+# 状態を採れて何も無い時だけ「鳴らなかった」と読む。それ以外は結果を記録して 1 を返す
+confirm_silent() {
+  local st
+  st=$(stop_state_retry)
+  # shellcheck disable=SC2086
+  case "$("${CHECK[@]}" start-state $st)" in
+    clean) return 0 ;;
+    unknown) record repost FAIL INFRA_ERROR "could not capture state after post 2 (players service notif)=$st" ;;
+    *) cleanup_ring; record repost FAIL REPOSTED "post 2 (same content) rang (players service notif)=$st" ;;
+  esac
+  return 1
+}
+
+# 止めて 10 分以内の同じ通知キーの投稿が、内容が変わった時だけ鳴るか (#384)。
+# 2 回目は 60 秒の間隔を過ぎてから出す (間隔の中だと、10 分の窓の判定まで届かない)。4 回目は間隔の中で出す
+scenario_repost() {
+  local name=repost since who tag tsv="$OUT/repost_audit.tsv" skip new _
+  local rang="posts 1,3,4 rang and post 2 did not"
+  unlock_screen
+  sh_ cmd notification allow_listener "$PKG/$PKG.engine.NotificationAlarmService"
+  if ! sh_ am broadcast --include-stopped-packages -n "$HARNESS" -a com.calendaralarm.emu.RULE | grep -q 'result=1\b'; then
+    record "$name" FAIL RULE_FAILED "harness could not save the notification rule"; return
+  fi
+  sleep 5
+  since=$(( $(sh_ date +%s) * 1000 ))
+  # NOTE: 通しごとに札を変える。同じ端末で 10 分以内に流し直すと、前の通しの印が残って 1 回目の結果が狂う
+  tag="ca384-$(now_ms)"
+  # NOTE: screenrecord は 175 秒で切れるので、2 本に分ける
+  start_recording "$name"
+  post_notification 1 "$tag" 'code 111111' || { stop_recording "$name"; return; }
+  repost_ring_and_stop 1 || { stop_recording "$name"; return; }
+  sleep 70
+  post_notification 2 "$tag" 'code 111111' || { stop_recording "$name"; return; }
+  if wait_fire 15; then
+    cleanup_ring; stop_recording "$name"
+    record "$name" FAIL REPOSTED "post 2 (same content) rang"; return
+  fi
+  confirm_silent || { stop_recording "$name"; return; }
+  stop_recording "$name"
+  start_recording "${name}2"
+  sleep 55
+  post_notification 3 "$tag" 'code 222222' || { stop_recording "${name}2"; return; }
+  repost_ring_and_stop 3 || { stop_recording "${name}2"; return; }
+  sleep 20
+  post_notification 4 "$tag" 'code 333333' || { stop_recording "${name}2"; return; }
+  repost_ring_and_stop 4 || { stop_recording "${name}2"; return; }
+  stop_recording "${name}2"
+  # NOTE: R8 後の APK は debuggable でなく記録を読めない。鳴った・鳴らないは上で確かめ済み
+  who=$(adb shell run-as "$PKG" id 2>&1 | tr -d '\r')
+  case "$who" in
+    *uid=*) ;;
+    *"not debuggable"*)
+      record "$name" PASS OK "$rang; audit NOT CHECKED (APK is not debuggable, run-as refused)"; return ;;
+    *)
+      record "$name" FAIL INFRA_ERROR "run-as failed: $(tr '\n' ' ' <<<"$who")"; return ;;
+  esac
+  # NOTE: アプリが書いている間に写すと欠けた DB になりうるので、合わない時は写し直す
+  for _ in 1 2 3; do
+    : > "$tsv"
+    pull_audit_db "$OUT/repost.db"
+    [ ! -s "$OUT/repost.db/calendar-alarm.db" ] || "${CHECK[@]}" audit "$OUT/repost.db/calendar-alarm.db" "$since" > "$tsv" 2>&1
+    skip=$(grep -c $'\tNF_REPOST_SKIP\t' "$tsv")
+    new=$(grep -c $'\tNF_NEW_CONTENT\t' "$tsv")
+    [ "$skip" != 1 ] || [ "$new" != 2 ] || break
+    sleep 2
+  done
+  if [ ! -s "$OUT/repost.db/calendar-alarm.db" ]; then
+    record "$name" FAIL INFRA_ERROR "audit DB export failed"
+  elif [ "$skip" = 1 ] && [ "$new" = 2 ]; then
+    record "$name" PASS OK "$rang; NF_REPOST_SKIP=1 NF_NEW_CONTENT=2"
+  else
+    record "$name" FAIL AUDIT "NF_REPOST_SKIP=$skip NF_NEW_CONTENT=$new (expected 1 and 2)"
+  fi
 }
 
 # ---------- 本体 ----------
