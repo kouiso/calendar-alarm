@@ -210,6 +210,14 @@ jobs:
           export ANDROID_UPLOAD_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks"
           ./gradlew :androidApp:bundleRelease -PversionName="$VERSION_NAME" -PversionCode="$VERSION_CODE" --stacktrace
 
+      # Play は最初の1本だけ API から受け取らない。その1本は持ち主がここから落として Console で上げる
+      - uses: actions/upload-artifact@v7
+        if: env.TO_STORES == 'true' && env.HAS_PLAY_KEYS == 'true'
+        with:
+          name: calendar-alarm-release.aab
+          path: androidApp/build/outputs/bundle/release/androidApp-release.aab
+          retention-days: 1
+
       - uses: ruby/setup-ruby@v1
         if: env.TO_STORES == 'true' && env.HAS_PLAY_KEYS == 'true'
         with:
