@@ -286,7 +286,7 @@ check_scenario() { # scenario want_result want_code want_detail [VAR=値 ...]
       # shellcheck disable=SC1090
       . "$work/$f.sh"
     done
-    OUT=$work PKG=com.calendar_alarm.app HARNESS=h
+    OUT=$work PKG=com.calendar_alarm.app NS=com.calendaralarm HARNESS=h
     date() { if [ "$1" = +%s ]; then fake_now; else echo "$(fake_now)000"; fi; }
     now_ms() { date +%s%3N; }
     sleep() { local s=${1%%.*}; [ "$s" -gt 0 ] || s=1; echo $(($(fake_now) + s)) > "$work/clock"; }
