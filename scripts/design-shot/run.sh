@@ -31,10 +31,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 SHOT=(python3 "$HERE/shot.py")
 # E2E の判定の小道具を読むだけで使う (応答なしダイアログ・重ねた窓の数)
 EMU=(python3 "$HERE/../emulator/emu_check.py")
-PKG=com.calendar_alarm.app
-# コードの置き場 (namespace) はアプリの ID と違う
-NS=com.calendaralarm
-RECEIVER="$PKG/$NS.designshot.DesignShotReceiver"
+PKG=jp.calendaralarm.app
+RECEIVER="$PKG/.designshot.DesignShotReceiver"
 SLIDE_DESC="スライドして停止"
 PIN=1111
 
@@ -263,7 +261,7 @@ grant_all() {
 harness() {
   local action=$1 out
   shift
-  out=$(sh_ am broadcast --include-stopped-packages -n "$RECEIVER" -a "com.calendaralarm.designshot.$action" "$@")
+  out=$(sh_ am broadcast --include-stopped-packages -n "$RECEIVER" -a "jp.calendaralarm.app.designshot.$action" "$@")
   if ! grep -q "result=1," <<< "$out"; then
     log "harness $action failed: $out"
     return 1
@@ -273,7 +271,7 @@ harness() {
 
 launch() {
   sh_ am force-stop "$PKG" >/dev/null
-  sh_ am start -W -n "$PKG/$NS.MainActivity" >/dev/null
+  sh_ am start -W -n "$PKG/.MainActivity" >/dev/null
   sleep 3
 }
 
@@ -1267,7 +1265,7 @@ ring_shot() {
         sh_ dumpsys window | grep -q "isKeyguardShowing=true" || lock="keyguard not showing"
       elif [ "$ui" = activity ]; then
         # ロック解除中は全画面の通知が画面を開かないので、通知を押した時と同じ画面を開く (adb root)
-        sh_ am start -n "$PKG/$NS.engine.RingingActivity" --es instance_id "$id" >/dev/null
+        sh_ am start -n "$PKG/.engine.RingingActivity" --es instance_id "$id" >/dev/null
         sleep 3
       fi
       if [ -n "$lock" ]; then
@@ -1327,7 +1325,7 @@ open_ringing() {
     return 1
   fi
   sleep 5
-  sh_ am start -n "$PKG/$NS.engine.RingingActivity" --es instance_id "$RING_ID" >/dev/null
+  sh_ am start -n "$PKG/.engine.RingingActivity" --es instance_id "$RING_ID" >/dev/null
   PRECHECK=want_activity
 }
 

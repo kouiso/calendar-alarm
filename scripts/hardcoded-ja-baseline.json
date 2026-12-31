@@ -1,4 +1,4 @@
 {
-  "shared/src/commonMain/kotlin/com/calendaralarm/shared/ai/MailEventExtractor.kt": 2,
-  "shared/src/commonMain/kotlin/com/calendaralarm/shared/ai/NotificationRuleGenerator.kt": 1
+  "shared/src/commonMain/kotlin/jp/calendaralarm/app/shared/ai/MailEventExtractor.kt": 2,
+  "shared/src/commonMain/kotlin/jp/calendaralarm/app/shared/ai/NotificationRuleGenerator.kt": 1
 }

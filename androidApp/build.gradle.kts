@@ -18,7 +18,7 @@ if (file("google-services.json").exists()) {
 }
 
 android {
-    namespace = "com.calendaralarm"
+    namespace = "jp.calendaralarm.app"
     compileSdk {
         version = release(libs.versions.compileSdk.get().toInt()) {
             minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
@@ -26,8 +26,8 @@ android {
     }
 
     defaultConfig {
-        // FAD もストアも同じ ID。com.calendaralarm は Google Play で他者が使用済み。namespace（コードの置き場）は変えない
-        applicationId = "com.calendar_alarm.app"
+        // FAD もストアも iPhone も同じ ID。namespace（コードの置き場）とも同じ綴り
+        applicationId = "jp.calendaralarm.app"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         // 配布のたびに上がる番号 (#309)。配布の workflow が -PversionCode=<run_number> で渡す。

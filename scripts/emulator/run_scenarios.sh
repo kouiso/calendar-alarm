@@ -23,10 +23,8 @@ SCENARIOS=("$@")
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 CHECK=(python3 "$HERE/emu_check.py")
-PKG=com.calendar_alarm.app
-# コードの置き場 (namespace) はアプリの ID と違う。端末へは <ID>/<クラスの全部の名前> で渡す
-NS=com.calendaralarm
-HARNESS="$PKG/$NS.emu.EmuHarnessReceiver"
+PKG=jp.calendaralarm.app
+HARNESS="$PKG/.emu.EmuHarnessReceiver"
 # WHY: 端末の言語で文言が変わる。陰性対照の古いアプリは英語の端末でも日本語のまま出すので、両方を探す (#292)
 STOP_TEXT="停止|Stop"             # 通知の停止アクション (ヘッズアップ)
 screen_dpi() { adb shell wm density 2>/dev/null | grep -oE '[0-9]+' | tail -1; }
@@ -188,21 +186,21 @@ top_activity() { grep -Em1 "topResumedActivity|mResumedActivity" "$1" | sed 's/^
 schedule() {
   local secs=$1 label=$2 out
   out=$(sh_ am broadcast --include-stopped-packages -n "$HARNESS" \
-    -a com.calendaralarm.emu.SCHEDULE --ei seconds "$secs" --es label "$label")
+    -a $PKG.emu.SCHEDULE --ei seconds "$secs" --es label "$label")
   log "schedule: $out"
   echo "$out" | sed -n 's/.*result=1, data="\([^"]*\)".*/\1/p'
 }
 
 harness_dismiss() {
   sh_ am broadcast --include-stopped-packages -n "$HARNESS" \
-    -a com.calendaralarm.emu.DISMISS ${1:+--es id "$1"} >/dev/null
+    -a $PKG.emu.DISMISS ${1:+--es id "$1"} >/dev/null
 }
 
 # NOTE: $1 = id、$2 = 分。鳴動サービスへ届けられなければ 1
 harness_snooze() {
   local out
   out=$(sh_ am broadcast --include-stopped-packages -n "$HARNESS" \
-    -a com.calendaralarm.emu.SNOOZE --es id "$1" --ei minutes "$2")
+    -a $PKG.emu.SNOOZE --es id "$1" --ei minutes "$2")
   log "snooze: $out"
   grep -q 'result=1\b' <<<"$out"
 }
@@ -510,7 +508,7 @@ scenario_race() {
   [ -n "$id" ] || { stop_recording "$name"; record "$name" FAIL SCHEDULE_FAILED "harness broadcast failed"; return; }
   launch_foreground_app "$p.foreground.txt" || log "$name: no foreground app (continuing; stop path does not depend on it)"
   # 端末内ループで鳴動サービスの出現を検知し、直ちに通知「停止」と同じ放送を送る
-  out=$(sh_ "end=\$((\$(date +%s)+120)); while [ \$(date +%s) -lt \$end ]; do if dumpsys activity services $PKG | grep -q engine.AlarmService; then am broadcast --include-stopped-packages -n $HARNESS -a com.calendaralarm.emu.DISMISS --es id $id >/dev/null; echo DISMISSED; exit 0; fi; done; echo TIMEOUT")
+  out=$(sh_ "end=\$((\$(date +%s)+120)); while [ \$(date +%s) -lt \$end ]; do if dumpsys activity services $PKG | grep -q engine.AlarmService; then am broadcast --include-stopped-packages -n $HARNESS -a $PKG.emu.DISMISS --es id $id >/dev/null; echo DISMISSED; exit 0; fi; done; echo TIMEOUT")
   t_dismiss=$(now_ms)
   log "$name: $out"
   if [ "$out" != DISMISSED ]; then
@@ -916,8 +914,8 @@ scenario_repost() {
   local name=repost since who tag tsv="$OUT/repost_audit.tsv" skip new _
   local rang="posts 1,3,4 rang and post 2 did not"
   unlock_screen
-  sh_ cmd notification allow_listener "$PKG/$NS.engine.NotificationAlarmService"
-  if ! sh_ am broadcast --include-stopped-packages -n "$HARNESS" -a com.calendaralarm.emu.RULE | grep -q 'result=1\b'; then
+  sh_ cmd notification allow_listener "$PKG/$PKG.engine.NotificationAlarmService"
+  if ! sh_ am broadcast --include-stopped-packages -n "$HARNESS" -a $PKG.emu.RULE | grep -q 'result=1\b'; then
     record "$name" FAIL RULE_FAILED "harness could not save the notification rule"; return
   fi
   sleep 5
@@ -977,12 +975,12 @@ scenario_repost() {
 log "booted: $(sh_ getprop ro.build.fingerprint)"
 device_sdk_ok || { log "device sdk mismatch"; exit 1; }
 adb install -r -g "$APK" > "$OUT/install.txt" 2>&1 || { cat "$OUT/install.txt"; exit 1; }
-# WHY: 陰性対照は ID を変える前の版なので、com.calendaralarm で入る
+# 陰性対照の古い APK は ID が違う。入った方の ID に合わせる
 if ! sh_ pm path "$PKG" | grep -q '^package:'; then
   PKG=com.calendaralarm
-  HARNESS="$PKG/$NS.emu.EmuHarnessReceiver"
+  HARNESS="$PKG/.emu.EmuHarnessReceiver"
 fi
-log "app package=$PKG"
+log "package=$PKG"
 APP_UID=$(sh_ pm list packages -U "$PKG" | sed -n "s/^package:$PKG uid:\([0-9]*\).*/\1/p" | head -1)
 log "app uid=$APP_UID"
 # uid が取れないと音の検出器が常に 0 を返し、停止の判定が素通りになる

@@ -1,17 +1,17 @@
-package com.calendaralarm.designshot
+package jp.calendaralarm.app.designshot
 
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.calendaralarm.AppContainer
-import com.calendaralarm.CalendarAlarmApp
-import com.calendaralarm.data.db.ScheduledInstanceEntity
-import com.calendaralarm.engine.AlarmReceiver
-import com.calendaralarm.engine.AlarmService
-import com.calendaralarm.shared.model.AlarmInstance
-import com.calendaralarm.shared.model.AlarmKind
-import com.calendaralarm.shared.model.RepeatMode
-import com.calendaralarm.shared.model.StandaloneAlarm
+import jp.calendaralarm.app.AppContainer
+import jp.calendaralarm.app.CalendarAlarmApp
+import jp.calendaralarm.app.data.db.ScheduledInstanceEntity
+import jp.calendaralarm.app.engine.AlarmReceiver
+import jp.calendaralarm.app.engine.AlarmService
+import jp.calendaralarm.app.shared.model.AlarmInstance
+import jp.calendaralarm.app.shared.model.AlarmKind
+import jp.calendaralarm.app.shared.model.RepeatMode
+import jp.calendaralarm.app.shared.model.StandaloneAlarm
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

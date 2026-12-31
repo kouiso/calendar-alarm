@@ -66,7 +66,7 @@ jobs:
         # 無いまま組むと Firebase の plugin が掛からず、落ちても何も届かない APK を配るので止める
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-          APP_PACKAGE: com.calendar_alarm.app
+          APP_PACKAGE: jp.calendaralarm.app
         run: |
           set -euo pipefail
           app_id="$(npx -y firebase-tools@14.16.0 apps:list ANDROID \
@@ -186,7 +186,7 @@ jobs:
       - name: Distribute to Firebase App Distribution
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-          APP_BUNDLE_ID: com.calendar-alarm.app
+          APP_BUNDLE_ID: jp.calendaralarm.app
         run: |
           set -euo pipefail
           app_id="$(npx -y firebase-tools@14.16.0 apps:list IOS \

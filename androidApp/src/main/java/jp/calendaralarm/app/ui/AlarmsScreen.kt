@@ -1,0 +1,324 @@
+package jp.calendaralarm.app.ui
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AlarmOff
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import jp.calendaralarm.app.R
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import jp.calendaralarm.app.data.AlarmRepository
+import jp.calendaralarm.app.data.SettingsRepository
+import jp.calendaralarm.app.engine.alarmTitle
+import jp.calendaralarm.app.shared.logic.NextRingDay
+import jp.calendaralarm.app.shared.model.RepeatMode
+import jp.calendaralarm.app.shared.model.StandaloneAlarm
+import jp.calendaralarm.app.ui.theme.NightCard
+import jp.calendaralarm.app.ui.theme.NightIconButton
+import jp.calendaralarm.app.ui.theme.NightPageTitle
+import jp.calendaralarm.app.ui.theme.NightSwitch
+import jp.calendaralarm.app.ui.theme.NightTokens
+import jp.calendaralarm.app.ui.theme.NightType
+import kotlin.time.Instant
+import kotlinx.coroutines.launch
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+
+/**
+ * 単発・曜日繰り返しアラーム一覧。例外日付きの「絶対起きる」系。
+ */
+@Composable
+fun AlarmsScreen(
+    repository: AlarmRepository,
+    settings: SettingsRepository,
+    onEdit: (Long) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val alarms by repository.standaloneAlarmsFlow().collectAsState(initial = emptyList())
+    val pending by repository.pendingFlow().collectAsState(initial = emptyList())
+    // 全ミュートの状態 (#272)。設定を読み終える前 (null) は帯を出さず、行も鳴る見た目で描く
+    val settingsFlow = remember { settings.flow }
+    val prefs by settingsFlow.collectAsState(initial = null)
+    val allMuted = prefs?.muteAll == true
+    val nowMillis by rememberMinuteNow()
+
+    Column(Modifier.fillMaxSize()) {
+        NightPageTitle(stringResource(R.string.alarms_title)) {
+            AddAlarmButton(onClick = { onEdit(0L) })
+        }
+        Column(
+            Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, top = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // 全ミュート中は解除できる帯を出す。解除後の再同期は設定の見張りが行う (#255)
+            if (allMuted) {
+                MuteAllBanner(onUnmute = { scope.launch { settings.setMuteAll(false) } })
+            }
+            pending.firstOrNull { it.standaloneAlarmId != null }?.let { next ->
+                NextAlarmStrip(next.triggerAtMillis, alarmTitle(next))
+            }
+            if (alarms.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            Icons.Default.AlarmOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.size(40.dp),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(stringResource(R.string.alarms_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(alarms, key = { it.id }) { alarm ->
+                        var confirmDelete by remember { mutableStateOf(false) }
+                        if (confirmDelete) {
+                            androidx.compose.material3.AlertDialog(
+                                onDismissRequest = { confirmDelete = false },
+                                title = { Text(stringResource(R.string.alarms_delete_title)) },
+                                text = {
+                                    Text(stringResource(R.string.alarms_delete_confirm, DateTimeText.clock(LocalContext.current, alarm.hour, alarm.minute), alarm.label))
+                                },
+                                confirmButton = {
+                                    androidx.compose.material3.TextButton(
+                                        onClick = {
+                                            confirmDelete = false
+                                            scope.launch { repository.deleteStandaloneAlarm(alarm.id) }
+                                        },
+                                    ) { Text(stringResource(R.string.common_delete)) }
+                                },
+                                dismissButton = {
+                                    androidx.compose.material3.TextButton(
+                                        onClick = { confirmDelete = false },
+                                    ) { Text(stringResource(R.string.common_cancel)) }
+                                },
+                            )
+                        }
+                        AlarmRow(
+                            alarm = alarm,
+                            nextInstance = pending.firstOrNull { it.standaloneAlarmId == alarm.id },
+                            allMuted = allMuted,
+                            nowMillis = nowMillis,
+                            onToggle = { on ->
+                                scope.launch {
+                                    repository.upsertStandaloneAlarm(alarm.copy(enabled = on))
+                                }
+                            },
+                            onDelete = { confirmDelete = true },
+                            onClick = { onEdit(alarm.id) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal const val NEXT_ALARM_STRIP_TAG = "next-alarm-strip"
+internal const val ALARM_CARD_TAG = "alarm-card"
+internal const val ALARM_SKIP_BADGE_TAG = "alarm-skip-badge"
+
+/** .add: 見出しの右の丸 44 */
+@Composable
+internal fun AddAlarmButton(onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.size(44.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primary,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                Icons.Default.Add,
+                contentDescription = stringResource(R.string.alarms_add),
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+/** .nxt: 次に鳴るアラームの帯 */
+@Composable
+internal fun NextAlarmStrip(triggerAtMillis: Long, title: String) {
+    Surface(
+        color = NightTokens.accentSoft,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth().testTag(NEXT_ALARM_STRIP_TAG),
+    ) {
+        Text(
+            stringResource(
+                R.string.alarms_next_banner,
+                DateTimeText.dateTime(LocalContext.current, DatePattern.SHORT_DATE_WEEKDAY, triggerAtMillis),
+                title,
+            ),
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+            // WHY: 12時間表記は時刻が長く、最後にある名前が1行に入らない
+            maxLines = if (DateTimeText.is24Hour(LocalContext.current)) 1 else 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** .card.al */
+@Composable
+internal fun AlarmRow(
+    alarm: StandaloneAlarm,
+    nextInstance: jp.calendaralarm.app.shared.model.AlarmInstance?,
+    allMuted: Boolean,
+    nowMillis: Long,
+    onToggle: (Boolean) -> Unit,
+    onDelete: () -> Unit,
+    onClick: () -> Unit,
+) {
+    // 全ミュート中は有効でも鳴らないので、無効の行と同じ見た目にする (#272)
+    val ringing = alarm.enabled && !allMuted
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    NightCard(
+        modifier = Modifier.testTag(ALARM_CARD_TAG),
+        onClick = onClick,
+        contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    DateTimeText.clock(LocalContext.current, alarm.hour, alarm.minute),
+                    style = NightType.heroTime,
+                    color = if (ringing) MaterialTheme.colorScheme.onSurface else muted,
+                )
+                Text(
+                    repeatLabel(alarm),
+                    modifier = Modifier.padding(top = 6.dp),
+                    style = NightType.repeatLabel,
+                    color = if (ringing) MaterialTheme.colorScheme.primary else muted,
+                )
+                if (alarm.label.isNotBlank()) {
+                    Text(alarm.label, style = MaterialTheme.typography.bodyMedium, color = muted)
+                }
+                val status = if (alarm.enabled && allMuted) {
+                    stringResource(R.string.alarms_row_muted)
+                } else {
+                    nextInstance?.let {
+                        nextRingRowText(
+                            LocalContext.current,
+                            NextRingDay.of(it.triggerAtMillis, nowMillis),
+                        )
+                    }
+                }
+                if (alarm.exceptions.isNotEmpty() || status != null) {
+                    Row(
+                        Modifier.padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (alarm.exceptions.isNotEmpty()) SkipBadge(alarm.exceptions.size)
+                        if (status != null) Text(status, fontSize = 12.sp, color = muted)
+                    }
+                }
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                NightSwitch(checked = alarm.enabled, onCheckedChange = onToggle)
+                NightIconButton(Icons.Default.Delete, stringResource(R.string.common_delete), onDelete)
+            }
+        }
+    }
+}
+
+/** .sk: 休止の札 */
+@Composable
+private fun SkipBadge(count: Int) {
+    val shape = RoundedCornerShape(11.dp)
+    Box(
+        Modifier
+            .testTag(ALARM_SKIP_BADGE_TAG)
+            .heightIn(min = 22.dp)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        // WHY: 書体の行の高さは 22 を超えるので、行の高さを文字に合わせて札を伸ばさない
+        Text(
+            stringResource(R.string.alarms_skipped_count, count),
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun repeatLabel(alarm: StandaloneAlarm): String =
+    when (alarm.effectiveRepeatMode()) {
+        RepeatMode.ONCE -> stringResource(R.string.repeat_once)
+        RepeatMode.MONTHLY -> {
+            val day = alarm.repeatAnchorMillis?.let {
+                Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).day
+            }
+            if (day != null) stringResource(R.string.repeat_monthly_day, day) else stringResource(R.string.repeat_monthly)
+        }
+        RepeatMode.INTERVAL_DAYS -> pluralStringResource(R.plurals.repeat_every_days, alarm.repeatInterval, alarm.repeatInterval)
+        RepeatMode.INTERVAL_WEEKS -> pluralStringResource(R.plurals.repeat_every_weeks, alarm.repeatInterval, alarm.repeatInterval)
+        RepeatMode.INTERVAL_MONTHS -> pluralStringResource(R.plurals.repeat_every_months, alarm.repeatInterval, alarm.repeatInterval)
+        RepeatMode.WEEKLY -> {
+            // 曜日空のWEEKLYはONCEとして鳴る
+            if (alarm.daysOfWeek.isEmpty()) {
+                stringResource(R.string.repeat_once)
+            } else {
+                val order = listOf(
+                    DayOfWeek.SUNDAY, DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
+                    DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY,
+                )
+                val days = order.filter { it in alarm.daysOfWeek }.map { weekdayShort(it) }
+                stringResource(R.string.repeat_weekly_days, days.joinToString(stringResource(R.string.weekday_separator)))
+            }
+        }
+    }
+

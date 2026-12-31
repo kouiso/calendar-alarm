@@ -2,9 +2,9 @@
 # equus-anatomy と同じ方式: match で ad-hoc 証明書/profile を
 # ritmo-inc/apple-certificate から取得し、gym で手動署名 IPA を作る。
 
-APP_IDENTIFIER = "com.calendar-alarm.app"
-WIDGET_IDENTIFIER = "com.calendar-alarm.app.widget"
-SHAREEXT_IDENTIFIER = "com.calendar-alarm.app.shareext"
+APP_IDENTIFIER = "jp.calendaralarm.app"
+WIDGET_IDENTIFIER = "jp.calendaralarm.app.widget"
+SHAREEXT_IDENTIFIER = "jp.calendaralarm.app.shareext"
 TEAM_ID = "ZZ4FA7NLUY"
 MATCH_GIT_URL = "git@github.com:ritmo-inc/apple-certificate.git"
 MATCH_GIT_BRANCH = "master"

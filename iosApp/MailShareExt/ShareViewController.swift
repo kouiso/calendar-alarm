@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// (APIキー・EventKit・確認UIが本体側にあるため)。
 final class ShareViewController: UIViewController {
 
-    private let groupId = "group.com.calendar-alarm.app"
+    private let groupId = "group.jp.calendaralarm.app"
     private let appUrl = URL(string: "calendaralarm-import://mail")!
 
     private lazy var label: UILabel = {
