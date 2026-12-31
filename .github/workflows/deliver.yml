@@ -57,8 +57,14 @@ on:
 
 permissions:
   contents: read
+  # Google に身分証を見せるため
+  id-token: write
 
 env:
+  # 鍵は持たない。GitHub が発行する短い身分証を、Google がその場で確かめる（doc/release/runbook.md の 1）。
+  # 下の2つは名前で、秘密ではない
+  GOOGLE_WIF_PROVIDER: projects/318538396032/locations/global/workloadIdentityPools/github/providers/github
+  GOOGLE_DELIVERY_ACCOUNT: app-delivery@equus-anatomy.iam.gserviceaccount.com
   # push の時は inputs が空なので、true として扱う
   TO_STORES: ${{ github.event_name == 'push' || inputs.stores }}
   RELEASE_NOTES: ${{ inputs.release_notes || github.event.head_commit.message || format('main {0}', github.sha) }}
@@ -71,7 +77,7 @@ env:
 jobs:
   preflight:
     name: 行き先と認証の確認
-    # 配るのは main に入ったコードだけ。fork では secrets が無く必ず落ちるので動かさない
+    # 配るのは main に入ったコードだけ。fork では認証も鍵も無く必ず落ちるので動かさない
     if: github.repository == 'kouiso/calendar-alarm' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -93,10 +99,14 @@ jobs:
           REQUESTED: ${{ inputs.platform }}
         run: bash scripts/deliver-scope.sh "$REQUESTED" "$BEFORE" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ env.GOOGLE_WIF_PROVIDER }}
+          service_account: ${{ env.GOOGLE_DELIVERY_ACCOUNT }}
+
       - name: Resolve the Firebase apps from the app IDs
         id: target
         env:
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
           PLATFORMS: ${{ steps.scope.outputs.platforms }}
         run: |
           set -euo pipefail
@@ -122,7 +132,7 @@ jobs:
       # 配布アップロード中に次の実行で殺されると中途半端な状態が残るので殺さない
       cancel-in-progress: false
     env:
-      HAS_PLAY_KEYS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' && secrets.ANDROID_UPLOAD_KEYSTORE_B64 != '' }}
+      HAS_UPLOAD_KEY: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 != '' }}
       FAD_APP: ${{ needs.preflight.outputs.android_app }}
     steps:
       - uses: actions/checkout@v7
@@ -147,11 +157,14 @@ jobs:
           mkdir -p ~/.android
           echo "$ANDROID_DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
 
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ env.GOOGLE_WIF_PROVIDER }}
+          service_account: ${{ env.GOOGLE_DELIVERY_ACCOUNT }}
+
       - name: Fetch google-services.json
         # Crashlytics へ送るための設定。Git には入れず、行き先のアプリの物を Firebase から取る。
         # 無いまま組むと、落ちても何も届かない APK を配ることになる
-        env:
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
         run: |
           npx -y firebase-tools@14.16.0 apps:sdkconfig ANDROID "$FAD_APP" --out androidApp/google-services.json > /dev/null
           test -s androidApp/google-services.json
@@ -171,8 +184,6 @@ jobs:
           "${APKSIGNERS[-1]}" verify --print-certs "$APK" | head -5
 
       - name: Distribute to Firebase App Distribution
-        env:
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
         run: |
           npx -y firebase-tools@14.16.0 appdistribution:distribute \
             androidApp/build/outputs/apk/debug/androidApp-debug.apk \
@@ -188,13 +199,13 @@ jobs:
           retention-days: 14
 
       - name: Explain why Google Play is skipped
-        if: env.TO_STORES == 'true' && env.HAS_PLAY_KEYS != 'true'
+        if: env.TO_STORES == 'true' && env.HAS_UPLOAD_KEY != 'true'
         run: |
-          echo "::warning::PLAY_SERVICE_ACCOUNT_JSON かアップロード鍵が無いので Google Play へは送っていない（doc/release/runbook.md の 3）"
-          echo "- Google Play: 送っていない（鍵が未登録）" >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::アップロード鍵が無いので Google Play 用は作っていない（doc/release/runbook.md の 3）"
+          echo "- Google Play: 送っていない（アップロード鍵が未登録）" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build release AAB
-        if: env.TO_STORES == 'true' && env.HAS_PLAY_KEYS == 'true'
+        if: env.TO_STORES == 'true' && env.HAS_UPLOAD_KEY == 'true'
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
           ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
@@ -212,25 +223,29 @@ jobs:
 
       # Play は最初の1本だけ API から受け取らない。その1本は持ち主がここから落として Console で上げる
       - uses: actions/upload-artifact@v7
-        if: env.TO_STORES == 'true' && env.HAS_PLAY_KEYS == 'true'
+        if: env.TO_STORES == 'true' && env.HAS_UPLOAD_KEY == 'true'
         with:
           name: calendar-alarm-release.aab
           path: androidApp/build/outputs/bundle/release/androidApp-release.aab
           retention-days: 1
 
       - uses: ruby/setup-ruby@v1
-        if: env.TO_STORES == 'true' && env.HAS_PLAY_KEYS == 'true'
+        if: env.TO_STORES == 'true' && env.HAS_UPLOAD_KEY == 'true'
         with:
           ruby-version: '3.3'
 
       - name: Send AAB to Google Play (internal track)
-        if: env.TO_STORES == 'true' && env.HAS_PLAY_KEYS == 'true'
+        if: env.TO_STORES == 'true' && env.HAS_UPLOAD_KEY == 'true'
         env:
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          # Play の初期設定が終わるまで API は draft しか受け付けない。終わったら変数を completed にすると、
-          # 内部テスターへそのまま届く
-          PLAY_RELEASE_STATUS: ${{ vars.PLAY_RELEASE_STATUS || 'draft' }}
+          # 最初の1本を Play Console で上げるまでは空。draft にすると下書きで送り、
+          # Play の初期設定が終わったら completed にすると内部テスターへそのまま届く
+          PLAY_RELEASE_STATUS: ${{ vars.PLAY_RELEASE_STATUS }}
         run: |
+          if [ -z "$PLAY_RELEASE_STATUS" ]; then
+            echo "::warning::変数 PLAY_RELEASE_STATUS が空なので Google Play へは送っていない（doc/release/runbook.md の 1）"
+            echo "- Google Play: 送っていない（Play Console の用意がまだ）" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           gem install fastlane --no-document
           fastlane android play_internal "status:$PLAY_RELEASE_STATUS"
           echo "- Google Play: 内部テストへ送った（$PLAY_RELEASE_STATUS）" >> "$GITHUB_STEP_SUMMARY"
@@ -300,9 +315,13 @@ jobs:
           fastlane ios tester_ipas "build_number:$(date -u +%y%m%d%H%M)" "appstore:$TO_STORES"
           ls -la build/ios/*.ipa
 
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ env.GOOGLE_WIF_PROVIDER }}
+          service_account: ${{ env.GOOGLE_DELIVERY_ACCOUNT }}
+
       - name: Distribute to Firebase App Distribution
         env:
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
           FAD_APP: ${{ needs.preflight.outputs.ios_app }}
         run: |
           npx -y firebase-tools@14.16.0 appdistribution:distribute \

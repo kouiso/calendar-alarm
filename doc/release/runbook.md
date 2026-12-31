@@ -15,18 +15,25 @@
 
 | 行き先 | 要る物 | 無い時 |
 |---|---|---|
-| FAD | secret `FIREBASE_TOKEN` と、Firebase に登録したアプリ | ビルドの前に止まる |
-| Google Play の内部テスト | secret `PLAY_SERVICE_ACCOUNT_JSON` と `ANDROID_UPLOAD_KEYSTORE_B64` ほかアップロード鍵。最初の1本は 3 の手順で Play Console から上げる | 飛ばして、理由を実行結果に出す |
+| FAD | 下の「Google の認証」と、Firebase に登録したアプリ | ビルドの前に止まる |
+| Google Play の内部テスト | secret の `ANDROID_UPLOAD_KEYSTORE_B64` ほかアップロード鍵と、変数 `PLAY_RELEASE_STATUS`。最初の1本は 3 の手順で Play Console から上げる | 飛ばして、理由を実行結果に出す |
 | TestFlight | App Store Connect のアプリの枠と、4 の `ios-profile` | 枠が無い時は飛ばして、理由を実行結果に出す |
 
-Play へは最初は下書きで送る。Play の初期設定が終わるまで API が下書きしか受け付けないため。終わったら GitHub の変数 `PLAY_RELEASE_STATUS` を `completed` にすると、内部テスターへそのまま届く。
+変数 `PLAY_RELEASE_STATUS` は、最初の1本を上げたら `draft`、Play の初期設定が終わったら `completed` にする。初期設定が終わるまで API が `draft`（下書き）しか受け付けないため。`completed` にすると、内部テスターへそのまま届く。送り先は内部テストに固定してあり、クローズド・オープン・製品版へは出ない。
+
+Google の認証（鍵なし）: FAD と Google Play へは、GitHub が job ごとに出す短い身分証で入る（Workload Identity Federation）。期限の切れる token も、JSON の鍵も持たない。
+
+- 身分証を確かめる所は、Google Cloud のプロジェクト `equus-anatomy` の `workloadIdentityPools/github/providers/github`。配信用のサービスアカウントは `app-delivery@equus-anatomy.iam.gserviceaccount.com`（持ち主の公開リポジトリで共用）
+- 使えるのは、登録したリポジトリの `main` で動く job だけ。フォークや PR からは入れない
+- 権限は、Firebase App Distribution の管理・Firebase の閲覧と、Play Console の「テストトラックへのリリース」だけ
 
 ## 2. 出す前
 
 - `doc/release/release-gate.md` の判定表で、出す OS の「止める」が 0 件であること
 - #421（実機・emulator・配布でしか確かめられない確認の一覧）のその OS の行が全部合格であること
 - ストアの今の決まりを一次資料で読み直し、読んだ日を書く
-- 国・価格・広告の有無を持ち主に見せる（既定: 日本だけ・無料・広告なし）
+- 国・価格・広告の有無を持ち主に見せる（既定: 日本だけ・広告なし。**価格は有料で、金額は未定**。持ち主の決定 2026-12-31）
+- Google Play の価格を「無料」にしない。一度無料で出したアプリは有料に変えられない（[公式](https://support.google.com/googleplay/android-developer/answer/6334373)）。有料のアプリも、内部テストの人は無料で入れられる。クローズドとオープンのテストでは購入が要る（[公式](https://support.google.com/googleplay/android-developer/answer/9845334)）
 - この条件は、製品版を申請する前に満たす。クローズドテストを始める条件は `play-console.md` の 10（未決定）
 
 ## 3. 出す手順（Android）

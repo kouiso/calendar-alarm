@@ -33,6 +33,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # 鍵は持たない。GitHub が発行する短い身分証を、Google がその場で確かめる（doc/release/runbook.md の 1）。
+  # 下の2つは名前で、秘密ではない
+  GOOGLE_WIF_PROVIDER: projects/318538396032/locations/global/workloadIdentityPools/github/providers/github
+  GOOGLE_DELIVERY_ACCOUNT: app-delivery@equus-anatomy.iam.gserviceaccount.com
   # Firebase project number は公開識別子で秘匿不要
   FAD_PROJECT_NUMBER: '452308374396'
   FAD_GROUP: 'beta-testers'
@@ -46,6 +50,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.tester_email != ''
     permissions:
       contents: none
+      # Google に身分証を見せるため
+      id-token: write
     steps:
       - name: Validate tester_email
         env:
@@ -65,24 +71,12 @@ jobs:
             exit 1
           fi
 
-      - name: Mint Google access token from FIREBASE_TOKEN
-        id: token
-        env:
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-        run: |
-          set -euo pipefail
-          # WHY: firebase login:ci が発行する refresh token から、firebase-tools の
-          # 公開 OAuth クライアントで access token を鋳造する。
-          # client_id/secret は firebase-tools 同梱の公開値で秘匿対象ではない
-          resp="$(curl -sS -X POST https://oauth2.googleapis.com/token \
-            -d 'client_id=563584335869-fgrhgmd47bqnekij5i8b5pr03ho849e6' \
-            -d 'client_secret=j9iVZfS8kkCEFUPaAeJV0sAi' \
-            -d 'grant_type=refresh_token' \
-            -d "refresh_token=$FIREBASE_TOKEN")"
-          at="$(printf '%s' "$resp" | jq -r '.access_token // empty')"
-          [ -n "$at" ] || { echo "access token の鋳造に失敗: $resp" >&2; exit 1; }
-          echo "::add-mask::$at"
-          echo "access_token=$at" >> "$GITHUB_OUTPUT"
+      - id: token
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ env.GOOGLE_WIF_PROVIDER }}
+          service_account: ${{ env.GOOGLE_DELIVERY_ACCOUNT }}
+          token_format: access_token
 
       - name: Invite tester and join beta-testers
         env:
@@ -128,6 +122,8 @@ jobs:
       contents: read
       # deliver.yml の workflow_dispatch 起動に必要
       actions: write
+      # Google に身分証を見せるため
+      id-token: write
     steps:
       - uses: actions/checkout@v7
 
@@ -164,22 +160,12 @@ jobs:
           PY
           chmod 600 /tmp/asc_key.json
 
-      - name: Mint Google access token from FIREBASE_TOKEN
-        id: token
-        env:
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-        run: |
-          set -euo pipefail
-          # register-tester ジョブと同じ手順 (firebase-tools 公開 OAuth クライアント)
-          resp="$(curl -sS -X POST https://oauth2.googleapis.com/token \
-            -d 'client_id=563584335869-fgrhgmd47bqnekij5i8b5pr03ho849e6' \
-            -d 'client_secret=j9iVZfS8kkCEFUPaAeJV0sAi' \
-            -d 'grant_type=refresh_token' \
-            -d "refresh_token=$FIREBASE_TOKEN")"
-          at="$(printf '%s' "$resp" | jq -r '.access_token // empty')"
-          [ -n "$at" ] || { echo "access token の鋳造に失敗: $resp" >&2; exit 1; }
-          echo "::add-mask::$at"
-          echo "access_token=$at" >> "$GITHUB_OUTPUT"
+      - id: token
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ env.GOOGLE_WIF_PROVIDER }}
+          service_account: ${{ env.GOOGLE_DELIVERY_ACCOUNT }}
+          token_format: access_token
 
       - name: Fetch FAD device UDIDs and register to Apple Portal
         env:

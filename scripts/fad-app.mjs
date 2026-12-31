@@ -4,7 +4,7 @@
 // 事故が起きる。ID の正本をアプリの設定ファイルだけにして防ぐ。Firebase の認証切れもここで分かるので、
 // 時間の掛かるビルドを始める前に止まる。
 //
-// usage: FIREBASE_TOKEN=... node scripts/fad-app.mjs <firebase project> <android|ios> <アプリの ID>
+// usage（Google の認証は GOOGLE_APPLICATION_CREDENTIALS か firebase login）: node scripts/fad-app.mjs <firebase project> <android|ios> <アプリの ID>
 import { spawnSync } from 'node:child_process'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'

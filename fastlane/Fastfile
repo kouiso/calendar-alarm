@@ -336,9 +336,13 @@ platform :android do
     status = (options[:status] || "draft").to_s
     UI.user_error!("status は draft か completed: #{status}") unless %w[draft completed].include?(status)
 
+    # google-github-actions/auth が置く、その job の間だけ使える認証の設定。鍵は入っていない
+    credentials = ENV["GOOGLE_APPLICATION_CREDENTIALS"]
+    UI.user_error!("Google の認証が無い（GOOGLE_APPLICATION_CREDENTIALS）") if credentials.to_s.empty?
+
     # track は引数で変えられないよう internal に固定する。製品版へ進めるのは持ち主が Play Console で行う。
     upload_to_play_store(
-      json_key_data: ENV["PLAY_SERVICE_ACCOUNT_JSON"],
+      json_key: credentials,
       package_name: ANDROID_APPLICATION_ID,
       aab: "androidApp/build/outputs/bundle/release/androidApp-release.aab",
       track: "internal",
