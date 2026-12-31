@@ -46,15 +46,22 @@ platform :ios do
     )
     # App Store 用の profile に端末の一覧は無いので、作り直す事は無い。最初の1回は store_profile で作る。
     if appstore
-      match(
-        type: "appstore",
-        app_identifier: identifiers,
-        git_url: MATCH_GIT_URL,
-        git_branch: MATCH_GIT_BRANCH,
-        git_private_key: "/tmp/match_deploy_key",
-        team_id: TEAM_ID,
-        readonly: true,
-      )
+      begin
+        match(
+          type: "appstore",
+          app_identifier: identifiers,
+          git_url: MATCH_GIT_URL,
+          git_branch: MATCH_GIT_BRANCH,
+          git_private_key: "/tmp/match_deploy_key",
+          team_id: TEAM_ID,
+          readonly: true,
+        )
+      rescue FastlaneCore::Interface::FastlaneError => e
+        # まだ無いだけなら、FAD への配布は続ける。ほかの失敗は止める
+        raise unless e.message.include?("No matching provisioning profiles found")
+        puts "::warning::App Store 用の profile が無いので TestFlight へは送らない（store_profile で1回作る）"
+        appstore = false
+      end
     end
 
     { "iosApp" => APP_IDENTIFIER, "CalendarAlarmWidget" => WIDGET_IDENTIFIER, "MailShareExt" => SHAREEXT_IDENTIFIER }.each do |target, identifier|

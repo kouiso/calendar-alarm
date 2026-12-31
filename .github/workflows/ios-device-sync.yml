@@ -175,21 +175,12 @@ jobs:
           set -euo pipefail
           mkdir -p .device-sync
           # WHY: fastlane-plugin の get_udids action は Pluginfile 未登録だと
-          # fastlane run から呼べない (実測失敗)。テスター+デバイス一覧は FAD REST
-          # API の testers.list で同じ結果が取れるのでそちらに切り替える
-          next=""
-          : > .device-sync/testers.jsonl
-          while :; do
-            url="https://firebaseappdistribution.googleapis.com/v1/projects/$FAD_PROJECT_NUMBER/testers?pageSize=1000"
-            [ -n "$next" ] && url="$url&pageToken=$next"
-            page="$(curl -sS -f -H "Authorization: Bearer $FAD_ACCESS_TOKEN" "$url")"
-            printf '%s' "$page" | jq -c '.testers[]?' >> .device-sync/testers.jsonl
-            next="$(printf '%s' "$page" | jq -r '.nextPageToken // empty')"
-            [ -n "$next" ] || break
-          done
-          # register_devices の devices_file 形式 (TSV: Device ID / Device Name) に変換
+          # fastlane run から呼べない (実測失敗)。同じ FAD REST API の窓口を直接読む。
+          # testers の一覧（v1）に端末は載らず、UDID を返すのは testers:udids だけ
           printf 'Device ID\tDevice Name\n' > .device-sync/fad_devices.txt
-          jq -r '.devices[]? | [.udid, (.model // "ios")] | @tsv' .device-sync/testers.jsonl \
+          curl -fsS -H "Authorization: Bearer $FAD_ACCESS_TOKEN" \
+            "https://firebaseappdistribution.googleapis.com/v1alpha/projects/$FAD_PROJECT_NUMBER/testers:udids" \
+            | jq -r '.testerUdids[]? | select(.udid) | [.udid, (.name // "ios")] | @tsv' \
             >> .device-sync/fad_devices.txt
           n=$(grep -v '^Device ID' .device-sync/fad_devices.txt | grep -c '[^[:space:]]' || true)
           echo "devices=$n"
