@@ -25,17 +25,18 @@ fi
 
 android=false
 ios=false
-while IFS= read -r file; do
+while IFS= read -r -d '' file; do
   case "$file" in
     androidApp/src/main/* | androidApp/build.gradle.kts | androidApp/proguard-rules.pro) android=true ;;
-    iosApp/logic-test/*) ;;
+    iosApp/logic-test/* | iosApp/unit-test/*) ;;
     iosApp/* | fastlane/Fastfile) ios=true ;;
     shared/src/commonMain/* | shared/build.gradle.kts | build.gradle.kts | settings.gradle.kts | gradle.properties | gradle/* | .github/workflows/deliver.yml)
       android=true
       ios=true
       ;;
   esac
-done < <(git diff --name-only "$before" "$after")
+# 名前の変更は消した側も見る。-z は日本語の名前を引用符で囲ませないため
+done < <(git diff --name-only --no-renames -z "$before" "$after")
 
 platforms=""
 if "$android"; then platforms="android"; fi

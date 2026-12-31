@@ -7,15 +7,21 @@ import test from 'node:test'
 
 const script = path.resolve(import.meta.dirname, 'deliver-scope.sh')
 
-/** 1つのファイルを変えた commit を作り、配る OS を返す */
-function scopeOf(file) {
+/** 1つのファイルを変えた（movedFrom があれば、そこから移した）commit を作り、配る OS を返す */
+function scopeOf(file, movedFrom) {
   const cwd = mkdtempSync(path.join(tmpdir(), 'scope-'))
   const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd, encoding: 'utf8' }).trim()
   try {
     git('init', '-q')
+    if (movedFrom) {
+      mkdirSync(path.dirname(path.join(cwd, movedFrom)), { recursive: true })
+      writeFileSync(path.join(cwd, movedFrom), 'x')
+      git('add', '-A')
+    }
     git('commit', '-q', '--allow-empty', '-m', 'base')
     const before = git('rev-parse', 'HEAD')
     mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true })
+    if (movedFrom) rmSync(path.join(cwd, movedFrom))
     writeFileSync(path.join(cwd, file), 'x')
     git('add', '-A')
     git('commit', '-q', '-m', 'change')
@@ -38,7 +44,16 @@ test('共有のコードと Gradle の変更は両方配る', () => {
 test('文書とテストだけの変更は配らない', () => {
   assert.equal(scopeOf('doc/a.md'), 'platforms=')
   assert.equal(scopeOf('iosApp/logic-test/main.swift'), 'platforms=')
+  assert.equal(scopeOf('iosApp/unit-test/StoreTests.swift'), 'platforms=')
   assert.equal(scopeOf('shared/src/commonTest/kotlin/ATest.kt'), 'platforms=')
+})
+
+test('アプリのコードを外へ移した変更も配る', () => {
+  assert.equal(scopeOf('androidApp/src/test/A.kt', 'androidApp/src/main/A.kt'), 'platforms=android')
+})
+
+test('日本語の名前のファイルも見分ける', () => {
+  assert.equal(scopeOf('iosApp/iosApp/予定.swift'), 'platforms=ios')
 })
 
 test('前の commit が辿れない時は両方配る', () => {

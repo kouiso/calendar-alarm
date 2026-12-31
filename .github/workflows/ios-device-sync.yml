@@ -222,10 +222,11 @@ jobs:
         run: |
           set -euo pipefail
           # WHY: Xcode 自動署名はビルド毎に登録済み端末全部を profile に含め直すので、
-          # ここでは profile 操作をせず deliver.yml の iOS 再配布に委譲する
+          # ここでは profile 操作をせず deliver.yml の iOS 再配布に委譲する。
+          # stores=true なのは、待ち行列にいる main の配布をこの実行が置き換えても、TestFlight へ届くように
           gh workflow run deliver.yml --ref main \
             -f platform=ios \
-            -f stores=false \
+            -f stores=true \
             -f release_notes="device sync ($(date +%Y-%m-%d))"
           echo "deliver.yml (ios) を起動した"
 

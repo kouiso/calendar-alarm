@@ -25,6 +25,7 @@ on:
       - "androidApp/proguard-rules.pro"
       - "iosApp/**"
       - "!iosApp/logic-test/**"
+      - "!iosApp/unit-test/**"
       - "shared/src/commonMain/**"
       - "shared/build.gradle.kts"
       - "build.gradle.kts"
@@ -144,7 +145,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           # v6 の既定 (enhanced) は独自ライセンスで利用規約への同意が要るため、MIT の basic を使う
           cache-provider: basic
@@ -229,7 +230,7 @@ jobs:
           path: androidApp/build/outputs/bundle/release/androidApp-release.aab
           retention-days: 1
 
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@e81a8fa391b11a595c1b7ed84177cc0fe02faf83 # v1.328.0
         if: env.TO_STORES == 'true' && env.HAS_UPLOAD_KEY == 'true'
         with:
           ruby-version: '3.3'
@@ -284,7 +285,7 @@ jobs:
           xcodegen generate
           ls CalendarAlarm.xcodeproj
 
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@e81a8fa391b11a595c1b7ed84177cc0fe02faf83 # v1.328.0
         with:
           ruby-version: '3.3'
 

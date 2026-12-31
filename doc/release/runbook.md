@@ -61,7 +61,7 @@ Google の認証（鍵なし）: FAD と Google Play へは、GitHub が job ご
 
 ID は Android も iOS も `jp.calendaralarm.app`。
 
-`deliver.yml` は、アプリの ID から Firebase のアプリを探し、Android の `google-services.json` もその場で取る。人が入れ替える secret は無い（使うのは前からある `FIREBASE_TOKEN` だけ）。両方のアプリは 2026-12-31 に Firebase へ登録済み。
+`deliver.yml` は、アプリの ID から Firebase のアプリを探し、Android の `google-services.json` もその場で取る。人が入れ替える secret は無い（入り方は 1 の「Google の認証」）。両方のアプリは 2026-12-31 に Firebase へ登録済み。
 
 Android は、そのまま `deliver.yml` を手で動かせば配れる。
 
