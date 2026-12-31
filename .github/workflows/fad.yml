@@ -66,12 +66,12 @@ jobs:
           GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
         run: |
           if [ -z "$GOOGLE_SERVICES_JSON_B64" ]; then
-            echo "::error::secret GOOGLE_SERVICES_JSON_B64 が無い。Firebase コンソールで Android アプリ (com.calendaralarm) の google-services.json を落とし、base64 にして登録する"
+            echo "::error::secret GOOGLE_SERVICES_JSON_B64 が無い。Firebase コンソールで Android アプリ (com.calendar_alarm.app) の google-services.json を落とし、base64 にして登録する"
             exit 1
           fi
           printf '%s' "$GOOGLE_SERVICES_JSON_B64" | base64 -d > androidApp/google-services.json
-          grep -Eq '"package_name": *"com\.calendaralarm"' androidApp/google-services.json || {
-            echo "::error::google-services.json に package_name com.calendaralarm が無い (別のアプリの設定か、base64 が壊れている)"
+          grep -Eq '"package_name": *"com\.calendar_alarm\.app"' androidApp/google-services.json || {
+            echo "::error::google-services.json に package_name com.calendar_alarm.app が無い (別のアプリの設定か、base64 が壊れている)"
             exit 1
           }
 

@@ -52,7 +52,7 @@ jobs:
 
       - name: Build release AAB
         # アップロード鍵の secret が無い時は署名なしの AAB になる。
-        # google-services.json は置かない: 中身が com.calendaralarm (FAD) 用で、release の ID と合わず組めない
+        # google-services.json は置かないので、ストアの版から Crashlytics へは送らない
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
           ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
@@ -75,8 +75,8 @@ jobs:
           set -euo pipefail
           AAB=androidApp/build/outputs/bundle/release/androidApp-release.aab
           [ -f "$AAB" ] || { echo "::error::AAB が無い: $AAB"; exit 1; }
-          unzip -p "$AAB" base/manifest/AndroidManifest.xml | grep -aq 'com\.app\.calendar_alarm' || {
-            echo "::error::AAB の ID が com.app.calendar_alarm ではない"
+          unzip -p "$AAB" base/manifest/AndroidManifest.xml | grep -aq 'com\.calendar_alarm\.app' || {
+            echo "::error::AAB の ID が com.calendar_alarm.app ではない"
             exit 1
           }
 
