@@ -1,10 +1,9 @@
-# FAD (Firebase App Distribution) 配布用の署名・ビルドパイプライン。
-# equus-anatomy と同じ方式: match で ad-hoc 証明書/profile を
-# ritmo-inc/apple-certificate から取得し、gym で手動署名 IPA を作る。
+# テスターへの配布とストアへの送信。署名は match で証明書の保管庫から取り、gym で手動署名する。
 
 APP_IDENTIFIER = "com.calendar-alarm.app"
 WIDGET_IDENTIFIER = "com.calendar-alarm.app.widget"
 SHAREEXT_IDENTIFIER = "com.calendar-alarm.app.shareext"
+ANDROID_APPLICATION_ID = "com.calendar_alarm.app"
 TEAM_ID = "ZZ4FA7NLUY"
 MATCH_GIT_URL = "git@github.com:ritmo-inc/apple-certificate.git"
 MATCH_GIT_BRANCH = "master"
@@ -12,8 +11,9 @@ MATCH_GIT_BRANCH = "master"
 default_platform(:ios)
 
 platform :ios do
-  desc "AdHoc 署名で IPA をビルドする"
-  lane :fad do |options|
+  desc "1回の archive から、FAD 用（AdHoc）と TestFlight 用（App Store）の IPA を書き出す（appstore:true で TestFlight 用も）"
+  lane :tester_ipas do |options|
+    UI.user_error!("build_number を渡してください（例: build_number:2611131200）") if options[:build_number].to_s.strip.empty?
     setup_ci
 
     app_store_connect_api_key(
@@ -23,12 +23,20 @@ platform :ios do
       is_key_content_base64: false,
     )
 
+    # アプリの枠は API で作れず、持ち主が App Store Connect で作る。無い間は FAD への配布まで赤にしない。
+    appstore = options[:appstore] == true
+    if appstore && Spaceship::ConnectAPI::App.find(APP_IDENTIFIER).nil?
+      puts "::warning::App Store Connect に #{APP_IDENTIFIER} の枠が無いので TestFlight へは送らない（doc/release/runbook.md の 4）"
+      appstore = false
+    end
+
+    identifiers = [APP_IDENTIFIER, WIDGET_IDENTIFIER, SHAREEXT_IDENTIFIER]
     # 新規 App ID や新規 UDID があれば profile を作成/更新して storage に
     # push する（readonly では初回配布が必ず失敗するため書き込みモード固定）。
     # force_for_new_devices で登録済みデバイス差分も常に profile へ反映する。
     match(
       type: "adhoc",
-      app_identifier: [APP_IDENTIFIER, WIDGET_IDENTIFIER, SHAREEXT_IDENTIFIER],
+      app_identifier: identifiers,
       git_url: MATCH_GIT_URL,
       git_branch: MATCH_GIT_BRANCH,
       git_private_key: "/tmp/match_deploy_key",
@@ -36,49 +44,69 @@ platform :ios do
       readonly: false,
       force_for_new_devices: true,
     )
+    # App Store 用の profile に端末の一覧は無いので、作り直す事は無い。最初の1回は store_profile で作る。
+    if appstore
+      match(
+        type: "appstore",
+        app_identifier: identifiers,
+        git_url: MATCH_GIT_URL,
+        git_branch: MATCH_GIT_BRANCH,
+        git_private_key: "/tmp/match_deploy_key",
+        team_id: TEAM_ID,
+        readonly: true,
+      )
+    end
 
-    update_code_signing_settings(
-      use_automatic_signing: false,
-      path: "iosApp/CalendarAlarm.xcodeproj",
-      targets: ["iosApp"],
-      profile_name: "match AdHoc #{APP_IDENTIFIER}",
-      code_sign_identity: "Apple Distribution",
-      team_id: TEAM_ID,
-    )
-    update_code_signing_settings(
-      use_automatic_signing: false,
-      path: "iosApp/CalendarAlarm.xcodeproj",
-      targets: ["CalendarAlarmWidget"],
-      profile_name: "match AdHoc #{WIDGET_IDENTIFIER}",
-      code_sign_identity: "Apple Distribution",
-      team_id: TEAM_ID,
-    )
-    update_code_signing_settings(
-      use_automatic_signing: false,
-      path: "iosApp/CalendarAlarm.xcodeproj",
-      targets: ["MailShareExt"],
-      profile_name: "match AdHoc #{SHAREEXT_IDENTIFIER}",
-      code_sign_identity: "Apple Distribution",
-      team_id: TEAM_ID,
-    )
+    { "iosApp" => APP_IDENTIFIER, "CalendarAlarmWidget" => WIDGET_IDENTIFIER, "MailShareExt" => SHAREEXT_IDENTIFIER }.each do |target, identifier|
+      update_code_signing_settings(
+        use_automatic_signing: false,
+        path: "iosApp/CalendarAlarm.xcodeproj",
+        targets: [target],
+        profile_name: "match AdHoc #{identifier}",
+        code_sign_identity: "Apple Distribution",
+        team_id: TEAM_ID,
+      )
+    end
 
-    build_app(
-      project: "iosApp/CalendarAlarm.xcodeproj",
-      scheme: "iosApp",
-      configuration: "Release",
-      export_method: "ad-hoc",
-      output_directory: "build/ios",
-      output_name: "calendar-alarm.ipa",
-      xcargs: "CURRENT_PROJECT_VERSION=#{options[:build_number] || '1'}",
-      export_options: {
-        signingStyle: "manual",
-        teamID: TEAM_ID,
-        provisioningProfiles: {
-          APP_IDENTIFIER => "match AdHoc #{APP_IDENTIFIER}",
-          WIDGET_IDENTIFIER => "match AdHoc #{WIDGET_IDENTIFIER}",
-          SHAREEXT_IDENTIFIER => "match AdHoc #{SHAREEXT_IDENTIFIER}",
+    # WHY: 時間の大半はコンパイルで、AdHoc と App Store の違いは書き出す時の署名だけ。
+    # 証明書は同じ Apple Distribution なので、archive は1回にして profile だけ替えて2回書き出す。
+    exports = [["ad-hoc", "AdHoc", "calendar-alarm.ipa"]]
+    exports << ["app-store", "AppStore", "calendar-alarm-appstore.ipa"] if appstore
+    exports.each_with_index do |(export_method, profile_type, output_name), index|
+      build_app(
+        project: "iosApp/CalendarAlarm.xcodeproj",
+        scheme: "iosApp",
+        configuration: "Release",
+        archive_path: "build/ios/calendar-alarm.xcarchive",
+        skip_build_archive: index.positive?,
+        export_method: export_method,
+        output_directory: "build/ios",
+        output_name: output_name,
+        xcargs: "CURRENT_PROJECT_VERSION=#{options[:build_number]}",
+        export_options: {
+          signingStyle: "manual",
+          teamID: TEAM_ID,
+          provisioningProfiles: identifiers.to_h { |identifier| [identifier, "match #{profile_type} #{identifier}"] },
         },
-      },
+      )
+    end
+  end
+
+  desc "tester_ipas が書き出した IPA を TestFlight へ上げる（審査には出さない）"
+  lane :testflight_send do
+    app_store_connect_api_key(
+      key_id: ENV["ASC_KEY_ID"],
+      issuer_id: ENV["ASC_ISSUER_ID"],
+      key_content: ENV["ASC_KEY_P8"],
+      is_key_content_base64: false,
+    )
+
+    # changelog を渡すと、Apple 側の処理に build が出るまで macOS を待たせる。送ったらすぐ終える
+    upload_to_testflight(
+      ipa: "build/ios/calendar-alarm-appstore.ipa",
+      app_identifier: APP_IDENTIFIER,
+      skip_submission: true,
+      skip_waiting_for_build_processing: true,
     )
   end
 
@@ -297,6 +325,29 @@ platform :ios do
           SHAREEXT_IDENTIFIER => "match AdHoc #{SHAREEXT_IDENTIFIER}",
         },
       },
+    )
+  end
+end
+
+platform :android do
+  desc "AAB を Google Play の内部テストトラックへ上げる（status は draft か completed。一般公開と審査への送信はしない）"
+  lane :play_internal do |options|
+    # draft はテスターに見えない下書き、completed は内部テスターへ届く。
+    status = (options[:status] || "draft").to_s
+    UI.user_error!("status は draft か completed: #{status}") unless %w[draft completed].include?(status)
+
+    # track は引数で変えられないよう internal に固定する。製品版へ進めるのは持ち主が Play Console で行う。
+    upload_to_play_store(
+      json_key_data: ENV["PLAY_SERVICE_ACCOUNT_JSON"],
+      package_name: ANDROID_APPLICATION_ID,
+      aab: "androidApp/build/outputs/bundle/release/androidApp-release.aab",
+      track: "internal",
+      release_status: status,
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_changelogs: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
     )
   end
 end

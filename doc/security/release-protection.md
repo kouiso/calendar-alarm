@@ -22,10 +22,10 @@ Android と iOS の配布物で、何を・どこまで・どう守るかの表�
 
 | 経路 | 署名 | R8 | debuggable | 配布先 |
 |---|---|---|---|---|
-| Android の配布テスト（`.github/workflows/fad.yml`） | debug 鍵 | なし | はい | Firebase App Distribution。受け取る人は持ち主1人 |
-| iOS の配布テスト（`fad.yml` と `fastlane/Fastfile` の `fad`） | ad-hoc | 対象外（Release 構成） | いいえ（未確認。#220 の子 G4 で IPA を見る） | Firebase App Distribution。受け取る人は持ち主1人 |
-| iOS の TestFlight（`fastlane/Fastfile` の `testflight_upload`。手元の Mac） | App Store | 対象外（Release 構成） | いいえ（未確認。同上） | App Store Connect。テスターへの配布と審査への送信はしない |
-| Android の Play（`scripts/ci.sh android-release`。手元） | アップロード鍵。4つの環境変数がそろった時だけ | あり | いいえ | 持ち主が Play Console へ上げる。上げる workflow はまだ無い |
+| Android の配布テスト（`.github/workflows/deliver.yml`） | debug 鍵 | なし | はい | Firebase App Distribution。受け取る人は持ち主1人 |
+| iOS の配布テスト（`deliver.yml` と `fastlane/Fastfile` の `tester_ipas`） | ad-hoc | 対象外（Release 構成） | いいえ（未確認。#220 の子 G4 で IPA を見る） | Firebase App Distribution。受け取る人は持ち主1人 |
+| iOS の TestFlight（`deliver.yml` の `tester_ipas`。手で作る時は `testflight_upload`） | App Store | 対象外（Release 構成） | いいえ（未確認。同上） | App Store Connect。テスターへの配布と審査への送信はしない |
+| Android の Play（`deliver.yml`。手元では `scripts/ci.sh android-release`） | アップロード鍵。4つの環境変数がそろった時だけ | あり | いいえ | Play の内部テスト。製品版へ進めるのは持ち主 |
 
 ほかに、持ち主の実機へ入れるための手元の ad-hoc の IPA（`fastlane/Fastfile` の `adhoc_local`）がある。
 

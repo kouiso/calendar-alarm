@@ -6,8 +6,20 @@
 
 - 版の付け方は `メジャー.マイナー.パッチ`。最初の公開は `1.0.0`（Android）と `1.0`（iOS）
 - 不具合だけの直しはパッチを上げる
-- Android の versionCode は `10000 + 連番`（#212 の決めた事 5）。`-PversionCode` で渡す
+- Android の versionCode は `scripts/build-number.sh` の番号（1970年からの分の数）。FAD とストアの両方で使う。連番は workflow を分けたりファイル名を変えたりすると戻るので、時刻にした。`-PversionCode` で渡す
 - iOS のビルド番号は UTC の `date -u +%y%m%d%H%M` の10桁（例 `2611161200`。#214 の決めた事 3）。同じ版と番号は TestFlight に2回上げられないので、必ず増えるこの形を使う
+
+### 自動で届く所
+
+アプリに入る物が変わって `main` に入ると、`deliver.yml` が FAD・Google Play の内部テスト・TestFlight へ届ける。審査への送信と一般公開はしない。
+
+| 行き先 | 要る物 | 無い時 |
+|---|---|---|
+| FAD | secret `FIREBASE_TOKEN` と、Firebase に登録したアプリ | ビルドの前に止まる |
+| Google Play の内部テスト | secret `PLAY_SERVICE_ACCOUNT_JSON` と `ANDROID_UPLOAD_KEYSTORE_B64` ほかアップロード鍵。最初の1本は 3 の手順で Play Console から上げる | 飛ばして、理由を実行結果に出す |
+| TestFlight | App Store Connect のアプリの枠と、4 の `ios-profile` | 枠が無い時は飛ばして、理由を実行結果に出す |
+
+Play へは最初は下書きで送る。Play の初期設定が終わるまで API が下書きしか受け付けないため。終わったら GitHub の変数 `PLAY_RELEASE_STATUS` を `completed` にすると、内部テスターへそのまま届く。
 
 ## 2. 出す前
 
@@ -42,16 +54,13 @@
 
 ID は Android が `com.calendar_alarm.app`、iOS が `com.calendar-alarm.app`（Apple の ID には下線を使えない）。
 
-`fad.yml` の Android は、次が済むまで通らない。
+`deliver.yml` の Android は、Firebase に Android アプリ（`com.calendar_alarm.app`）を足すまで通らない。secret の差し替えは要らない（行き先と `google-services.json` は ID から引く）。
 
-1. Firebase に Android アプリ（`com.calendar_alarm.app`）を足す
-2. secret `FIREBASE_ANDROID_APP_ID` と `GOOGLE_SERVICES_JSON_B64` を、そのアプリの物に差し替える
-
-`fad.yml` の iOS は、次が全部済むまで通らない。
+`deliver.yml` の iOS は、次が全部済むまで通らない。
 
 1. 「Store build」の `ios-register` を動かし、App Group を3つの App ID に割り当てる（4 の 1）
-2. Firebase に iOS アプリ（`com.calendar-alarm.app`）を足し、secret `FIREBASE_IOS_APP_ID` を差し替える
-3. `fad.yml` の iOS を手で1回動かす。1と2の間に `ios-device-sync.yml` が見つけた端末は、自動では配り直されない
+2. Firebase に iOS アプリ（`com.calendar-alarm.app`）を足す
+3. `deliver.yml` の iOS を手で1回動かす。1と2の間に `ios-device-sync.yml` が見つけた端末は、自動では配り直されない
 
 ### 前の版が入っている端末
 

@@ -1,0 +1,322 @@
+name: Deliver
+
+# main に入ったアプリの変更を、テスターの手元まで自動で届ける。
+#
+#   preflight (Linux) ─┬─ android (Linux) ─ Firebase App Distribution / Google Play 内部テスト
+#                      └─ ios     (macOS) ─ Firebase App Distribution / TestFlight
+#
+# 無駄に回さないための決まり:
+# - アプリに入る物が変わった push だけで動く。文書・テストだけの変更では動かない
+# - iOS だけの変更で Android を、Android だけの変更で iOS を組まない
+# - macOS は Xcode が要る ios の job だけ。認証と行き先の確認は先に Linux で済ませ、そこで落ちる物では macOS を起こさない
+# - iOS の archive は1回。同じ archive から AdHoc 用と App Store 用の2つを書き出す
+# - 単体テストと emulator の試験は PR と main の CI が見ているので、ここでは繰り返さない
+# - 続けてマージした時、待ち行列に残るのは最新の1つだけ（concurrency）。配っている途中の物は止めない
+#
+# 審査への送信と一般公開はここからは行わない。持ち主が各コンソールで判断する。
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "androidApp/src/main/**"
+      - "androidApp/build.gradle.kts"
+      - "androidApp/proguard-rules.pro"
+      - "iosApp/**"
+      - "!iosApp/logic-test/**"
+      - "shared/src/commonMain/**"
+      - "shared/build.gradle.kts"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - "gradle/**"
+      - "fastlane/Fastfile"
+      - ".github/workflows/deliver.yml"
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 配布するプラットフォーム
+        required: true
+        default: both
+        type: choice
+        options:
+          - android
+          - ios
+          - both
+      stores:
+        description: Google Play と TestFlight のテスト用にも送る
+        required: false
+        default: true
+        type: boolean
+      release_notes:
+        description: テスターへ見せるリリースノート
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  # push の時は inputs が空なので、true として扱う
+  TO_STORES: ${{ github.event_name == 'push' || inputs.stores }}
+  RELEASE_NOTES: ${{ inputs.release_notes || github.event.head_commit.message || format('main {0}', github.sha) }}
+  FIREBASE_PROJECT: calendar-alarm-kouiso
+  FASTLANE_SKIP_UPDATE_CHECK: '1'
+  # 配布先は kouiso@ritmo.co.jp 固定 (ユーザー指示: 他者は FAD に追加しない)。
+  # グループ経由にするとグループへの追加で他者へ届くため、テスター直指定にする
+  FAD_TESTERS: kouiso@ritmo.co.jp
+
+jobs:
+  preflight:
+    name: 行き先と認証の確認
+    # 配るのは main に入ったコードだけ。fork では secrets が無く必ず落ちるので動かさない
+    if: github.repository == 'kouiso/calendar-alarm' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      platforms: ${{ steps.scope.outputs.platforms }}
+      android_app: ${{ steps.target.outputs.android_app }}
+      ios_app: ${{ steps.target.outputs.ios_app }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          # push に入った変更を全部見るため、push の前の commit まで取る
+          fetch-depth: 0
+
+      - name: Decide which platforms changed
+        id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+          REQUESTED: ${{ inputs.platform }}
+        run: bash scripts/deliver-scope.sh "$REQUESTED" "$BEFORE" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve the Firebase apps from the app IDs
+        id: target
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+          PLATFORMS: ${{ steps.scope.outputs.platforms }}
+        run: |
+          set -euo pipefail
+          for os in $PLATFORMS; do
+            # アプリの ID の正本は、Android が build.gradle.kts、iOS が Fastfile
+            case "$os" in
+              android) id=$(sed -nE 's/^ *applicationId = "([^"]+)".*/\1/p' androidApp/build.gradle.kts) ;;
+              ios) id=$(sed -nE 's/^APP_IDENTIFIER = "([^"]+)".*/\1/p' fastlane/Fastfile) ;;
+            esac
+            app=$(node scripts/fad-app.mjs "$FIREBASE_PROJECT" "$os" "$id")
+            echo "$os: $id"
+            echo "${os}_app=$app" >> "$GITHUB_OUTPUT"
+          done
+
+  android:
+    name: Android
+    needs: preflight
+    if: contains(needs.preflight.outputs.platforms, 'android')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: ${{ github.workflow }}-android
+      # 配布アップロード中に次の実行で殺されると中途半端な状態が残るので殺さない
+      cancel-in-progress: false
+    env:
+      HAS_PLAY_KEYS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' && secrets.ANDROID_UPLOAD_KEYSTORE_B64 != '' }}
+      FAD_APP: ${{ needs.preflight.outputs.android_app }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          # v6 の既定 (enhanced) は独自ライセンスで利用規約への同意が要るため、MIT の basic を使う
+          cache-provider: basic
+
+      - name: Install fixed debug keystore
+        # ランナーごとに鍵が変わると、端末側で INSTALL_FAILED_UPDATE_INCOMPATIBLE になる
+        env:
+          ANDROID_DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          mkdir -p ~/.android
+          echo "$ANDROID_DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+
+      - name: Fetch google-services.json
+        # Crashlytics へ送るための設定。Git には入れず、行き先のアプリの物を Firebase から取る。
+        # 無いまま組むと、落ちても何も届かない APK を配ることになる
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: |
+          npx -y firebase-tools@14.16.0 apps:sdkconfig ANDROID "$FAD_APP" --out androidApp/google-services.json > /dev/null
+          test -s androidApp/google-services.json
+
+      - name: Build debug APK
+        run: |
+          VERSION_CODE=$(bash scripts/build-number.sh)
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          ./gradlew :androidApp:assembleDebug -PversionCode="$VERSION_CODE" --stacktrace
+
+      - name: Verify APK signature
+        run: |
+          APK=androidApp/build/outputs/apk/debug/androidApp-debug.apk
+          [ -f "$APK" ] || { echo "APK が無い: $APK"; exit 1; }
+          APKSIGNERS=("$ANDROID_HOME"/build-tools/*/apksigner)
+          [ -x "${APKSIGNERS[-1]}" ] || { echo "apksigner が無い"; exit 1; }
+          "${APKSIGNERS[-1]}" verify --print-certs "$APK" | head -5
+
+      - name: Distribute to Firebase App Distribution
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: |
+          npx -y firebase-tools@14.16.0 appdistribution:distribute \
+            androidApp/build/outputs/apk/debug/androidApp-debug.apk \
+            --app "$FAD_APP" \
+            --testers "$FAD_TESTERS" \
+            --release-notes "$RELEASE_NOTES"
+          echo "- Firebase App Distribution: 配布した（$VERSION_CODE）" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: calendar-alarm-android.apk
+          path: androidApp/build/outputs/apk/debug/androidApp-debug.apk
+          retention-days: 14
+
+      - name: Explain why Google Play is skipped
+        if: env.TO_STORES == 'true' && env.HAS_PLAY_KEYS != 'true'
+        run: |
+          echo "::warning::PLAY_SERVICE_ACCOUNT_JSON かアップロード鍵が無いので Google Play へは送っていない（doc/release/runbook.md の 3）"
+          echo "- Google Play: 送っていない（鍵が未登録）" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build release AAB
+        if: env.TO_STORES == 'true' && env.HAS_PLAY_KEYS == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+          # ストアに見せる版（doc/release/runbook.md の 1）
+          VERSION_NAME: '1.0.0'
+        run: |
+          set -euo pipefail
+          # ストアの版から Crashlytics へは送らない
+          rm androidApp/google-services.json
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          export ANDROID_UPLOAD_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks"
+          ./gradlew :androidApp:bundleRelease -PversionName="$VERSION_NAME" -PversionCode="$VERSION_CODE" --stacktrace
+
+      - uses: ruby/setup-ruby@v1
+        if: env.TO_STORES == 'true' && env.HAS_PLAY_KEYS == 'true'
+        with:
+          ruby-version: '3.3'
+
+      - name: Send AAB to Google Play (internal track)
+        if: env.TO_STORES == 'true' && env.HAS_PLAY_KEYS == 'true'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          # Play の初期設定が終わるまで API は draft しか受け付けない。終わったら変数を completed にすると、
+          # 内部テスターへそのまま届く
+          PLAY_RELEASE_STATUS: ${{ vars.PLAY_RELEASE_STATUS || 'draft' }}
+        run: |
+          gem install fastlane --no-document
+          fastlane android play_internal "status:$PLAY_RELEASE_STATUS"
+          echo "- Google Play: 内部テストへ送った（$PLAY_RELEASE_STATUS）" >> "$GITHUB_STEP_SUMMARY"
+
+  ios:
+    name: iOS
+    needs: preflight
+    if: contains(needs.preflight.outputs.platforms, 'ios')
+    runs-on: macos-latest
+    timeout-minutes: 60
+    concurrency:
+      group: ${{ github.workflow }}-ios
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Select Xcode 26 (AlarmKit は iOS 26 SDK が必要)
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$XCODE" ] || XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          echo "Using: $XCODE"
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd iosApp
+          xcodegen generate
+          ls CalendarAlarm.xcodeproj
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+
+      - name: Install fastlane
+        run: gem install fastlane --no-document
+
+      - name: Write match deploy key
+        env:
+          MATCH_DEPLOY_KEY_B64: ${{ secrets.MATCH_DEPLOY_KEY_B64 }}
+        run: |
+          set -e
+          # match が証明書の保管庫を clone する用の deploy key。
+          # read_write 権限あり（新規 profile の push に必要）
+          echo "$MATCH_DEPLOY_KEY_B64" | base64 -d > /tmp/match_deploy_key
+          chmod 600 /tmp/match_deploy_key
+          mkdir -p ~/.ssh
+          printf 'Host github.com\n  IdentityFile /tmp/match_deploy_key\n  IdentitiesOnly yes\n' >> ~/.ssh/config
+          chmod 600 ~/.ssh/config
+
+      - name: Archive once, export for FAD and TestFlight
+        env:
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          # 番号の形は store_build.yml と同じ（doc/release/runbook.md の 1）
+          fastlane ios tester_ipas "build_number:$(date -u +%y%m%d%H%M)" "appstore:$TO_STORES"
+          ls -la build/ios/*.ipa
+
+      - name: Distribute to Firebase App Distribution
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+          FAD_APP: ${{ needs.preflight.outputs.ios_app }}
+        run: |
+          npx -y firebase-tools@14.16.0 appdistribution:distribute \
+            build/ios/calendar-alarm.ipa \
+            --app "$FAD_APP" \
+            --testers "$FAD_TESTERS" \
+            --release-notes "$RELEASE_NOTES"
+          echo "- Firebase App Distribution: 配布した" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: calendar-alarm-ios-adhoc.ipa
+          path: build/ios/calendar-alarm.ipa
+          retention-days: 14
+
+      - name: Send to TestFlight
+        # App Store Connect に枠が無い間は、tester_ipas が App Store 用を作らない
+        if: env.TO_STORES == 'true' && hashFiles('build/ios/calendar-alarm-appstore.ipa') != ''
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          fastlane ios testflight_send
+          echo "- TestFlight: 送った" >> "$GITHUB_STEP_SUMMARY"

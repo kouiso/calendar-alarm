@@ -23,9 +23,9 @@ on:
         default: '1.0.0'
         type: string
       android_version_code:
-        description: Android の番号 (10000 + 連番。一度 Play へ上げた番号は使えない)
+        description: Android の番号 (空なら scripts/build-number.sh の番号。一度 Play へ上げた番号は使えない)
         required: false
-        default: '10001'
+        default: ''
         type: string
 
 permissions:
@@ -68,7 +68,7 @@ jobs:
           else
             echo "::notice::アップロード鍵の secret が無いので、署名なしの AAB を作る"
           fi
-          ./gradlew :androidApp:bundleRelease -PversionName="$VERSION_NAME" -PversionCode="$VERSION_CODE" --stacktrace
+          ./gradlew :androidApp:bundleRelease -PversionName="$VERSION_NAME" -PversionCode="${VERSION_CODE:-$(bash scripts/build-number.sh)}" --stacktrace
 
       - name: Verify application ID
         run: |

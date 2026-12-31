@@ -4,7 +4,7 @@ name: iOS Device Sync
 # Apple Developer Portal 登録 → 再配布を自動化する。
 # equus-anatomy の同名ワークフローをこのリポジトリ用に移植。
 # （署名は match + 手動署名: 新規 UDID をここで portal に登録してから
-#   fad.yml を再実行すれば、match が profile を再生成して端末を含める）
+#   deliver.yml を再実行すれば、match が profile を再生成して端末を含める）
 # 手動で tester_email を渡すと即時招待、定期実行では新規端末の検出と再配布だけを回す。
 
 on:
@@ -16,7 +16,7 @@ on:
         default: ''
         type: string
       rebuild:
-        description: 新規端末を検出したら fad.yml の iOS 再配布を起動する
+        description: 新規端末を検出したら deliver.yml の iOS 再配布を起動する
         required: false
         default: true
         type: boolean
@@ -26,7 +26,7 @@ on:
     # 6時間毎だと端末が増えない日も毎回 FAD / ASC API を叩くだけなので日次に間引いた
     - cron: '17 3 * * *'
 
-# dispatch と cron が同時に走ると fad.yml の iOS 再配布を二重に起動するので、
+# dispatch と cron が同時に走ると deliver.yml の iOS 再配布を二重に起動するので、
 # ワークフロー全体で直列化する (途中の run は殺さない)
 concurrency:
   group: ${{ github.workflow }}
@@ -126,7 +126,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      # fad.yml の workflow_dispatch 起動に必要
+      # deliver.yml の workflow_dispatch 起動に必要
       actions: write
     steps:
       - uses: actions/checkout@v7
@@ -245,11 +245,12 @@ jobs:
         run: |
           set -euo pipefail
           # WHY: Xcode 自動署名はビルド毎に登録済み端末全部を profile に含め直すので、
-          # ここでは profile 操作をせず fad.yml の iOS 再配布に委譲する
-          gh workflow run fad.yml --ref main \
+          # ここでは profile 操作をせず deliver.yml の iOS 再配布に委譲する
+          gh workflow run deliver.yml --ref main \
             -f platform=ios \
+            -f stores=false \
             -f release_notes="device sync ($(date +%Y-%m-%d))"
-          echo "fad.yml (ios) を起動した"
+          echo "deliver.yml (ios) を起動した"
 
       - name: Save device set cache
         # WHY: cache は「この端末の集合は再配布を起動済み」の印。再配布の起動が
