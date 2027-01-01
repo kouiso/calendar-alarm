@@ -69,7 +69,7 @@ xcodebuild -project CalendarAlarm.xcodeproj -target iosApp -sdk iphonesimulator 
 ## 共通 skill の読み替え
 
 - レビューの手順: `.agents/skills/review-pr/SKILL.md`
-- 手元の検査: `bash scripts/ci.sh fast && node scripts/sync-ai-rule.mjs --check`
+- 手元の検査: `.agents/skills/local-ci/SKILL.md` の表で、変えた物に当たる検査を全部
 - PR の base: `main`
 - `self-review` と `pr-self-comment` は、社内の共通の手順の写し。ここでは直さない
 
