@@ -7,7 +7,7 @@ const tester = (email) => ({ name: `projects/1/testers/${email}` })
 const hash = sha256('owner@example.com')
 
 test('ハッシュの合う1人だけを選び、ほかの人は選ばない', () => {
-  const list = [tester('someone@example.com'), tester('Owner@Example.com')]
+  const list = [tester('100%someone@example.com'), tester('Owner@Example.com')]
   assert.equal(pickOwner(list, hash), 'Owner@Example.com')
   assert.throws(() => pickOwner([tester('someone@example.com')], hash), /1 人の中に持ち主が居ない/)
   assert.throws(() => pickOwner([], hash), /0 人の中に/)

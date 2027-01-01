@@ -17,7 +17,7 @@ export const sha256 = (text) => createHash('sha256').update(text.trim().toLowerC
 
 /** テスター一覧（name は projects/<番号>/testers/<アドレス>）から、ハッシュの合う1人を選ぶ */
 export function pickOwner(testers, ownerHash = OWNER_SHA256) {
-  const owner = testers.map((t) => decodeURIComponent(t.name.split('/').at(-1))).find((email) => sha256(email) === ownerHash)
+  const owner = testers.map((t) => t.name.split('/').at(-1)).find((email) => sha256(email) === ownerHash)
   if (!owner) throw new Error(`テスター ${testers.length} 人の中に持ち主が居ない。Firebase のテスターに持ち主を登録する`)
   return owner
 }
