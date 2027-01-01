@@ -58,8 +58,21 @@ xcodebuild -project CalendarAlarm.xcodeproj -target iosApp -sdk iphonesimulator 
 - FAD のテスター追加・削除: `fad-invite`（`.agents/skills/fad-invite/SKILL.md`）
 - PR のレビュー: `review-pr`（`.agents/skills/review-pr/SKILL.md`。`assets/` の付属ファイルを使う）
 - AI 機能のプロンプトを書く・直す: `prompt-engineer`（`.agents/skills/prompt-engineer/SKILL.md`。公開元 jeffallan/claude-skills をそのまま入れた）
+- 自分の PR を出す前の見直し: `self-review`（`.agents/skills/self-review/SKILL.md`）
+- 差分の「なぜ」を PR の行に書く: `pr-self-comment`（`.agents/skills/pr-self-comment/SKILL.md`）
+
+## 共通 skill の読み替え
+
+- レビューの手順: `.agents/skills/review-pr/SKILL.md`
+- 手元の検査: `.agents/skills/local-ci/SKILL.md` の表で、変えた物に当たる検査を全部
+- PR の base: `main`
+- `self-review` と `pr-self-comment` は、社内の共通の手順の写し。ここでは直さない
 
 ## GitHub Project での作業管理
 
 - この repo のボードの設定は `.github/scrum-board.yml` にある
 - 手順は global skill `scrum-board` に従う
+
+## PR の共通ルール
+
+PR の共通ルール（証跡・点検表・承認・マージの条件）は `.agents/skills/pr-rules/SKILL.md` が正本。PR を作る時・レビューする時は、まず pr-rules を読む。
