@@ -105,17 +105,17 @@ jobs:
             if printf '%s' "$payload" | grep -q 'ALREADY_EXISTS'; then
               return 0
             fi
-            echo "FAD API error ($code): $payload" >&2
+            echo "FAD API error ($code)" >&2
             return 1
           }
 
           add_body="$(jq -n --arg email "$TESTER_EMAIL" '{emails: [$email]}')"
           fad_post "https://firebaseappdistribution.googleapis.com/v1/projects/$FAD_PROJECT_NUMBER/testers:batchAdd" "$add_body"
-          echo "batchAdd: $TESTER_EMAIL"
+          echo "batchAdd: ok"
 
           join_body="$(jq -n --arg email "$TESTER_EMAIL" '{emails: [$email], createMissingTesters: false}')"
           fad_post "https://firebaseappdistribution.googleapis.com/v1/projects/$FAD_PROJECT_NUMBER/groups/$FAD_GROUP:batchJoin" "$join_body"
-          echo "batchJoin: $TESTER_EMAIL -> $FAD_GROUP"
+          echo "batchJoin: ok -> $FAD_GROUP"
           # テスター側の操作（招待受諾→UDID提出）だけが待ちになる。
           # それ以降は schedule の sync-devices が拾って自動で再配布まで進む
 
