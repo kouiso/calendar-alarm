@@ -53,15 +53,20 @@ jobs:
       # Google に身分証を見せるため
       id-token: write
     steps:
+      - name: Hide the address from the public log
+        # 手で渡された値はそのままログに出る。env に載せる前に伏せる
+        run: echo "::add-mask::$(jq -r '.inputs.tester_email' "$GITHUB_EVENT_PATH")"
+
       - name: Validate tester_email
         env:
           TESTER_EMAIL: ${{ inputs.tester_email }}
         run: |
           set -euo pipefail
-          # WHY: ユーザー指示により FAD のテスターは kouiso@ritmo.co.jp 固定。
-          # 自由入力で他者を追加できないようホワイトリストで止める
-          if [ "$TESTER_EMAIL" != "kouiso@ritmo.co.jp" ]; then
-            echo "::error::FAD テスターは kouiso@ritmo.co.jp のみ許可: $TESTER_EMAIL" >&2
+          # WHY: ユーザー指示により FAD のテスターは持ち主1人に固定。自由入力で他者を追加できないよう止める。
+          # アドレスは公開のファイルに書かず、小文字の sha256 で照らす（scripts/fad-owner.mjs と同じ値）
+          digest="$(printf '%s' "$TESTER_EMAIL" | tr '[:upper:]' '[:lower:]' | sha256sum | cut -d' ' -f1)"
+          if [ "$digest" != "a0b21ea3a8b178b252e57ae5ddfdd978211fba7d4ff439b6b4dbbffb55c61be4" ]; then
+            echo "::error::FAD テスターは持ち主だけ" >&2
             exit 1
           fi
           # WHY: 自由入力をそのまま FAD API の JSON に入れるので、ここで

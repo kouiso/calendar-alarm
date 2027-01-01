@@ -71,9 +71,9 @@ env:
   RELEASE_NOTES: ${{ inputs.release_notes || github.event.head_commit.message || format('main {0}', github.sha) }}
   FIREBASE_PROJECT: calendar-alarm-kouiso
   FASTLANE_SKIP_UPDATE_CHECK: '1'
-  # 配布先は kouiso@ritmo.co.jp 固定 (ユーザー指示: 他者は FAD に追加しない)。
-  # グループ経由にするとグループへの追加で他者へ届くため、テスター直指定にする
-  FAD_TESTERS: kouiso@ritmo.co.jp
+  # 配布先は持ち主1人だけ (ユーザー指示: 他者は FAD に追加しない)。グループ経由にするとグループへの追加で
+  # 他者へ届くため、テスター直指定にする。公開リポジトリなのでアドレスは書かず、scripts/fad-owner.mjs が
+  # Firebase のテスターの中から持ち主を選ぶ
 
 jobs:
   preflight:
@@ -158,10 +158,12 @@ jobs:
           mkdir -p ~/.android
           echo "$ANDROID_DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
 
-      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+      - id: google
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
           workload_identity_provider: ${{ env.GOOGLE_WIF_PROVIDER }}
           service_account: ${{ env.GOOGLE_DELIVERY_ACCOUNT }}
+          token_format: access_token
 
       - name: Fetch google-services.json
         # Crashlytics へ送るための設定。Git には入れず、行き先のアプリの物を Firebase から取る。
@@ -185,11 +187,15 @@ jobs:
           "${APKSIGNERS[-1]}" verify --print-certs "$APK" | head -5
 
       - name: Distribute to Firebase App Distribution
+        env:
+          FAD_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
         run: |
+          OWNER=$(node scripts/fad-owner.mjs "$(cut -d: -f2 <<<"$FAD_APP")")
+          echo "::add-mask::$OWNER"
           npx -y firebase-tools@14.16.0 appdistribution:distribute \
             androidApp/build/outputs/apk/debug/androidApp-debug.apk \
             --app "$FAD_APP" \
-            --testers "$FAD_TESTERS" \
+            --testers "$OWNER" \
             --release-notes "$RELEASE_NOTES"
           echo "- Firebase App Distribution: 配布した（$VERSION_CODE）" >> "$GITHUB_STEP_SUMMARY"
 
@@ -316,19 +322,24 @@ jobs:
           fastlane ios tester_ipas "build_number:$(date -u +%y%m%d%H%M)" "appstore:$TO_STORES"
           ls -la build/ios/*.ipa
 
-      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+      - id: google
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
           workload_identity_provider: ${{ env.GOOGLE_WIF_PROVIDER }}
           service_account: ${{ env.GOOGLE_DELIVERY_ACCOUNT }}
+          token_format: access_token
 
       - name: Distribute to Firebase App Distribution
         env:
           FAD_APP: ${{ needs.preflight.outputs.ios_app }}
+          FAD_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
         run: |
+          OWNER=$(node scripts/fad-owner.mjs "$(cut -d: -f2 <<<"$FAD_APP")")
+          echo "::add-mask::$OWNER"
           npx -y firebase-tools@14.16.0 appdistribution:distribute \
             build/ios/calendar-alarm.ipa \
             --app "$FAD_APP" \
-            --testers "$FAD_TESTERS" \
+            --testers "$OWNER" \
             --release-notes "$RELEASE_NOTES"
           echo "- Firebase App Distribution: 配布した" >> "$GITHUB_STEP_SUMMARY"
 
