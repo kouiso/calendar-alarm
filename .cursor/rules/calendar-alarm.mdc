@@ -63,6 +63,8 @@ xcodebuild -project CalendarAlarm.xcodeproj -target iosApp -sdk iphonesimulator 
 - FAD のテスター追加・削除: `fad-invite`（`.agents/skills/fad-invite/SKILL.md`）
 - PR のレビュー: `review-pr`（`.agents/skills/review-pr/SKILL.md`。`assets/` の付属ファイルを使う）
 - AI 機能のプロンプトを書く・直す: `prompt-engineer`（`.agents/skills/prompt-engineer/SKILL.md`。公開元 jeffallan/claude-skills をそのまま入れた）
+- 自分の PR を出す前の見直し: `self-review`（`.agents/skills/self-review/SKILL.md`）
+- 差分の「なぜ」を PR の行に書く: `pr-self-comment`（`.agents/skills/pr-self-comment/SKILL.md`）
 
 ## 共通 skill の読み替え
 
