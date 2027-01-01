@@ -59,6 +59,13 @@ xcodebuild -project CalendarAlarm.xcodeproj -target iosApp -sdk iphonesimulator 
 - PR のレビュー: `review-pr`（`.agents/skills/review-pr/SKILL.md`。`assets/` の付属ファイルを使う）
 - AI 機能のプロンプトを書く・直す: `prompt-engineer`（`.agents/skills/prompt-engineer/SKILL.md`。公開元 jeffallan/claude-skills をそのまま入れた）
 
+## 共通 skill の読み替え
+
+- レビューの手順: `.agents/skills/review-pr/SKILL.md`
+- 手元の検査: `bash scripts/ci.sh fast && node scripts/sync-ai-rule.mjs --check`
+- PR の base: `main`
+- `self-review` と `pr-self-comment` は、社内の共通の手順の写し。ここでは直さない
+
 ## GitHub Project での作業管理
 
 - この repo のボードの設定は `.github/scrum-board.yml` にある
