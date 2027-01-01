@@ -65,6 +65,20 @@ jobs:
             --tests jp.calendaralarm.app.SnoozeSettingsShotTest \
             --tests jp.calendaralarm.app.AgendaBoardShotTest
 
+      # WHY: 畳んだ行の言葉を確かめる試験が言葉を変えると本当に落ちる事を見る (陰性対照 #224)
+      - name: Negative control for the folded row wording
+        env:
+          LC_ALL: C.UTF-8
+        run: |
+          strings=androidApp/src/main/res/values/strings.xml
+          sed -i 's|>終日は%1\$s<|>終日=%1$s<|' "$strings"
+          grep -q '>終日=%1\$s<' "$strings"
+          if ./gradlew :androidApp:testDebugUnitTest --rerun --tests jp.calendaralarm.app.SnoozeSettingsShotTest; then
+            echo "the wording test passed with changed wording" >&2
+            exit 1
+          fi
+          grep -rm2 '終日は鳴らさない' androidApp/build/test-results/testDebugUnitTest
+
       - name: Check the number of images
         # ask 12 + tab 8 + design407 6 + design408 4 + sound-failed 2 + timer 4 + trouble 4 + alarms 6 + agenda 22 + snooze 40
         run: |

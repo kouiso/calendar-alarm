@@ -26,7 +26,12 @@ final class ScreenShotTests: XCTestCase {
     private var outDir = ""
 
     override func setUp() async throws {
-        guard let dir = ProcessInfo.processInfo.environment["IOS_SHOT_DIR"] else {
+        let environment = ProcessInfo.processInfo.environment
+        // WHY: CI の撮影の回で書き出し先が抜けると画像が0枚のまま緑になる
+        if environment["IOS_SHOT_REQUIRED"] != nil {
+            _ = try XCTUnwrap(environment["IOS_SHOT_DIR"], "撮影の回なのに IOS_SHOT_DIR が無い")
+        }
+        guard let dir = environment["IOS_SHOT_DIR"] else {
             throw XCTSkip("IOS_SHOT_DIR が無いので画像を書き出さない")
         }
         outDir = dir
@@ -261,15 +266,29 @@ final class ScreenShotTests: XCTestCase {
                     width: 360)
             }
         }
-        // WHY: 上の画像は終日が 9:00 のまま。「終日は鳴らさない」は畳んだ行にだけ出るので、上の後で設定を変えて撮る
+    }
+
+    /// 終日を鳴らさないカレンダーの畳んだ行 (#224)。開いた行の札のほかに畳んだ行の2行目にも言葉が出る
+    /// WHY: 2行目は String(localized:) が environment ではなく試験の言語で引くので、日本語は ios-test-ja の回で撮る
+    func testFoldedAllDayOffWords() async throws {
+        try enableAccessibilityTree()
+        engine.store.setCalendars([CalendarSource(id: "work", name: "仕事", accountName: "work@example.com", color: 0)])
         var rule = engine.store.rule(for: "work")
         rule.allDayMinutes = -1
         engine.store.setCalendarRule("work", rule)
-        for language in ["ja", "en"] {
-            try await shoot(
-                "calendar-row-folded-all-day-off-\(language)",
-                settingsSection(.calendars).environment(\.locale, Locale(identifier: language)), width: 360, height: 1600)
-        }
+        let language = try XCTUnwrap(Bundle.main.preferredLocalizations.first)
+        try await shoot(
+            "calendar-row-folded-all-day-off-\(language)",
+            settingsSection(.calendars).environment(\.locale, Locale(identifier: language)), width: 360, height: 1600)
+        let row = try XCTUnwrap(accessibilityNode(in: try XCTUnwrap(window)) {
+            $0.accessibilityLabel?.contains("work@example.com · ") == true
+        })
+        let label = try XCTUnwrap(row.accessibilityLabel)
+        // WHY: 2行目の全文で比べると言葉の変化も英語の混入も落ちる
+        let expected = language == "ja"
+            ? "work@example.com · 開始時 · 終日は鳴らさない"
+            : "work@example.com · At start · All-day: Don't ring"
+        XCTAssertTrue(label.contains(expected), label)
     }
 
     /// アカウントごとのカード (#205 #206)。全部開いた形、片方を止めた形、もう片方を畳んだ形、使わない形

@@ -40,7 +40,12 @@ case "$mode" in
   ios)
     (cd iosApp; xcodegen generate; xcodebuild -project CalendarAlarm.xcodeproj -target iosApp -sdk iphonesimulator -configuration Debug build)
     ;;
-  ios-test)
+  ios-test|ios-test-ja)
+    # WHY: scheme の試験の言語は en なので、日本語の画像は言語を指定した別の回で撮る (#224)
+    only_ja=()
+    if [ "$mode" = ios-test-ja ]; then
+      only_ja=(-only-testing:iosAppTests/ScreenShotTests/testFoldedAllDayOffWords -testLanguage ja -testRegion JP)
+    fi
     # WHY: runner と手元の Mac で入っている simulator の名前が違う。名前を決め打ちせず、使える iPhone の最後の1台を使う (#310)
     destination="${IOS_TEST_DESTINATION:-}"
     if [ -z "$destination" ]; then
@@ -50,7 +55,7 @@ case "$mode" in
       destination="platform=iOS Simulator,id=$udid"
     fi
     echo "ios-test destination: $destination"
-    (cd iosApp; xcodegen generate; xcodebuild test -project CalendarAlarm.xcodeproj -scheme iosApp -destination "$destination")
+    (cd iosApp; xcodegen generate; xcodebuild test -project CalendarAlarm.xcodeproj -scheme iosApp -destination "$destination" ${only_ja[@]+"${only_ja[@]}"})
     ;;
   ios-logic)
     # なぜ: iOS の XCTest はシミュレータが要る。画面と SharedKit に依存しない計算だけを macOS の swiftc で検査する
