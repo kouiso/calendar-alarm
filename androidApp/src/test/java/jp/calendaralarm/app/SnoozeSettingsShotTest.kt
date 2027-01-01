@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import jp.calendaralarm.app.data.db.CalendarPrefEntity
 import jp.calendaralarm.app.shared.logic.SnoozePresetChoices
 import jp.calendaralarm.app.shared.model.CalendarSource
 import jp.calendaralarm.app.ui.CalendarRow
@@ -40,7 +41,15 @@ class SnoozeSettingsShotTest {
 
     private val calendar = CalendarSource(id = "1", name = "Work", accountName = "a@example.com", color = 0xFF3366CC.toInt())
 
-    private fun shot(name: String, dark: Boolean, presets: List<Int>, largeButtons: Boolean = false, calendarRow: Boolean = false) {
+    private fun shot(
+        name: String,
+        dark: Boolean,
+        presets: List<Int>,
+        largeButtons: Boolean = false,
+        calendarRow: Boolean = false,
+        pref: CalendarPrefEntity? = null,
+        open: Boolean = true,
+    ) {
         RuntimeEnvironment.setQualifiers(if (dark) "+night" else "+notnight")
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val activity = controller.get()
@@ -50,7 +59,7 @@ class SnoozeSettingsShotTest {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column(Modifier.padding(horizontal = 30.dp)) {
                         if (calendarRow) {
-                            CalendarRow(calendar, pref = null, defaultMinutes = 10, onChange = { _, _, _, _, _ -> })
+                            CalendarRow(calendar, pref = pref, defaultMinutes = 10, onChange = { _, _, _, _, _ -> })
                         } else {
                             DefaultSnoozeBlock(10) {}
                             SnoozePresetBlock(presets, largeButtons) {}
@@ -60,7 +69,7 @@ class SnoozeSettingsShotTest {
             }
         }
         compose.waitForIdle()
-        if (calendarRow) {
+        if (calendarRow && open) {
             compose.onNodeWithText("Work").performClick()
             compose.waitForIdle()
         }
@@ -75,6 +84,9 @@ class SnoozeSettingsShotTest {
             shot("snooze-$tag-nine", dark, SnoozePresetChoices.all)
             shot("snooze-$tag-none-large", dark, emptyList(), largeButtons = true)
             shot("calendar-row-$tag", dark, emptyList(), calendarRow = true)
+            // WHY: 「終日は鳴らさない」は畳んだ行の2行目にだけ出る
+            val allDayOff = CalendarPrefEntity(calendarId = "1", enabled = true, minutesBefore = null, allDayMinutes = -1)
+            shot("calendar-row-folded-$tag", dark, emptyList(), calendarRow = true, pref = allDayOff, open = false)
         }
     }
 

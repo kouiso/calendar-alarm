@@ -261,6 +261,15 @@ final class ScreenShotTests: XCTestCase {
                     width: 360)
             }
         }
+        // WHY: 上の画像は終日が 9:00 のまま。「終日は鳴らさない」は畳んだ行にだけ出るので、上の後で設定を変えて撮る
+        var rule = engine.store.rule(for: "work")
+        rule.allDayMinutes = -1
+        engine.store.setCalendarRule("work", rule)
+        for language in ["ja", "en"] {
+            try await shoot(
+                "calendar-row-folded-all-day-off-\(language)",
+                settingsSection(.calendars).environment(\.locale, Locale(identifier: language)), width: 360, height: 1600)
+        }
     }
 
     /// アカウントごとのカード (#205 #206)。全部開いた形、片方を止めた形、もう片方を畳んだ形、使わない形
