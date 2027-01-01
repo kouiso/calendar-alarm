@@ -16,7 +16,7 @@ on:
       - "scripts/fad-app*"
       - "scripts/fad-owner*"
       - "scripts/ios-device-sync*"
-      - ".github/workflows/ios-device-sync.yml"
+      - ".github/workflows/**"
       - "Taskfile.yml"
       - ".github/workflows/ci-contract.yml"
   push:
@@ -32,7 +32,7 @@ on:
       - "scripts/fad-app*"
       - "scripts/fad-owner*"
       - "scripts/ios-device-sync*"
-      - ".github/workflows/ios-device-sync.yml"
+      - ".github/workflows/**"
       - "Taskfile.yml"
       - ".github/workflows/ci-contract.yml"
 

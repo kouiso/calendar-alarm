@@ -22,6 +22,8 @@ description: Firebase App Distribution (FAD) のテスターを追加・削除�
   持ち主以外を受け付けない（アドレスのハッシュで照らす）。他の人を追加するには、先に許可リスト (workflow) の変更とそのレビューが必要。
   `deliver.yml` の直接配布はグループではなく `--testers` を使うため、グループに所属しているだけでは、この配布を受け取れない。
   `ios-device-sync.yml` の iOS 招待経路は、上表のとおり `beta-testers` グループを使う。
+  この経路は手で動かして `invite` を有効にする。アドレスは入力せず、`scripts/fad-owner.mjs` が Firebase のテスター一覧から持ち主を引く。
+  持ち主がテスター一覧に居ない時は止まるので、先に Firebase のコンソールで登録する。
 
 kouiso の招待指示は正確である。過去の失敗は、指示の書き方ではなく AI の読み違いによって起きた。
 あるテスターが prod に加えて stg (テスト) のグループにも入れられ、見た目が似た STG アプリを開いて

@@ -343,11 +343,7 @@ jobs:
             --release-notes "$RELEASE_NOTES"
           echo "- Firebase App Distribution: 配布した" >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: calendar-alarm-ios-adhoc.ipa
-          path: build/ios/calendar-alarm.ipa
-          retention-days: 14
+      # 配る先が決まっている IPA は Firebase と TestFlight だけに渡し、成果物にはしない
 
       - name: Send to TestFlight
         # App Store Connect に枠が無い間は、tester_ipas が App Store 用を作らない
