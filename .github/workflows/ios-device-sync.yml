@@ -5,13 +5,18 @@ name: iOS Device Sync
 # equus-anatomy の同名ワークフローをこのリポジトリ用に移植。
 # （署名は match + 手動署名: 新規 UDID をここで portal に登録してから
 #   deliver.yml を再実行すれば、match が profile を再生成して端末を含める）
-# 手動で tester_email を渡すと即時招待、定期実行では新規端末の検出と再配布だけを回す。
+# 手動で invite を有効にして tester_email を渡すと即時招待、定期実行では新規端末の検出と再配布だけを回す。
 
 on:
   workflow_dispatch:
     inputs:
+      invite:
+        description: tester_email のアドレスを FAD に招待する
+        required: false
+        default: false
+        type: boolean
       tester_email:
-        description: FAD に招待するメールアドレス（空ならテスター登録をスキップ）
+        description: FAD に招待するメールアドレス（invite が有効な時だけ読む）
         required: false
         default: ''
         type: string
@@ -47,32 +52,38 @@ jobs:
     name: FAD tester 登録
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    if: github.event_name == 'workflow_dispatch' && inputs.tester_email != ''
+    if: github.event_name == 'workflow_dispatch' && inputs.invite
     permissions:
       contents: none
       # Google に身分証を見せるため
       id-token: write
     steps:
-      - name: Hide the address from the public log
-        # 手で渡された値はそのままログに出る。env に載せる前に伏せる
-        run: echo "::add-mask::$(jq -r '.inputs.tester_email' "$GITHUB_EVENT_PATH")"
-
-      - name: Validate tester_email
-        env:
-          TESTER_EMAIL: ${{ inputs.tester_email }}
+      # なぜ: 式（if・env・with・run）にアドレスの入力を書くと、伏せる前に展開した値が公開ログに残る。
+      # アドレスは各 step がイベントのファイルから読む
+      - name: Hide and validate tester_email
         run: |
           set -euo pipefail
-          # WHY: ユーザー指示により FAD のテスターは持ち主1人に固定。自由入力で他者を追加できないよう止める。
-          # アドレスは公開のファイルに書かず、小文字の sha256 で照らす（scripts/fad-owner.mjs と同じ値）
-          digest="$(printf '%s' "$TESTER_EMAIL" | tr '[:upper:]' '[:lower:]' | sha256sum | cut -d' ' -f1)"
-          if [ "$digest" != "a0b21ea3a8b178b252e57ae5ddfdd978211fba7d4ff439b6b4dbbffb55c61be4" ]; then
-            echo "::error::FAD テスターは持ち主だけ" >&2
+          email="$(jq -r '.inputs.tester_email // ""' "$GITHUB_EVENT_PATH")"
+          if [ -z "$email" ]; then
+            echo "::error::tester_email が空です" >&2
             exit 1
           fi
-          # WHY: 自由入力をそのまま FAD API の JSON に入れるので、ここで
-          # メアド形式以外を止める。JSON 組み立ては jq に任せてシェル展開を挟まない
-          if ! printf '%s' "$TESTER_EMAIL" | grep -Eq '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'; then
+          # 改行のある値は2行目がそのまま出るので、runner の書式に直してから伏せる
+          masked=${email//\%/%25}
+          masked=${masked//$'\r'/%0D}
+          masked=${masked//$'\n'/%0A}
+          echo "::add-mask::$masked"
+          # WHY: 自由入力をそのまま FAD API の JSON に入れるので、ここでメアド形式以外を止める。
+          # grep は行ごとに照らすので、値全体を見る [[ =~ ]] を使う
+          if [[ ! "$email" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
             echo "::error::tester_email がメールアドレス形式ではありません" >&2
+            exit 1
+          fi
+          # WHY: ユーザー指示により FAD のテスターは持ち主1人に固定。自由入力で他者を追加できないよう止める。
+          # アドレスは公開のファイルに書かず、小文字の sha256 で照らす（scripts/fad-owner.mjs と同じ値）
+          digest="$(printf '%s' "$email" | tr '[:upper:]' '[:lower:]' | sha256sum | cut -d' ' -f1)"
+          if [ "$digest" != "a0b21ea3a8b178b252e57ae5ddfdd978211fba7d4ff439b6b4dbbffb55c61be4" ]; then
+            echo "::error::FAD テスターは持ち主だけ" >&2
             exit 1
           fi
 
@@ -86,9 +97,9 @@ jobs:
       - name: Invite tester and join beta-testers
         env:
           FAD_ACCESS_TOKEN: ${{ steps.token.outputs.access_token }}
-          TESTER_EMAIL: ${{ inputs.tester_email }}
         run: |
           set -euo pipefail
+          TESTER_EMAIL="$(jq -r '.inputs.tester_email // ""' "$GITHUB_EVENT_PATH")"
           fad_post() {
             local url="$1" body="$2" resp code payload
             resp="$(curl -sS -X POST \
@@ -183,18 +194,29 @@ jobs:
           # fastlane run から呼べない (実測失敗)。同じ FAD REST API の窓口を直接読む。
           # testers の一覧（v1）に端末は載らず、UDID を返すのは testers:udids だけ
           printf 'Device ID\tDevice Name\n' > .device-sync/fad_devices.txt
-          curl -fsS -H "Authorization: Bearer $FAD_ACCESS_TOKEN" \
+          # jq の型の誤りは入力の値を引くので、stderr は捨てて決まった文を出す
+          if ! curl -fsS -H "Authorization: Bearer $FAD_ACCESS_TOKEN" \
             "https://firebaseappdistribution.googleapis.com/v1alpha/projects/$FAD_PROJECT_NUMBER/testers:udids" \
-            | jq -r '.testerUdids[]? | select(.udid) | [.udid, (.name // "ios")] | @tsv' \
-            >> .device-sync/fad_devices.txt
+            | jq -r '.testerUdids[]? | select(.udid) | [.udid, (.name // "ios")] | @tsv' 2>/dev/null \
+            >> .device-sync/fad_devices.txt; then
+            echo "::error::FAD の端末の一覧を読めない" >&2
+            exit 1
+          fi
           n=$(grep -v '^Device ID' .device-sync/fad_devices.txt | grep -c '[^[:space:]]' || true)
           echo "devices=$n"
           if [ "$n" -gt 0 ]; then
             # Apple Developer Portal に未登録の UDID だけ register_devices が登録する
+            # fastlane は成否にかかわらず端末名と UDID を出すので、出力は捨てて件数と終了コードだけを残す
+            rc=0
             fastlane run register_devices \
               devices_file:"$PWD/.device-sync/fad_devices.txt" \
               team_id:"$TEAM_ID" \
-              api_key_path:/tmp/asc_key.json
+              api_key_path:/tmp/asc_key.json >/dev/null 2>&1 || rc=$?
+            if [ "$rc" -ne 0 ]; then
+              echo "::error::register_devices 失敗 devices=$n exit=$rc" >&2
+              exit "$rc"
+            fi
+            echo "register_devices 成功 devices=$n exit=0"
           fi
 
       - name: Count registered devices

@@ -32,7 +32,10 @@ export async function fetchTesters(project, token, fetchImpl = fetch) {
     const res = await fetchImpl(url, { headers: { Authorization: `Bearer ${token}` } })
     // 応答の本文はアドレスを含み得るので、番号だけを出す
     if (!res.ok) throw new Error(`テスターの一覧を読めない（HTTP ${res.status}）`)
-    const page = await res.json()
+    // JSON の解析の誤りは本文の先頭を引くので、元の誤りは引き継がない
+    const page = await res.json().catch(() => {
+      throw new Error(`テスターの一覧が JSON でない（HTTP ${res.status}）`)
+    })
     testers.push(...(page.testers ?? []))
     pageToken = page.nextPageToken ?? ''
   } while (pageToken)

@@ -25,3 +25,8 @@ test('一覧は次のページまで読み、失敗した時は本文を出さ�
   const ng = async () => ({ ok: false, status: 403, text: async () => 'owner@example.com' })
   await assert.rejects(fetchTesters('1', 't', ng), (e) => /HTTP 403/.test(e.message) && !e.message.includes('@'))
 })
+
+test('JSON でない 200 は、本文を引かない決まった文で止まる', async () => {
+  const html = async () => ({ ok: true, status: 200, json: async () => JSON.parse('a@ex.com') })
+  await assert.rejects(fetchTesters('1', 't', html), { message: 'テスターの一覧が JSON でない（HTTP 200）' })
+})
