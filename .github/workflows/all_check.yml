@@ -2,7 +2,7 @@ name: Android CI
 
 # push は main のみ、作業ブランチは PR 経由で走らせる。全ブランチ push + PR の二重起動と、
 # draft の途中コミット毎の実行を避けるため。
-# 手動 dispatch で APK を取る運用はやめる (APK 配布は fad.yml が自前で再ビルドするので二重になる)。
+# 手動 dispatch で APK を取る運用はやめる (APK 配布は deliver.yml が自前で再ビルドするので二重になる)。
 # dispatch は CI の再実行用に残すだけ。
 on:
   push:

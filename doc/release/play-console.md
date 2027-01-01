@@ -7,6 +7,7 @@
 - package: `jp.calendaralarm.app`（FAD もストアも iPhone も同じ。2026-12-31 に持ち主が決定。Play の package は作った後に変えられない）
 - アプリ名: `Calendar Alarm`（`res/values/strings.xml`）
 - カテゴリの案: 仕事効率化
+- 価格: **有料で作る。「無料」にしない**（持ち主の決定 2026-12-31。金額は未定）。一度無料で出したアプリは有料に変えられない（[公式](https://support.google.com/googleplay/android-developer/answer/6334373)）
 - 広告なし。アプリ内課金なし
 - 対象年齢の案: 全年齢
 - 配信する国: 日本だけ（既定）

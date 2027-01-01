@@ -8,7 +8,7 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-// google-services.json は Git に入れない (.gitignore)。配布 (fad.yml) は Firebase から取ってから組み、
+// google-services.json は Git に入れない (.gitignore)。配布 (deliver.yml) は Firebase から取ってから組み、
 // 取れなければ配布を止める。PR の CI・手元・クラウドのビルドにはこのファイルが無く、
 // google-services plugin はファイルが無いとビルドを落とすため、ある時だけ Firebase の plugin を掛ける。
 // ファイルが無いビルドでは Firebase が初期化されず、Crashlytics へは何も送られない
@@ -30,7 +30,7 @@ android {
         applicationId = "jp.calendaralarm.app"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        // 配布のたびに上がる番号 (#309)。配布の workflow が -PversionCode=<run_number> で渡す。
+        // 配布のたびに上がる番号 (#309)。配布の workflow が -PversionCode で渡す。
         // 渡さない手元のビルドは 1。数でない・1 未満の値はビルドを止める (黙って 1 に戻すと番号が下がるため)
         versionCode = providers.gradleProperty("versionCode").orNull?.let { raw ->
             raw.toIntOrNull()?.takeIf { it >= 1 }

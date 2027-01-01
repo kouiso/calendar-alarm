@@ -2,7 +2,7 @@ name: iOS Build
 
 # WHY: iOS (Swift) の変更が PR の CI で一度もコンパイルされていなかった (#194)。
 #      署名・Secrets・配布なしの simulator Debug ビルドだけを PR で走らせる。
-#      配布は fad.yml (手動) の仕事で、ここでは触らない。
+#      配布は deliver.yml の仕事で、ここでは触らない。
 on:
   push:
     branches:

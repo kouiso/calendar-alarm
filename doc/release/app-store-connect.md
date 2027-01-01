@@ -7,7 +7,7 @@
 - 名前: `Calendar Alarm`（`iosApp/project.yml` の CFBundleDisplayName）
 - Bundle ID: `jp.calendaralarm.app`
 - カテゴリの案: 仕事効率化
-- 価格: 持ち主が決める（アプリ内課金なし）
+- 価格: 有料で売る予定。金額は未定（持ち主の決定 2026-12-31）。アプリ内課金なし
 - 年齢区分の案: 4+
 - 配信する国: 日本だけ（既定）
 - 対象端末: iPhone 専用、最低 iOS 26.0

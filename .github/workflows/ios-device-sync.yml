@@ -4,7 +4,7 @@ name: iOS Device Sync
 # Apple Developer Portal 登録 → 再配布を自動化する。
 # equus-anatomy の同名ワークフローをこのリポジトリ用に移植。
 # （署名は match + 手動署名: 新規 UDID をここで portal に登録してから
-#   fad.yml を再実行すれば、match が profile を再生成して端末を含める）
+#   deliver.yml を再実行すれば、match が profile を再生成して端末を含める）
 # 手動で tester_email を渡すと即時招待、定期実行では新規端末の検出と再配布だけを回す。
 
 on:
@@ -16,7 +16,7 @@ on:
         default: ''
         type: string
       rebuild:
-        description: 新規端末を検出したら fad.yml の iOS 再配布を起動する
+        description: 新規端末を検出したら deliver.yml の iOS 再配布を起動する
         required: false
         default: true
         type: boolean
@@ -26,13 +26,17 @@ on:
     # 6時間毎だと端末が増えない日も毎回 FAD / ASC API を叩くだけなので日次に間引いた
     - cron: '17 3 * * *'
 
-# dispatch と cron が同時に走ると fad.yml の iOS 再配布を二重に起動するので、
+# dispatch と cron が同時に走ると deliver.yml の iOS 再配布を二重に起動するので、
 # ワークフロー全体で直列化する (途中の run は殺さない)
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
 
 env:
+  # 鍵は持たない。GitHub が発行する短い身分証を、Google がその場で確かめる（doc/release/runbook.md の 1）。
+  # 下の2つは名前で、秘密ではない
+  GOOGLE_WIF_PROVIDER: projects/318538396032/locations/global/workloadIdentityPools/github/providers/github
+  GOOGLE_DELIVERY_ACCOUNT: app-delivery@equus-anatomy.iam.gserviceaccount.com
   # Firebase project number は公開識別子で秘匿不要
   FAD_PROJECT_NUMBER: '452308374396'
   FAD_GROUP: 'beta-testers'
@@ -46,6 +50,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.tester_email != ''
     permissions:
       contents: none
+      # Google に身分証を見せるため
+      id-token: write
     steps:
       - name: Validate tester_email
         env:
@@ -65,24 +71,12 @@ jobs:
             exit 1
           fi
 
-      - name: Mint Google access token from FIREBASE_TOKEN
-        id: token
-        env:
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-        run: |
-          set -euo pipefail
-          # WHY: firebase login:ci が発行する refresh token から、firebase-tools の
-          # 公開 OAuth クライアントで access token を鋳造する。
-          # client_id/secret は firebase-tools 同梱の公開値で秘匿対象ではない
-          resp="$(curl -sS -X POST https://oauth2.googleapis.com/token \
-            -d 'client_id=563584335869-fgrhgmd47bqnekij5i8b5pr03ho849e6' \
-            -d 'client_secret=j9iVZfS8kkCEFUPaAeJV0sAi' \
-            -d 'grant_type=refresh_token' \
-            -d "refresh_token=$FIREBASE_TOKEN")"
-          at="$(printf '%s' "$resp" | jq -r '.access_token // empty')"
-          [ -n "$at" ] || { echo "access token の鋳造に失敗: $resp" >&2; exit 1; }
-          echo "::add-mask::$at"
-          echo "access_token=$at" >> "$GITHUB_OUTPUT"
+      - id: token
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ env.GOOGLE_WIF_PROVIDER }}
+          service_account: ${{ env.GOOGLE_DELIVERY_ACCOUNT }}
+          token_format: access_token
 
       - name: Invite tester and join beta-testers
         env:
@@ -126,8 +120,10 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      # fad.yml の workflow_dispatch 起動に必要
+      # deliver.yml の workflow_dispatch 起動に必要
       actions: write
+      # Google に身分証を見せるため
+      id-token: write
     steps:
       - uses: actions/checkout@v7
 
@@ -164,22 +160,12 @@ jobs:
           PY
           chmod 600 /tmp/asc_key.json
 
-      - name: Mint Google access token from FIREBASE_TOKEN
-        id: token
-        env:
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-        run: |
-          set -euo pipefail
-          # register-tester ジョブと同じ手順 (firebase-tools 公開 OAuth クライアント)
-          resp="$(curl -sS -X POST https://oauth2.googleapis.com/token \
-            -d 'client_id=563584335869-fgrhgmd47bqnekij5i8b5pr03ho849e6' \
-            -d 'client_secret=j9iVZfS8kkCEFUPaAeJV0sAi' \
-            -d 'grant_type=refresh_token' \
-            -d "refresh_token=$FIREBASE_TOKEN")"
-          at="$(printf '%s' "$resp" | jq -r '.access_token // empty')"
-          [ -n "$at" ] || { echo "access token の鋳造に失敗: $resp" >&2; exit 1; }
-          echo "::add-mask::$at"
-          echo "access_token=$at" >> "$GITHUB_OUTPUT"
+      - id: token
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ env.GOOGLE_WIF_PROVIDER }}
+          service_account: ${{ env.GOOGLE_DELIVERY_ACCOUNT }}
+          token_format: access_token
 
       - name: Fetch FAD device UDIDs and register to Apple Portal
         env:
@@ -189,21 +175,12 @@ jobs:
           set -euo pipefail
           mkdir -p .device-sync
           # WHY: fastlane-plugin の get_udids action は Pluginfile 未登録だと
-          # fastlane run から呼べない (実測失敗)。テスター+デバイス一覧は FAD REST
-          # API の testers.list で同じ結果が取れるのでそちらに切り替える
-          next=""
-          : > .device-sync/testers.jsonl
-          while :; do
-            url="https://firebaseappdistribution.googleapis.com/v1/projects/$FAD_PROJECT_NUMBER/testers?pageSize=1000"
-            [ -n "$next" ] && url="$url&pageToken=$next"
-            page="$(curl -sS -f -H "Authorization: Bearer $FAD_ACCESS_TOKEN" "$url")"
-            printf '%s' "$page" | jq -c '.testers[]?' >> .device-sync/testers.jsonl
-            next="$(printf '%s' "$page" | jq -r '.nextPageToken // empty')"
-            [ -n "$next" ] || break
-          done
-          # register_devices の devices_file 形式 (TSV: Device ID / Device Name) に変換
+          # fastlane run から呼べない (実測失敗)。同じ FAD REST API の窓口を直接読む。
+          # testers の一覧（v1）に端末は載らず、UDID を返すのは testers:udids だけ
           printf 'Device ID\tDevice Name\n' > .device-sync/fad_devices.txt
-          jq -r '.devices[]? | [.udid, (.model // "ios")] | @tsv' .device-sync/testers.jsonl \
+          curl -fsS -H "Authorization: Bearer $FAD_ACCESS_TOKEN" \
+            "https://firebaseappdistribution.googleapis.com/v1alpha/projects/$FAD_PROJECT_NUMBER/testers:udids" \
+            | jq -r '.testerUdids[]? | select(.udid) | [.udid, (.name // "ios")] | @tsv' \
             >> .device-sync/fad_devices.txt
           n=$(grep -v '^Device ID' .device-sync/fad_devices.txt | grep -c '[^[:space:]]' || true)
           echo "devices=$n"
@@ -245,11 +222,13 @@ jobs:
         run: |
           set -euo pipefail
           # WHY: Xcode 自動署名はビルド毎に登録済み端末全部を profile に含め直すので、
-          # ここでは profile 操作をせず fad.yml の iOS 再配布に委譲する
-          gh workflow run fad.yml --ref main \
+          # ここでは profile 操作をせず deliver.yml の iOS 再配布に委譲する。
+          # stores=true なのは、待ち行列にいる main の配布をこの実行が置き換えても、TestFlight へ届くように
+          gh workflow run deliver.yml --ref main \
             -f platform=ios \
+            -f stores=true \
             -f release_notes="device sync ($(date +%Y-%m-%d))"
-          echo "fad.yml (ios) を起動した"
+          echo "deliver.yml (ios) を起動した"
 
       - name: Save device set cache
         # WHY: cache は「この端末の集合は再配布を起動済み」の印。再配布の起動が
