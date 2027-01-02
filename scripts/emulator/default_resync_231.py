@@ -162,9 +162,19 @@ def record(step, what, want_alarms, want_snooze=None, t0=None, limit=60):
         if ok or took > limit:
             break
         time.sleep(1)
+    # ホームへ戻った後も同じ予約である事まで見る (前面が自分のアプリのままなら不合格)
+    for _ in range(15):
+        top = re.search(r"topResumedActivity.*", sh("dumpsys activity activities"))
+        home = bool(top) and PKG not in top[0]
+        if home:
+            break
+        time.sleep(1)
+    text = dump()
+    alarms = os_alarms(text)
+    ok = ok and home and alarms == want_alarms
+    shot(f"{step}-home")
     with open(f"{OUT}/{step}.dumpsys-alarm.txt", "w") as f:
         f.write(text)
-    top = re.search(r"topResumedActivity.*", sh("dumpsys activity activities"))
     row = {
         "step": step, "what": what, "ok": ok, "seconds": round(took, 1),
         "os_alarms": [jst(a) for a in alarms], "want": [jst(a) for a in want_alarms],
