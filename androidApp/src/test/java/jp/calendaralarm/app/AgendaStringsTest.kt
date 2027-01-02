@@ -41,7 +41,6 @@ class AgendaStringsTest {
         Text(R.string.agenda_today, "今日"),
         Text(R.string.agenda_tomorrow, "明日"),
         Text(R.string.agenda_week_number, "第44週", 44),
-        Text(R.string.minutes_before, "10分前", 10),
         Text(R.string.agenda_switch_failed, "変更できませんでした。もう一度押してください。"),
         Text(R.string.agenda_switch_not_booked, "変更は保存しましたが、アラームに反映できていません。"),
         Text(R.string.settings_test_ring_pending, "10秒後に鳴ります"),

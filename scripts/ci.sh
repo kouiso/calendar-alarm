@@ -44,7 +44,7 @@ case "$mode" in
     # WHY: scheme の試験の言語は en なので、日本語の画像は言語を指定した別の回で撮る (#224)
     only_ja=()
     if [ "$mode" = ios-test-ja ]; then
-      only_ja=(-only-testing:iosAppTests/ScreenShotTests/testFoldedAllDayOffWords -testLanguage ja -testRegion JP)
+      only_ja=(-only-testing:iosAppTests/ScreenShotTests/testFoldedAllDayOffWords -only-testing:iosAppTests/ScreenShotTests/testAgendaHourLeadWords -testLanguage ja -testRegion JP)
     fi
     # WHY: runner と手元の Mac で入っている simulator の名前が違う。名前を決め打ちせず、使える iPhone の最後の1台を使う (#310)
     destination="${IOS_TEST_DESTINATION:-}"

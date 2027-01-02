@@ -203,7 +203,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 hour before"
+            "value": "1 h before"
           }
         }
       }
@@ -2850,6 +2850,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ before"
+          }
+        }
+      }
+    },
+    "%@前です": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %@"
           }
         }
       }

@@ -2405,7 +2405,11 @@ private fun AccountUseRow(use: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 /** オフセットの表示名 (20分前 / 2時間前 / 1日前 など)。競合の D:H:M 表記と同じ粒度 (#143)。 */
-internal fun reminderOffsetLabel(res: Resources, minutes: Int): String {
+internal fun reminderOffsetLabel(res: Resources, minutes: Int): String =
+    res.getString(R.string.reminder_offset_before, reminderOffsetAmount(res, minutes))
+
+/** [reminderOffsetLabel] の「前」を付ける前の長さ。通知の「In 1 h」は before を続けられないので分けて持つ */
+internal fun reminderOffsetAmount(res: Resources, minutes: Int): String {
     val d = minutes / 1440
     val h = (minutes % 1440) / 60
     val m = minutes % 60
@@ -2414,7 +2418,7 @@ internal fun reminderOffsetLabel(res: Resources, minutes: Int): String {
         if (h > 0) add(res.getString(R.string.reminder_offset_hours, h))
         if (m > 0 || (d == 0 && h == 0)) add(res.getString(R.string.reminder_offset_minutes, m))
     }
-    return res.getString(R.string.reminder_offset_before, parts.joinToString(res.getString(R.string.reminder_offset_joiner)))
+    return parts.joinToString(res.getString(R.string.reminder_offset_joiner))
 }
 
 @Composable

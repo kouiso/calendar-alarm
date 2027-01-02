@@ -104,6 +104,7 @@
     <string name="common_stop">Stop</string>
     <string name="event_channel">Event notifications</string>
     <string name="event_channel_desc">Event notifications sent for the notify-only action</string>
+    <string name="event_in_offset">In %1$s</string>
     <plurals name="event_minutes_before">
         <item quantity="one">In %1$d minute</item>
         <item quantity="other">In %1$d minutes</item>
@@ -127,7 +128,6 @@
     <string name="mail_no_event">%1$s: no event found</string>
     <string name="mail_no_text">%1$s: could not read the text</string>
     <string name="mail_print_job">Print job</string>
-    <string name="minutes_before">%1$d min before</string>
     <string name="minutes_before_at_start">At start</string>
     <string name="missed_channel">Alarms that could not ring</string>
     <plurals name="missed_count">

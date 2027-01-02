@@ -670,7 +670,7 @@ internal fun EventRow(
                             ).padding(horizontal = 8.dp, vertical = 3.dp),
                         ) {
                             Text(
-                                stringResource(R.string.minutes_before, item.minutesBefore) +
+                                leadLabel(item.minutesBefore) +
                                     if (item.effectiveExtraOffsets.isNotEmpty()) " +${item.effectiveExtraOffsets.size}" else "",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.primary,

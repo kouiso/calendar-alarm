@@ -534,8 +534,7 @@ struct EventRow: View {
 
     private var showsLead: Bool { !ev.muted && ev.effectiveMinutes > 0 }
     private var leadText: String {
-        let lead = String(localized: "\(ev.effectiveMinutes)分前")
-        return ev.extraCount > 0 ? "\(lead) +\(ev.extraCount)" : lead
+        agendaLeadText(minutes: ev.effectiveMinutes, extraCount: ev.extraCount)
     }
     private var place: String { [ev.calendarName, ev.event.location].filter { !$0.isEmpty }.joined(separator: " · ") }
 
@@ -670,4 +669,9 @@ extension Store {
                 )
             }
     }
+}
+
+func agendaLeadText(minutes: Int, extraCount: Int, bundle: Bundle = .main) -> String {
+    let lead = reminderOffsetLabel(minutes, bundle: bundle)
+    return extraCount > 0 ? "\(lead) +\(extraCount)" : lead
 }
