@@ -173,3 +173,24 @@ test('配布の手順は、使う前に宛先を伏せる', () => {
     assert.equal(r.out, `::add-mask::${FAKE}\nNPX_CALLED\n`)
   }
 })
+
+for (const [job, name] of [
+  ['android', 'Android'],
+  ['ios', 'iOS'],
+]) {
+  test(`${name} の配布の手順は、リンクを伏せて、終了コードとエラーの文は残す`, () => {
+    const step = load('deliver.yml').jobs[job].steps.find((s) => s.run?.includes('appdistribution:distribute'))
+    for (const code of [0, 7]) {
+      const npx = [
+        "echo 'Download (link expires in 1 hour): https://example.com/fake-out?sig=FAKE-SIG'",
+        "echo 'Error: fake failure http://example.com/fake-err?sig=FAKE-SIG' >&2",
+        `exit ${code}`,
+      ].join('\n')
+      const r = run([step.run], { stubs: { node: `echo ${FAKE}`, npx } })
+      assert.equal(r.status, code, r.out)
+      assert.doesNotMatch(r.out, /example\.com\/fake|FAKE-SIG/)
+      assert.match(r.out, /^Download \(link expires in 1 hour\): \(省略\)$/m)
+      assert.match(r.out, /^Error: fake failure \(省略\)$/m)
+    }
+  })
+}

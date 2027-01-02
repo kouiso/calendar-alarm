@@ -190,13 +190,17 @@ jobs:
         env:
           FAD_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
         run: |
+          # 配布の道具は署名つきの直リンクを表示するので、公開のログに出る前に伏せる
+          # pipefail が無いと、配布の失敗が成功になる
+          set -o pipefail
           OWNER=$(node scripts/fad-owner.mjs "$(cut -d: -f2 <<<"$FAD_APP")")
           echo "::add-mask::$OWNER"
           npx -y firebase-tools@14.16.0 appdistribution:distribute \
             androidApp/build/outputs/apk/debug/androidApp-debug.apk \
             --app "$FAD_APP" \
             --testers "$OWNER" \
-            --release-notes "$RELEASE_NOTES"
+            --release-notes "$RELEASE_NOTES" \
+            2>&1 | LC_ALL=C sed -E 's#https?://[^[:space:]]+#(省略)#g'
           echo "- Firebase App Distribution: 配布した（$VERSION_CODE）" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
@@ -334,13 +338,17 @@ jobs:
           FAD_APP: ${{ needs.preflight.outputs.ios_app }}
           FAD_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
         run: |
+          # 配布の道具は署名つきの直リンクを表示するので、公開のログに出る前に伏せる
+          # pipefail が無いと、配布の失敗が成功になる
+          set -o pipefail
           OWNER=$(node scripts/fad-owner.mjs "$(cut -d: -f2 <<<"$FAD_APP")")
           echo "::add-mask::$OWNER"
           npx -y firebase-tools@14.16.0 appdistribution:distribute \
             build/ios/calendar-alarm.ipa \
             --app "$FAD_APP" \
             --testers "$OWNER" \
-            --release-notes "$RELEASE_NOTES"
+            --release-notes "$RELEASE_NOTES" \
+            2>&1 | LC_ALL=C sed -E 's#https?://[^[:space:]]+#(省略)#g'
           echo "- Firebase App Distribution: 配布した" >> "$GITHUB_STEP_SUMMARY"
 
       # 配る先が決まっている IPA は Firebase と TestFlight だけに渡し、成果物にはしない
