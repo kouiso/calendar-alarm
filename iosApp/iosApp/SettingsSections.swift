@@ -38,9 +38,7 @@ func settingsSectionSummary(
     switch section {
     case .ringTimes:
         if state.followCalendarReminders { return String(localized: "カレンダーの通知どおり", bundle: bundle) }
-        return state.defaultMinutesBefore == 0
-            ? String(localized: "開始時", bundle: bundle)
-            : String(localized: "\(state.defaultMinutesBefore)分前", bundle: bundle)
+        return leadLabel(state.defaultMinutesBefore, bundle: bundle)
     case .ringActions:
         switch EventAction(rawValue: state.defaultStartAction) ?? .alarm {
         case .alarm: return String(localized: "アラーム（鳴らし方）", bundle: bundle)

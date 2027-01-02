@@ -1904,7 +1904,8 @@ final class SystemNotificationCenter: NotificationCenterPort {
 
 /// 「通知のみ」の通知の本文
 func eventNotificationBody(minutesBefore: Int, bundle: Bundle = .main) -> String {
-    minutesBefore <= 0
-        ? String(localized: "開始時刻です", bundle: bundle)
-        : String(localized: "\(minutesBefore)分前です", bundle: bundle)
+    if minutesBefore <= 0 { return String(localized: "開始時刻です", bundle: bundle) }
+    if minutesBefore < 60 { return String(localized: "\(minutesBefore)分前です", bundle: bundle) }
+    // WHY: 詳細の選択肢は「1時間前」なので、60分以上を分のまま言うと別の設定に見える (#224)
+    return String(localized: "\(reminderOffsetAmount(minutesBefore, bundle: bundle))前です", bundle: bundle)
 }

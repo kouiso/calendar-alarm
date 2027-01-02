@@ -8,6 +8,7 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import jp.calendaralarm.app.R
 import jp.calendaralarm.app.shared.model.AlarmInstance
+import jp.calendaralarm.app.ui.reminderOffsetAmount
 
 /**
  * NOTIFY 配信: 全画面鳴動ではなく通常のヘッズアップ通知を出す
@@ -49,10 +50,15 @@ object EventNotifier {
                 .setContentText(
                     when {
                         instance.minutesBefore <= 0 -> context.getString(R.string.event_starts_now)
-                        else -> context.resources.getQuantityString(
+                        instance.minutesBefore < 60 -> context.resources.getQuantityString(
                             R.plurals.event_minutes_before,
                             instance.minutesBefore,
                             instance.minutesBefore,
+                        )
+                        // 詳細の選択肢は「1時間前」なので、60分以上を分のまま言うと別の設定に見える (#224)
+                        else -> context.getString(
+                            R.string.event_in_offset,
+                            reminderOffsetAmount(context.resources, instance.minutesBefore),
                         )
                     },
                 )

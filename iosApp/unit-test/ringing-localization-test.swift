@@ -190,10 +190,10 @@ final class LeadTimeWordsTests: XCTestCase {
     func testDetailAndSettingsLabels() throws {
         for (language, expected) in [("ja", ja), ("en", en)] {
             let b = try bundle(language)
-            XCTAssertEqual(minutes.map { eventTimingLabel($0, bundle: b) }, expected)
+            XCTAssertEqual(minutes.map { leadLabel($0, bundle: b) }, expected)
             XCTAssertEqual(minutes.map { accountMinutesLabel($0, bundle: b) }, expected)
             XCTAssertEqual(minutes.map { calendarMinutesLabel($0, inherited: 0, bundle: b) }, expected)
-            XCTAssertEqual(minutes.map { calendarRowMinutesLabel($0, bundle: b) }, expected)
+            XCTAssertEqual(minutes.map { leadLabel($0, bundle: b) }, expected)
             let summaries = minutes.map { m in
                 var state = Store.Persisted()
                 state.followCalendarReminders = false

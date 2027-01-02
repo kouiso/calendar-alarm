@@ -106,6 +106,7 @@
     <string name="date_pattern_month_day_weekday" translatable="false">M月d日 (E)</string>
     <string name="event_channel">予定の通知</string>
     <string name="event_channel_desc">通知のみアクションで配信される予定通知</string>
+    <string name="event_in_offset">%1$s前です</string>
     <plurals name="event_minutes_before">
         <item quantity="other">%1$d分前です</item>
     </plurals>
@@ -128,7 +129,6 @@
     <string name="mail_no_event">%1$s: 予定が見つかりませんでした</string>
     <string name="mail_no_text">%1$s: テキストを読み取れませんでした</string>
     <string name="mail_print_job">印刷ジョブ</string>
-    <string name="minutes_before">%1$d分前</string>
     <string name="minutes_before_at_start">開始時</string>
     <string name="missed_channel">鳴らせなかったアラーム</string>
     <plurals name="missed_count">

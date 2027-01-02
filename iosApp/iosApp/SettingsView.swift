@@ -464,7 +464,7 @@ struct CalendarSettings: View {
                     // WHY: 行ごと押せるので、色を決めないとテーマの色が付き、名前がリンクに見える
                     Text(cal.name).font(NightTheme.font(14, weight: .medium)).foregroundStyle(NightTheme.onNight).lineLimit(1)
                     // 差し込む言葉は String(localized:) で先に訳す (そのまま差し込むと翻訳が効かない)
-                    let minutesLabel = calendarRowMinutesLabel(rule.minutesBefore)
+                    let minutesLabel = leadLabel(rule.minutesBefore)
                     let allDayLabel = rule.allDayMinutes < 0
                         ? String(localized: "鳴らさない") : DateText.clock(minuteOfDay: rule.allDayMinutes)
                     Text("\(cal.accountName) · \(minutesLabel) · 終日は\(allDayLabel)")
@@ -971,7 +971,7 @@ enum PreviewClock {
 /// アカウントの行の「何分前」の札。負は「既定」
 func accountMinutesLabel(_ m: Int, bundle: Bundle = .main) -> String {
     if m < 0 { return String(localized: "既定", bundle: bundle) }
-    return m == 0 ? String(localized: "開始時", bundle: bundle) : String(localized: "\(m)分前", bundle: bundle)
+    return leadLabel(m, bundle: bundle)
 }
 
 /// カレンダーの行の「何分前」の札。負は「既定」で、選んだ時に効く分数を添える
@@ -980,13 +980,18 @@ func calendarMinutesLabel(_ m: Int, inherited: Int, bundle: Bundle = .main) -> S
     return String(localized: "既定（\(accountMinutesLabel(inherited, bundle: bundle))）", bundle: bundle)
 }
 
-/// カレンダーの行の、畳んだ時に見える「何分前」
-func calendarRowMinutesLabel(_ minutes: Int, bundle: Bundle = .main) -> String {
-    minutes == 0 ? String(localized: "開始時", bundle: bundle) : String(localized: "\(minutes)分前", bundle: bundle)
+/// 「何分前に鳴らすか」の文。0 は「開始時」(Android の leadLabel と同じ)
+func leadLabel(_ minutes: Int, bundle: Bundle = .main) -> String {
+    minutes == 0 ? String(localized: "開始時", bundle: bundle) : reminderOffsetLabel(minutes, bundle: bundle)
 }
 
 /// オフセットの表示名 (20分前 / 2時間前 / 1日前 など)。競合の D:H:M 表記と同じ粒度 (#143)
 func reminderOffsetLabel(_ minutes: Int, bundle: Bundle = .main) -> String {
+    String(localized: "\(reminderOffsetAmount(minutes, bundle: bundle))前", bundle: bundle)
+}
+
+/// `reminderOffsetLabel` の「前」を付ける前の長さ。通知の「In 1 h」は before を続けられないので分けて持つ
+func reminderOffsetAmount(_ minutes: Int, bundle: Bundle = .main) -> String {
     let d = minutes / 1440
     let h = (minutes % 1440) / 60
     let m = minutes % 60
@@ -995,8 +1000,7 @@ func reminderOffsetLabel(_ minutes: Int, bundle: Bundle = .main) -> String {
     if h > 0 { parts.append(String(localized: "\(h)時間", bundle: bundle)) }
     if m > 0 || parts.isEmpty { parts.append(String(localized: "\(m)分", bundle: bundle)) }
     // WHY: 日本語は詰めて並べ、英語は空白でつなぐ
-    let amount = parts.dropFirst().reduce(parts[0]) { String(localized: "\($0)\($1)", bundle: bundle) }
-    return String(localized: "\(amount)前", bundle: bundle)
+    return parts.dropFirst().reduce(parts[0]) { String(localized: "\($0)\($1)", bundle: bundle) }
 }
 
 /// 共通リマインダーの入力 (#143、#418)。Android の extraReminderMinutes と同じ範囲
