@@ -110,10 +110,11 @@ jobs:
           TEST_RUNNER_IOS_SHOT_REQUIRED: "1"
 
       # WHY: -only-testing が1件も当たらなくても xcodebuild は成功するので、画像の有無で落とす
-      - name: Check the folded row screen shots
+      - name: Check the screen shots in both languages
         run: |
           for language in ja en; do
             test -s "$RUNNER_TEMP/ios-shot/calendar-row-folded-all-day-off-$language.png"
+            test -s "$RUNNER_TEMP/ios-shot/agenda-hour-lead-$language.png"
           done
 
       - name: Upload iOS screen shots

@@ -291,6 +291,29 @@ final class ScreenShotTests: XCTestCase {
         XCTAssertTrue(label.contains(expected), label)
     }
 
+    /// 一覧の札の「1時間前」(#224)。画面と同じ行を描いて読み上げの木から札の文字を見る
+    /// WHY: 札は試験の言語で引くので、日本語は ios-test-ja の回で撮る
+    func testAgendaHourLeadWords() async throws {
+        try enableAccessibilityTree()
+        let language = try XCTUnwrap(Bundle.main.preferredLocalizations.first)
+        let start = Int64(Date().addingTimeInterval(86_400).timeIntervalSince1970 * 1000)
+        let rows = VStack(spacing: 0) {
+            ForEach([("定例ミーティング", 10), ("歯科検診", 60), ("出張", 90)], id: \.0) { title, minutes in
+                let event = CalendarEventDTO(id: title, calendarId: "work", title: title, startMillis: start, endMillis: start + 3_600_000, allDay: false)
+                EventRow(ev: DisplayEvent(event: event, calendarName: "仕事", calendarColor: 0, muted: false, effectiveMinutes: minutes),
+                         calendarColor: AppPalette.amber.accent) { _ in }
+            }
+        }
+        .background(NightTheme.nightSurface)
+        .frame(maxHeight: .infinity, alignment: .top)
+        try await shoot("agenda-hour-lead-\(language)", rows.environment(\.locale, Locale(identifier: language)), width: 360, height: 300)
+        let root = try XCTUnwrap(window)
+        for word in language == "ja" ? ["10分前", "1時間前", "1時間30分前"] : ["10 min before", "1 h before", "1 h 30 min before"] {
+            let words = { (node: NSObject) in (node.accessibilityLabel ?? "").components(separatedBy: CharacterSet(charactersIn: ",、\n")).map { $0.trimmingCharacters(in: .whitespaces) } }
+            XCTAssertNotNil(accessibilityNode(in: root) { words($0).contains(word) }, word)
+        }
+    }
+
     /// アカウントごとのカード (#205 #206)。全部開いた形、片方を止めた形、もう片方を畳んだ形、使わない形
     func testAccountCards() async throws {
         engine.store.setCalendars([

@@ -84,6 +84,16 @@
         }
       }
     },
+    "%lld分前": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min before"
+          }
+        }
+      }
+    },
     "%lld日ごと": {
       "localizations": {
         "en": {
@@ -138,12 +148,32 @@
         }
       }
     },
+    "10分前": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 min before"
+          }
+        }
+      }
+    },
     "10秒後に鳴らしてみる": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Ring in 10 seconds"
+          }
+        }
+      }
+    },
+    "15分前": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15 min before"
           }
         }
       }
@@ -168,12 +198,42 @@
         }
       }
     },
+    "1時間前": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 h before"
+          }
+        }
+      }
+    },
+    "30分前": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 min before"
+          }
+        }
+      }
+    },
     "3日": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "3 days"
+          }
+        }
+      }
+    },
+    "5分前": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 min before"
           }
         }
       }

@@ -22,7 +22,7 @@ final class SettingsChipsWrapTests: XCTestCase {
 
     private func minuteChips(_ language: String) -> some View {
         Chips(items: minutes, current: -1, onSelect: { _ in },
-              label: { LocalizedStringKey(accountMinutesLabel($0)) })
+              label: { $0 < 0 ? "既定" : ($0 == 0 ? "開始時" : "\($0)分前") })
             .environment(\.locale, Locale(identifier: language))
     }
 

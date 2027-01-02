@@ -350,7 +350,7 @@ struct CalendarSettings: View {
                 Chips(items: [-1] + minutesOptions, current: s.minutesBefore ?? -1) { m in
                     var n = s; n.minutesBefore = m < 0 ? nil : m; store.setAccountSetting(account, n)
                 } label: { m in
-                    LocalizedStringKey(accountMinutesLabel(m))
+                    m < 0 ? "既定" : (m == 0 ? "開始時" : "\(m)分前")
                 }
             }
         }
@@ -414,7 +414,7 @@ struct CalendarSettings: View {
                               current: store.isCalendarMinutesChosen(cal.id) ? rule.minutesBefore : -1) { m in
                             store.setCalendarMinutes(cal.id, m < 0 ? nil : m)
                         } label: { m in
-                            LocalizedStringKey(calendarMinutesLabel(m, inherited: inherited))
+                            m < 0 ? "既定（\(leadLabel(inherited))）" : (m == 0 ? "開始時" : "\(m)分前")
                         }
                     }
                     VStack(alignment: .leading, spacing: 6) {
@@ -966,16 +966,6 @@ enum PreviewClock {
     static func clock(_ minuteOfDay: Int, locale: Locale = .current) -> String {
         DateText.clock(minuteOfDay: minuteOfDay, locale: locale)
     }
-}
-
-func accountMinutesLabel(_ m: Int, bundle: Bundle = .main) -> String {
-    if m < 0 { return String(localized: "既定", bundle: bundle) }
-    return leadLabel(m, bundle: bundle)
-}
-
-func calendarMinutesLabel(_ m: Int, inherited: Int, bundle: Bundle = .main) -> String {
-    if m >= 0 { return accountMinutesLabel(m, bundle: bundle) }
-    return String(localized: "既定（\(accountMinutesLabel(inherited, bundle: bundle))）", bundle: bundle)
 }
 
 func leadLabel(_ minutes: Int, bundle: Bundle = .main) -> String {

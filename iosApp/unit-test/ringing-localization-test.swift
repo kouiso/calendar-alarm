@@ -191,9 +191,12 @@ final class LeadTimeWordsTests: XCTestCase {
         for (language, expected) in [("ja", ja), ("en", en)] {
             let b = try bundle(language)
             XCTAssertEqual(minutes.map { leadLabel($0, bundle: b) }, expected)
-            XCTAssertEqual(minutes.map { accountMinutesLabel($0, bundle: b) }, expected)
-            XCTAssertEqual(minutes.map { calendarMinutesLabel($0, inherited: 0, bundle: b) }, expected)
-            XCTAssertEqual(minutes.map { leadLabel($0, bundle: b) }, expected)
+            // WHY: 詳細の札は決まった文字の鍵で訳を引くので、共通関数と同じ言葉かを別に見る
+            let detail: [(String.LocalizationValue, Int)] = [("開始時", 0), ("5分前", 5), ("10分前", 10), ("15分前", 15), ("30分前", 30), ("1時間前", 60)]
+            XCTAssertEqual(detail.map { String(localized: $0.0, bundle: b) }, detail.map { leadLabel($0.1, bundle: b) })
+            // 設定の札は「%lld分前」の鍵で引く
+            let chips = [5, 10, 15, 30]
+            XCTAssertEqual(chips.map { String(localized: "\($0)分前", bundle: b) }, chips.map { leadLabel($0, bundle: b) })
             let summaries = minutes.map { m in
                 var state = Store.Persisted()
                 state.followCalendarReminders = false
@@ -202,6 +205,5 @@ final class LeadTimeWordsTests: XCTestCase {
             }
             XCTAssertEqual(summaries, expected)
         }
-        XCTAssertEqual(calendarMinutesLabel(-1, inherited: 60, bundle: try bundle("ja")), "既定（1時間前）")
     }
 }

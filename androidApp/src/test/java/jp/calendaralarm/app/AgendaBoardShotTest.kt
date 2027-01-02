@@ -176,6 +176,18 @@ class AgendaBoardShotTest {
         shoot(dark, "agenda-p151-3", meeting) {
             Frame(view = null, showEvent = false) { Items(listOf(AgendaBoardItems.meeting, nextWeek)) }
         }
+        // WHY: 板の見本は60分未満だけなので、時間の言い方 (#224) はこの1枚で見る
+        shoot(dark, "agenda-hour-lead", "1時間30分前") {
+            Frame {
+                Items(
+                    listOf(
+                        AgendaBoardItems.meeting,
+                        AgendaBoardItems.timed("面談", AgendaBoardItems.at(13), 60, minutesBefore = 60),
+                        AgendaBoardItems.timed("打ち合わせ", AgendaBoardItems.at(18), 60, minutesBefore = 90),
+                    ),
+                )
+            }
+        }
         shoot(dark, "agenda-p142-1", "歯医者") {
             Sheet(
                 AgendaBoardItems.timed(
