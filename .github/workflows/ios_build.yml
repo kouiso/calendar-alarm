@@ -101,6 +101,20 @@ jobs:
         env:
           # NOTE: xcodebuild は TEST_RUNNER_ を外した名前で試験のプロセスへ渡す
           TEST_RUNNER_IOS_SHOT_DIR: ${{ runner.temp }}/ios-shot
+          TEST_RUNNER_IOS_SHOT_REQUIRED: "1"
+
+      - name: Take the Japanese screen shot (test language ja)
+        run: bash scripts/ci.sh ios-test-ja
+        env:
+          TEST_RUNNER_IOS_SHOT_DIR: ${{ runner.temp }}/ios-shot
+          TEST_RUNNER_IOS_SHOT_REQUIRED: "1"
+
+      # WHY: -only-testing が1件も当たらなくても xcodebuild は成功するので、画像の有無で落とす
+      - name: Check the folded row screen shots
+        run: |
+          for language in ja en; do
+            test -s "$RUNNER_TEMP/ios-shot/calendar-row-folded-all-day-off-$language.png"
+          done
 
       - name: Upload iOS screen shots
         if: always()
@@ -108,5 +122,5 @@ jobs:
         with:
           name: ios-shot
           path: ${{ runner.temp }}/ios-shot
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
