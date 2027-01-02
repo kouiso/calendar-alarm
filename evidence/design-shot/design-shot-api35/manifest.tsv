@@ -1,0 +1,12 @@
+lead-phone-ja-before	PASS	
+lead-phone-ja-sheet	PASS	
+lead-phone-ja-picked	PASS	
+lead-phone-ja-after	FAIL	missing '定例'; missing '1時間前'
+lead-tablet-ja-before	PASS	
+lead-tablet-ja-sheet	PASS	
+lead-tablet-ja-picked	PASS	
+lead-tablet-ja-after	FAIL	missing '定例'; missing '1時間前'
+lead-phone-en-before	PASS	
+lead-phone-en-sheet	PASS	
+lead-phone-en-picked	PASS	
+lead-phone-en-after	FAIL	missing '定例'; missing '1 h before'
