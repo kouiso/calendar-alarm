@@ -173,6 +173,46 @@ class CalendarContractReader(private val context: Context) {
         else -> Availability.UNKNOWN
     }
 
+    /**
+     * [instanceKey] (`calendarId:eventId:startMillis`) の回がカレンダーにまだあるか。
+     * 削除の確認だけに使う軽い問い合わせで、リマインダーや UID は読まない。
+     * 読めなければ null (権限なし・提供元の失敗・キーの形が違う)。「読めたが、その回は無い」が false
+     */
+    suspend fun eventInstanceExists(instanceKey: String): Boolean? = withContext(Dispatchers.IO) {
+        val parts = instanceKey.split(":")
+        if (parts.size != 3) return@withContext null
+        val calendarId = parts[0].toLongOrNull() ?: return@withContext null
+        val eventId = parts[1].toLongOrNull() ?: return@withContext null
+        val begin = parts[2].toLongOrNull() ?: return@withContext null
+        try {
+            // Instances は [begin, end) に重なる回を返す。開始ちょうどの回を含む最小の窓で引く
+            val builder = CalendarContract.Instances.CONTENT_URI.buildUpon()
+            ContentUris.appendId(builder, begin)
+            ContentUris.appendId(builder, begin + 1)
+            val cursor = context.contentResolver.query(
+                builder.build(),
+                arrayOf(
+                    CalendarContract.Instances.EVENT_ID,
+                    CalendarContract.Instances.CALENDAR_ID,
+                    CalendarContract.Instances.BEGIN,
+                ),
+                null, null, null,
+            ) ?: return@withContext null
+            cursor.use { c ->
+                while (c.moveToNext()) {
+                    if (c.getLong(0) == eventId && c.getLong(1) == calendarId && c.getLong(2) == begin) {
+                        return@withContext true
+                    }
+                }
+            }
+            false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /** Events テーブルから基底イベントID群の UID_2445 (iCalUID) を一括取得する。 */
     private suspend fun eventUids(eventIds: Set<Long>): Map<Long, String> =
         withContext(Dispatchers.IO) {

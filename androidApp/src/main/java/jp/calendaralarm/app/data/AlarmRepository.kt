@@ -879,6 +879,15 @@ class AlarmRepository(
             audit("STOP_CONFIRM_END", "$root: 鳴り直し $rerings 回で確認を待つのをやめる", before)
             return StopConfirmChange.Cleared(root)
         }
+        // 親の予定がカレンダーから消えていたら鳴り直しは付けない (#567)。
+        // 行と時刻の窓だけで付けると、予定を消しても止めるたびに次の鳴り直しが予約され、
+        // 鎖が上限まで続く。消えたことが確認できた時だけ止め、読めない時は今までどおり付ける
+        if (parentEventDeleted(instance)) {
+            audit("STOP_CONFIRM_END", "$root: 親の予定がカレンダーから削除されたため鳴り直さない", before)
+            if (prev == null) return null
+            stopConfirms.remove(root)
+            return StopConfirmChange.Cleared(root)
+        }
         val eventStart = instance.eventStartMillis ?: return null
         val child = instance.snoozed(StopConfirmPolicy.reringAt(now))
         db.scheduledInstances().upsert(listOf(ScheduledInstanceEntity.of(child)))
@@ -915,6 +924,53 @@ class AlarmRepository(
                 rerings = count,
             ),
         )
+    }
+
+    /** 親の予定の存続の確認。試験でカレンダーの読み取りを置き換えるための差込口 */
+    internal var eventInstanceExists: suspend (String) -> Boolean? = { key ->
+        calendarReader.eventInstanceExists(key)
+    }
+
+    /**
+     * 予定由来の鳴動について、親の予定のその回がカレンダーから消えていることが確認できたら true (#567)。
+     * 権限が無い・読めない・キーが引けない時は false。判断できない時に鳴らす側へ倒すのは、
+     * 黙って鳴らなくなるのが一番悪い失敗のため。予定のミュートやカレンダーの無効化は見ない
+     * (再同期の持ち越し判定が担う)。ここで見るのは「予定そのものが消えた」ことだけ
+     */
+    suspend fun parentEventDeleted(instance: AlarmInstance): Boolean {
+        if (instance.kind != AlarmKind.EVENT) return false
+        val key = instance.eventId ?: return false
+        if (!hasCalendarPermission()) return false
+        return eventInstanceExists(key) == false
+    }
+
+    /**
+     * 鳴り直し・スヌーズの子が鳴る直前に、親の予定が消えていることが分かった時の後始末 (#567)。
+     * 行を取り消し、止めた後の確認の覚えも消す。実際に取り消したら true。
+     * 子は、予約した後に再同期が走る前に予定を消されると PENDING のまま残るため、鳴る直前にも確かめる。
+     * 一次鳴動 (snoozeSeq == 0) には使わない。一次鳴動の取り消しは再同期に任せ、
+     * 読み取りの失敗で本物のアラームを黙らせる側へは倒さない
+     */
+    suspend fun cancelChildWhoseEventDeleted(instance: AlarmInstance): Boolean {
+        if (instance.snoozeSeq <= 0) return false
+        if (!parentEventDeleted(instance)) return false
+        val root = StopConfirmPolicy.rootOf(instance.id)
+        val changed = ringTransitionLock.withLock {
+            if (db.scheduledInstances().setCancelledIfLive(instance.id) == 0) return@withLock false
+            if (stopConfirms.get(root)?.childId == instance.id) stopConfirms.remove(root)
+            audit(
+                "STOP_CONFIRM_END",
+                "$root: 親の予定がカレンダーから削除されたため鳴らさない",
+                db.scheduledInstances().byId(instance.id),
+                instanceId = instance.id,
+            )
+            true
+        }
+        if (changed) {
+            onStopConfirmCleared?.invoke(root)
+            onScheduleChanged?.invoke()
+        }
+        return changed
     }
 
     /**

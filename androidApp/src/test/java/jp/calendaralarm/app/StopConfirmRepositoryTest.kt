@@ -45,6 +45,7 @@ class StopConfirmRepositoryTest {
     private val armed = mutableListOf<StopConfirmNotice>()
     private val cleared = mutableListOf<String>()
     private val minute = 60_000L
+    private var calendarPermission = false
 
     @Before
     fun setup() {
@@ -58,7 +59,7 @@ class StopConfirmRepositoryTest {
             scheduler = AlarmScheduler(context),
             calendarReader = CalendarContractReader(context),
             settings = settings,
-            hasCalendarPermission = { false },
+            hasCalendarPermission = { calendarPermission },
             appScope = CoroutineScope(Dispatchers.IO),
             onStopConfirmArmed = { armed += it },
             onStopConfirmCleared = { cleared += it },
@@ -78,10 +79,12 @@ class StopConfirmRepositoryTest {
         kind: AlarmKind = AlarmKind.EVENT,
         eventStart: Long? = now + 5 * minute,
         minutesBefore: Int = 5,
+        eventId: String? = null,
     ): AlarmInstance {
         val inst = AlarmInstance(
             id = id, triggerAtMillis = now - 1000, title = "朝会",
             kind = kind, eventStartMillis = eventStart, minutesBefore = minutesBefore,
+            eventId = eventId,
         )
         db.scheduledInstances().upsert(listOf(ScheduledInstanceEntity.of(inst)))
         repository.setState(id, AlarmState.FIRED)
@@ -191,6 +194,41 @@ class StopConfirmRepositoryTest {
         repository.setState(inst.id, AlarmState.PENDING)
         repository.onDismissed(inst.id)
         assertTrue(children(inst.id).isEmpty())
+    }
+
+    @Test
+    fun `親の予定が削除されていたら、止めても鳴り直しを付けない`() = runBlocking {
+        calendarPermission = true
+        repository.eventInstanceExists = { false }
+        val inst = ringing("ev:k:b5", eventId = "1:2:3")
+        repository.onDismissed(inst.id)
+        assertTrue(children(inst.id).isEmpty())
+        assertTrue(armed.isEmpty())
+    }
+
+    @Test
+    fun `親の予定の存続が読めない時は、今までどおり鳴り直しを付ける`() = runBlocking {
+        calendarPermission = true
+        repository.eventInstanceExists = { null }
+        val inst = ringing("ev:k:b5", eventId = "1:2:3")
+        repository.onDismissed(inst.id)
+        assertEquals(1, children(inst.id).size)
+        assertEquals(1, armed.size)
+    }
+
+    @Test
+    fun `鳴り直しの予約後に親の予定が削除されたら、鳴る直前の確認で取り消す`() = runBlocking {
+        calendarPermission = true
+        repository.eventInstanceExists = { true }
+        val inst = ringing("ev:k:b5", eventId = "1:2:3")
+        repository.onDismissed(inst.id)
+        val child = children(inst.id).single()
+        repository.eventInstanceExists = { false }
+        val childInstance = db.scheduledInstances().byId(child.id)?.toInstance()!!
+        assertTrue(repository.cancelChildWhoseEventDeleted(childInstance))
+        assertEquals(AlarmState.CANCELLED.name, db.scheduledInstances().byId(child.id)?.state)
+        assertNull(repository.pendingStopConfirmNotice("ev:k:b5"))
+        assertEquals(listOf("ev:k:b5"), cleared)
     }
 
     @Test
