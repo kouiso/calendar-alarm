@@ -10,6 +10,7 @@
 #     snooze   : 鳴動中に 1 分のスヌーズ → 3秒以内に止まるか → 約 1 分後にもう一度鳴って停止できるか
 #     reboot   : 予約してから端末を再起動 → ロック解除の後、時刻どおり鳴って停止できるか
 #     repost   : 同じキーの通知を 4 回出す → 1・3・4 回目 (内容が変わった) は鳴り、2 回目 (同じ内容) は鳴らないか (#384)
+#     event_delete : 予定の鳴動を止める → 約 2 分後に鳴り直す (#483) → 鳴っている間に予定を消すと自分で止まり、その後は鳴らないか (#567)
 #
 # 結果: <out_dir>/results.tsv (scenario<TAB>PASS|FAIL<TAB>理由コード<TAB>詳細), summary.md, 採取物一式。
 # 1 つでも FAIL なら exit 1。
@@ -968,6 +969,81 @@ scenario_repost() {
   else
     record "$name" FAIL AUDIT "NF_REPOST_SKIP=$skip NF_NEW_CONTENT=$new (expected 1 and 2)"
   fi
+}
+
+# NOTE: $1 = 何秒後に始まるか。作った予定の id を出す
+add_event() {
+  local out
+  out=$(sh_ am broadcast --include-stopped-packages -n "$HARNESS" \
+    -a $PKG.emu.EVENT_ADD --ei seconds "$1" --es label EmuEventDelete)
+  log "event add: $out"
+  echo "$out" | sed -n 's/.*result=1, data="\([0-9]*\)".*/\1/p'
+}
+
+# NOTE: $1 = 予定の id。消せなければ 1
+delete_event() {
+  local out
+  out=$(sh_ am broadcast --include-stopped-packages -n "$HARNESS" -a $PKG.emu.EVENT_DELETE --es id "$1")
+  log "event delete: $out"
+  grep -q 'result=1\b' <<<"$out"
+}
+
+# 止めた後の鳴り直し (#483) が消していない予定では今までどおり付き、予定を消すと鳴動が止まって二度と鳴らないか (#567)。
+# 鳴り直しを先に見るのは、鳴り直しが元から付かない状態を「消したら鳴らない」と読み違えないため
+scenario_event_delete() {
+  local name=event_delete p="$OUT/event_delete" id t_stop t_delete gap st kind
+  unlock_screen
+  start_recording "$name"
+  id=$(add_event 60)
+  [ -n "$id" ] || { stop_recording "$name"; record "$name" FAIL SCHEDULE_FAILED "harness could not add the calendar event"; return; }
+  if ! wait_fire 150; then
+    capture "$p.no_fire"; stop_recording "$name"
+    record "$name" FAIL NO_FIRE "the event alarm did not ring within 150s ($id)"; return
+  fi
+  if ! confirm_ringing "$name" "$p.first"; then cleanup_ring; stop_recording "$name"; return; fi
+  harness_dismiss
+  t_stop=$(now_ms)
+  if ! wait_stopped "$t_stop" 3000; then
+    cleanup_ring; stop_recording "$name"
+    record "$name" FAIL NOT_STOPPED "state after stop (players service notif)=${LAST_STATE}"; return
+  fi
+  stop_recording "$name"
+  # NOTE: screenrecord は 175 秒で切れるので、鳴り直しの手前から撮り直す
+  sleep 80
+  start_recording "${name}2"
+  if ! wait_fire 100; then
+    capture "$p.no_rering"; stop_recording "${name}2"
+    record "$name" FAIL RERING_MISSING "the alarm of a live event did not ring again within 180s after stop ($id)"; return
+  fi
+  gap=$(( $(now_ms) - t_stop ))
+  if [ "$gap" -lt 110000 ]; then
+    cleanup_ring; stop_recording "${name}2"
+    record "$name" FAIL RERING_EARLY "rang again ${gap}ms after stop"; return
+  fi
+  if ! confirm_ringing "$name" "$p.rering"; then cleanup_ring; stop_recording "${name}2"; return; fi
+  if ! delete_event "$id"; then
+    cleanup_ring; stop_recording "${name}2"
+    record "$name" FAIL EVENT_DELETE_FAILED "harness could not delete the calendar event ($id)"; return
+  fi
+  t_delete=$(now_ms)
+  # NOTE: 止めるのは変更の知らせを受けた再同期なので、停止ボタンの 3 秒より長く待つ
+  if ! wait_stopped "$t_delete" 30000; then
+    capture "$p.after_delete"; cleanup_ring; stop_recording "${name}2"
+    record "$name" FAIL RINGS_AFTER_DELETE "still ringing 30s after the event was deleted (players service notif)=${LAST_STATE}"; return
+  fi
+  stop_recording "${name}2"
+  if wait_fire 150; then
+    capture "$p.rang_again"; cleanup_ring
+    record "$name" FAIL RERING_AFTER_DELETE "rang again after the event was deleted ($id)"; return
+  fi
+  st=$(stop_state_retry)
+  # shellcheck disable=SC2086
+  kind=$("${CHECK[@]}" start-state $st)
+  case "$kind" in
+    clean) record "$name" PASS OK "rang again $(( gap / 1000 ))s after stop; stopped ${STOPPED_AFTER_MS}ms after delete; silent for 150s" ;;
+    unknown) record "$name" FAIL INFRA_ERROR "could not capture state after delete (players service notif)=$st" ;;
+    *) cleanup_ring; record "$name" FAIL RERING_AFTER_DELETE "rang again after delete (players service notif)=$st" ;;
+  esac
 }
 
 # ---------- 本体 ----------

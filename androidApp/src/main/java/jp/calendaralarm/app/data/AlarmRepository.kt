@@ -69,6 +69,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Clock
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -113,6 +114,8 @@ class AlarmRepository(
     private val onStopConfirmArmed: (suspend (StopConfirmNotice) -> Unit)? = null,
     /** 確認を待つ必要が無くなった時 (確認した・鳴り直した・上限に達した, #483)。引数は鎖の元の id。確認の通知を消す */
     private val onStopConfirmCleared: (suspend (String) -> Unit)? = null,
+    /** 鳴っている最中に親の予定が消された時 (#567)。引数は鳴動の id。その鳴動だけを止める */
+    private val onRingingEventDeleted: (suspend (String) -> Unit)? = null,
 ) {
     // 自動スヌーズ・手動スヌーズ・停止の状態遷移を一つずつ通す (#145)
     private val ringTransitionLock = Mutex()
@@ -810,7 +813,14 @@ class AlarmRepository(
         val confirm = ringTransitionLock.withLock { dismissRow(id) }
         // 通知はロックを放してから出す (停止の書き込みを待たせない)
         when (confirm) {
-            is StopConfirmChange.Armed -> onStopConfirmArmed?.invoke(confirm.notice)
+            is StopConfirmChange.Armed -> {
+                // 親の予定が消えていたら鳴り直しを取り消す (#567)。カレンダーの応答が遅いと停止の書き込みや
+                // 別の鳴動の停止まで待たせるので、ロックの外で、付けた後に確かめる
+                cancelChildWhoseEventDeleted(confirm.child)
+                if (instanceState(confirm.child.id) == AlarmState.PENDING) {
+                    onStopConfirmArmed?.invoke(confirm.notice)
+                }
+            }
             is StopConfirmChange.Cleared -> onStopConfirmCleared?.invoke(confirm.rootId)
             null -> Unit
         }
@@ -819,7 +829,7 @@ class AlarmRepository(
 
     /** 止めた時に確認の状態がどう変わったか (#483) */
     private sealed interface StopConfirmChange {
-        data class Armed(val notice: StopConfirmNotice) : StopConfirmChange
+        data class Armed(val notice: StopConfirmNotice, val child: AlarmInstance) : StopConfirmChange
         data class Cleared(val rootId: String) : StopConfirmChange
     }
 
@@ -879,15 +889,6 @@ class AlarmRepository(
             audit("STOP_CONFIRM_END", "$root: 鳴り直し $rerings 回で確認を待つのをやめる", before)
             return StopConfirmChange.Cleared(root)
         }
-        // 親の予定がカレンダーから消えていたら鳴り直しは付けない (#567)。
-        // 行と時刻の窓だけで付けると、予定を消しても止めるたびに次の鳴り直しが予約され、
-        // 鎖が上限まで続く。消えたことが確認できた時だけ止め、読めない時は今までどおり付ける
-        if (parentEventDeleted(instance)) {
-            audit("STOP_CONFIRM_END", "$root: 親の予定がカレンダーから削除されたため鳴り直さない", before)
-            if (prev == null) return null
-            stopConfirms.remove(root)
-            return StopConfirmChange.Cleared(root)
-        }
         val eventStart = instance.eventStartMillis ?: return null
         val child = instance.snoozed(StopConfirmPolicy.reringAt(now))
         db.scheduledInstances().upsert(listOf(ScheduledInstanceEntity.of(child)))
@@ -923,6 +924,7 @@ class AlarmRepository(
                 reringAtMillis = child.triggerAtMillis,
                 rerings = count,
             ),
+            child,
         )
     }
 
@@ -931,9 +933,49 @@ class AlarmRepository(
         calendarReader.eventInstanceExists(key)
     }
 
+    /** 予定が消されたと言い切れるかの確認。試験で置き換えるための差込口 */
+    internal var eventInstanceDeleted: suspend (String) -> Boolean = { key ->
+        calendarReader.eventInstanceDeleted(key)
+    }
+
+    /**
+     * カレンダーへの問い合わせを [CALENDAR_CHECK_TIMEOUT_MS] だけ待つ。超えた・失敗した時は null (#567)。
+     * ContentResolver の読み取りは途中で打ち切れず、その場で withTimeout を掛けても読み終わりまで待つ。
+     * 別のコルーチンで読み、待つ側だけが先に諦める
+     */
+    private suspend fun calendarCheck(query: suspend () -> Boolean?): Boolean? {
+        val reading = appScope.async(Dispatchers.IO) { runCatching { query() }.getOrNull() }
+        return withTimeoutOrNull(CALENDAR_CHECK_TIMEOUT_MS) { reading.await() }
+    }
+
+    /**
+     * 鳴っている最中に親の予定が消されていたら、その鳴動だけを止める (#567)。
+     * 再同期が取り消すのは予約のままの行だけで、鳴り始めた行は誰も止めないため、ここで止める。
+     * 時刻を動かしただけの予定と、読めない・時間切れの時は鳴らし続ける
+     */
+    private suspend fun stopRingWhoseEventDeleted() {
+        val notifyStop = onRingingEventDeleted ?: return
+        val id = jp.calendaralarm.app.engine.AlarmService.ringingInstanceId.value ?: return
+        try {
+            val row = db.scheduledInstances().byId(id) ?: return
+            if (row.state != AlarmState.FIRED.name || row.kind != AlarmKind.EVENT.name) return
+            val key = row.eventId ?: return
+            if (!hasCalendarPermission()) return
+            if (calendarCheck { eventInstanceDeleted(key) } != true) return
+            audit("RING_EVENT_DELETED", "$id: 鳴動中に親の予定が削除されたため止める", row)
+            notifyStop(id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // WHY: ここの失敗で再同期を止めると、ほかの予定の予約が古いまま残る
+            Log.w(TAG, "鳴動中の予定の確認に失敗: $id", e)
+        }
+    }
+
     /**
      * 予定由来の鳴動について、親の予定のその回がカレンダーから消えていることが確認できたら true (#567)。
-     * 権限が無い・読めない・キーが引けない時は false。判断できない時に鳴らす側へ倒すのは、
+     * 時刻を動かした回も、元の時刻の回が無くなるので true になる (動いた先は再同期が予約し直す)。
+     * 権限が無い・読めない・応答が遅い・キーが引けない時は false。判断できない時に鳴らす側へ倒すのは、
      * 黙って鳴らなくなるのが一番悪い失敗のため。予定のミュートやカレンダーの無効化は見ない
      * (再同期の持ち越し判定が担う)。ここで見るのは「予定そのものが消えた」ことだけ
      */
@@ -941,7 +983,7 @@ class AlarmRepository(
         if (instance.kind != AlarmKind.EVENT) return false
         val key = instance.eventId ?: return false
         if (!hasCalendarPermission()) return false
-        return eventInstanceExists(key) == false
+        return calendarCheck { eventInstanceExists(key) } == false
     }
 
     /**
@@ -957,6 +999,7 @@ class AlarmRepository(
         val root = StopConfirmPolicy.rootOf(instance.id)
         val changed = ringTransitionLock.withLock {
             if (db.scheduledInstances().setCancelledIfLive(instance.id) == 0) return@withLock false
+            scheduler.cancel(instance.id)
             if (stopConfirms.get(root)?.childId == instance.id) stopConfirms.remove(root)
             audit(
                 "STOP_CONFIRM_END",
@@ -1455,10 +1498,14 @@ class AlarmRepository(
         restoreGate?.await()
         // WHY: 下の通信が長引いても、見逃しは先に知らせる
         val early = missOverdue(Clock.System.now().toEpochMilliseconds()).second
+        // WHY: 通信が長引く間も鳴り続けないよう、消された予定の鳴動は先に止める
+        stopRingWhoseEventDeleted()
         val googleTypes = runCatching { googleTypesForResync() }
         // WHY: runCatching は打ち切りも受け取る。読み取りの失敗と取り違えて先へ進めない
         currentCoroutineContext().ensureActive()
         val rebooked = rebook(reason, googleTypes)
+        // WHY: 上の確認の後、予約を直すまでの間に鳴り始めた行は、予約の取り消しの対象から外れている
+        stopRingWhoseEventDeleted()
         listOfNotNull(early, rebooked.announcing).joinAll()
         resyncs.update { it + 1 }
         onScheduleChanged?.invoke()
@@ -2269,6 +2316,9 @@ class AlarmRepository(
         )
         /** 自動スヌーズの直後に届いた停止を「同時に押した」とみなす長さ (#145) */
         const val AUTO_SNOOZE_RACE_MS = 30_000L
+
+        /** 予定が消えたかをカレンダーに聞く時間の上限 (#567)。放送の枠 (約10秒) の中で、鳴り始めを遅らせない長さ */
+        internal const val CALENDAR_CHECK_TIMEOUT_MS = 1_000L
         /** 通知アラームを利用者が止めてから、同じ鎖の出し直しを鳴らさない長さ (#371) */
         const val NOTIFICATION_REPOST_WINDOW_MS = 10 * 60_000L
         /** 鳴らし直しの発火までの間。停止した鳴動の後始末 (通知の掃除など) が済んでから鳴らす */
