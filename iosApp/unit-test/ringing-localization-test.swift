@@ -156,3 +156,52 @@ final class SettingsLocalizationTests: XCTestCase {
         XCTAssertEqual(reminderOffsetLabel(0, bundle: try bundle("en")), "0 min before")
     }
 }
+
+/// 一覧・通知・詳細・設定に出る「何分前」が同じ言い方になること (#224)。
+/// WHY: 共通関数だけを見ると、画面の側が別の文字を組み立てていても通ってしまう
+@MainActor
+final class LeadTimeWordsTests: XCTestCase {
+    private let minutes = [0, 5, 60, 90, 120, 1440, 1530]
+    private let ja = ["開始時", "5分前", "1時間前", "1時間30分前", "2時間前", "1日前", "1日1時間30分前"]
+    private let en = ["At start", "5 min before", "1 h before", "1 h 30 min before", "2 h before", "1 d before", "1 d 1 h 30 min before"]
+
+    private func bundle(_ language: String) throws -> Bundle {
+        let path = try XCTUnwrap(Bundle(for: Engine.self).path(forResource: language, ofType: "lproj"), "\(language) の翻訳が無い")
+        return try XCTUnwrap(Bundle(path: path))
+    }
+
+    /// 0分の札は出ないので、一覧は1番目を飛ばす
+    func testAgendaLead() throws {
+        for (language, expected) in [("ja", ja), ("en", en)] {
+            let b = try bundle(language)
+            XCTAssertEqual(minutes.dropFirst().map { agendaLeadText(minutes: $0, extraCount: 0, bundle: b) }, Array(expected.dropFirst()))
+        }
+        XCTAssertEqual(agendaLeadText(minutes: 60, extraCount: 1, bundle: try bundle("ja")), "1時間前 +1")
+    }
+
+    func testNotificationBody() throws {
+        let jaBundle = try bundle("ja"), enBundle = try bundle("en")
+        XCTAssertEqual(minutes.map { eventNotificationBody(minutesBefore: $0, bundle: jaBundle) },
+                       ["開始時刻です", "5分前です", "1時間前です", "1時間30分前です", "2時間前です", "1日前です", "1日1時間30分前です"])
+        XCTAssertEqual(minutes.map { eventNotificationBody(minutesBefore: $0, bundle: enBundle) },
+                       ["Starting now", "In 5 min", "In 1 h", "In 1 h 30 min", "In 2 h", "In 1 d", "In 1 d 1 h 30 min"])
+    }
+
+    func testDetailAndSettingsLabels() throws {
+        for (language, expected) in [("ja", ja), ("en", en)] {
+            let b = try bundle(language)
+            XCTAssertEqual(minutes.map { eventTimingLabel($0, bundle: b) }, expected)
+            XCTAssertEqual(minutes.map { accountMinutesLabel($0, bundle: b) }, expected)
+            XCTAssertEqual(minutes.map { calendarMinutesLabel($0, inherited: 0, bundle: b) }, expected)
+            XCTAssertEqual(minutes.map { calendarRowMinutesLabel($0, bundle: b) }, expected)
+            let summaries = minutes.map { m in
+                var state = Store.Persisted()
+                state.followCalendarReminders = false
+                state.defaultMinutesBefore = m
+                return settingsSectionSummary(.ringTimes, state: state, accountCount: 0, bundle: b)
+            }
+            XCTAssertEqual(summaries, expected)
+        }
+        XCTAssertEqual(calendarMinutesLabel(-1, inherited: 60, bundle: try bundle("ja")), "既定（1時間前）")
+    }
+}

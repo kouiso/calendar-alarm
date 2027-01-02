@@ -1711,9 +1711,7 @@ final class Engine: ObservableObject {
     private func submitEventNotification(_ inst: AlarmInstanceDTO, atMillis: Int64?) async throws -> EventNotificationResult {
         let content = UNMutableNotificationContent()
         content.title = inst.title
-        content.body = inst.minutesBefore <= 0
-            ? String(localized: "開始時刻です")
-            : String(localized: "\(inst.minutesBefore)分前です")
+        content.body = eventNotificationBody(minutesBefore: inst.minutesBefore)
         content.sound = .default
         var trigger: UNNotificationTrigger? = nil
         if let at = atMillis {
@@ -1902,4 +1900,11 @@ final class SystemNotificationCenter: NotificationCenterPort {
     func submit(_ request: UNNotificationRequest) async throws {
         try await center.add(request)
     }
+}
+
+/// 「通知のみ」の通知の本文
+func eventNotificationBody(minutesBefore: Int, bundle: Bundle = .main) -> String {
+    minutesBefore <= 0
+        ? String(localized: "開始時刻です", bundle: bundle)
+        : String(localized: "\(minutesBefore)分前です", bundle: bundle)
 }

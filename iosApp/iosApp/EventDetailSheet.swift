@@ -13,8 +13,7 @@ struct EventDetailSheet: View {
 
     private var palette: AppPalette { AppPalette.byId(store.state.themeId) }
 
-    // LocalizedStringKey にして、Text が Localizable.xcstrings の英訳を引けるようにする
-    private let timingOptions: [(LocalizedStringKey, Int)] = [("開始時", 0), ("5分前", 5), ("10分前", 10), ("15分前", 15), ("30分前", 30), ("1時間前", 60)]
+    private let timingOptions = [0, 5, 10, 15, 30, 60]
     private let extraOptions = [5, 10, 15, 30, 60]
 
     private var ev: CalendarEventDTO { display.event }
@@ -120,9 +119,9 @@ struct EventDetailSheet: View {
     @ViewBuilder private var timingPicker: some View {
         let choose = { (m: Int) in saveTimes { $0.minutesBefore = m } }
         if typeSize.isAccessibilitySize {
-            FlowChips(items: timingOptions.map(\.1), spacing: 8) { m in
+            FlowChips(items: timingOptions, spacing: 8) { m in
                 Button { choose(m) } label: {
-                    NightChipLabel(text: Text(timingOptions.first { $0.1 == m }!.0), selected: minutes == m, palette: palette)
+                    NightChipLabel(text: Text(verbatim: eventTimingLabel(m)), selected: minutes == m, palette: palette)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(minutes == m ? .isSelected : [])
@@ -131,9 +130,9 @@ struct EventDetailSheet: View {
             VStack(spacing: 6) {
                 ForEach([0, 3], id: \.self) { first in
                     let row = Array(timingOptions[first..<first + 3])
-                    NightSegment(labels: row.map { Text($0.0) }, selected: Binding(
-                        get: { row.firstIndex { $0.1 == minutes } ?? -1 },
-                        set: { choose(row[$0].1) }))
+                    NightSegment(labels: row.map { Text(verbatim: eventTimingLabel($0)) }, selected: Binding(
+                        get: { row.firstIndex(of: minutes) ?? -1 },
+                        set: { choose(row[$0]) }))
                 }
             }
         }
@@ -221,5 +220,18 @@ struct EventActionChips: View {
             .buttonStyle(.plain)
             .accessibilityAddTraits(current == a ? .isSelected : [])
         }
+    }
+}
+
+/// 予定の詳細の「何分前」の選択肢の文
+func eventTimingLabel(_ minutes: Int, bundle: Bundle = .main) -> String {
+    switch minutes {
+    case 0: return String(localized: "開始時", bundle: bundle)
+    case 5: return String(localized: "5分前", bundle: bundle)
+    case 10: return String(localized: "10分前", bundle: bundle)
+    case 15: return String(localized: "15分前", bundle: bundle)
+    case 30: return String(localized: "30分前", bundle: bundle)
+    case 60: return String(localized: "1時間前", bundle: bundle)
+    default: return reminderOffsetLabel(minutes, bundle: bundle)
     }
 }

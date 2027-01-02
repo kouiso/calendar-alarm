@@ -350,7 +350,7 @@ struct CalendarSettings: View {
                 Chips(items: [-1] + minutesOptions, current: s.minutesBefore ?? -1) { m in
                     var n = s; n.minutesBefore = m < 0 ? nil : m; store.setAccountSetting(account, n)
                 } label: { m in
-                    m < 0 ? "既定" : (m == 0 ? "開始時" : "\(m)分前")
+                    LocalizedStringKey(accountMinutesLabel(m))
                 }
             }
         }
@@ -414,8 +414,7 @@ struct CalendarSettings: View {
                               current: store.isCalendarMinutesChosen(cal.id) ? rule.minutesBefore : -1) { m in
                             store.setCalendarMinutes(cal.id, m < 0 ? nil : m)
                         } label: { m in
-                            m < 0 ? "既定（\(inherited == 0 ? String(localized: "開始時") : String(localized: "\(inherited)分前"))）"
-                                : (m == 0 ? "開始時" : "\(m)分前")
+                            LocalizedStringKey(calendarMinutesLabel(m, inherited: inherited))
                         }
                     }
                     VStack(alignment: .leading, spacing: 6) {
@@ -465,8 +464,7 @@ struct CalendarSettings: View {
                     // WHY: 行ごと押せるので、色を決めないとテーマの色が付き、名前がリンクに見える
                     Text(cal.name).font(NightTheme.font(14, weight: .medium)).foregroundStyle(NightTheme.onNight).lineLimit(1)
                     // 差し込む言葉は String(localized:) で先に訳す (そのまま差し込むと翻訳が効かない)
-                    let minutesLabel = rule.minutesBefore == 0
-                        ? String(localized: "開始時") : String(localized: "\(rule.minutesBefore)分前")
+                    let minutesLabel = calendarRowMinutesLabel(rule.minutesBefore)
                     let allDayLabel = rule.allDayMinutes < 0
                         ? String(localized: "鳴らさない") : DateText.clock(minuteOfDay: rule.allDayMinutes)
                     Text("\(cal.accountName) · \(minutesLabel) · 終日は\(allDayLabel)")
@@ -968,6 +966,23 @@ enum PreviewClock {
     static func clock(_ minuteOfDay: Int, locale: Locale = .current) -> String {
         DateText.clock(minuteOfDay: minuteOfDay, locale: locale)
     }
+}
+
+/// アカウントの行の「何分前」の札。負は「既定」
+func accountMinutesLabel(_ m: Int, bundle: Bundle = .main) -> String {
+    if m < 0 { return String(localized: "既定", bundle: bundle) }
+    return m == 0 ? String(localized: "開始時", bundle: bundle) : String(localized: "\(m)分前", bundle: bundle)
+}
+
+/// カレンダーの行の「何分前」の札。負は「既定」で、選んだ時に効く分数を添える
+func calendarMinutesLabel(_ m: Int, inherited: Int, bundle: Bundle = .main) -> String {
+    if m >= 0 { return accountMinutesLabel(m, bundle: bundle) }
+    return String(localized: "既定（\(accountMinutesLabel(inherited, bundle: bundle))）", bundle: bundle)
+}
+
+/// カレンダーの行の、畳んだ時に見える「何分前」
+func calendarRowMinutesLabel(_ minutes: Int, bundle: Bundle = .main) -> String {
+    minutes == 0 ? String(localized: "開始時", bundle: bundle) : String(localized: "\(minutes)分前", bundle: bundle)
 }
 
 /// オフセットの表示名 (20分前 / 2時間前 / 1日前 など)。競合の D:H:M 表記と同じ粒度 (#143)
