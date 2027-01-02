@@ -603,6 +603,8 @@ final class ScreenShotTests: XCTestCase {
                 try await shoot("tab-\(name)-end-\(suffix)", frame, width: screen.width, height: screen.height, style: style, scrolledToEnd: true)
                 let shown = try XCTUnwrap(window)
                 let scroll = try XCTUnwrap(scrollView(in: shown), name)
+                // WHY: 仕込んだ予定とアラームが画面に出なくなると、帯の分の余白が消えても下の確かめが通ってしまう
+                if index < 2 { XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height, "\(name) \(suffix) の中身が画面より短い") }
                 // 中身の終わりが、帯の上の端より下へ行かない
                 let end = scroll.convert(CGPoint(x: 0, y: scroll.contentSize.height), to: shown).y
                 let barTop = shown.bounds.height - shown.safeAreaInsets.bottom - NightTabBarMetrics.height
