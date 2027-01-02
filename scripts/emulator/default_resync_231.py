@@ -245,17 +245,36 @@ t0 = tap_then_home(center(hit[0]))
 record("3-snooze-5", "スヌーズ = 5分 に変えてすぐホーム", [start - 15 * 60_000], 5, t0)
 
 # ---- すべてのアラームをミュート、すぐホーム ----
-open_section("settings_section_sound")
-hit, ns = find(S["settings_mute_all"])
-y = center(hit[0])[1]
-switches = [n for n in ns if n.get("checkable") == "true"]
-switches.sort(key=lambda n: abs(center(n)[1] - y))
-if not switches:
-    shot("no-switch")
-    raise SystemExit("ミュートのスイッチが見つからない")
-shot("4-mute-before")
-t0 = tap_then_home(center(switches[0]))
-record("4-mute", "すべてのアラームをミュート = ON にしてすぐホーム", [], None, t0)
+# 1 回だけだと、たまたま通ったのか分からないので、ON と OFF を 5 回ずつ繰り返す。
+# スイッチが画面の下の端に掛かると、押した所がホームの棒の上になって届かないので、真ん中まで送ってから押す
+def mute_switch():
+    open_section("settings_section_sound")
+    w, h = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
+    for _ in range(6):
+        hit, ns = find(S["settings_mute_all"])
+        y = center(hit[0])[1]
+        if y < h * 8 // 10:
+            break
+        sh(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 600")
+        time.sleep(2)
+    switches = sorted((n for n in ns if n.get("checkable") == "true"), key=lambda n: abs(center(n)[1] - y))
+    if not switches:
+        shot("no-switch")
+        raise SystemExit("ミュートのスイッチが見つからない")
+    log(f"mute switch: checked={switches[0].get('checked')} bounds={switches[0].get('bounds')} screen={w}x{h}")
+    return switches[0]
+
+
+for i in range(1, 6):
+    for on in (True, False):
+        sw = mute_switch()
+        if sw.get("checked") != str(not on).lower():
+            shot(f"4-mute-{i}-unexpected")
+            raise SystemExit(f"{i}回目: スイッチが前の操作のままでない checked={sw.get('checked')}")
+        shot(f"4-mute-{i}-{'on' if on else 'off'}-before")
+        t0 = tap_then_home(center(sw))
+        record(f"4-mute-{i}-{'on' if on else 'off'}", f"すべてのアラームをミュート = {'ON' if on else 'OFF'} にしてすぐホーム",
+               [] if on else [start - 15 * 60_000], None if on else 5, t0, 20)
 
 # ---- 最後に画面を開き直して、選んだ値が保存されている事を写す ----
 open_section("settings_ring_time_title")
@@ -271,4 +290,4 @@ with open(f"{OUT}/summary.md", "w") as f:
     for r in rows:
         f.write(f"| {r['step']} | {r['what']} | {', '.join(r['os_alarms']) or '無し'} | {', '.join(r['want']) or '無し'} | "
                 f"{', '.join(str(d[1]) for d in r['db']) or '-'} | {r['seconds']} | {'PASS' if r['ok'] else 'FAIL'} |\n")
-sys.exit(0 if len(rows) == 4 and all(r["ok"] for r in rows) else 1)
+sys.exit(0 if len(rows) == 13 and all(r["ok"] for r in rows) else 1)
