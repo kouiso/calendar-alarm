@@ -86,6 +86,11 @@ jobs:
           echo "board shots: $count"
           find build/board-shots -name '*.png' | sort
           [ "$count" -ge 110 ] || { echo "expected at least 110 images" >&2; exit 1; }
+          # WHY: 下限の枚数だけだと、時間の言い方の板 (#224) が消えても他の板が増えれば通る
+          for theme in light dark; do
+            [ -n "$(find build/board-shots -name "agenda-hour-lead-$theme.png" -size +0)" ] || {
+              echo "missing agenda-hour-lead-$theme.png" >&2; exit 1; }
+          done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

@@ -52,7 +52,7 @@ class LeadTimeWordsTest {
     @get:Rule
     val compose = createEmptyComposeRule(effectContext = StandardTestDispatcher())
 
-    private val minutes = listOf(0, 5, 60, 90, 120, 1440, 1530)
+    private val minutes = listOf(0, 5, 10, 15, 30, 60, 90, 120, 1440, 1530)
 
     private fun item(minutesBefore: Int, extras: List<Int>) = AlarmRepository.AgendaItem(
         event = CalendarEvent(
@@ -72,7 +72,8 @@ class LeadTimeWordsTest {
         hasOverride = false,
     )
 
-    /** 行に出ている札の文。予定名とカレンダー名と時刻には「前」も「before」も無い */
+    /** 行に出ている札の文。予定名とカレンダー名と時刻には「前」も「before」も無い。
+     * 0分は札を出さないので、「開始時」「At start」が出たら落とす */
     private fun chips(extras: List<Int> = emptyList()): Map<Int, List<String>> {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent {
@@ -95,7 +96,7 @@ class LeadTimeWordsTest {
                 .fetchSemanticsNodes()
                 .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
                 .map { it.text }
-                .filter { "前" in it || "before" in it }
+                .filter { "前" in it || "before" in it || "開始" in it || "start" in it }
         }
     }
 
@@ -117,7 +118,8 @@ class LeadTimeWordsTest {
     fun `一覧の札は詳細の選択肢と同じ言い方`() {
         assertEquals(
             mapOf(
-                0 to emptyList(), 5 to listOf("5分前"), 60 to listOf("1時間前"), 90 to listOf("1時間30分前"),
+                0 to emptyList(), 5 to listOf("5分前"), 10 to listOf("10分前"), 15 to listOf("15分前"),
+                30 to listOf("30分前"), 60 to listOf("1時間前"), 90 to listOf("1時間30分前"),
                 120 to listOf("2時間前"), 1440 to listOf("1日前"), 1530 to listOf("1日1時間30分前"),
             ),
             chips(),
@@ -134,7 +136,8 @@ class LeadTimeWordsTest {
     fun `英語の一覧の札も同じ言い方`() {
         assertEquals(
             mapOf(
-                0 to emptyList(), 5 to listOf("5 min before"), 60 to listOf("1 h before"),
+                0 to emptyList(), 5 to listOf("5 min before"), 10 to listOf("10 min before"),
+                15 to listOf("15 min before"), 30 to listOf("30 min before"), 60 to listOf("1 h before"),
                 90 to listOf("1 h 30 min before"), 120 to listOf("2 h before"), 1440 to listOf("1 d before"),
                 1530 to listOf("1 d 1 h 30 min before"),
             ),
@@ -146,7 +149,8 @@ class LeadTimeWordsTest {
     fun `通知の文は60分以上を時間と日で言う`() {
         assertEquals(
             mapOf(
-                0 to "開始時刻です", 5 to "5分前です", 60 to "1時間前です", 90 to "1時間30分前です",
+                0 to "開始時刻です", 5 to "5分前です", 10 to "10分前です", 15 to "15分前です",
+                30 to "30分前です", 60 to "1時間前です", 90 to "1時間30分前です",
                 120 to "2時間前です", 1440 to "1日前です", 1530 to "1日1時間30分前です",
             ),
             notificationTexts(),
@@ -158,7 +162,8 @@ class LeadTimeWordsTest {
     fun `英語の通知の文は before を続けない`() {
         assertEquals(
             mapOf(
-                0 to "Starting now", 5 to "In 5 minutes", 60 to "In 1 h", 90 to "In 1 h 30 min",
+                0 to "Starting now", 5 to "In 5 minutes", 10 to "In 10 minutes", 15 to "In 15 minutes",
+                30 to "In 30 minutes", 60 to "In 1 h", 90 to "In 1 h 30 min",
                 120 to "In 2 h", 1440 to "In 1 d", 1530 to "In 1 d 1 h 30 min",
             ),
             notificationTexts(),
