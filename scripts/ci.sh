@@ -15,7 +15,7 @@ from_caller() {
 }
 validate_scenarios() {
   SCENARIOS="${SCENARIOS:-unlocked race locked locked_screen_on snooze reboot}"
-  local pattern='^(unlocked|race|locked|locked_screen_on|snooze|reboot|repost)( (unlocked|race|locked|locked_screen_on|snooze|reboot|repost))*$'
+  local pattern='^(unlocked|race|locked|locked_screen_on|snooze|reboot|repost|event_delete)( (unlocked|race|locked|locked_screen_on|snooze|reboot|repost|event_delete))*$'
   if ! [[ "$SCENARIOS" =~ $pattern ]]; then echo 'Invalid emulator scenarios' >&2; exit 2; fi
 }
 case "$mode" in

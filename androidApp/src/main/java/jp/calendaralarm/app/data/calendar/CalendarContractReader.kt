@@ -173,6 +173,88 @@ class CalendarContractReader(private val context: Context) {
         else -> Availability.UNKNOWN
     }
 
+    /**
+     * [instanceKey] (`calendarId:eventId:startMillis`) の回がカレンダーにまだあるか。
+     * 削除の確認だけに使う軽い問い合わせで、リマインダーや UID は読まない。
+     * 読めなければ null (権限なし・提供元の失敗・キーの形が違う)。「読めたが、その回は無い」が false
+     */
+    suspend fun eventInstanceExists(instanceKey: String): Boolean? = withContext(Dispatchers.IO) {
+        val parts = instanceKey.split(":")
+        if (parts.size != 3) return@withContext null
+        val calendarId = parts[0].toLongOrNull() ?: return@withContext null
+        val eventId = parts[1].toLongOrNull() ?: return@withContext null
+        val begin = parts[2].toLongOrNull() ?: return@withContext null
+        try {
+            // Instances は [begin, end) に重なる回を返す。開始ちょうどの回を含む最小の窓で引く
+            val builder = CalendarContract.Instances.CONTENT_URI.buildUpon()
+            ContentUris.appendId(builder, begin)
+            ContentUris.appendId(builder, begin + 1)
+            val cursor = context.contentResolver.query(
+                builder.build(),
+                arrayOf(
+                    CalendarContract.Instances.EVENT_ID,
+                    CalendarContract.Instances.CALENDAR_ID,
+                    CalendarContract.Instances.BEGIN,
+                ),
+                null, null, null,
+            ) ?: return@withContext null
+            cursor.use { c ->
+                while (c.moveToNext()) {
+                    if (c.getLong(0) == eventId && c.getLong(1) == calendarId && c.getLong(2) == begin) {
+                        return@withContext true
+                    }
+                }
+            }
+            false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * [instanceKey] の回が「消された」と言い切れる時だけ true。鳴っている最中の鳴動を止める判断に使う。
+     * 時刻を動かした回も [eventInstanceExists] は false になるが、動かしただけの予定の鳴動を黙らせると
+     * 気づけないので、予定の行が消えた・削除の印が付いた・取り消された時に限る。
+     * カレンダーの行ごと無い時 (アカウントを外した・提供元の作り直し) と、読めない時は false
+     */
+    suspend fun eventInstanceDeleted(instanceKey: String): Boolean = withContext(Dispatchers.IO) {
+        if (eventInstanceExists(instanceKey) != false) return@withContext false
+        val (calendarId, eventId, begin) = instanceKey.split(":")
+        try {
+            val resolver = context.contentResolver
+            val hasCalendar = resolver.query(
+                CalendarContract.Calendars.CONTENT_URI,
+                arrayOf(CalendarContract.Calendars._ID),
+                "${CalendarContract.Calendars._ID} = ?", arrayOf(calendarId), null,
+            )?.use { it.moveToFirst() } ?: return@withContext false
+            if (!hasCalendar) return@withContext false
+            val eventGone = resolver.query(
+                CalendarContract.Events.CONTENT_URI,
+                arrayOf(CalendarContract.Events.DELETED, CalendarContract.Events.STATUS),
+                "${CalendarContract.Events._ID} = ?", arrayOf(eventId), null,
+            )?.use { c -> !c.moveToFirst() || c.getInt(0) == 1 || isCanceled(c, 1) }
+                ?: return@withContext false
+            if (eventGone) return@withContext true
+            // 繰り返しの 1 回だけを消すと、元の予定は残り、その回を取り消す例外の行ができる
+            resolver.query(
+                CalendarContract.Events.CONTENT_URI,
+                arrayOf(CalendarContract.Events.STATUS),
+                "${CalendarContract.Events.ORIGINAL_ID} = ? AND " +
+                    "${CalendarContract.Events.ORIGINAL_INSTANCE_TIME} = ?",
+                arrayOf(eventId, begin), null,
+            )?.use { c -> c.moveToFirst() && isCanceled(c, 0) } ?: false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun isCanceled(c: android.database.Cursor, column: Int): Boolean =
+        !c.isNull(column) && c.getInt(column) == CalendarContract.Events.STATUS_CANCELED
+
     /** Events テーブルから基底イベントID群の UID_2445 (iCalUID) を一括取得する。 */
     private suspend fun eventUids(eventIds: Set<Long>): Map<Long, String> =
         withContext(Dispatchers.IO) {

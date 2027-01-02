@@ -42,6 +42,10 @@ class AlarmReceiver : BroadcastReceiver() {
                                     "STALE_FIRE",
                                     "$instanceId: 終端済みのため鳴動を抑止",
                                 )
+                            // 親の予定が消えた鳴り直し・スヌーズの子は鳴らさない (#567)。
+                            // 予約した後に予定を消しても、再同期が走るまでは行が PENDING の
+                            // まま残るため、鳴る直前にも確かめる
+                            instance.snoozeSeq > 0 && repo.cancelChildWhoseEventDeleted(instance) -> Unit
                             instance.delivery ==
                                 jp.calendaralarm.app.shared.model.EventAction.NOTIFY &&
                                 notificationsOk -> {

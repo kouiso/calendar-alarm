@@ -195,7 +195,8 @@ check_gate "端末の API が期待と同じなら、アプリを入れる" 36 0
 # NOTE: 時計と端末を差し替えて、シナリオを最初から最後まで流す。時計は sleep でだけ進む
 SCENARIO_FNS=(schedule harness_dismiss harness_snooze boot_id wait_boot wait_user_unlocked wait_fire wait_stopped record
   probes_ringing cleanup_ring confirm_ringing apply_device_setup boot_rearm_check pull_audit_db scenario_snooze scenario_reboot
-  post_notification repost_ring_and_stop confirm_silent scenario_repost)
+  post_notification repost_ring_and_stop confirm_silent scenario_repost
+  add_event delete_event scenario_event_delete)
 for fn in "${SCENARIO_FNS[@]}"; do
   extract "$fn" > "$work/$fn.sh"
   # NOTE: 1 行で書いた関数は extract が拾えない
@@ -254,7 +255,21 @@ fake_adb() {
       if [ -n "${SNOOZE_REFUSED:-}" ]; then echo 'Broadcast completed: result=2, data="IllegalStateException: x"'; return; fi
       echo 'Broadcast completed: result=1'
       [ -n "${SNOOZE_IGNORED:-}" ] || fake_after ring_at "${REFIRE_AFTER-60}" ;;
-    *emu.DISMISS*) [ -n "${STOP_IGNORED:-}" ] || fake_set ring_at "" ;;
+    *emu.EVENT_ADD*)
+      if [ -n "${ADD_FAILS:-}" ]; then echo 'Broadcast completed: result=2, data="SecurityException: x"'; return; fi
+      fake_set event 1
+      fake_after ring_at "${FIRST_RING-60}"
+      echo 'Broadcast completed: result=1, data="7"' ;;
+    *emu.EVENT_DELETE*)
+      if [ -n "${DELETE_FAILS:-}" ]; then echo 'Broadcast completed: result=2, data="deleted=0"'; return; fi
+      echo 'Broadcast completed: result=1, data="deleted=1"'
+      [ -n "${DELETE_IGNORED:-}" ] || fake_after ring_at "${RING_AFTER_DELETE-}" ;;
+    *emu.DISMISS*)
+      if [ -z "${STOP_IGNORED:-}" ]; then
+        fake_set ring_at ""
+        # 予定の鳴動だけ、止めた後に鳴り直す
+        [ "$(fake_get event)" != 1 ] || fake_after ring_at "${RERING_AFTER-120}"
+      fi ;;
     reboot)
       [ -n "${REBOOT_IGNORED:-}" ] || { fake_after boot_done "${BOOT_SECS:-40}"; fake_after boot_at 10; }
       [ -z "${RING_AFTER_REBOOT+x}" ] || fake_after ring_at "$RING_AFTER_REBOOT" ;;
@@ -276,7 +291,7 @@ check_scenario() { # scenario want_result want_code want_detail [VAR=値 ...]
   shift 4
   echo "${START_AT:-1000}" > "$work/clock"
   : > "$work/dev.ring_at"; : > "$work/dev.boot_done"; echo 0 > "$work/dev.boot_at"; : > "$work/results.tsv"; : > "$work/setup"
-  echo 0 > "$work/dev.posts"; : > "$work/tags"
+  echo 0 > "$work/dev.posts"; echo 0 > "$work/dev.event"; : > "$work/tags"
   rm -rf "$work/reboot.db" "$work/repost.db"
   (
     for v in "$@"; do declare "$v"; done
@@ -376,6 +391,19 @@ done
 # 鳴動を見る adb が失敗した間を「鳴らなかった」と数えない
 check_scenario repost FAIL INFRA_ERROR "err err err" BLIND_POST=2 "BLIND_STATE=err err err" "RUN_AS=run-as: package not debuggable: jp.calendaralarm.app"
 check_scenario repost FAIL REPOSTED "1 1 1" BLIND_POST=2 "RINGS=1 2 3 4" "RUN_AS=run-as: package not debuggable: jp.calendaralarm.app"
+
+# ---------- event_delete (#567) ----------
+check_scenario event_delete PASS OK "silent for 150s"
+check_scenario event_delete FAIL SCHEDULE_FAILED "" ADD_FAILS=1
+check_scenario event_delete FAIL NO_FIRE "" FIRST_RING=
+check_scenario event_delete FAIL PROBE_PRECONDITION "0 1 1" "RING_STATE=0 1 1"
+check_scenario event_delete FAIL NOT_STOPPED "" STOP_IGNORED=1
+# 鳴り直しが付かない・早すぎる物を「消したら鳴らない」の合格にしない
+check_scenario event_delete FAIL RERING_MISSING "" RERING_AFTER=
+check_scenario event_delete FAIL RERING_EARLY "" RERING_AFTER=30
+check_scenario event_delete FAIL EVENT_DELETE_FAILED "" DELETE_FAILS=1
+check_scenario event_delete FAIL RINGS_AFTER_DELETE "1 1 1" DELETE_IGNORED=1
+check_scenario event_delete FAIL RERING_AFTER_DELETE "" RING_AFTER_DELETE=120
 
 # ---------- pull_audit_db (#266) ----------
 # NOTE: 偽の端末のファイルを置いて、取り出しが本体と WAL を同じ置き場から取るかを見る。

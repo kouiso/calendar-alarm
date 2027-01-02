@@ -110,6 +110,18 @@ class AppContainer(val app: Application) {
             onStopConfirmCleared = { rootId ->
                 runCatching { jp.calendaralarm.app.engine.StopConfirmNotifier.cancel(app, rootId) }
             },
+            // 鳴動中に予定が消された時 (#567)。通知の「停止」と同じ放送に id を付けて送る。
+            // 別の鳴動に替わっていたら、サービスが id の違いを見て記録だけにする
+            onRingingEventDeleted = { id ->
+                runCatching {
+                    app.sendBroadcast(
+                        Intent(app, jp.calendaralarm.app.engine.AlarmReceiver::class.java).apply {
+                            action = jp.calendaralarm.app.engine.AlarmService.ACTION_DISMISS
+                            putExtra(jp.calendaralarm.app.engine.AlarmService.EXTRA_INSTANCE_ID, id)
+                        },
+                    )
+                }.onFailure { CrashReporter.record("CalendarAlarmApp.stopDeletedEventRing", it) }
+            },
         )
     }
 

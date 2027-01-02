@@ -1,5 +1,6 @@
 package jp.calendaralarm.app
 
+import android.app.AlarmManager
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.room.Room
@@ -17,8 +18,11 @@ import jp.calendaralarm.app.engine.StopConfirmPolicy
 import jp.calendaralarm.app.shared.model.AlarmInstance
 import jp.calendaralarm.app.shared.model.AlarmKind
 import jp.calendaralarm.app.shared.model.AlarmState
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -28,6 +32,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -45,6 +50,7 @@ class StopConfirmRepositoryTest {
     private val armed = mutableListOf<StopConfirmNotice>()
     private val cleared = mutableListOf<String>()
     private val minute = 60_000L
+    private var calendarPermission = false
 
     @Before
     fun setup() {
@@ -58,7 +64,7 @@ class StopConfirmRepositoryTest {
             scheduler = AlarmScheduler(context),
             calendarReader = CalendarContractReader(context),
             settings = settings,
-            hasCalendarPermission = { false },
+            hasCalendarPermission = { calendarPermission },
             appScope = CoroutineScope(Dispatchers.IO),
             onStopConfirmArmed = { armed += it },
             onStopConfirmCleared = { cleared += it },
@@ -78,10 +84,12 @@ class StopConfirmRepositoryTest {
         kind: AlarmKind = AlarmKind.EVENT,
         eventStart: Long? = now + 5 * minute,
         minutesBefore: Int = 5,
+        eventId: String? = null,
     ): AlarmInstance {
         val inst = AlarmInstance(
             id = id, triggerAtMillis = now - 1000, title = "朝会",
             kind = kind, eventStartMillis = eventStart, minutesBefore = minutesBefore,
+            eventId = eventId,
         )
         db.scheduledInstances().upsert(listOf(ScheduledInstanceEntity.of(inst)))
         repository.setState(id, AlarmState.FIRED)
@@ -191,6 +199,69 @@ class StopConfirmRepositoryTest {
         repository.setState(inst.id, AlarmState.PENDING)
         repository.onDismissed(inst.id)
         assertTrue(children(inst.id).isEmpty())
+    }
+
+    @Test
+    fun `親の予定が削除されていたら、止めても鳴り直しを付けない`() = runBlocking {
+        calendarPermission = true
+        repository.eventInstanceExists = { false }
+        val inst = ringing("ev:k:b5", eventId = "1:2:3")
+        repository.onDismissed(inst.id)
+        assertTrue("予約のまま残る鳴り直しが無いこと", children(inst.id).none { it.state == AlarmState.PENDING.name })
+        assertTrue("OS の予約も残さないこと", shadowOf(context.getSystemService(AlarmManager::class.java)).scheduledAlarms.isEmpty())
+        assertTrue(armed.isEmpty())
+        assertNull(repository.pendingStopConfirmNotice("ev:k:b5"))
+    }
+
+    @Test
+    fun `カレンダーが応答しない時は、停止を待たせず、上限の時間で鳴り直しを付ける`() = runBlocking {
+        calendarPermission = true
+        val asked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        // WHY: 本物の読み取りは途中で打ち切れない。delay だと打ち切れてしまい、待ち続ける壊れ方を見つけられない
+        repository.eventInstanceExists = { asked.countDown(); release.await(20, TimeUnit.SECONDS); false }
+        try {
+            val inst = ringing("ev:k:b5", eventId = "1:2:3")
+            val other = ringing("tm:other", kind = AlarmKind.TIMER, eventStart = null)
+            val began = System.nanoTime()
+            val stopping = launch(Dispatchers.IO) { repository.onDismissed(inst.id) }
+            assertTrue("カレンダーに聞くこと", asked.await(5, TimeUnit.SECONDS))
+            assertEquals("答えを待つ間に停止は書き終わっている", AlarmState.DISMISSED.name, db.scheduledInstances().byId(inst.id)?.state)
+            repository.onDismissed(other.id)
+            assertTrue("別の鳴動の停止を待たせないこと", stopping.isActive)
+            stopping.join()
+            val tookMs = (System.nanoTime() - began) / 1_000_000
+            assertTrue("上限で諦めること: ${tookMs}ms", tookMs < 10_000)
+            assertEquals(listOf(AlarmState.PENDING.name), children(inst.id).map { it.state })
+            assertEquals(1, armed.size)
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test
+    fun `親の予定の存続が読めない時は、今までどおり鳴り直しを付ける`() = runBlocking {
+        calendarPermission = true
+        repository.eventInstanceExists = { null }
+        val inst = ringing("ev:k:b5", eventId = "1:2:3")
+        repository.onDismissed(inst.id)
+        assertEquals(1, children(inst.id).size)
+        assertEquals(1, armed.size)
+    }
+
+    @Test
+    fun `鳴り直しの予約後に親の予定が削除されたら、鳴る直前の確認で取り消す`() = runBlocking {
+        calendarPermission = true
+        repository.eventInstanceExists = { true }
+        val inst = ringing("ev:k:b5", eventId = "1:2:3")
+        repository.onDismissed(inst.id)
+        val child = children(inst.id).single()
+        repository.eventInstanceExists = { false }
+        val childInstance = db.scheduledInstances().byId(child.id)?.toInstance()!!
+        assertTrue(repository.cancelChildWhoseEventDeleted(childInstance))
+        assertEquals(AlarmState.CANCELLED.name, db.scheduledInstances().byId(child.id)?.state)
+        assertNull(repository.pendingStopConfirmNotice("ev:k:b5"))
+        assertEquals(listOf("ev:k:b5"), cleared)
     }
 
     @Test

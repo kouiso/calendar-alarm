@@ -94,12 +94,13 @@ CI と同じ API 36、google_apis、x86_64 の emulator を準備する (API 35 
 修正側は `EXPECT=pass` と次の全シナリオを使う。
 
 ```text
-SCENARIOS="unlocked race locked locked_screen_on snooze reboot repost"
+SCENARIOS="unlocked race locked locked_screen_on snooze reboot repost event_delete"
 ```
 
 - `snooze`: 鳴動中に1分のスヌーズを送り、止まってから約1分後にもう一度鳴って停止できるか
 - `reboot`: 予約してから端末を再起動し、ロックを解除した後に時刻どおり鳴って停止できるか（ロック解除の前に鳴るかは見ない。#236）。予約を戻したのが再起動直後の張り直しである事も鳴動ログで見る。debuggable でない APK ではログを読めないので、結果に `BOOT_REARM NOT CHECKED` と残す
 - `repost`: 同じキーの通知を4回出し、1・3・4回目（本文が変わった）は鳴り、2回目（同じ本文）は鳴らないか（#384）。鳴動ログで `NF_REPOST_SKIP` が1行・`NF_NEW_CONTENT` が2行である事も見る。debuggable でない APK ではログを読めないので、結果に `audit NOT CHECKED` と残す
+- `event_delete`: 端末だけのカレンダーに作った予定の鳴動を止め、約2分後に鳴り直す（#483）事を見てから、鳴っている間に予定を消す。30秒以内に自分で止まり、その後150秒鳴らないか（#567）
 
 CI の `fix-api35` レーンは停止の4つ（`unlocked race locked locked_screen_on`）だけを回す。
 
