@@ -1902,7 +1902,6 @@ final class SystemNotificationCenter: NotificationCenterPort {
     }
 }
 
-/// 「通知のみ」の通知の本文
 func eventNotificationBody(minutesBefore: Int, bundle: Bundle = .main) -> String {
     if minutesBefore <= 0 { return String(localized: "開始時刻です", bundle: bundle) }
     if minutesBefore < 60 { return String(localized: "\(minutesBefore)分前です", bundle: bundle) }

@@ -968,19 +968,16 @@ enum PreviewClock {
     }
 }
 
-/// アカウントの行の「何分前」の札。負は「既定」
 func accountMinutesLabel(_ m: Int, bundle: Bundle = .main) -> String {
     if m < 0 { return String(localized: "既定", bundle: bundle) }
     return leadLabel(m, bundle: bundle)
 }
 
-/// カレンダーの行の「何分前」の札。負は「既定」で、選んだ時に効く分数を添える
 func calendarMinutesLabel(_ m: Int, inherited: Int, bundle: Bundle = .main) -> String {
     if m >= 0 { return accountMinutesLabel(m, bundle: bundle) }
     return String(localized: "既定（\(accountMinutesLabel(inherited, bundle: bundle))）", bundle: bundle)
 }
 
-/// 「何分前に鳴らすか」の文。0 は「開始時」(Android の leadLabel と同じ)
 func leadLabel(_ minutes: Int, bundle: Bundle = .main) -> String {
     minutes == 0 ? String(localized: "開始時", bundle: bundle) : reminderOffsetLabel(minutes, bundle: bundle)
 }

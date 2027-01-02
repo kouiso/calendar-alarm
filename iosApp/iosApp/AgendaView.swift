@@ -671,7 +671,6 @@ extension Store {
     }
 }
 
-/// 予定の行の札の文
 func agendaLeadText(minutes: Int, extraCount: Int, bundle: Bundle = .main) -> String {
     let lead = reminderOffsetLabel(minutes, bundle: bundle)
     return extraCount > 0 ? "\(lead) +\(extraCount)" : lead
