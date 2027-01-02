@@ -1,195 +1,42 @@
-name: (verify) alarm stop E2E (emulator)
-
-# 鳴動中の停止UIと停止経路をエミュレータ (API 36 / x86_64。fix-api35 レーンだけ API 35) で検証する。
-# 公開リポジトリなので GitHub-hosted ubuntu-latest (KVM 有り) は無料。
-#
-# PR / emu-verify/** への push では 4 レーンを並べる:
-#   fix              : 対象コミット。unlocked / race / locked / locked_screen_on / snooze / reboot / repost の全シナリオ PASS が期待値
-#   fix-minified     : 同じコミットを release と同じ R8 (縮小・難読化・最適化) で作った e2eMinified variant (署名だけ debug 鍵) で。release が出す APK でも停止経路が壊れないことの門 (#220)
-#   fix-api35        : 停止の4シナリオ (unlocked / race / locked / locked_screen_on) を API 35 の端末で。Android 15 の利用者が残る間、35 での停止の壊れも CI が止める (#395)
-#   control-3d106817 : FAD 配布版 (オーバーレイ抑止ゲート入り) を陰性対照に同じシナリオを流し、
-#                      停止UI欠落 (STOP_UI_MISSING) を再現できること = テストがバグを検出できることを確かめる
-# workflow_dispatch では任意の ref を 1 レーンで検証する。
-# シナリオ詳細は scripts/emulator/run_scenarios.sh を参照。
-
+name: (verify) default resync 231 (emulator)
+# この枝だけの確認。main には入れない。main の emulator_verify.yml と端末の作りは同じ
 on:
-  workflow_dispatch:
-    inputs:
-      app_ref:
-        description: アプリをビルドする ref (空ならこのワークフローの ref)
-        required: false
-        default: ''
-        type: string
-      expect:
-        description: 期待値 (pass = 全シナリオ PASS / stop-ui-missing = 陰性対照として停止UI欠落の再現)
-        required: true
-        default: pass
-        type: choice
-        options:
-          - pass
-          - stop-ui-missing
-      scenarios:
-        description: 実行するシナリオ (空白区切り, unlocked race locked locked_screen_on snooze reboot repost)
-        required: true
-        default: unlocked race locked locked_screen_on snooze reboot
-        type: string
-      minify:
-        description: release と同じ R8 (難読化あり) の e2eMinified APK で検証する
-        required: false
-        default: false
-        type: boolean
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - androidApp/src/main/**
-      - androidApp/build.gradle.kts
-      - androidApp/proguard-rules.pro
-      - shared/src/**
-      - gradle/**
-      - scripts/emulator/**
-      - scripts/ci.sh
-      - .github/workflows/emulator_verify.yml
   push:
-    branches:
-      - "emu-verify/**"
-
+    branches: ["emu-verify/231-*"]
 permissions:
   contents: read
-
-concurrency:
-  group: emulator-verify-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
-env:
-  # 陰性対照: ユーザーの FAD 配布版 (AlarmService の `!fsiOk &&` ゲートで FSI 許可時にオーバーレイが出ない)
-  CONTROL_SHA: 3d106817a95987a3b22c0669f8cc6490bceb29b1
-  # 端末の API はここだけに書く (#395)。2か所に書くと片方だけ変わる
-  EMULATOR_API_LEVEL: "36"
-  EMULATOR_API_LEVEL_PREV: "35"
-
 jobs:
-  plan:
-    # draft の途中コミット毎に 45 分 x 2 レーンのエミュレータを回さない。
-    # push / dispatch では pull_request.draft が null なので != true で通す
-    if: github.event.pull_request.draft != true
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      lanes: ${{ steps.plan.outputs.lanes }}
-    steps:
-      - id: plan
-        env:
-          EVENT: ${{ github.event_name }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          INPUT_APP_REF: ${{ inputs.app_ref }}
-          INPUT_EXPECT: ${{ inputs.expect }}
-          INPUT_SCENARIOS: ${{ inputs.scenarios }}
-          INPUT_MINIFY: ${{ inputs.minify }}
-        run: |
-          if [ "$EVENT" = workflow_dispatch ]; then
-            # grep は行単位で照合し改行入りの値を通すので、値全体を bash の正規表現で照合する
-            re='^(unlocked|race|locked|locked_screen_on|snooze|reboot|repost)( (unlocked|race|locked|locked_screen_on|snooze|reboot|repost))*$'
-            if ! [[ $INPUT_SCENARIOS =~ $re ]]; then
-              echo "invalid scenarios: $INPUT_SCENARIOS" >&2; exit 1
-            fi
-            if [ "$INPUT_EXPECT" = stop-ui-missing ] && [ "$INPUT_SCENARIOS" != unlocked ]; then
-              echo "stop-ui-missing (negative control) runs the unlocked scenario only" >&2; exit 1
-            fi
-            lanes=$(jq -cn --arg ref "${INPUT_APP_REF:-$HEAD_SHA}" --arg exp "$INPUT_EXPECT" --arg sc "$INPUT_SCENARIOS" --argjson mn "${INPUT_MINIFY:-false}" \
-              --argjson api "$EMULATOR_API_LEVEL" \
-              '[{name: "dispatch", app_ref: $ref, expect: $exp, scenarios: $sc, minify: $mn, api: $api}]')
-          else
-            lanes=$(jq -cn --arg head "$HEAD_SHA" --arg ctl "$CONTROL_SHA" --argjson api "$EMULATOR_API_LEVEL" --argjson prev "$EMULATOR_API_LEVEL_PREV" \
-              '[{name: "fix", app_ref: $head, expect: "pass", scenarios: "unlocked race locked locked_screen_on snooze reboot repost", minify: false, api: $api},
-                {name: "fix-minified", app_ref: $head, expect: "pass", scenarios: "unlocked race locked locked_screen_on snooze reboot repost", minify: true, api: $api},
-                {name: "fix-api35", app_ref: $head, expect: "pass", scenarios: "unlocked race locked locked_screen_on", minify: false, api: $prev},
-                {name: "control-3d106817", app_ref: $ctl, expect: "stop-ui-missing", scenarios: "unlocked", minify: false, api: $api}]')
-          fi
-          echo "lanes=$lanes" >> "$GITHUB_OUTPUT"
-          echo "$lanes" | jq .
-
   verify:
-    needs: plan
-    name: verify (${{ matrix.lane.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        lane: ${{ fromJSON(needs.plan.outputs.lanes) }}
     steps:
-      - name: Checkout verifier scripts
-        uses: actions/checkout@v7
-        with:
-          path: verifier
-
-      - name: Verifier unit tests
-        run: python3 verifier/scripts/emulator/test_emu_check.py
-
-      - name: Verifier retry loop test (adb stubbed)
-        run: bash verifier/scripts/emulator/test_run_scenarios_retry.sh
-
-      - name: Checkout app under test
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ matrix.lane.app_ref }}
-          path: app
-
-      - name: Setup JDK
-        uses: actions/setup-java@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@v6
         with:
-          # v6 の既定 (enhanced) は独自ライセンスで利用規約への同意が要るため、MIT の basic を使う
           cache-provider: basic
-
-      - name: Inject E2E harness and build APK (debug, or e2eMinified for the minify lane)
-        env:
-          E2E_MINIFIED: ${{ matrix.lane.minify }}
-        run: bash verifier/scripts/ci.sh emulator-build app
-
+      - run: bash scripts/ci.sh android-build
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-
-      - name: Run scenarios on emulator
-        id: scenario
-        continue-on-error: true
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          SCENARIOS: ${{ matrix.lane.scenarios }}
-          EXPECT_DEVICE_SDK: ${{ matrix.lane.api }}
+      - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ matrix.lane.api }}
+          api-level: 36
           target: google_apis
           arch: x86_64
           disable-animations: true
-          # -noaudio は付けない (USAGE_ALARM プレイヤーの再生状態を検証するため)
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -camera-front none
-          script: bash verifier/scripts/ci.sh emulator-run "$GITHUB_WORKSPACE/app/androidApp/build/outputs/apk/${{ matrix.lane.minify && 'e2eMinified' || 'debug' }}/androidApp-${{ matrix.lane.minify && 'e2eMinified' || 'debug' }}.apk" "$GITHUB_WORKSPACE/out"
-
-      - name: Evaluate against lane expectation
-        if: always()
-        env:
-          EXPECT: ${{ matrix.lane.expect }}
-          LANE: ${{ matrix.lane.name }}
-          SCENARIOS: ${{ matrix.lane.scenarios }}
-          SCENARIO_OUTCOME: ${{ steps.scenario.outcome }}
-        run: |
-          echo "scenario step outcome: $SCENARIO_OUTCOME"
-          bash verifier/scripts/ci.sh emulator-evaluate "$GITHUB_WORKSPACE/out" "$EXPECT" "$LANE"
-
-      - name: Upload evidence
-        if: always()
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio -camera-back none -camera-front none
+          script: python3 scripts/emulator/default_resync_231.py androidApp/build/outputs/apk/debug/androidApp-debug.apk androidApp/src/main/res/values/strings.xml out
+      - if: always()
+        run: cat out/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: emulator-verify-${{ matrix.lane.name }}
+          name: default-resync-231
           path: out/
-          retention-days: 30
-          if-no-files-found: warn
+          retention-days: 90
