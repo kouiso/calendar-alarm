@@ -11,7 +11,7 @@ description: Firebase App Distribution (FAD) のテスターを追加・削除�
 
 | 環境 | Firebase プロジェクト | OS | アプリ ID | テスター |
 | --- | --- | --- | --- | --- |
-| 単一 (prod/stg の分離は見つからない) | `calendar-alarm-kouiso` (番号 `452308374396`) | Android | unknown (アプリは `android:jp.calendaralarm.app`（前は `com.calendaralarm`）。2026-12-31 に登録済み。完全な ID は `deliver.yml` が実行のたびにパッケージ名で Firebase から引く) | `deliver.yml` で `--testers kouiso@ritmo.co.jp` に固定。グループなし |
+| 単一 (prod/stg の分離は見つからない) | `calendar-alarm-kouiso` (番号 `452308374396`) | Android | unknown (アプリは `android:jp.calendaralarm.app`（前は `com.calendaralarm`）。2026-12-31 に登録済み。完全な ID は `deliver.yml` が実行のたびにパッケージ名で Firebase から引く) | `deliver.yml` で持ち主1人に固定（アドレスは書かず、`scripts/fad-owner.mjs` が Firebase のテスターの中から選ぶ）。グループなし |
 | 単一 | `calendar-alarm-kouiso` (番号 `452308374396`。`ios-device-sync.yml` の `FAD_PROJECT_NUMBER`) | iOS | unknown (アプリは `ios:jp.calendaralarm.app`（前は `com.calendaralarm.ios`）。2026-12-31 に登録済み。完全な ID は `deliver.yml` が実行のたびにバンドル ID で Firebase から引く) | `deliver.yml`: `--testers` で直接配布。`ios-device-sync.yml`: `testers:batchAdd` の後、`groups/…:batchJoin` で `beta-testers` (`FAD_GROUP`) に追加 |
 
 - プロジェクト ID とアプリ名は、過去の配布の実行ログ (Firebase CLI が出す `console.firebase.google.com/project/<ID>/appdistribution/app/<OS>:<パッケージ>` の URL) で確認した。
@@ -19,9 +19,11 @@ description: Firebase App Distribution (FAD) のテスターを追加・削除�
   確認した場所: workflow 2本、過去の実行ログ、`.gitignore`、リポジトリ全体の grep。
 - `deliver.yml` には、意図的に他者を FAD に追加しないと記載されている ("ユーザー指示: 他者は FAD に追加しない")。kouiso 以外を追加するには、
   その人を名指しした kouiso の明示的な発言が必要。このリポジトリの2つの経路 (`ios-device-sync.yml`、`deliver.yml`) は
-  `kouiso@ritmo.co.jp` 以外を受け付けない。他の人を追加するには、先に許可リスト (workflow) の変更とそのレビューが必要。
+  持ち主以外を受け付けない（アドレスのハッシュで照らす）。他の人を追加するには、先に許可リスト (workflow) の変更とそのレビューが必要。
   `deliver.yml` の直接配布はグループではなく `--testers` を使うため、グループに所属しているだけでは、この配布を受け取れない。
   `ios-device-sync.yml` の iOS 招待経路は、上表のとおり `beta-testers` グループを使う。
+  この経路は手で動かして `invite` を有効にする。アドレスは入力せず、`scripts/fad-owner.mjs` が Firebase のテスター一覧から持ち主を引く。
+  持ち主がテスター一覧に居ない時は止まるので、先に Firebase のコンソールで登録する。
 
 kouiso の招待指示は正確である。過去の失敗は、指示の書き方ではなく AI の読み違いによって起きた。
 あるテスターが prod に加えて stg (テスト) のグループにも入れられ、見た目が似た STG アプリを開いて

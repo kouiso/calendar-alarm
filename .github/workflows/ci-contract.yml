@@ -14,6 +14,9 @@ on:
       - "scripts/test-ci-contract.sh"
       - "scripts/deliver-scope*"
       - "scripts/fad-app*"
+      - "scripts/fad-owner*"
+      - "scripts/ios-device-sync*"
+      - ".github/workflows/**"
       - "Taskfile.yml"
       - ".github/workflows/ci-contract.yml"
   push:
@@ -27,6 +30,9 @@ on:
       - "scripts/test-ci-contract.sh"
       - "scripts/deliver-scope*"
       - "scripts/fad-app*"
+      - "scripts/fad-owner*"
+      - "scripts/ios-device-sync*"
+      - ".github/workflows/**"
       - "Taskfile.yml"
       - ".github/workflows/ci-contract.yml"
 
@@ -46,4 +52,4 @@ jobs:
       - name: Emulator retry loop test (adb stubbed, #375)
         run: bash scripts/emulator/test_run_scenarios_retry.sh
       - name: Delivery scope and destination tests
-        run: node --test scripts/deliver-scope.test.mjs scripts/fad-app.test.mjs
+        run: node --test scripts/deliver-scope.test.mjs scripts/fad-app.test.mjs scripts/fad-owner.test.mjs scripts/ios-device-sync.test.mjs
