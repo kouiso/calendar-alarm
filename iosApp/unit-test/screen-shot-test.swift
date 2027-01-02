@@ -575,8 +575,20 @@ final class ScreenShotTests: XCTestCase {
         try await shoot("silence-reason-large-text", rows.dynamicTypeSize(.accessibility2), width: 360, height: 2000)
     }
 
-    /// 下タブの4つを選んだ形と、いちばん下まで送った中身 (#353)
+    /// 下タブの4つを選んだ形と、いちばん下まで送った中身 (#353 #323)。流した端末の画面の大きさで撮る
     func testTabBarOnEveryTab() async throws {
+        // NOTE: 中身が画面より短いと、いちばん下が帯に隠れるかを見られない
+        engine.store.setCalendars([CalendarSource(id: "work", name: "仕事", accountName: "work@example.com", color: 0xFF8AB4F8)])
+        let tomorrow = Calendar.current.startOfDay(for: Date()).addingTimeInterval(86_400)
+        engine.store.setLastEvents((1...14).map { number in
+            let start = Int64(tomorrow.addingTimeInterval(TimeInterval((number + 6) * 3600)).timeIntervalSince1970 * 1000)
+            return CalendarEventDTO(id: "e\(number)", calendarId: "work", title: "予定\(number)", startMillis: start, endMillis: start + 1_800_000, allDay: false)
+        }, importedAtMillis: Engine.nowMillis)
+        for number in 1...14 {
+            _ = engine.store.upsertAlarm(StandaloneAlarmDTO(hour: number + 6, minute: 0, label: "アラーム\(number)", repeatMode: "ONCE"))
+        }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let screen = scene.screen.bounds.size
         for (suffix, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
             for (index, name) in ["agenda", "alarms", "timer", "settings"].enumerated() {
                 let frame = NightTabFrame(tab: .constant(index), accent: AppPalette.amber.accent, toast: ToastCenter()) {
@@ -587,7 +599,16 @@ final class ScreenShotTests: XCTestCase {
                     default: SettingsView()
                     }
                 }
-                try await shoot("tab-\(name)-\(suffix)", frame, style: style, scrolledToEnd: index == 3)
+                try await shoot("tab-\(name)-\(suffix)", frame, width: screen.width, height: screen.height, style: style)
+                try await shoot("tab-\(name)-end-\(suffix)", frame, width: screen.width, height: screen.height, style: style, scrolledToEnd: true)
+                let shown = try XCTUnwrap(window)
+                let scroll = try XCTUnwrap(scrollView(in: shown), name)
+                // WHY: 仕込んだ予定とアラームが画面に出なくなると、帯の分の余白が消えても下の確かめが通ってしまう
+                if index < 2 { XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height, "\(name) \(suffix) の中身が画面より短い") }
+                // 中身の終わりが、帯の上の端より下へ行かない
+                let end = scroll.convert(CGPoint(x: 0, y: scroll.contentSize.height), to: shown).y
+                let barTop = shown.bounds.height - shown.safeAreaInsets.bottom - NightTabBarMetrics.height
+                XCTAssertLessThanOrEqual(end, barTop + 0.5, "\(name) \(suffix)")
             }
         }
     }

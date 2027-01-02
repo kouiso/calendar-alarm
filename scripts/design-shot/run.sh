@@ -972,21 +972,24 @@ phase_352() {
       tab_shot "tab-$route-$theme" "$route" "$label"
     done
   done
-  night yes
-  launch
-  for t in "${TABS[@]}"; do
-    route=${t%%:*} label=${t#*:}
-    tap "$label"
-    # 別のタブの下端を撮らないよう、送る前にそのタブに居る事を確かめる
-    if ! wait_for "$(tab_marker "$route")" 10; then
-      fail_shot "tab-$route-bottom-dark" "the $route tab did not open"
-    elif ! scroll_to_end; then
-      fail_shot "tab-$route-bottom-dark" "scroll did not settle"
-    elif [ "$route" = timer ]; then
-      shot "tab-$route-bottom-dark" 15 --above-tab-bar --timer-button
-    else
-      shot "tab-$route-bottom-dark" 15 --above-tab-bar
-    fi
+  for mode in yes no; do
+    theme=$(theme_name "$mode")
+    night "$mode"
+    launch
+    for t in "${TABS[@]}"; do
+      route=${t%%:*} label=${t#*:}
+      tap "$label"
+      # 別のタブの下端を撮らないよう、送る前にそのタブに居る事を確かめる
+      if ! wait_for "$(tab_marker "$route")" 10; then
+        fail_shot "tab-$route-bottom-$theme" "the $route tab did not open"
+      elif ! scroll_to_end; then
+        fail_shot "tab-$route-bottom-$theme" "scroll did not settle"
+      elif [ "$route" = timer ]; then
+        shot "tab-$route-bottom-$theme" 15 --above-tab-bar --timer-button
+      else
+        shot "tab-$route-bottom-$theme" 15 --above-tab-bar
+      fi
+    done
   done
   three_button_shots
 }
