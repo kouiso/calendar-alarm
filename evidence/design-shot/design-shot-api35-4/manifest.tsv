@@ -1,0 +1,40 @@
+strings290-emu-ja-search	PASS	
+strings290-emu-en-empty	PASS	
+strings290-emu-en-search	PASS	
+strings290-emu-en-list	PASS	
+strings290-emu-en-detail	PASS	
+strings290-emu-en-detail-override	PASS	
+strings290-emu-en-three-days	PASS	
+strings290-emu-en-month	PASS	
+strings290-emu-en-day	PASS	
+strings290-emu-en-banners	PASS	
+strings367-emu-ja-header	PASS	
+strings367-emu-ja-timer	PASS	
+strings367-emu-ja-ringing	PASS	 top=activity overlay_windows=0 ringing_activity_resumed=yes
+strings367-emu-en-header	PASS	
+strings367-emu-en-timer	PASS	
+strings367-emu-en-ringing	PASS	 top=activity overlay_windows=0 ringing_activity_resumed=yes
+strings367-emu-en-notification	PASS	
+feedback222-emu-sync	PASS	video
+feedback222-emu-sync-three-taps	PASS	video
+feedback222-emu-row-switch	PASS	video
+feedback222-emu-test-ring	PASS	
+feedback222-emu-test-ring-video	PASS	video
+feedback222-emu-no-permission	PASS	
+feedback222-emu-no-permission-fix	PASS	
+accounts205-emu-dark-01	PASS	
+accounts205-emu-dark-02	PASS	
+accounts205-emu-dark-03	PASS	
+accounts205-emu-light-01	PASS	
+accounts205-emu-light-02	PASS	
+accounts205-emu-light-03	PASS	
+accounts205-emu-before-stop	PASS	reserved at 1798934400000
+accounts205-emu-collapsed	PASS	
+accounts205-emu-collapsed-rotated	PASS	
+accounts205-emu-stopped	PASS	
+accounts205-emu-stopped-reservation	PASS	reserved at 1798938000000
+accounts205-emu-restored	PASS	
+accounts205-emu-restored-reservation	PASS	reserved at 1798934400000
+accounts205-emu-ring-reservation	PASS	reserved at 1798845331000
+accounts205-emu-ring-at	PASS	rang at +130s
+accounts205-emu-ringing	PASS	

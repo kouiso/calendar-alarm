@@ -1,0 +1,2 @@
+    mAttrs={(0,0)(fillxfill) sim={adjust=pan} layoutInDisplayCutoutMode=always ty=APPLICATION_OVERLAY fmt=TRANSLUCENT
+  Window #8 Window{1ecc49b u0 jp.calendaralarm.app/jp.calendaralarm.app.engine.RingingActivity}:
